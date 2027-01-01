@@ -3,7 +3,7 @@
 `projects/monorepo/servers/` is a Nix flake with a NixOS configuration for each server: everything on the machine (packages, systemd
 units, Caddy, the firewall, users and SSH keys) is built from it, and a deploy replaces whatever was there. The
 machine keeps only data: on its attached volume, or on its own disk where it has none. Changing a server is changing
-its configuration here and deploying it; nothing is changed by hand on the machine, which the next deploy would undo.
+its configuration here; the next deployment switches to it, and would undo what was changed by hand on the machine.
 
 | Configuration | Machine | What it runs |
 | --- | --- | --- |
@@ -25,32 +25,32 @@ and ICMP, and the DNS records name its addresses.
 
 ## Deploying a change
 
-From any machine with Nix (flakes enabled) and an SSH key `common.nix` lists:
+The Deploy workflow does it (projects/be3/guides/hosting.md, Deploying): it switches `api`, and then `build`, to their
+configurations at the commit it deploys. A switch whose units don't all start is undone. An update is that switch alone.
 
-```
-nix run nixpkgs#nixos-rebuild -- switch --flake ./projects/monorepo/servers#api --target-host root@api.be3.pfg.pw
-```
+- `api` runs the be-server that `./scripts/deploy` puts in `api/be-server/` of the copy it sends. Without it the
+  configuration doesn't evaluate.
+- `build` runs what third-party/dependencies.lock.json pins, which buck2 built. Its build helper's two keys come from
+  the workflow's secrets (projects/be3/guides/build_helper.md, Hosting it): the configuration is public, and what is in
+  a Nix store is readable to all who are on the machine. Builds under way fail where the switch restarts re-storage.
+- The switch (`be-tool-local/src/switch.rs`) runs as the unit `deploy`: `journalctl -u deploy` has its log.
+- A failed switch of `build` is tried again only with the next commit, or by starting the workflow; "Re-run failed jobs"
+  on an old run would switch to that run's commit.
+- What actions run in (the action image) is switched after the deployment that names it: change it in a commit of its own,
+  and use it from the next one on.
+- Only whether units start is checked, and that be-server and re-storage answer. A container whose image doesn't work
+  shows only after the switch. A change to the firewall, the network or SSH that shuts everyone out is undone in
+  Hetzner's console, by picking the last generation that worked in GRUB.
 
-It builds the system here, copies it over and switches to it; `--build-host root@api.be3.pfg.pw` builds there
-instead. A bad switch is undone with `nixos-rebuild switch --rollback` on the machine, or by picking the previous
-generation in GRUB. `nix flake update --flake ./projects/monorepo/servers` moves nixpkgs forward.
-
-Without Nix, the server builds a copy of the source (HEAD's):
-
-```
-git archive HEAD Cargo.toml Cargo.lock projects/monorepo scripts third-party/dependencies.lock.json | ssh root@nl.be3.pfg.pw \
-  'rm -rf /root/config && mkdir /root/config && tar x -C /root/config &&
-   nixos-rebuild switch --flake "path:/root/config?dir=projects/monorepo/servers#build"'
-```
+By hand, a bad switch is undone on the machine with `nixos-rebuild switch --rollback --no-reexec`, which goes to the
+generation numbered before (`nixos-rebuild list-generations`). `nix flake update --flake ./projects/monorepo/servers`
+moves nixpkgs forward.
 
 A change is checked short of deploying by evaluating it, such as
-`nix eval .#nixosConfigurations.build.config.system.build.toplevel.drvPath` in `projects/monorepo/servers/`, and comparing what it
-names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate a
-copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of projects/monorepo/servers/ alone leaves out the
-re-relay source the build server takes from scripts/.
-
-be-server itself is not part of the configuration: `./scripts/deploy` copies the binary and its `build-info.json` to
-`/srv/be-server` and restarts the unit, which runs it through `programs.nix-ld` (buck2 builds it for any Linux).
+`nix eval .#nixosConfigurations.build.config.system.build.toplevel.drvPath` in `projects/monorepo/servers/`, and comparing
+what it names before and after (`nix derivation show -r`). In a git worktree Nix cannot read the git objects, so evaluate
+a copy of the repository as `path:COPY?dir=projects/monorepo/servers#...` instead; a plain `path:` of
+projects/monorepo/servers/ alone leaves out third-party/dependencies.lock.json, which names the build server's programs.
 
 ## A new machine
 
@@ -62,7 +62,7 @@ nix run github:nix-community/nixos-anywhere/1.13.0 -- --flake ./projects/monorep
   --target-host root@ADDRESS --copy-host-keys
 ```
 
-Give the configuration the new machine's disk and volume ids (`ls -l /dev/disk/by-id`) and IPv6 address first.
+`api` needs `be-server` and its `build-info.json` in `projects/monorepo/servers/api/be-server/` first. Give the configuration the new machine's disk and volume ids (`ls -l /dev/disk/by-id`) and IPv6 address first.
 nixos-anywhere boots an installer with kexec, which Ubuntu 26.04's kernel refused through `kexec_file_load`
 ("Address not available"). Then edit `/root/kexec/kexec/run` on the machine to pass `--kexec-syscall` rather than
 `--kexec-syscall-auto`, run it there, wait for the installer's SSH, and finish with

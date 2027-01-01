@@ -44,7 +44,8 @@ pub struct KeyBook {
     /// invitation (`crate::contacts::Pinned`).
     organization_root: Mutex<Option<EntryHash>>,
     /// What a key opening here tells (`on_opened`): the one place every path that opens a key
-    /// (a fetch, a contact verified, escrow) signals that keys arrived.
+    /// (a fetch, a contact verified, escrow), or ends what holds one back (`awaiting`), signals
+    /// that keys arrived.
     on_opened: Mutex<Option<Box<dyn Fn() + Send + Sync>>>,
 }
 
@@ -526,8 +527,9 @@ impl KeyBook {
         }
     }
 
-    /// Has `told` run whenever a key from elsewhere opens here (`absorb`, `take_escrowed`), once
-    /// the book lets go of its locks: what was waiting on a key reads or submits again.
+    /// Has `told` run whenever a key from elsewhere opens here (`absorb`, `take_escrowed`), or
+    /// what seals under a log may go on (`sent`, `answered`, `note_log`), once the book lets go of
+    /// its locks: what was waiting on a key reads or submits again.
     pub(crate) fn on_opened(&self, told: impl Fn() + Send + Sync + 'static) {
         *self.on_opened.lock().unwrap() = Some(Box::new(told));
     }
@@ -1275,6 +1277,7 @@ impl KeyBook {
         {
             return None;
         }
+        let behind = roots.behind(block);
         // On a proof path, the newest lowering this device was ever shown stands, though a later
         // path may leave out the reduced tail that held it: a made-up lowering only outdates
         // keys, which fails closed, and a real one dropped later still outdates what came before
@@ -1348,10 +1351,13 @@ impl KeyBook {
                 false => entries.to_vec(),
             },
         };
-        match roots.kept.insert(block, kept.clone()) == Some(kept.clone()) {
-            true => None,
-            false => Some(kept),
+        let known = roots.kept.insert(block, kept.clone()) == Some(kept.clone());
+        let caught_up = behind && !roots.behind(block);
+        drop(roots);
+        if caught_up {
+            self.told_opened();
         }
+        (!known).then_some(kept)
     }
 
     /// What to make of `checked`, a log the server served for `block` (or the organization):
@@ -1485,10 +1491,15 @@ impl KeyBook {
         match roots.unsure.get(&log) {
             Some(unsure) if unsure.generation == generation && unsure.sending == 0 => {
                 roots.unsure.remove(&log);
-                true
             }
-            _ => false,
+            _ => return false,
         }
+        let caught_up = !roots.behind(log);
+        drop(roots);
+        if caught_up {
+            self.told_opened();
+        }
+        true
     }
 
     /// Whether `log` (a block's, or the organization's by its id) falls short of a lowering this
@@ -1878,18 +1889,24 @@ impl KeyBook {
     /// `appended` noted it as awaited, or refused it, so nothing landed) when `settled`, or with
     /// no answer. A settled write clears the mark unless the log was marked again since or
     /// another lowering to it is in flight; one with no answer leaves it for a read to answer.
-    /// Answers whether the mark went, to clear in the refs.
+    /// Answers whether the mark went, to clear in the refs. What was refused a key meanwhile asks
+    /// again once no lowering to the log is in flight (`told_opened`): its read then answers.
     pub fn sent(&self, sending: Sending, settled: bool) -> bool {
         let mut roots = self.roots.lock().unwrap();
         let Some(unsure) = roots.unsure.get_mut(&sending.log) else {
             return false;
         };
         unsure.sending = unsure.sending.saturating_sub(1);
-        if settled && unsure.generation == sending.generation && unsure.sending == 0 {
-            roots.unsure.remove(&sending.log);
-            return true;
+        if unsure.sending > 0 {
+            return false;
         }
-        false
+        let went = settled && unsure.generation == sending.generation;
+        if went {
+            roots.unsure.remove(&sending.log);
+        }
+        drop(roots);
+        self.told_opened();
+        went
     }
 
     /// Notes that this device connected anew: what it checked before may be behind (`earlier`).
@@ -2299,50 +2316,138 @@ impl KeyBook {
         })
     }
 
-    fn mint(&self, block: Uuid, kind: KeyKind, owner_only: bool) -> KeyRow {
-        let epoch = self
-            .keys_of(block, kind)
-            .last()
-            .map_or(1, |row| row.epoch + 1);
+    fn mint_scope_key(&self, block: Uuid, owner_only: bool) -> KeyRow {
         let row = KeyRow {
             id: match owner_only {
                 true => be_block_protocol::owner_only_key_id(),
                 false => Uuid::new_v4(),
             },
             block,
-            kind,
-            epoch,
+            kind: KeyKind::Scope,
+            epoch: self.next_epoch(block, KeyKind::Scope),
         };
-        let heads = self.current_heads(block);
-        self.ring.insert(row.id, ContentKey::random(), block);
-        self.trusted.lock().unwrap().insert(row.id);
-        let mut roots = self.roots.lock().unwrap();
-        roots.blocks.insert(row.id, block);
-        roots.labels.insert(row.id, label(row));
-        roots.heads.insert(row.id, heads);
+        self.take(row, ContentKey::random());
         row
     }
 
+    fn next_epoch(&self, block: Uuid, kind: KeyKind) -> u64 {
+        self.keys_of(block, kind)
+            .last()
+            .map_or(1, |row| row.epoch.saturating_add(1))
+    }
+
+    /// Holds `key` as the key `row` names, made here now.
+    fn take(&self, row: KeyRow, key: ContentKey) {
+        let heads = self.current_heads(row.block);
+        self.ring.insert(row.id, key, row.block);
+        self.trusted.lock().unwrap().insert(row.id);
+        let mut roots = self.roots.lock().unwrap();
+        roots.blocks.insert(row.id, row.block);
+        roots.labels.insert(row.id, label(row));
+        roots.heads.insert(row.id, heads);
+    }
+
     pub fn mint_data(&self, block: Uuid, under: Uuid) -> Result<(Uuid, KeySet), StoreError> {
+        let row = KeyRow {
+            id: Uuid::new_v4(),
+            block,
+            kind: KeyKind::Data,
+            epoch: self.next_epoch(block, KeyKind::Data),
+        };
+        Ok((row.id, self.take_data(row, ContentKey::random(), under)?))
+    }
+
+    /// Holds `key` as the data key `row` names, wrapped under `under`.
+    fn take_data(&self, row: KeyRow, key: ContentKey, under: Uuid) -> Result<KeySet, StoreError> {
         self.trusted_plain(under)?;
-        let row = self.mint(block, KeyKind::Data, false);
+        self.take(row, key);
         // A data key's epoch is its scope's: it names the heads of the log of the scope it is
         // wrapped under, which grants who reads it.
         if let Some(scope) = self.block_of(under) {
             let heads = self.current_heads(scope);
             self.roots.lock().unwrap().heads.insert(row.id, heads);
         }
+        self.wrapped_data(row, under)
+    }
+
+    fn wrapped_data(&self, row: KeyRow, under: Uuid) -> Result<KeySet, StoreError> {
         if self.owner_only_covers(under) {
             self.under_owner_only.lock().unwrap().insert(row.id);
         }
-        let wrapped = self.wrap(row.id, under)?;
-        Ok((
-            row.id,
-            KeySet {
-                keys: vec![row],
-                wrapped: vec![wrapped],
-            },
-        ))
+        Ok(KeySet {
+            keys: vec![row],
+            wrapped: vec![self.wrap(row.id, under)?],
+        })
+    }
+
+    /// Whether nothing says that `key` is other than a data key of `block`. The server may: under
+    /// another block's name it would open for whoever reads that one.
+    pub fn may_keep(&self, block: Uuid, key: Uuid) -> bool {
+        let says = self.row(key);
+        says.is_none_or(|row| (row.block, row.kind) == (block, KeyKind::Data))
+    }
+
+    /// `kept`, data keys of `block` that `from`, another account's book or this one, holds, as they
+    /// are and wrapped under `under`: what was sealed under one still opens, as a seal names its key
+    /// and its block alone. One not held here yet takes the next epoch, in the order given. Who
+    /// else holds one no log here says, so each names the root of its scope's log as its head: any
+    /// lowering outdates it. What is sealed from now on is sealed under one minted after them
+    /// (`mint_data`).
+    pub fn keep_data(
+        &self,
+        from: &Self,
+        block: Uuid,
+        kept: &[Uuid],
+        under: Uuid,
+    ) -> Result<KeySet, StoreError> {
+        self.trusted_plain(under)?;
+        let root = self.block_of(under).and_then(|scope| self.root(scope));
+        let mut keys = KeySet::default();
+        for id in kept {
+            let key = from.trusted_plain(*id)?;
+            if !self.may_keep(block, *id) {
+                return Err(StoreError::Corrupt);
+            }
+            let row = self.row(*id).unwrap_or_else(|| KeyRow {
+                id: *id,
+                block,
+                kind: KeyKind::Data,
+                epoch: self.next_epoch(block, KeyKind::Data),
+            });
+            self.take(row, key);
+            let heads = Heads {
+                block: root,
+                organization: None,
+            };
+            let mut roots = self.roots.lock().unwrap();
+            roots.heads.insert(row.id, heads);
+            // Its wrap is made with the root of the log the block has now.
+            roots.unmade.remove(&row.id);
+            drop(roots);
+            let set = self.wrapped_data(row, under)?;
+            self.record(&set);
+            keys.extend(set);
+        }
+        Ok(keys)
+    }
+
+    /// Lets go of `kept`, which `keep_data` took and no server did: they are taken again, by
+    /// `keep_data` or as the server has them, whose epochs and roots then count.
+    pub fn let_go(&self, kept: &[Uuid]) {
+        let mut rows = self.rows.lock().unwrap();
+        let mut roots = self.roots.lock().unwrap();
+        let mut trusted = self.trusted.lock().unwrap();
+        for key in kept {
+            if let Some(row) = rows.keys.remove(key)
+                && let Some(held) = rows.by_block.get_mut(&row.block)
+            {
+                held.retain(|held| held != key);
+            }
+            rows.wraps.remove(key);
+            roots.labels.remove(key);
+            roots.heads.remove(key);
+            trusted.remove(key);
+        }
     }
 
     pub fn mint_scope(
@@ -2353,7 +2458,7 @@ impl KeyBook {
         if let Some(parent) = parent_scope {
             self.trusted_plain(parent)?;
         }
-        let row = self.mint(block, KeyKind::Scope, false);
+        let row = self.mint_scope_key(block, false);
         let mut wrapped = vec![self.seal_to(row.id, self.account, &self.identity.public())?];
         if let Some(parent) = parent_scope {
             wrapped.push(self.wrap(row.id, parent)?);
@@ -2371,7 +2476,7 @@ impl KeyBook {
     /// The scope key of an owner-only block, sealed to this account alone: never wrapped under
     /// the scope above nor escrowed.
     pub fn mint_own_scope(&self, block: Uuid) -> Result<(Uuid, KeySet), StoreError> {
-        let row = self.mint(block, KeyKind::Scope, true);
+        let row = self.mint_scope_key(block, true);
         let wrapped = vec![self.seal_to(row.id, self.account, &self.identity.public())?];
         Ok((
             row.id,

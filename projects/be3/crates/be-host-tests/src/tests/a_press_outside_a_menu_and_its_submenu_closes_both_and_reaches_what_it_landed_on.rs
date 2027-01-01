@@ -6,18 +6,15 @@ fn a_press_outside_a_menu_and_its_submenu_closes_both_and_reaches_what_it_landed
     add_to_my_files(&mut host, "Text");
     host.wait("Tab \"Text\"");
     host.run(&["click", "TreeItem \"Text\"", "right"]);
-    host.wait("#file-tree.export");
+    host.wait("#file-tree.more");
     let menu = host.count("MenuItem");
-    host.click("#file-tree.export");
+    host.click("#file-tree.more");
     host.run(&["settle"]);
-    assert!(
-        host.count("MenuItem") > menu,
-        "the export submenu opens beside the menu"
-    );
-    host.snapshot("a_files_menu_and_its_export_submenu_reach_over_the_editor");
+    assert!(host.count("MenuItem") > menu, "More opens beside the menu");
+    host.snapshot("a_files_menu_and_its_submenu_reach_over_the_editor");
 
     host.click("#text.surface");
-    host.gone("#file-tree.export");
+    host.gone("#file-tree.more");
     host.type_text("Typed");
     host.wait("TreeItem \"Typed\"");
     host.close();

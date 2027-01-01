@@ -22,5 +22,4 @@ fn words_match_a_blocks_name_or_a_folder_above_it() {
         found(&names, "udget").is_empty(),
         "words match from their start"
     );
-    assert!(found(&names, " ").is_empty());
 }

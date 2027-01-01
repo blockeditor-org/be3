@@ -13,20 +13,12 @@ fn a_canvas_revision_previews_under_its_revision_bar() {
     host.synced();
     host.click(MORE);
     host.click(HISTORY);
-    host.wait("Current");
-    let original = host
-        .tree()
-        .lines()
-        .find(|line| line.contains("Current") && line.contains("#workspace.revision."))
-        .and_then(|line| line.split('#').nth(1))
-        .and_then(|tail| tail.split_whitespace().next())
-        .map(|id| format!("#{id}"))
-        .expect("the empty canvas has a saved revision");
+    let (original, older) = current_revision(&mut host);
     host.pause(60_000);
     add_to_canvas(&mut host, "Text");
     // The block just added is selected: the live canvas keeps its selection through a preview.
     host.wait("#infinite-canvas.selection-bar");
-    host.wait(&format!("UTC\" {original}"));
+    host.wait(&older);
     host.synced();
     host.click(&original);
     host.wait("#workspace.revision.current");
@@ -40,7 +32,7 @@ fn a_canvas_revision_previews_under_its_revision_bar() {
     );
     host.click("#workspace.revision.current");
     host.gone("#workspace.revision.preview");
-    host.wait("GenericContainer #infinite-canvas.entity.");
+    host.wait("Link \"Text\" #infinite-canvas.entity.");
     // The live canvas comes back as it was, kept rather than built again: its dock joined the
     // tab again (its tool bar shows) and the block it had selected still is.
     host.wait("#infinite-canvas.dock");

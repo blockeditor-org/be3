@@ -2,6 +2,8 @@
 //! order since its last seal, sealed with the block's key, kept on the server and in this
 //! device's refs database.
 
+use std::collections::BTreeMap;
+
 use be_block_commit::CommitId;
 use be_block_protocol::{Journal, JournalBase, JournalEntry, KeyKind};
 use be_block_session::Submission;
@@ -287,6 +289,18 @@ impl<S: ObjectStore> Peer<S> {
         recovered
     }
 
+    /// The blocks that hold edits set aside that were not read since, with their names where those
+    /// read.
+    pub fn holding_set_aside(&self) -> Vec<(Uuid, Option<String>)> {
+        let holds = |aside: &BTreeMap<u64, crate::SetAside>| {
+            (aside.values()).any(|aside| aside.kept.is_some())
+        };
+        (self.refs.set_aside_edits().into_iter())
+            .filter(|(_, aside)| holds(aside))
+            .map(|(block, _)| (block, self.unsent_block(block).name))
+            .collect()
+    }
+
     /// Keeps `kept` as `block`'s, its edits sealed already, as another device kept them.
     #[cfg(test)]
     pub(crate) fn keep_sealed_open_edits(&self, block: Uuid, kept: crate::OpenEdits) {
@@ -319,7 +333,8 @@ impl<S: ObjectStore> Peer<S> {
     /// The entries of `block`'s order that two sides of a merge both count and `on`, the commit
     /// they are replayed on, lacks (`MergeBase::Replayed`), as this device heard them: in its
     /// journal, or kept with its waiting commits as that moved on (`refs::InJournals::numbered`),
-    /// written in the formats `tag` names. `ours` is this device's side, whose entries they are.
+    /// written in the formats `tag` names; through `SharedEntries::to` where a side holds some
+    /// unanswered. `ours` is this device's side, whose entries they are.
     /// None where this device does not have them all.
     pub fn shared_journal(
         &self,
@@ -350,14 +365,22 @@ impl<S: ObjectStore> Peer<S> {
                 held.push((commit, journal));
             }
         }
-        let mut through = shared.through.1;
+        let (run, mut through) = match shared.unanswered.is_empty() {
+            true => shared.through,
+            false => shared.to,
+        };
         let mut entries = Vec::new();
         loop {
             // The newest: after the last replica let go, the order counts from 0 again.
-            let Some((commit, journal)) = held
-                .iter()
-                .find(|(_, journal)| holds_through(journal, shared.through.0, through))
-            else {
+            let Some((commit, journal)) = held.iter().find(|(commit, journal)| {
+                // A merge starts a run on itself, and what the run before numbered past what
+                // it holds is kept as that run's.
+                let on_merge = commit.is_some() && *commit == on;
+                let began = (shared.after)
+                    .filter(|after| on_merge && after.1 == journal.base.sequence)
+                    .map_or(journal.run.number, |after| after.0);
+                holds_through(journal, began, run, through)
+            }) else {
                 return Ok(None);
             };
             let from = (journal.run.number, journal.base.sequence);
@@ -409,6 +432,11 @@ impl<S: ObjectStore> Peer<S> {
 
     pub fn is_unsealed_here(&self, block: Uuid) -> bool {
         self.refs.is_unsealed_here(block)
+    }
+
+    /// Has this device's journal of `block`, which it has none of, start on `head`.
+    pub fn begin_journal(&self, block: Uuid, head: Option<CommitId>) {
+        self.refs.begin_journal(block, head);
     }
 
     /// This device's journal of `block`, sealed as it keeps it.
@@ -489,9 +517,9 @@ pub struct SharedJournal {
 }
 
 /// Whether `journal` holds what the server numbered through `through` past its base, in a run no
-/// later than `run` that reaches it: a restart, its own barrier (`JournalEntry::floor`), starts
-/// the next run where it goes on from the numbers before.
-fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
+/// later than `run` that reaches it, where its base stands in the run `began`: a restart, its own
+/// barrier (`JournalEntry::floor`), starts the next run where it goes on from the numbers before.
+fn holds_through(journal: &Journal, began: u64, run: u64, through: u64) -> bool {
     let numbered: Vec<&JournalEntry> = journal
         .entries
         .iter()
@@ -505,7 +533,7 @@ fn holds_through(journal: &Journal, run: u64, through: u64) -> bool {
         .iter()
         .filter(|entry| entry.floor == entry.sequence)
         .count() as u64;
-    journal.run.number <= run
+    began <= run
         && run <= journal.run.number + barriers
         && numbered.last().is_some_and(|last| last.sequence == through)
 }

@@ -11,7 +11,7 @@ use be_sdk_beui_dock::{MenuMirror, RunAction, keyboard_asks};
 use uuid::Uuid;
 
 use crate::{ChildState, ChildTarget, Editor, FailedChild, SubregionContent, watch_block_label};
-use beui::native::draw_gpu;
+use beui::native::draw_texture;
 use beui::{Align, Align2};
 
 #[derive(Clone, Copy)]
@@ -33,13 +33,11 @@ pub struct ChildBlockHandle {
 pub fn ChildBlock(
     editor: Editor,
     block: Prop<Option<ChildTarget>>,
-    #[prop(default = ChildMode::Passive)] mode: Prop<ChildMode>,
+    mode: Prop<ChildMode>,
     #[prop(default = ChildLayer::Below)] layer: Prop<ChildLayer>,
-    #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 0.0)] rotation: Prop<f32>,
-    #[prop(default = 1.0)] opacity: Prop<f32>,
+    #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     /// How many times the editor asked that the child take the keyboard, a count that only grows:
     /// each time it grows above the highest it reached, the host moves the keyboard to the child
@@ -64,12 +62,10 @@ pub fn ChildBlock(
         docked_tab,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
-        rotation,
-        opacity,
-        radius: Prop::Static(0.0),
+        opacity: Prop::Static(1.0),
+        radius,
         intrinsic,
         fit: Prop::Static(None),
         dialog: Prop::Static(None),
@@ -91,13 +87,13 @@ pub fn ChildBlock(
 pub fn Subregion(
     editor: Editor,
     placed: Prop<Option<SubregionContent>>,
-    #[prop(default = ChildMode::Passive)] mode: Prop<ChildMode>,
+    mode: Prop<ChildMode>,
     #[prop(default = ChildLayer::Below)] layer: Prop<ChildLayer>,
-    #[prop(default = false)] own_frame: Prop<bool>,
     #[prop(default = TopBar::Hidden)] top_bar: Prop<TopBar>,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 0.0)] rotation: Prop<f32>,
-    #[prop(default = 1.0)] opacity: Prop<f32>,
+    /// Of a child the host shows, never of a picture of it drawn here: a `Frame` fades that.
+    #[prop(default = 1.0)]
+    opacity: Prop<f32>,
     #[prop(default = 0.0)] radius: Prop<f32>,
     #[prop(default = None)] intrinsic: Prop<Option<beui::Vec2>>,
     #[prop(default = None)] fit: Prop<Option<beui::Vec2>>,
@@ -120,7 +116,6 @@ pub fn Subregion(
         true => Prop::dynamic(move || {
             Some(DialogFrame {
                 narrow: layout.is_some_and(|layout| layout.narrow.get()),
-                bottom_inset: layout.map_or(0.0, |layout| layout.bottom_inset.get()),
                 modal: modal.get(),
             })
         }),
@@ -131,10 +126,8 @@ pub fn Subregion(
         docked_tab: None,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
-        rotation,
         opacity,
         radius,
         intrinsic,
@@ -159,10 +152,8 @@ struct Placing {
     docked_tab: Option<RenderFn<ChildDockTab, NodeId>>,
     mode: Prop<ChildMode>,
     layer: Prop<ChildLayer>,
-    own_frame: Prop<bool>,
     top_bar: Prop<TopBar>,
     punch: Prop<bool>,
-    rotation: Prop<f32>,
     opacity: Prop<f32>,
     radius: Prop<f32>,
     intrinsic: Prop<Option<beui::Vec2>>,
@@ -189,10 +180,8 @@ fn SubregionView(
         docked_tab,
         mode,
         layer,
-        own_frame,
         top_bar,
         punch,
-        rotation,
         opacity,
         radius,
         intrinsic,
@@ -212,15 +201,14 @@ fn SubregionView(
     let layer = layer.memo();
     let below = create_memo(move || matches!(layer.get(), ChildLayer::Below));
     let mode = mode.memo();
-    let turn = rotation.memo();
-    let fade = opacity.memo();
+    let radius = radius.memo();
     let docked = beui::dock::use_dock_tab().filter(|tab| tab.is_hosted());
     let join = beui::dock::use_dock_join();
     let dock_tab = docked
         .as_ref()
         .map(|docked| docked.tab().value())
         .or_else(|| join.as_ref().map(|join| join.host().value()));
-    let claims = claims && own_frame.get_untracked();
+    let claims = claims && mode.get_untracked() == ChildMode::Live;
     // In a tab of a dock hosted elsewhere the host joins the child's dock to that one, unless this
     // editor's is the outermost: then it hears what the child declares, and hosts it here.
     let docks = claims && docked.is_none_or(|docked| docked.claim_body());
@@ -259,10 +247,8 @@ fn SubregionView(
         placed.into_prop(),
         mode.into_prop(),
         layer.into_prop(),
-        own_frame,
         top_bar,
-        turn.into_prop(),
-        fade.into_prop(),
+        opacity,
         intrinsic,
         fit,
         dialog,
@@ -306,23 +292,6 @@ fn SubregionView(
         }
     });
     let menu = create_memo(move || nodes.get());
-    let framing = create_memo(move || {
-        state.with(|state| state.active && !state.frame.menu.is_empty())
-            && matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
-            && !own_frame.get()
-    });
-    let key = framing_key();
-    create_effect(move || {
-        let taken = framing.get().then_some(menu);
-        untrack(|| crate::editor::state(editor).hold_frame_child_menu(key, taken));
-    });
-    // None once the editor closed, which may be what takes the child away.
-    let framed = Rc::downgrade(&crate::editor::state(editor));
-    on_cleanup(move || {
-        if let Some(framed) = framed.upgrade() {
-            framed.hold_frame_child_menu(key, None);
-        }
-    });
     // `content` says so of its child itself.
     let unsaid = content.is_none();
     let closed = create_memo(move || {
@@ -343,8 +312,7 @@ fn SubregionView(
             placed={placed}
             preview={preview}
             waiting={waiting}
-            turn={turn}
-            fade={fade}
+            radius={radius}
             labelled={labelled}
             closed
             state
@@ -361,7 +329,7 @@ fn SubregionView(
         None => picture,
     };
     let embed = view! {
-        <Embed slot={slot} punch={punch} rotation={turn} radius={radius} children={Some(inner)} />
+        <Embed slot={slot} punch={punch} radius={radius} children={Some(inner)} />
     };
     match fills {
         true => view! {
@@ -386,7 +354,7 @@ fn growths(count: Prop<u64>) -> ReadSignal<u64> {
 }
 
 /// The dock's asks that the child `tab` shows take the keyboard (`keyboard_asks`), while the child
-/// takes input (an active or live block, a dock tab's body, a program window, a host panel) and
+/// takes input (a live block, a dock tab's body, a program window, a host panel) and
 /// no popover of the editor's is open: its placement carries them (`keyboard-asks`).
 fn tab_keyboard_asks(
     editor: Editor,
@@ -395,7 +363,7 @@ fn tab_keyboard_asks(
     mode: Memo<ChildMode>,
 ) -> Memo<u64> {
     let interactive = create_memo(move || {
-        matches!(mode.get(), ChildMode::Active(_) | ChildMode::Live)
+        mode.get() == ChildMode::Live
             && placed.with(|placed| {
                 matches!(
                     placed,
@@ -421,15 +389,14 @@ fn PreviewPicture(
     placed: Memo<Option<SubregionContent>>,
     preview: Memo<ChildPreview>,
     waiting: Memo<bool>,
-    turn: Memo<f32>,
-    fade: Memo<f32>,
+    radius: Memo<f32>,
     labelled: Prop<bool>,
     closed: Memo<bool>,
     state: ReadSignal<ChildState>,
     clear: Memo<beui::styled::Padding>,
 ) -> NodeId {
-    let drawing = create_memo(move || match preview.get() {
-        ChildPreview::Image(image) => Some(crate::preview::picture(image, turn.get(), fade.get())),
+    let picture = create_memo(move || match preview.get() {
+        ChildPreview::Image(image) => Some(crate::preview::picture(image)),
         ChildPreview::Hosted | ChildPreview::Waiting | ChildPreview::Label => None,
     });
     let target = create_memo(move || match placed.get() {
@@ -441,7 +408,7 @@ fn PreviewPicture(
             <Show value={waiting}>
                 <WaitingForPicture />
             </Show>
-            <Drawing draw={move || draw_gpu(drawing.get())} />
+            <Drawing draw={move || draw_texture(picture.get(), radius.get())} />
             <Show value={move || labelled.get() && preview.get() == ChildPreview::Label}>
                 <Frame padding={clear}>
                     <PreviewLabel editor={editor} target={target} />
@@ -457,12 +424,13 @@ fn PreviewPicture(
 }
 
 /// Whether a child placed in `mode`, as `state` says, leaves the view placing it waiting for its
-/// picture (`crate::loading::Loads`): a preview whose picture has not come, including one the
-/// host has said nothing of yet, which reads as no status at all (`ChildState::of`).
+/// picture (`crate::loading::Loads`): a preview whose picture has not come, including any the host
+/// has said nothing of yet, which reads as no status at all (`ChildState::of`): in a preview, which
+/// alone waits, each child is one, whatever its placer asks.
 pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
     match state.preview {
         ChildPreview::Waiting => true,
-        _ => mode == ChildMode::Preview && state.placed && state.interaction.is_none(),
+        _ => mode != ChildMode::Hidden && state.placed && !state.heard,
     }
 }
 
@@ -470,7 +438,7 @@ pub(crate) fn waits_for_picture(mode: ChildMode, state: &ChildState) -> bool {
 /// (`crate::loading::Loads`).
 #[component]
 fn WaitingForPicture() -> NodeId {
-    crate::loading::hold_picture_while(|| true);
+    crate::loading::hold_picture_until(|| Err(Pending::Loading));
     view! {
         <Frame />
     }
@@ -486,13 +454,13 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border)}
-            radius=Radius::Md
+            radius=Radius::Card
             padding=Space::Lg
             align=Align2::CENTER
         >
             <List spacing=Space::Md align=Align::Center>
                 <Show value={move || glyph.with(Option::is_some)}>
-                    <Text size=TextSize::Xl color=TextColor::Muted align=beui::TextAlign::Center>
+                    <Text size=TextSize::Title color=TextColor::Muted align=beui::TextAlign::Center>
                         <Icon glyph={glyph} />
                     </Text>
                 </Show>
@@ -508,17 +476,6 @@ fn PreviewLabel(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
 pub(crate) fn run_actions(editor: Editor) -> RunAction {
     let toolkit = be_sdk::toolkit::Toolkit::of(editor);
     Rc::new(move |of, id, anchor| toolkit.run_action_of(of, id, anchor))
-}
-
-fn framing_key() -> u64 {
-    thread_local! {
-        static NEXT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-    }
-    NEXT.with(|next| {
-        let key = next.get() + 1;
-        next.set(key);
-        key
-    })
 }
 
 #[cfg(test)]

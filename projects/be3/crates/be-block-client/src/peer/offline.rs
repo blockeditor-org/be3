@@ -50,6 +50,11 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.has_pending(block)
     }
 
+    /// `Refs::taken_back`.
+    pub fn taken_back(&self, commit: CommitId) -> bool {
+        self.refs.taken_back(commit)
+    }
+
     /// Whether `commit` was set aside from `block` and the block's head went back to the
     /// server's (`set_edit_aside`): nothing more is to go on it.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
@@ -148,9 +153,44 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
+    /// The commits of `block` waiting to be sent that history keeps, and what each keeps in it.
+    pub(super) fn kept_by_waiting(&self, block: Uuid) -> impl Iterator<Item = CommitId> {
+        let mut waiting = self.waiting_publishes(block);
+        waiting.retain(|(_, pending)| pending.pinned);
+        let pinned: HashSet<_> = waiting.iter().map(|(_, pending)| pending.commit).collect();
+        waiting.into_iter().flat_map(move |(_, pending)| {
+            let beside = usize::from(pending.expected.is_some());
+            let mut kept: Vec<_> = pending.parents.into_iter().skip(beside).collect();
+            // A merge sent in the place of another that waits is kept for that one's sake.
+            match kept.iter().any(|parent| pinned.contains(parent)) {
+                true => kept.clear(),
+                false => kept.insert(0, pending.commit),
+            }
+            kept
+        })
+    }
+
+    /// `pending_commits`, as the server's history will list them.
+    pub fn pending_history(&self, block: Uuid) -> Vec<be_block_protocol::HistoryEntry> {
+        self.refs.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Publish(pending) => Some(be_block_protocol::HistoryEntry {
+                    commit: pending.commit,
+                    parents: pending.parents.clone(),
+                    time: pending.time,
+                    pinned: pending.pinned,
+                    head: false,
+                }),
+                _ => None,
+            })
+            .collect()
+        })
+    }
+
     /// The newest commit in `head`'s history the server took, as far as this device knows:
-    /// `head` itself unless it waits in the outbox, else the head the waiting commits under it
-    /// were built on. None when they were built on no head.
+    /// `head` itself unless it waits in the outbox or was taken back from it
+    /// (`taken_back`), else the head those commits under it were built on. None when they
+    /// were built on no head, or one taken back does not load.
     pub fn left_head(&self, block: Uuid, head: CommitId) -> Option<CommitId> {
         let waiting: HashMap<CommitId, Option<CommitId>> = self.refs.pending_for(block, |ops| {
             ops.filter_map(|(_, op)| match op {
@@ -160,13 +200,17 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
         });
         let mut current = head;
-        for _ in 0..=waiting.len() {
-            match waiting.get(&current) {
+        // Each goes on an older commit, so the walk ends.
+        loop {
+            current = match waiting.get(&current) {
+                Some(expected) => (*expected)?,
+                // A commit goes on its first parent, and brings the others in.
+                None if self.refs.taken_back(current) => {
+                    *(self.commits.try_get(current).ok()??.parents).first()?
+                }
                 None => return Some(current),
-                Some(expected) => current = (*expected)?,
-            }
+            };
         }
-        None
     }
 
     pub(crate) fn pending_publish(&self, block: Uuid, commit: CommitId) -> Option<(u64, Pending)> {
@@ -181,18 +225,14 @@ impl<S: ObjectStore> Peer<S> {
         })
     }
 
-    /// Takes `commit` of `block` back out of the outbox, its head back on `before`: one that waits
-    /// there no more, settled or set aside meanwhile, stays as it is.
+    /// `Refs::withdraw`.
     pub fn withdraw(
         &self,
         block: Uuid,
         commit: CommitId,
         before: Option<CommitId>,
     ) -> Result<(), ClientError> {
-        if self.abandon(block, commit)? && self.local_head(block) == Some(commit) {
-            self.refs.set_head_to(block, before)?;
-        }
-        Ok(())
+        Ok(self.refs.withdraw(block, commit, before)?)
     }
 
     pub fn known_summary(&self, block: Uuid) -> Option<BlockSummary> {
@@ -298,6 +338,8 @@ impl<S: ObjectStore> Peer<S> {
         let used = histories.values().map(|held| held.used).max().unwrap_or(0) + 1;
         let held = histories.entry(block).or_default();
         held.used = used;
+        // What its head reaches through no commit this device has is listed all the same.
+        let heads: Vec<CommitId> = head.into_iter().chain(self.refs.older(block)).collect();
         if held.head == head && held.missing.is_empty() {
             return Ok(held.entries.clone());
         }
@@ -307,8 +349,7 @@ impl<S: ObjectStore> Peer<S> {
         let mut added = Vec::new();
         // A commit missing here is looked for again by the next walk: it may be fetched since.
         let mut missing = HashSet::new();
-        let mut stack: Vec<(CommitId, bool)> = head
-            .into_iter()
+        let mut stack: Vec<(CommitId, bool)> = (heads.iter().copied())
             .chain(held.missing.drain())
             .map(|id| (id, false))
             .collect();
@@ -352,7 +393,7 @@ impl<S: ObjectStore> Peer<S> {
             .collect();
         let mut entries: Vec<be_block_protocol::HistoryEntry> = Vec::new();
         let mut visited = HashSet::new();
-        let mut stack: Vec<(CommitId, bool)> = head.into_iter().map(|id| (id, false)).collect();
+        let mut stack: Vec<(CommitId, bool)> = heads.iter().map(|id| (*id, false)).collect();
         while let Some((id, parents_down)) = stack.pop() {
             if parents_down {
                 if let Some(entry) = known.remove(&id) {
@@ -390,7 +431,7 @@ impl<S: ObjectStore> Peer<S> {
             .collect();
         held.missing = missing
             .into_iter()
-            .filter(|id| Some(*id) == head || parents.contains(id))
+            .filter(|id| heads.contains(id) || parents.contains(id))
             .collect();
         held.entries = entries;
         held.head = head;
@@ -407,20 +448,16 @@ impl<S: ObjectStore> Peer<S> {
             block: summary.id,
             metadata: metadata.clone(),
             references,
+            from: None,
         }))?;
         summary.metadata = metadata;
+        if self.local {
+            // Counted as a server does, from none as it is made or carried (`Peer::brings`).
+            summary.version = Some(summary.version.map_or(1, |version| version + 1));
+        }
         self.refs.revise(summary.clone())?;
         self.settle_locally()?;
         Ok(summary)
-    }
-
-    /// Takes `commit` of `block` out of the outbox, telling whether it waited there.
-    fn abandon(&self, block: Uuid, commit: CommitId) -> Result<bool, ClientError> {
-        let Some((sequence, _)) = self.pending_publish(block, commit) else {
-            return Ok(false);
-        };
-        self.refs.remove(&[sequence])?;
-        Ok(true)
     }
 
     /// The server holds `head` of `block`: drops from the outbox every commit `head` is or
@@ -455,8 +492,22 @@ impl<S: ObjectStore> Peer<S> {
             .filter(|(_, commit)| reached.contains(commit))
             .map(|(sequence, _)| *sequence)
             .collect();
+        // One rejected is taken with what waited and holds it: found from there, as most are never
+        // taken, and a walk for those would read the whole history.
+        let mut taken: HashSet<CommitId> = targets.intersection(&reached).copied().collect();
+        let mut holding: Vec<CommitId> = taken.iter().copied().collect();
+        while let Some(commit) = holding.pop() {
+            let Some(commit) = self.commits.try_get(commit)? else {
+                continue;
+            };
+            for parent in commit.parents {
+                if self.refs.rejected(parent) && taken.insert(parent) {
+                    holding.push(parent);
+                }
+            }
+        }
         self.refs
-            .settle(block, &settled, head, self.behind(), |local| {
+            .settle(block, &settled, &taken, head, self.behind(), |local| {
                 local.is_none_or(|local| local == head || reached.contains(&local))
             })?;
         Ok(())
@@ -548,18 +599,26 @@ impl<S: ObjectStore> Peer<S> {
         let Some(root) = crate::peer::made_root(creation) else {
             return Ok(());
         };
-        let minted: Vec<Uuid> = creation.keys.keys.iter().map(|row| row.id).collect();
-        let unmade = (creation.block, Some(root), minted);
+        let kept = creation.kept();
+        let minted = creation.keys.keys.iter().map(|row| row.id);
+        let unmade = crate::refs::Unmade {
+            block: creation.block,
+            root: Some(root),
+            minted: minted.filter(|key| !kept.contains(key)).collect(),
+            kept,
+        };
         self.unmake(&unmade);
         Ok(self.refs.unmade_root(&unmade)?)
     }
 
     /// Lets go of the root and keys made with a block no server took, in memory.
-    fn unmake(&self, (block, root, minted): &crate::refs::Unmade) {
-        match root {
-            Some(root) => self.keys.forget_made(*block, *root, minted),
+    fn unmake(&self, unmade: &crate::refs::Unmade) {
+        let (block, minted) = (&unmade.block, &unmade.minted);
+        match unmade.root {
+            Some(root) => self.keys.forget_made(*block, root, minted),
             None => self.keys.set_unmade(minted.iter().copied()),
         }
+        self.keys.let_go(&unmade.kept);
         // Nothing is sealed under its keys any more: the block's key is the server's, read
         // again from its summary (`key_now`).
         let mut current = self.current.lock().unwrap();
@@ -635,8 +694,12 @@ impl<S: ObjectStore> Peer<S> {
                     Drained::Defined { block }
                 }
                 Op::Hold(holding) => {
-                    self.refs.remove(&[sequence])?;
+                    // First: nothing else says that it is held.
+                    if holding.lasting {
+                        self.refs.hold_for_good(block, &holding.objects)?;
+                    }
                     self.grow_locally(block, &holding.objects)?;
+                    self.refs.remove(&[sequence])?;
                     Drained::Held { block }
                 }
                 Op::Append(appending) => self.append_locally(sequence, appending)?,
@@ -660,7 +723,7 @@ impl<S: ObjectStore> Peer<S> {
 
     /// A local account's `block` holds `objects` too: its size counts the bytes of those it did
     /// not hold yet, as a server counts the distinct objects a block holds (`Refs::grow`).
-    fn grow_locally(&self, block: Uuid, objects: &[Hash]) -> Result<(), ClientError> {
+    pub(super) fn grow_locally(&self, block: Uuid, objects: &[Hash]) -> Result<(), ClientError> {
         let unheld = self.refs.unheld_objects(block, objects);
         let store = self.commits.vault().store();
         let mut bytes = 0u64;
@@ -1104,12 +1167,24 @@ impl<S: ObjectStore> Peer<S> {
                 // this device may have built on it as a head it heard of and could not fetch (a
                 // holder's seal, followed while offline). Nor can one be walked to past what the
                 // server thinned away of the new head's history: then too the merge is based on
-                // the head the waiting commits left, as a merge base walk falls back. One that
-                // entries are replayed on is no base by itself: whoever replays them loads it,
-                // and merges nothing where it does not load.
+                // the head the waiting commits left, as a merge base walk falls back; but a seal
+                // that does not load is made again from what it sealed. One that entries are
+                // replayed on is no base by itself: whoever replays them loads it, and merges
+                // nothing where it does not load.
                 let left = self.left_head(block, ours);
-                let (base, shared) = match self.commits.common_ancestor(ours, theirs, left)? {
-                    MergeBase::Base(base) if self.try_hold(base).await? => (Some(base), None),
+                let mut meets = self.commits.common_ancestor(ours, theirs, left)?;
+                if let MergeBase::Base(base) = meets
+                    && !self.try_hold(base).await?
+                {
+                    meets = (self.commits.resealed(base)?).unwrap_or(MergeBase::Unreached);
+                    if let MergeBase::Replayed { on: Some(on), .. } = meets
+                        && !self.try_hold(on).await?
+                    {
+                        meets = MergeBase::Unreached;
+                    }
+                }
+                let (base, shared) = match meets {
+                    MergeBase::Base(base) => (Some(base), None),
                     MergeBase::Replayed { on, shared } => (on, Some(shared)),
                     _ => (self.left_from(&waiting).await?, None),
                 };
@@ -1228,7 +1303,10 @@ impl<S: ObjectStore> Peer<S> {
         if as_made {
             return Ok(Some(creation));
         }
-        let (key, keys, unchecked) = self.new_keys(block, parent, creation.owner_only).await?;
+        let kept = (&self.keys, &creation.kept()[..]);
+        let (key, keys, unchecked) = self
+            .new_keys(block, parent, creation.owner_only, kept)
+            .await?;
         let vault = self.commits.vault();
         let root = crate::peer::made_root(&creation).ok_or(ClientError::Forged(block))?;
         let again = Creation {
@@ -1407,6 +1485,7 @@ impl<S: ObjectStore> Peer<S> {
                     return self.created_unheard(sequence, block).await;
                 }
                 let why = crate::refs::Aside::Refused(ErrorCode::BlockAlreadyExists);
+                let carried = !creation.kept().is_empty();
                 self.forget_made(&creation)?;
                 if let Ok(read) = self.read_keys(Some(vec![block])).await {
                     self.made_as(block, &read.served)?;
@@ -1416,7 +1495,7 @@ impl<S: ObjectStore> Peer<S> {
                 // answer is not needed here: failing, the block's next listing or summary reads
                 // it, and the creation is set aside either way.
                 let _ = self.server_summary(block).await;
-                Ok(match aside {
+                Ok(match aside || carried {
                     true => Drained::SetAside { block, why },
                     // Only opened, so nothing of this account's waits.
                     false => Drained::Created { block },
@@ -1429,6 +1508,8 @@ impl<S: ObjectStore> Peer<S> {
                 }
                 self.refused(sequence, block, code).await
             }
+            // Its store failed, or it asks to be asked slower: the block waits to be sent again.
+            Err(error) if error.is_for_now() => Err(error),
             // The server will not make the block as it is (over a quota, too large): what this
             // device made of it is set aside, to be restored or discarded, so nothing waits
             // behind a creation that never goes.
@@ -1490,6 +1571,7 @@ impl<S: ObjectStore> Peer<S> {
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
@@ -1572,8 +1654,14 @@ impl<S: ObjectStore> Peer<S> {
             },
         ))
         .await;
+        // Said before it leaves the outbox: a stop in between sends it again.
+        let taken = || match defining.from {
+            Some(from) => self.refs.defined_from(from, block),
+            None => Ok(()),
+        };
         match response {
             Ok(be_block_protocol::Described::Block(summary)) => {
+                taken()?;
                 self.refs.remove(&[sequence])?;
                 self.note(std::slice::from_ref(&summary));
                 Ok(Drained::Defined { block })
@@ -1589,11 +1677,20 @@ impl<S: ObjectStore> Peer<S> {
                 let defined = be_block_content::BlockMetadata::decode(&plain)?.defined;
                 self.define(block, |metadata| metadata.defined = defined.clone())
                     .await?;
+                // One kept to be sent later may be let go of before it is.
+                let waits = self.refs.pending_for(block, |ops| {
+                    ops.map(|(_, op)| op)
+                        .any(|op| matches!(op, Op::Publish(_) | Op::Define(_)))
+                });
+                if !waits {
+                    taken()?;
+                }
                 Ok(Drained::Defined { block })
             }
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
                 self.refused(sequence, block, code).await
             }
+            Err(error) if error.is_for_now() => Err(error),
             Err(ClientError::Refused(code, _)) => {
                 self.refs.remove(&[sequence])?;
                 self.unchanged(block).await;
@@ -1875,7 +1972,11 @@ impl<S: ObjectStore> Peer<S> {
         *tried >= crate::peer::WITHHELD_DRAINS
     }
 
-    async fn contains(&self, head: CommitId, commit: CommitId) -> Result<bool, ClientError> {
+    pub(super) async fn contains(
+        &self,
+        head: CommitId,
+        commit: CommitId,
+    ) -> Result<bool, ClientError> {
         if head == commit {
             return Ok(true);
         }
@@ -2061,7 +2162,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// `block` as `unsent` lists it, short of what of it was not sent.
-    fn unsent_block(&self, block: Uuid) -> UnsentBlock {
+    pub(super) fn unsent_block(&self, block: Uuid) -> UnsentBlock {
         let summary = self.refs.summary(block);
         UnsentBlock {
             block,
@@ -2173,15 +2274,23 @@ impl<S: ObjectStore> Peer<S> {
         let whole = goes.iter().filter(|gone| gone.whole).map(|gone| gone.block);
         let unmade: Vec<crate::refs::Unmade> = whole
             .map(|block| {
-                let root = self.refs.made_root(block).or_else(|| self.keys.root(block));
+                let creation = self.refs.creation(block);
+                let root = creation.as_ref().and_then(crate::peer::made_root);
+                let kept = creation.map(|made| made.kept()).unwrap_or_default();
                 let kinds = [KeyKind::Data, KeyKind::Scope].into_iter();
                 let made = kinds.flat_map(|kind| self.keys.keys_of(block, kind));
-                (block, root, made.map(|row| row.id).collect())
+                let made = made.map(|row| row.id).filter(|key| !kept.contains(key));
+                crate::refs::Unmade {
+                    block,
+                    root: root.or_else(|| self.keys.root(block)),
+                    minted: made.collect(),
+                    kept,
+                }
             })
             .collect();
         // Where one was to be made was kept for it alone, if access to that was lost.
         let places: HashSet<Uuid> = (unmade.iter())
-            .filter_map(|(block, ..)| self.refs.summary(*block)?.parent?.block())
+            .filter_map(|unmade| self.refs.summary(unmade.block)?.parent?.block())
             .filter_map(|place| self.refs.summary(place))
             .filter(|place| !place.access.can_know_exists())
             .map(|place| place.id)
@@ -2189,7 +2298,7 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.discard(&goes, &unmade)?;
         for unmade in &unmade {
             self.unmake(unmade);
-            self.gone(unmade.0);
+            self.gone(unmade.block);
         }
         // The discard is done, whatever becomes of these: left, they are only more than is needed.
         let _ = self.refs.forget(&places);

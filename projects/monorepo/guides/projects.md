@@ -4,8 +4,10 @@ The repository holds independent projects, each in its own directory under `proj
 buck2 build and checked by one `./scripts/verify`:
 
 - `projects/be3`: be3 (projects/be3/AGENTS.md).
-- `projects/cvl2`: a compiler for its own language that writes Minecraft datapacks
-  (projects/cvl2/AGENTS.md).
+- `projects/cvl`: a small language and its bootstrap compiler, in TypeScript
+  (projects/cvl/AGENTS.md).
+- `projects/citygame`: a first-person city game that runs as a web page, in plain JavaScript
+  (projects/citygame/AGENTS.md).
 - `projects/monorepo`: the build every project uses.
 
 ## Layout
@@ -22,7 +24,7 @@ A project's directory holds:
   settings for the build's rules: which projects it may depend on, its Rust fixer and crate
   families, the files its crates read beside their manifests, and its snapshot compare. Every
   package below reads them with `project_settings()`.
-- `crates/NAME/`: its Rust crates, one directory each, flat; the root Cargo.toml's `members`
+- `crates/NAME/`: its Rust crates, if it has any, one directory each, flat; the root Cargo.toml's `members`
   glob says so, and the bootstrap, buckify and the Rust fixer find crates from those members.
 - `AGENTS.md`, and a `CLAUDE.md` that includes it: what an agent reads before working in the
   project, with its guides, its commands and its own design principles.
@@ -42,15 +44,15 @@ settings, its targets of those kinds and its plans. Tools that know one project'
 be3's Rust fixer, paint comparer and `be-tool-local`, stay in that project.
 
 Every path in the repository's files, in prose and code alike, is written from the root:
-`projects/be3/guides/beui.md`, `//projects/cvl2/crates/cvl2:test`.
+`projects/be3/guides/beui.md`, `//projects/cvl:mistakes`.
 
 ## Dependencies between projects
 
 A crate may depend only on crates of its own project and of the projects its `project()` names in
 `depends_on`, which is checked when its BUCK file loads (projects/monorepo/buck/rust/layers.bzl),
 before the project's own crate families (`rust_layers`; be3's in projects/be3/buck/layers.bzl,
-projects/be3/guides/repository.md). be3 may use projects/monorepo's libraries; cvl2 and
-projects/monorepo depend on no other project, and nothing depends on be3 or cvl2. A
+projects/be3/guides/repository.md). be3 may use projects/monorepo's libraries; cvl and
+projects/monorepo depend on no other project, and nothing depends on be3 or cvl. A
 dev-dependency is not checked. Labels are not crate dependencies: a project's settings and
 targets name its own tools, which projects/monorepo's rules run.
 
@@ -94,3 +96,8 @@ machine, since every action runs on the build server. Its macros live in
 `projects/monorepo/buck/LANGUAGE/`, as Rust's live in `projects/monorepo/buck/rust/`, and its
 third-party lockfile and generated rules in `third-party/LANGUAGE/`, one for the whole
 repository.
+
+TypeScript and JavaScript, which Node runs as they are, need only `node_binary` and `node_test`
+(projects/monorepo/buck/node/defs.bzl), as projects/cvl/BUCK uses them: no project runs Node by rules
+of its own. A genrule runs a `node_binary` for what a build makes with it, and a test that drives
+Chromium has `BROWSER_ENV`, as in projects/citygame.

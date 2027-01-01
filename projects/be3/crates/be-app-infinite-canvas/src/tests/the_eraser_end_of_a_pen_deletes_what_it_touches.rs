@@ -5,17 +5,17 @@ use be_sdk_beui::beui::{PenPhase, PointerButton};
 fn the_eraser_end_of_a_pen_deletes_what_it_touches() {
     let first = card();
     let mut second = entity(Uuid::from_u128(2));
-    second.transform = CanvasTransform::new(
+    second.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, 200.0),
         CanvasPoint::new(80.0, 80.0),
         0.0,
-    );
+    ));
     let mut locked = entity(Uuid::from_u128(3));
-    locked.transform = CanvasTransform::new(
+    locked.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, -200.0),
         CanvasPoint::new(80.0, 80.0),
         0.0,
-    );
+    ));
     locked.locked = true;
     let mut editor = editor(&[first.clone(), second.clone(), locked.clone()]);
     editor.click("infinite-canvas.dock.tool.Pen");

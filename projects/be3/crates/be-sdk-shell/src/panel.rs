@@ -6,6 +6,7 @@ use be_sdk_beui::beui::dock::{DockJoin, TabId, dock_menu};
 use be_sdk_beui::beui::icons::{ICON_CLOUD_OFF, ICON_LOCK};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
     AccessLevel, BlockInfo, BlockList, BlockParent, BlockQuery, LiveExt, Unreadable,
 };
@@ -15,14 +16,10 @@ use be_sdk_beui::{
 };
 use uuid::Uuid;
 
-use super::artifact::ArtifactBar;
 use super::block_menu::with_block_menu;
-use super::deleted::DeletedBar;
-use super::linked::LinkedBar;
-use super::lost::SaidLost;
+use super::said::{Said, Speakers};
 use super::tab::TabItem;
-use super::unreadable::UnreadableBar;
-use super::workspace::{PanelStatus, Workspace};
+use super::workspace::{MY_FILES_TAB, PanelStatus, Workspace};
 use beui::Align;
 
 const PANEL_PADDING: Space = Space::Lg;
@@ -88,6 +85,7 @@ enum Content {
     Block,
     Denied,
     OutOfReach,
+    NoFiles,
 }
 
 #[derive(Default)]
@@ -224,15 +222,17 @@ pub(crate) fn BlockPanel(
         true => TopBar::Hidden,
         false => TopBar::Shown,
     });
-    let session = untrack(|| workspace.tab(tab)).is_some_and(|item| {
+    // A session's view and a section of the files are no blocks of the person's.
+    let unsaid = untrack(|| workspace.tab(tab)).is_some_and(|item| {
         item.block_type
             == <be_sdk_beui::be_block_content::EditorViewContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE
+            || files_section(editor, item.id).is_some()
     });
     let previewing = create_memo(move || preview.with(Option::is_some));
     let child_menu = create_signal(Vec::<MenuNode>::new());
     dock_menu(create_memo(move || {
         let nodes = child_menu.get();
-        match session {
+        match unsaid {
             true => nodes,
             false => info.with(|info| match info {
                 Some(info) => with_block_menu(workspace, info, on_history, nodes),
@@ -240,27 +240,24 @@ pub(crate) fn BlockPanel(
             }),
         }
     }));
+    let speakers = Speakers::new();
     let docked_tab = RenderFn::new(move |docked: ChildDockTab| {
         view! {
             <DockedBlockTab
                 workspace={workspace}
                 info={info.read_only()}
-                session
+                unsaid
+                speakers
                 docked
                 on_history
                 bar={move || bar.call()}
             />
         }
     });
+    let page = create_memo(move || info.get().filter(|_| !unsaid));
     view! {
-        <SaidLost workspace={workspace} of={vec![info.read_only()]}>
+        <Said workspace={workspace} page>
             <List spacing=Space::None>
-                {(!session).then(|| view! {
-                    <ArtifactBar workspace={workspace} info={info.read_only()} />
-                    <DeletedBar workspace={workspace} info={info.read_only()} />
-                    <UnreadableBar workspace={workspace} info={info.read_only()} />
-                    <LinkedBar workspace={workspace} info={info.read_only()} />
-                })}
                 <TabBar bar={move || bar.call()} own=true />
                 <KeepAlive>
                     <Show value={move || !previewing.get()}>
@@ -271,6 +268,7 @@ pub(crate) fn BlockPanel(
                                         // A Join member's editor opens with no content.
                                         Some(info) if !info.access.can_join() => Content::Denied,
                                         Some(info) if info.out_of_reach && !info.about => Content::OutOfReach,
+                                        None if tab == MY_FILES_TAB && workspace.has_no_files() => Content::NoFiles,
                                         Some(_) | None => Content::Block,
                                     }}
                                 >|content: Content| {
@@ -280,6 +278,12 @@ pub(crate) fn BlockPanel(
                                         },
                                         Content::OutOfReach => view! {
                                             <OutOfReach />
+                                        },
+                                        Content::NoFiles => view! {
+                                            <EmptyState
+                                                title="No files of your own"
+                                                message="What others share with you is in Files."
+                                            />
                                         },
                                         Content::Block => view! {
                                             <BlockChild
@@ -304,7 +308,7 @@ pub(crate) fn BlockPanel(
                     </ListItem>
                 </Show>
             </List>
-        </SaidLost>
+        </Said>
     }
 }
 
@@ -318,7 +322,6 @@ fn RevisionPreview(editor: Editor, preview: Prop<Option<ChildTarget>>) -> NodeId
             editor
             block={preview}
             mode=ChildMode::Live
-            own_frame=true
             top_bar=TopBar::Hidden
             @test_id={"workspace.revision.preview"}
         >|handle: ChildBlockHandle|
@@ -341,12 +344,9 @@ fn BlockChild(
     let target = create_memo(move || {
         info.with(|info| {
             info.as_ref().map(|info| {
-                let target =
-                    ChildTarget::new(info.item.id, info.item.block_type).edited_with(info.editor);
-                match info.view {
-                    Some(view) => target.viewed_by(view),
-                    None => target,
-                }
+                ChildTarget::new(info.item.id, info.item.block_type)
+                    .edited_with(info.editor)
+                    .viewed_by(info.view)
             })
         })
     });
@@ -355,7 +355,6 @@ fn BlockChild(
             editor={editor}
             block={target}
             mode=ChildMode::Live
-            own_frame=true
             top_bar={top_bar}
             on_details={on_details}
             docked_tab={docked_tab}
@@ -376,7 +375,8 @@ fn BlockChild(
 fn DockedBlockTab(
     workspace: Workspace,
     info: ReadSignal<Option<TabInfo>>,
-    session: bool,
+    unsaid: bool,
+    speakers: Speakers,
     docked: ChildDockTab,
     on_history: Option<Callback<()>>,
     bar: BuildFn<NodeId>,
@@ -388,23 +388,23 @@ fn DockedBlockTab(
         aside,
     } = docked;
     let own = owner.is_none();
-    let outer = info;
+    let (outer, outer_unsaid) = (info, unsaid);
     let on_history = on_history.filter(|_| own);
-    let (info, session) = match owner {
-        None => (info, session),
+    let (info, unsaid) = match owner {
+        None => (info, unsaid),
         Some(block) => {
             let owned = create_signal(None::<TabInfo>);
             let watched = RefCell::new(Watched::default());
             create_effect(move || owned.set(read_owner_info(&workspace, block, &watched)));
-            let session = untrack(|| workspace.known_type(block)) == Some(
+            let unsaid = untrack(|| workspace.known_type(block)) == Some(
                 <be_sdk_beui::be_block_content::EditorViewContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
             );
-            (owned.read_only(), session)
+            (owned.read_only(), unsaid)
         }
     };
     dock_menu(create_memo(move || {
         let nodes = menu.get();
-        match session {
+        match unsaid {
             true => nodes,
             false => info.with(|info| match info {
                 Some(info) => with_block_menu(workspace, info, on_history, nodes),
@@ -412,27 +412,23 @@ fn DockedBlockTab(
             }),
         }
     }));
-    // A document with a dock of its own says it once, over its page, for all it holds, and one that
-    // is kept for what is shown as its page.
-    let said_of = match aside {
-        true => Vec::new(),
-        false => vec![outer, info],
-    };
+    // A document with a dock of its own says it once for all it holds, and one that is kept for what
+    // is shown as its page.
+    let mut of = vec![None];
+    of.extend(owner.map(Some));
+    let speaks = speakers.join(aside, of);
+    let page = create_memo(move || (!unsaid && speaks(owner)).then(|| info.get())?);
+    let within = create_memo(move || (!outer_unsaid && speaks(None)).then(|| outer.get())?);
+    let within = owner.is_some().then_some(within);
     view! {
-        <SaidLost workspace={workspace} of={said_of}>
+        <Said workspace={workspace} page within>
             <List spacing=Space::None>
-                {(!session).then(|| view! {
-                    <ArtifactBar workspace={workspace} info={info} />
-                    <DeletedBar workspace={workspace} info={info} />
-                    <UnreadableBar workspace={workspace} info={info} />
-                    <LinkedBar workspace={workspace} info={info} />
-                })}
                 <TabBar bar={move || bar.call()} own />
                 <ListItem grow=1.0>
                     <Layers @test_id={"workspace.block"}>{body}</Layers>
                 </ListItem>
             </List>
-        </SaidLost>
+        </Said>
     }
 }
 

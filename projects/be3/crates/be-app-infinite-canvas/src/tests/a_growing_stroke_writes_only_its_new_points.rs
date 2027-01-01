@@ -16,7 +16,7 @@ fn a_growing_stroke_writes_only_its_new_points() {
     }
     editor.pen(PenPhase::Up(PointerButton::Primary), at(1.0), 0.0);
 
-    let points = entities(&editor)[0].points.len();
+    let points = entities(&editor)[0].stroke().len();
     assert!(points > steps / 2, "the stroke kept {points} points");
     let early = writes[2..12].iter().max().copied().unwrap_or_default();
     let late = writes[writes.len() - 10..]

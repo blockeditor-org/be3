@@ -22,6 +22,7 @@ pub struct DockDeclaration {
     pub hosts: Vec<DockDeclaredHost>,
     /// The tabs closed before that can be opened again (`DockClosedTab`), in the order they show.
     pub closed: Vec<DockDeclaredClosed>,
+    pub lifted: Vec<DockDeclaredLifted>,
     /// The layout the dock takes with the declaration, whatever it was, where whoever declares it
     /// has it from the docks' owners, counted from 1: it takes each once.
     pub arranged: Option<(u64, DockState)>,
@@ -61,9 +62,7 @@ impl DockDeclaration {
 
 /// `owner` is `None` for a dock bar: the root gives it to the hosting tab. `placement` is
 /// where it starts, `display` a dock bar's home
-/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`). It is
-/// not `shown` while it goes with chrome that isn't (`DockChrome`): the dock that draws itself leaves
-/// it out.
+/// (`DockState::bar_display`), and `like` the bar it starts out as (`DockState::adopt_bars`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct DockDeclaredBar {
     pub tab: TabId,
@@ -72,7 +71,6 @@ pub struct DockDeclaredBar {
     pub placement: DockBarPlacement,
     pub display: Option<String>,
     pub like: Option<TabId>,
-    pub shown: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,9 +83,9 @@ pub struct DockDeclaredTab {
     pub closable: bool,
     /// Another document may be added beside it (`DockTab`'s `on_add`).
     pub adds: bool,
+    /// Its title may be edited in it (`DockTab`'s `may_rename`).
+    pub may_rename: bool,
     pub back_closes: bool,
-    /// The places above the tab's page (`DockTab`'s `path`).
-    pub path: Vec<DockPathPlace>,
     /// An unread count shown beside the title as a badge; zero shows none.
     pub unread: u32,
     /// Whose windows a key goes through together (`DockTab`'s `group`).
@@ -98,13 +96,6 @@ pub struct DockDeclaredTab {
     pub may_fullscreen: bool,
     /// The menu offers to hide the tab's floating window, as something lists it then.
     pub may_hide: bool,
-}
-
-/// A place above a tab's page, such as the folder it is in.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DockPathPlace {
-    pub title: String,
-    pub icon: Option<Glyph>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -160,6 +151,14 @@ pub struct DockHosted {
     /// The bars still laid out along another direction than their place has, as the view the host
     /// gives each is not turned yet.
     pub unturned: Vec<(TabId, Direction)>,
+}
+
+impl DockHosted {
+    /// What lies over `tab`, in the points of its body.
+    pub fn covers_of(&self, tab: TabId) -> Vec<Rect> {
+        let covers = self.covers.iter().filter(|(covered, _)| *covered == tab);
+        covers.map(|(_, rect)| *rect).collect()
+    }
 }
 
 /// A display a dock is on.
@@ -268,6 +267,8 @@ pub enum DockRequest {
     /// Puts the floating window holding the tab at a place, showing it unless the place is
     /// `Hidden`.
     PlaceWindow(TabId, DockWindowPlace),
+    /// Opens the list of its tabs, where it shows one at a time.
+    Switch,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -290,15 +291,25 @@ pub struct DockDeclaredClosed {
     pub icon: Option<Glyph>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The tab of what is dragged as `lifted` (`DockLiftedTab`): one the dock has, or that it is to have.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DockDeclaredLifted {
+    pub lifted: u64,
+    pub tab: TabId,
+    pub title: String,
+    pub icon: Option<Glyph>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum DockHostEvent {
     Close(TabId),
     /// The person asks to add a document beside this one (`DockDeclaredTab::adds`).
     Add(TabId),
-    /// The person goes from this tab's page to that place of its path (`DockDeclaredTab::path`).
-    GoTo(TabId, usize),
-    /// The person opens a tab closed before again (`DockDeclaration::closed`).
-    Reopen(TabId),
+    /// The person typed a name in the tab (`DockDeclaredTab::may_rename`).
+    Rename(TabId, String),
+    /// The person opens a tab the dock does not have: one closed before (`DockDeclaration::closed`), or
+    /// one dropped on it (`DockDeclaration::lifted`).
+    Open(TabId),
 }
 
 #[derive(Clone)]
@@ -762,6 +773,7 @@ impl JoinedLink {
             }
             DockRequest::GiveKeyboard(tab) => DockRequest::GiveKeyboard(self.outer(tab)?),
             DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(self.outer(tab)?)),
+            DockRequest::Switch => DockRequest::Switch,
             DockRequest::Fullscreen(None) => {
                 let ours = self.registry.above.with_untracked(|above| {
                     let fullscreen = above.as_ref()?.fullscreen?;

@@ -17,17 +17,9 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
     host.run(&["settle"]);
     files_does(&mut host, "host-menu");
     host.click("#host.menu.recovery-phrase");
-    host.wait("Heading \"Check that you saved them\"");
+    host.wait("#recovery.written");
     let tree = host.tree();
-    let shown = tree
-        .lines()
-        .find_map(|line| line.split_once("value=\"1. ")?.1.split('"').next())
-        .expect("the phrase shows")
-        .replace("\\n", " ");
-    let words: Vec<&str> = shown
-        .split_whitespace()
-        .filter(|word| !word.ends_with('.'))
-        .collect();
+    let words = recovery_words(&tree);
     assert_eq!(words.len(), 12, "twelve words show: {words:?}");
 
     host.restart();
@@ -44,9 +36,10 @@ fn no_file_of_a_devices_recording_holds_its_secrets() {
 
     files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
+    host.type_text("Plans");
     host.key("Enter");
-    host.run(&["click", "TreeItem \"New workspace\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.run(&["click", "TreeItem \"Plans\"", "right"]);
+    host.click("#file-tree.share");
     host.click("#share.links.make");
     host.wait("#share.links.url");
     let shared = share_link(&mut host);

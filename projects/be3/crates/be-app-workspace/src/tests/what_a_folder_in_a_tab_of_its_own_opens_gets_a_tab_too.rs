@@ -1,6 +1,6 @@
 use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{OpenRequest, PagePlace, ShellRequest, ShowBlock, ShowRequest};
+use be_sdk_beui::{OpenRequest, PagePlace, ShellRequest, ShowRequest};
 
 use super::*;
 
@@ -11,7 +11,7 @@ fn what_a_folder_in_a_tab_of_its_own_opens_gets_a_tab_too() {
     fixture.test.catalog(catalog());
     let folder = places(&mut fixture).q4;
     let ask = |fixture: &mut Fixture, open: OpenRequest, from| {
-        let show = ShowRequest::Block(ShowBlock { open, from });
+        let show = ShowRequest::Block(OpenRequest { from, ..open });
         fixture.host.request(ShellRequest::Show(show));
         fixture.settle();
         fixture.test.settle();

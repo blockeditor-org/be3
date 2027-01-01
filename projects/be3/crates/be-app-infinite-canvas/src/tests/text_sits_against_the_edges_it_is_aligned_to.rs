@@ -18,13 +18,13 @@ fn text_sits_against_the_edges_it_is_aligned_to() {
         for (column, alignment) in horizontal.into_iter().enumerate() {
             let mut backing = card();
             backing.id = Uuid::from_u128((row * 3 + column + 101) as u128);
-            backing.transform = CanvasTransform::new(
+            backing.set_transform(CanvasTransform::new(
                 CanvasPoint::new(column as f32 * 150.0 - 150.0, row as f32 * 100.0 - 100.0),
                 CanvasPoint::new(140.0, 90.0),
                 0.0,
-            );
+            ));
             let mut label = entity(Uuid::from_u128((row * 3 + column + 1) as u128));
-            label.transform = backing.transform;
+            label.set_transform(backing.transform());
             labels.push(backing);
             label.shape = CanvasShape::Text;
             label.text = "Aligned".into();

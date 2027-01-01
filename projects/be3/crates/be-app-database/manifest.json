@@ -9,10 +9,13 @@
       "display_name": "Database",
       "icon": "\ue0ad",
       "templates": {
-        "main": {}
+        "main": {
+          "common": 4
+        }
       },
       "views": [
-        "Main"
+        "Main",
+        "Preview"
       ]
     },
     "schema": {
@@ -32,16 +35,6 @@
       "edits": "00006461-7461-6261-7365-2d7669657701",
       "display_name": "Database View",
       "icon": "\ue157",
-      "templates": {
-        "main": {}
-      },
-      "interaction": "Live",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": false
-      },
-      "resize": "None",
       "views": [
         "Main",
         "Preview"
@@ -70,7 +63,6 @@
       "display_name": "Database View",
       "icon": "\ue157",
       "color": [44, 158, 128],
-      "exported_whole": true,
       "children": {"replace": true},
       "module": "database_types.wasm"
     }

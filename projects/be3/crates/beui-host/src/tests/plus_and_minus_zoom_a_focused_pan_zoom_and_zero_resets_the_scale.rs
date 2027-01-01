@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::PanZoomApi;
+use crate::unstyled::Camera;
 
 #[test]
 fn plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale() {
@@ -16,7 +16,7 @@ fn plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale() {
     harness.key(Key::Tab, Modifiers::NONE);
     let scale = |harness: &Harness| {
         let document = harness.document();
-        document.api::<PanZoomApi>(stage).view().get().scale
+        document.api::<Camera>(stage).scale().get()
     };
     harness.key(Key::Plus, Modifiers::NONE);
     let on_the_way = scale(&harness);
@@ -25,9 +25,14 @@ fn plus_and_minus_zoom_a_focused_pan_zoom_and_zero_resets_the_scale() {
         "it glides there: {on_the_way}"
     );
     harness.settle();
-    let zoomed = harness.document().api::<PanZoomApi>(stage).view().get();
+    let zoomed = harness
+        .document()
+        .api::<Camera>(stage)
+        .kept()
+        .get()
+        .expect("it moved");
     assert!((zoomed.scale - 1.25).abs() < 0.001, "{zoomed:?}");
-    assert_eq!(zoomed.center, pos2(0.0, 0.0));
+    assert_eq!(zoomed.center, [0.0, 0.0]);
 
     harness.key(Key::Minus, Modifiers::NONE);
     harness.settle();

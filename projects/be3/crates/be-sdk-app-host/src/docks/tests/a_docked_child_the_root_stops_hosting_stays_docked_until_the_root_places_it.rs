@@ -11,21 +11,21 @@ fn placed_outer() -> [DockedChild; 1] {
 #[test]
 fn a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it() {
     let mut docks = nested();
-    docks.placed(ROOT, &[], None);
+    docks.placed(ROOT, &[]);
     host(&mut docks, DockHold::Hosted(hosted_by_root()));
 
     docks.heard("outer", vec![declare(OUTER, None)]);
     host(&mut docks, DockHold::Placing);
-    docks.placed(ROOT, &[], None);
-    docks.placed(ROOT, &[], None);
-    docks.placed(ROOT, &[], None);
+    docks.placed(ROOT, &[]);
+    docks.placed(ROOT, &[]);
+    docks.placed(ROOT, &[]);
     assert!(
         docks.docked(OUTER),
         "a child that withdrew its dock stays docked while the root lays out its tab again"
     );
-    docks.placed(ROOT, &placed_outer(), None);
-    docks.placed(ROOT, &placed_outer(), None);
-    docks.placed(ROOT, &placed_outer(), None);
+    docks.placed(ROOT, &placed_outer());
+    docks.placed(ROOT, &placed_outer());
+    docks.placed(ROOT, &placed_outer());
     assert!(docks.docked(OUTER), "placed in its tab, it stays docked");
     host(&mut docks, DockHold::Released);
     assert!(
@@ -34,7 +34,7 @@ fn a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it()
     );
 
     docks.heard("outer", vec![declare(OUTER, Some(outer()))]);
-    docks.placed(ROOT, &[], None);
+    docks.placed(ROOT, &[]);
     host(&mut docks, DockHold::Hosted(hosted_by_root()));
     docks.heard("outer", vec![declare(OUTER, None)]);
     host(&mut docks, DockHold::Placing);
@@ -45,7 +45,7 @@ fn a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it()
     );
     docks.heard("outer", vec![declare(OUTER, Some(outer()))]);
     assert!(docks.docked(OUTER));
-    docks.placed(ROOT, &placed_outer(), None);
+    docks.placed(ROOT, &placed_outer());
     assert!(
         docks.docked(OUTER),
         "and it is docked when the root shows again"

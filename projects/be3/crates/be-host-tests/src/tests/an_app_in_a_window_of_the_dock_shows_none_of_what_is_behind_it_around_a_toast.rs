@@ -10,7 +10,7 @@ fn an_app_in_a_window_of_the_dock_shows_none_of_what_is_behind_it_around_a_toast
         ..Options::default()
     });
     open_add_to_my_files(&mut host);
-    host.run(&["upload", &picture, "\"Import a file…\""]);
+    host.run(&["upload", &picture, "#picker.new.import"]);
     host.wait("Tab \"Blue.png\" selected");
     open_settings(&mut host);
     host.click("#settings.display");

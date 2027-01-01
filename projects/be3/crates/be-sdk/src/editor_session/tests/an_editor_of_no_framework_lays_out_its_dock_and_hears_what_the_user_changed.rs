@@ -35,8 +35,8 @@ impl Documents {
             glyph: String::new(),
             closable: true,
             adds: false,
+            may_rename: false,
             back_closes: true,
-            path: Vec::new(),
             unread: 0,
             group: None,
             notice: None,
@@ -48,6 +48,7 @@ impl Documents {
         });
         self.surface.declare_dock(Some(DockDeclaration {
             closed: Vec::new(),
+            lifted: Vec::new(),
             tabs: tabs.collect(),
             focus: None,
             groups: Vec::new(),
@@ -68,6 +69,7 @@ impl Documents {
             keep: false,
             area: None,
             empty: None,
+            first_page_of: None,
             bare: false,
             hide_empty_bar: false,
         });

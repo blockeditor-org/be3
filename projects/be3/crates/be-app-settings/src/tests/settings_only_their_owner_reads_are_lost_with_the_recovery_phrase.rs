@@ -2,14 +2,13 @@ use be_sdk_beui::be_block::organization_settings;
 
 use super::*;
 
+const LOST: &str = "If you lose your recovery phrase, those are lost.";
+
 #[test]
 fn settings_only_their_owner_reads_are_lost_with_the_recovery_phrase() {
     let personal = editor();
     assert!(
-        personal
-            .document()
-            .find_test_id("settings.only-yours")
-            .is_none(),
+        !personal.label("settings.you").contains(LOST),
         "with no administrators to recover anything, there is nothing to tell apart"
     );
 
@@ -22,11 +21,7 @@ fn settings_only_their_owner_reads_are_lost_with_the_recovery_phrase() {
         BlockParent::Root,
     ));
     company.run();
-    assert!(
-        company
-            .document()
-            .find_test_id("settings.only-yours")
-            .is_some()
-    );
+    assert!(company.label("settings.you").contains(LOST));
     company.snapshot("settings_only_their_owner_reads_are_lost_with_the_recovery_phrase");
+    company.snapshot_looks("the_settings_list");
 }

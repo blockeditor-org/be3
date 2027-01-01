@@ -12,19 +12,19 @@ fn several_items_of_a_collection_are_selected_and_dragged_together() {
     assert_eq!(rows.click(1, Modifiers::CTRL), [4], "or takes it out");
     assert_eq!(
         rows.click(2, Modifiers::SHIFT),
-        [1, 2],
-        "Shift selects from the row last clicked"
+        [2, 3, 4],
+        "Shift selects from the row last put in"
     );
     assert_eq!(
         rows.click(0, Modifiers::SHIFT),
-        [0, 1],
+        [0, 1, 2, 3, 4],
         "and from it again, up to another"
     );
     let logo = Modifiers {
         logo: true,
         ..Modifiers::NONE
     };
-    assert_eq!(rows.click(3, logo), [0, 1, 3], "Command does as Ctrl");
+    assert_eq!(rows.click(3, logo), [0, 1, 2, 4], "Command does as Ctrl");
     assert_eq!(rows.opened(), [], "none of them opens a row");
 
     assert_eq!(rows.drag(5), [5], "a drag of another row carries it alone");

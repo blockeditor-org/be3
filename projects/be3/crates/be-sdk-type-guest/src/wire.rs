@@ -14,7 +14,8 @@ use be_wasm_schema::{Descriptor, Schema};
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct Submitted {
-    /// Past `through` for an entry that holds none.
+    /// Past `through` for an entry that holds none. A replacement's is the first its replica made
+    /// that the stash of what it replaced lacks.
     pub first: u64,
     pub through: u64,
     pub entry: Entry,
@@ -87,21 +88,22 @@ pub(crate) fn tag_of_formats(content: &str, operation: &Descriptor, session: &st
 pub enum Entry {
     /// An operation, applied by every replica at its place.
     Operation(Payload),
-    /// The content becomes `commit` at this place, which is a barrier. A replacement's is a
-    /// stash, taken with `state` adopted, that every replica remembers until the holder seals
-    /// it as a second parent, so its history stays. With `restart` it is the seal the journal
-    /// starts from, and the session starts over from it loaded afresh: every replica moves what
+    /// The content becomes `commit` at this place, which is a barrier. A replacement's is taken with
+    /// `state` adopted, and names the stash of what it `replaced`, which every replica remembers
+    /// until the holder seals it as a second parent, so it stays in history. A restart's, which
+    /// replaced none, is the seal the journal starts from, and the session starts over from it loaded afresh: every replica moves what
     /// was numbered after it, and what it has not had numbered, onto it
     /// (`LiveEdit::carry_over`), and undo stops there.
     /// Its `state` (a `BaseState`) goes inline, or past `LARGEST_RELAYED_OPERATION` by the
     /// part it was put as, which every replica reads before it applies the reload.
     Reload {
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Payload,
     },
-    /// A stash to keep in history: the holder's next seal has it as a second parent.
-    Keep { commit: CommitId },
+    /// A stash to keep in history: the holder's next seal has it as a second parent. It holds what
+    /// the replacement numbered `dropped_by` dropped though the stash of what that replaced lacks it.
+    Keep { commit: CommitId, dropped_by: u64 },
 }
 
 impl Entry {

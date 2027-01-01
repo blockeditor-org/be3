@@ -1,14 +1,13 @@
 use super::*;
 
-/// What be-root's field for a new account's name copies once it pasted the window's clipboard, through drive's
-/// `clipboard`, and the tree then.
+/// What be-root's field for a server's address copies once it pasted the window's clipboard,
+/// through drive's `clipboard`, and the tree then.
 fn copied(run: Run) -> (String, String) {
     let mut running = in_host(run);
     let host = &mut running.host;
     host.drive(&["settle"]);
-    host.drive(&["click", "Button \"Add account\""]);
-    host.drive(&["click", "#account.local"]);
-    host.drive(&["click", "#account.name"]);
+    host.drive(&["click", "#welcome.sign-in"]);
+    host.drive(&["click", "#account.server"]);
     host.drive(&["clipboard", "pasted"]);
     host.drive(&["key", "ctrl+v"]);
     host.drive(&["clipboard", ""]);

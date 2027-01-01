@@ -68,19 +68,17 @@ fn a_sheet_another_app_draws_slides_out_however_it_is_closed() {
     }
 
     for close in [&["tap", "200,40"][..], &["key", "Escape"], &["back"]] {
-        files_does(&mut host, "new");
-        slides_out(&mut host, "#picker.search", close);
+        open_add_to_my_files(&mut host);
+        slides_out(&mut host, "#picker.page", close);
     }
 
+    let menu = plans_on_a_phone(&mut host);
     for close in [
         &["swipe", "200,300", "200,700"][..],
         &["key", "Escape"],
         &["back"],
     ] {
-        host.run(&[
-            "tap",
-            "#file-tree.6d792d66-696c-6573-2d6f-662d61636374.more",
-        ]);
+        host.run(&["tap", &menu]);
         host.wait_still("#sheet.handle");
         host.run(&["tap", "MenuItem \"Icon and color…\""]);
         is_caught(&mut host, "#rename.search");

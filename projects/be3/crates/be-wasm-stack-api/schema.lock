@@ -10,6 +10,7 @@ struct AccountRow
   5 has_last_organization
   6 current
   7 organizations
+  8 attached_to
 
 struct AgentCredentials
   1 name
@@ -27,6 +28,47 @@ struct AgentsArea
   3 busy
   4 error
 
+struct ApartRow
+  1 name
+  2 lies
+
+enum Arrives
+  1 Workspace
+  2 MyFiles
+  3 MyFilesBeside
+  4 Added
+  5 Changed
+  6 retired Shared
+  7 Deleted
+  8 Another
+  9 retired Damaged
+  10 retired Newer
+  11 retired Forged
+  12 retired Unsaved
+  13 retired SetAside
+  14 retired BothWrote
+  15 retired AddedShared
+  16 retired Locked
+  17 Stays
+
+struct AttachedRow
+  1 name
+  2 arrives
+  3 blocks
+  4 bytes
+  5 shared
+  6 there
+
+struct AttachedTo
+  1 name
+  2 stays
+
+struct Attaching
+  1 from
+  2 comparing
+  3 busy
+  4 error
+
 struct BlockCatalog
   1 generation
   2 catalog
@@ -40,6 +82,17 @@ struct BrokenApp
 struct BrowserSignIn
   1 url
   2 code
+
+struct Compared
+  1 rows
+  2 apart
+  3 lacks
+
+enum Comparing
+  1 UnderWay
+  2 Offline
+  3 Failed
+  4 Done
 
 struct ContactCard
   1 name
@@ -118,6 +171,16 @@ enum CoreCommand
   52 StartOver
   53 AuthorizeGateway
   54 SignInShown
+  55 ReadLinkAgain
+  56 LeaveLink
+  57 AttachAccount
+  58 AddAttached
+  59 CompareAgain
+  60 CancelAttach
+  61 DetachAccount
+  62 Detach
+  63 DetachAgain
+  64 CancelDetach
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -134,11 +197,23 @@ enum CoreWait
   2 Organization
   3 Recovery
   4 Unlock
+  5 Arriving
+  6 Attach
+  7 Detach
 
 struct DefaultServer
   1 name
   2 url
-  3 gateway_required
+  3 retired gateway_required
+
+enum Detaching
+  1 Looking
+  2 Offline
+  3 Failed
+  4 Asks
+  5 Fetching
+  6 Finishing
+  7 Lacking
 
 struct DevWorkspace
   1 server
@@ -155,14 +230,25 @@ struct DeviceSettings
   2 display
   3 input
 
+struct DrawnThumbnail
+  1 app
+  2 source
+  3 retired nested
+  4 light
+  5 width
+  6 height
+  7 given
+  8 intrinsic
+  9 empty
+
 struct EditorApp
   1 app
   2 module
   3 editor
   4 name
   5 preview
-  6 pan_and_zoom
-  7 pan
+  6 retired pan_and_zoom
+  7 retired pan
   8 hosts_windows
   9 extensions
 
@@ -174,6 +260,11 @@ struct EditorAsks
   5 broken
   6 leaves
 
+struct Fetched
+  1 files
+  2 of
+  3 bytes
+
 struct FoundApp
   1 id
   2 version
@@ -182,6 +273,17 @@ struct FoundApp
 enum GatewayToken
   1 Missing
   2 Refused
+
+struct Given
+  1 of
+  2 was
+
+enum GivenOf
+  1 Content
+  2 Access
+  3 Listing
+  4 Other
+  5 More
 
 struct HeadlessEditor
   1 key
@@ -230,6 +332,10 @@ enum HostingStands
   6 NoAccess
   7 Failed
 
+struct IntrinsicSize
+  1 width
+  2 height
+
 struct Invitation
   1 organization
   2 inviter
@@ -269,12 +375,28 @@ struct KeptOrganization
   1 account
   2 organization
 
+struct LackingRow
+  1 name
+  2 why
+
+struct Leaves
+  1 files
+  2 bytes
+  3 others
+  4 kept_private
+  5 companies
+
 struct Leaving
   1 block
   2 name
   3 within
   4 busy
   5 refused
+
+enum Lies
+  1 Elsewhere
+  2 TrashedHere
+  3 TrashedThere
 
 enum MemberRole
   1 Administrator
@@ -300,6 +422,15 @@ enum NewAccount
   1 Local
   2 Server
 
+enum NotCarried
+  1 Damaged
+  2 Newer
+  3 Forged
+  4 Unsaved
+  5 SetAside
+  6 BothWrote
+  7 Locked
+
 enum NotOpened
   1 Unreadable
   2 Unreached
@@ -314,6 +445,7 @@ struct OpenableBlock
   3 name
   4 retired detail
   5 retired at
+  6 contents
 
 struct OpenedEditor
   1 editor
@@ -353,6 +485,10 @@ enum OrganizationsListed
   2 Loaded
   3 Failed
 
+struct OthersRow
+  1 name
+  2 by
+
 struct PairingApproval
   1 id
   2 code
@@ -362,10 +498,13 @@ struct PairingRequest
   2 device
   3 refused
 
-enum PanMode
-  1 TwoFinger
-  2 None
-  3 OneFinger
+struct PictureGiven
+  1 id
+  2 given
+
+struct PictureStands
+  1 id
+  2 now
 
 struct PlacedAfter
   1 instance
@@ -383,7 +522,11 @@ struct PreviewedHead
 
 struct PreviewedHeads
   1 generation
-  2 heads
+  2 retired heads
+  3 retired given
+  4 retired editors
+  5 heads
+  6 pictures
 
 struct ProfileRow
   1 id
@@ -444,10 +587,19 @@ struct ServerAccount
   1 url
   2 gateway
 
+struct ServerError
+  1 why
+  2 other_build
+
 struct ServicesCopyArgs
   1 instance
   2 items
   3 app
+
+struct ServicesKeepStorageArgs
+  1 instance
+  2 app
+  3 ask
 
 struct ServicesOpenLinkArgs
   1 instance
@@ -527,6 +679,15 @@ struct SharePreview
   3 access
   4 guest
 
+enum SharedBy
+  1 You
+  2 Contact
+  3 Someone
+
+struct SharedIn
+  1 name
+  2 by
+
 enum Shown
   1 Block
   2 Dialog
@@ -541,7 +702,7 @@ struct ShownChild
   2 shows
   3 window
   4 shown_in
-  5 active
+  5 retired active
   6 error
   7 preview
   8 picture
@@ -551,7 +712,9 @@ struct ShownChild
   12 frame
   13 card
   14 reopens
-  15 taken_back
+  15 retired taken_back
+  16 retired nested
+  17 given
 
 struct ShownDialog
   1 content
@@ -562,13 +725,21 @@ enum ShownPreview
   1 None
   2 View
   3 Label
+  4 Empty
 
 struct ShownWindow
   1 id
   2 state
 
+struct SignInFailed
+  1 server
+  2 gateway
+  3 error
+
 struct SigningIn
   1 browser
+  2 retired waits
+  3 server
 
 struct StackAskCoreArgs
   1 command
@@ -598,6 +769,10 @@ struct StackEditorOfArgs
   1 shown
   2 after
 
+struct StackGivenArgs
+  1 editors
+  2 shown
+
 struct StackHeadlessArgs
   1 seen
 
@@ -610,11 +785,13 @@ struct StackInStepArgs
 
 struct StackKeepThumbnailArgs
   1 block
-  2 app
-  3 source
-  4 width
-  5 height
+  2 retired app
+  3 retired source
+  4 retired width
+  5 retired height
   6 picture
+  7 drawn
+  8 retired editor
 
 struct StackKnownAsArgs
   1 blocks
@@ -638,6 +815,7 @@ struct StackOpenEditorArgs
   1 instance
   2 shown
   3 grant
+  4 preview
 
 struct StackOpenHeadlessArgs
   1 instance
@@ -670,6 +848,9 @@ struct StackReportEditorArgs
 
 struct StackSavingArgs
   1 seen
+
+struct StackSetCanvasTouchArgs
+  1 touch
 
 struct StackSetPushAddressArgs
   1 address
@@ -726,6 +907,7 @@ struct StackTellShellArgs
 
 struct StackThumbnailArgs
   1 block
+  2 light
 
 struct StackUnregisterPushArgs
   1 address
@@ -752,6 +934,11 @@ struct StoredThumbnail
   2 current
   3 app
   4 retired source
+  5 light
+  6 retired nested
+  7 given
+  8 intrinsic
+  9 empty
 
 enum SyncState
   1 Saved
@@ -760,6 +947,11 @@ enum SyncState
   4 Offline
   5 Failed
   6 OtherBuild
+
+enum There
+  1 In
+  2 SameName
+  3 Of
 
 struct ThumbnailRead
   1 head
@@ -784,6 +976,13 @@ struct UnsentEdit
   6 entries
   7 made_in
 
+struct WaitingLink
+  1 server
+  2 invitation
+  3 number
+  4 reading
+  5 unread
+
 interface services
   1 pick_file
   2 save_file
@@ -791,6 +990,7 @@ interface services
   4 copy
   5 read_data
   6 set_push_device
+  7 keep_storage
 
 interface stack
   1 start
@@ -852,3 +1052,5 @@ interface stack
   57 previewed_heads
   58 known_as
   59 put_away
+  60 given
+  61 set_canvas_touch

@@ -93,7 +93,7 @@ pub(crate) fn LevelOsd(
                 opacity={opacity}
                 fill=ColorRole::Surface
                 border={Border::DEFAULT}
-                radius=Radius::Lg
+                radius=Radius::Panel
                 padding=PADDING
                 @test_id={format!("desktop.osd.{display}")}
             >
@@ -127,7 +127,7 @@ fn LevelFace(level: Memo<Level>, spoken: bool) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xl>
             <Text
-                size=TextSize::Xl
+                size=TextSize::Title
                 color={move || match muted.get() {
                     true => TextColor::Muted,
                     false => TextColor::Default,

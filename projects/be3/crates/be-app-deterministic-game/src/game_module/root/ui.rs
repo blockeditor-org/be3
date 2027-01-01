@@ -32,7 +32,7 @@ fn new_game(editor: Editor, holders: Vec<BlockInfo>) {
     let kinds = editor.block_types().get();
     let folder = holders
         .into_iter()
-        .rfind(|holder| kinds.press(holder.block_type) == Press::Zoom && holder.access.can_edit());
+        .rfind(|holder| kinds.press(holder.block_type) == Press::Zoom && holder.can_edit());
     let game = editor.create_placed(NewBlock::of(
         &DeterministicGameContent::new(&DeterministicGame::of(editor.block_id())),
         folder.map_or(BlockParent::Unfiled, |folder| BlockParent::Block(folder.id)),
@@ -148,7 +148,7 @@ pub fn ModuleView(editor: Editor) -> NodeId {
                         </Frame>
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Game module">
                         <ContentFileReplace
                             editor

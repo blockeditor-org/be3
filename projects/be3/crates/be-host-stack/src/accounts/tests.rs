@@ -1,9 +1,11 @@
 use super::*;
 
 mod a_sign_in_ends_at_once_when_the_gateway_refuses_it;
+mod a_sign_in_ends_once_its_server_is_of_another_build;
 mod a_sign_in_out_of_time_ends;
 mod browser_approval_finishes_the_hosts_login;
 mod one_connection_carries_sign_in_and_account_requests;
+mod what_a_server_refuses_with_is_told_as_its_words_and_cut;
 
 /// Approves the sign-in `code` at the server at `url` as the browser whose cookie is `cookie`.
 pub(crate) fn approve(url: &str, cookie: &str, code: &str) {
@@ -26,6 +28,18 @@ pub(crate) fn approve(url: &str, cookie: &str, code: &str) {
         .set("Cookie", cookie)
         .send_form(&[("csrf", csrf), ("code", code)])
         .unwrap();
+}
+
+/// Has the accounts at `path` take no more account.
+pub(crate) fn refuse_accounts(path: &std::path::Path) {
+    rusqlite::Connection::open(path)
+        .and_then(|file| {
+            file.execute_batch(
+                "CREATE TRIGGER refused BEFORE INSERT ON saved_accounts
+                 BEGIN SELECT RAISE(ABORT, 'refused'); END",
+            )
+        })
+        .expect("the accounts refuse");
 }
 
 /// A sign-in begun, asked about until `until`.

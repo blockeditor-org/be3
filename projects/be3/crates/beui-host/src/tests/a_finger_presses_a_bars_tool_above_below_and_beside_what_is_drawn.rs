@@ -14,7 +14,7 @@ fn a_finger_presses_a_bars_tool_above_below_and_beside_what_is_drawn() {
     let [bar, first, second] = shown.clone();
     let document = build_node(move || {
         view! {
-            <Frame padding=Space::Xl3 align={Align2::new(Align::Start, Align::Start)}>
+            <Frame padding=Space::Xl2 align={Align2::new(Align::Start, Align::Start)}>
                 <Toolbar @node_ref=&bar label="Tools">
                     <Button
                         @node_ref=&first

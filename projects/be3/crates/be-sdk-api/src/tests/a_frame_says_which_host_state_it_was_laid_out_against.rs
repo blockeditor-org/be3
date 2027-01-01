@@ -34,6 +34,8 @@ fn a_frame_says_which_host_state_it_was_laid_out_against() {
                 raster: 2.0,
             }],
             loading: vec![ScreenId(2)],
+            failed: vec![ScreenId(1)],
+            empty: vec![ScreenId(2)],
             effects: vec![ScreenEffects {
                 screen: ScreenId(2),
                 slabs: vec![slab(20.0)],

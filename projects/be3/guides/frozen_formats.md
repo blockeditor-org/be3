@@ -27,7 +27,7 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   what is hashed, how parts are packed and sealed, each held by a test of recorded values, as no type
   describes them; a backup's sealing has none, and is held by the snapshot of a server;
 - access logs, signed logs and what an entry of one says (`Said`, `Payload`, `Authored`), key rows and the keys in them, escrow, mailbox letters, and the account
-  block (contacts, link codes, retired keys). What a check of a log takes (`check_log`) it goes on
+  block (contacts, link codes, retired keys, accounts whose files came to it). What a check of a log takes (`check_log`) it goes on
   taking: a stricter rule refuses a log already signed, and with it the block;
 - the server's SQLite database, passkey rows among it, its objects, each at `objects/<the first two
   digits of its hash>/<the rest>`, and backups;
@@ -48,6 +48,10 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   tags, so a workspace's tags say it. How a row's
   short id is made from its id (`be_type_database::database::short_id`) stays all the same, held by a test
   of recorded values: people write short ids down;
+- checkouts and repositories. Freezing `Checkout` takes `written` and the names of changes set apart
+  (`be_block_repository::apart`) as critical: a build that passes over the first takes blocks half
+  written for what someone changed, and one that passes over the second takes such a change for a
+  branch's;
 - what an app writes to a block's signed log: `Said::bytes` is that app's own format, so a chat's
   messages may stop reading, though who wrote each and when still does;
 - what a device or a person has set up: settings, profiles and their display and input settings, an
@@ -65,7 +69,9 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
   announced (`Announcement`). `LogRedactions` and `LetGo` are frozen;
 - the app protocol, the server's protocol and presence. Builds refuse each other unless their build
-  ids match. So nothing saved holds a type of theirs: it has a form of its own, but for what
+  ids match. The form of the greeting that tells them so never changes (`be_block_protocol::hello`: its
+  first words, the build, a zero byte, and then what that build says), as one that does not read is taken
+  for a lost connection. So nothing saved holds a type of theirs: it has a form of its own, but for what
   is itself signed or sealed (`EscrowKey`) and the letters in a mailbox (`Letter`), whose cases hold
   only ids, text and sealed bytes: those are frozen where they are.
 
@@ -94,11 +100,13 @@ A frozen format changes only by adding to it:
   their registers). One marked `#[schema(frozen)]` changes only as
   be-wasm-schema says and checks. A frozen type holds only frozen types, so freezing a
   document's root freezes all it holds. A block type's manifest says `frozen` too, or its
-  documents and the picker say that an update loses them, where a template makes the type; a be-tool-cli test holds it to the type.
+  documents and New say that an update loses them, where a template makes the type; a be-tool-cli test holds it to the type.
   An enum frozen `#[schema(closed)]` never gains a
   variant; one that may is `#[schema(grows)]`, which refuses a variant it does not know, or has an
   `#[schema(unknown)]` case that holds it, for whoever goes on with one (`KeptContact::Later`)
   (projects/be3/guides/blocks/content_types.md, "The stored form").
+  The `Placed` fields of a frozen document are all it will ever have: a move names each of them, and
+  an older build refuses one that names others.
   The compiler sees no further than a field of bytes: what is encoded into one (`AccountBlock`'s
   maps, a `Letter`'s cases, a blob column) is frozen by whoever encodes it.
   A struct keeps the fields a newer build gave it (`#[schema(unknown)]`), or says why it need not.

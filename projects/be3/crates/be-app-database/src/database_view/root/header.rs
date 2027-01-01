@@ -2,12 +2,12 @@ use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::{ICON_PLUS, ICON_SEARCH, ICON_SLIDERS_HORIZONTAL};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::narrow_chrome;
+use be_sdk_beui::{LiveExt, narrow_chrome};
 use be_type_database::database::DatabaseValue;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
-use crate::database_view::root::display::DisplayOptions;
+use crate::database_view::root::display::{ChangedByNewer, DisplayOptions};
 use crate::database_view::root::filters::{FilterBar, FilterList};
 use beui::{Align, Direction};
 
@@ -17,27 +17,102 @@ const SEARCH_WIDTH: f32 = 220.0;
 const DISPLAY_WIDTH: Size = Size::Custom(380.0);
 const WIDE_WIDTH: f32 = 560.0;
 
+/// Where the heading, the tabs and the search of a database are.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Heading {
+    /// Nowhere: in a preview.
+    #[default]
+    None,
+    /// Above the rows, standing still.
+    Above,
+    /// First in what scrolls the rows, and scrolled away with them: in a narrow window.
+    Scrolled,
+}
+
+/// Where the heading of an editor goes. A pane beside the rows, which makes their place narrow in a
+/// wide window, leaves it where it is: what scrolls is built anew as that changes.
+pub fn heading() -> Memo<Heading> {
+    let narrow = narrow_chrome();
+    create_memo(move || match narrow.get() {
+        true => Heading::Scrolled,
+        false => Heading::Above,
+    })
+}
+
+/// The heading that stands above the rows.
 #[component]
-pub fn ViewHeader(data: Data) -> NodeId {
-    let chrome = narrow_chrome();
+pub fn HeadingAbove(data: Data) -> NodeId {
     view! {
         <Container>|_| {
             let squeezed = narrower_than(WIDE_WIDTH);
-            let narrow = create_memo(move || chrome.get() || squeezed.get());
             view! {
                 <List spacing=Space::None>
                     <Show
-                        value={narrow}
+                        value={squeezed}
                         fallback={move || view! {
                             <WideHeader data={data} />
                         }}
                     >
                         <NarrowHeader data={data} />
                     </Show>
-                    <Separator />
                 </List>
             }
         }</Container>
+    }
+}
+
+/// The heading that scrolls away with the rows, where that is its place: every kind of view puts it
+/// first in what scrolls its rows.
+#[component]
+pub fn HeadingScrolled(data: Data, heading: Memo<Heading>) -> NodeId {
+    view! {
+        <List spacing=Space::None>
+            <Show value={move || heading.get() == Heading::Scrolled}>
+                <NarrowHeader data={data} />
+            </Show>
+        </List>
+    }
+}
+
+/// `children`, whose parts scroll apart from one another where the heading stands still. Where it
+/// scrolls away all of it is one scroll with it, as long as its rows are, and its parts are not
+/// scrolled by themselves (`Part`).
+#[component]
+pub fn Whole(
+    data: Data,
+    heading: Memo<Heading>,
+    #[prop(children)] content: BuildFn<NodeId>,
+) -> NodeId {
+    let again = content.clone();
+    view! {
+        <List spacing=Space::None>
+            <Show
+                value={move || heading.get() == Heading::Scrolled}
+                fallback={move || view! {
+                    <ListItem grow=1.0>{content.call()}</ListItem>
+                }}
+            >
+                <ListItem grow=1.0>
+                    <Scroll>
+                        <HeadingScrolled data={data} heading={heading} />
+                        <ListItem grow=1.0>{again.call()}</ListItem>
+                    </Scroll>
+                </ListItem>
+            </Show>
+        </List>
+    }
+}
+
+/// A part of a `Whole`: a scroll of its own, but where the whole of it is one.
+#[component]
+pub fn Part(heading: Memo<Heading>, #[prop(children)] content: BuildFn<NodeId>) -> NodeId {
+    match heading.get_untracked() {
+        Heading::Scrolled => content.call(),
+        Heading::None | Heading::Above => view! {
+            <Scroll>
+                <ListItem grow=1.0>{content.call()}</ListItem>
+            </Scroll>
+        },
     }
 }
 
@@ -69,8 +144,13 @@ fn WideHeader(data: Data) -> NodeId {
                         glyph=ICON_SLIDERS_HORIZONTAL
                         popover_width=DISPLAY_WIDTH
                         @test_id={"database-view.display"}
-                    >|_|
-                        <DisplayOptions data={data} />
+                    >|popup: PopupHandle|
+                        <List spacing=Space::Lg>
+                            <Show value={data.view_locked}>
+                                <ChangedByNewer />
+                            </Show>
+                            <DisplayOptions data={data} close={popup.close} />
+                        </List>
                     </Button>
                 </List>
             </List>
@@ -121,10 +201,13 @@ fn NarrowHeader(data: Data) -> NodeId {
                     id="database-view.sheet"
                     on_dismiss={close}
                 >
-                    <Text style=TextStyle::CAPTION>"Filters"</Text>
-                    <FilterList data={data} />
-                    <Separator />
-                    <DisplayOptions data={data} />
+                    <Show value={data.view_locked}>
+                        <ChangedByNewer />
+                    </Show>
+                    <Section title="Filters">
+                        <FilterList data={data} />
+                    </Section>
+                    <DisplayOptions data={data} close={close} />
                 </Dialog>
             </List>
         </Frame>
@@ -148,26 +231,33 @@ fn ViewTabs(data: Data) -> NodeId {
         data.views
             .with(|views| views.iter().map(|(id, _)| *id).collect::<Vec<Uuid>>())
     });
-    let own = data.editor().block_id();
+    // Never the one pressed, which opens beside or in place of this one.
+    let shown = create_memo(move || data.editor().block_id());
     let create = move || data.new_view();
-    let read_only = data.read_only;
+    let read_only = create_memo(move || !data.editor().editable().get());
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-            <ForEach value={keys}>|view: Uuid| {
-                let name = create_memo(move || {
-                    data.views.with(|views| {
-                        views.iter().find(|(id, _)| *id == view).map(|(_, name)| name.clone()).unwrap_or_default()
-                    })
-                });
-                let open = move |_: bool| data.open_view(view);
-                view! {
-                    <ToggleButton
-                        label={name}
-                        pressed={Binding::new(view == own, open)}
-                        @test_id={format!("database-view.view.{view}")}
-                    />
-                }
-            }</ForEach>
+            <SegmentedControl
+                label="Views"
+                opens=true
+                options={view! {
+                    <ForEach value={keys}>|view: Uuid| {
+                        let name = create_memo(move || {
+                            data.views.with(|views| {
+                                views.iter().find(|(id, _)| *id == view).map(|(_, name)| name.clone()).unwrap_or_default()
+                            })
+                        });
+                        view! {
+                            <ChoiceItem
+                                value=view
+                                label={name}
+                                @test_id={format!("database-view.view.{view}")}
+                            />
+                        }
+                    }</ForEach>
+                }}
+                selected={Binding::new(shown, move |view: Uuid| data.open_view(view))}
+            />
             <Toolbar>||
                 <Button
                     icon_only=true
@@ -206,7 +296,7 @@ fn NewRow(data: Data, compact: bool) -> NodeId {
         }
         data.new_row(values);
     };
-    let disabled = move || data.read_only.get() || data.title_field.get().is_none();
+    let disabled = move || data.table_read_only.get() || data.title_field.get().is_none();
     match compact {
         true => view! {
             <Button

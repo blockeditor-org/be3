@@ -14,14 +14,22 @@ fn a_board_is_dragged_from_beside_a_bar_the_host_draws_over_it() {
     let before = editor.rect_of("game.tile.0.0");
     assert!(before.left() >= 80.0, "{before:?} is clear of the bar");
 
-    let from = editor.rect_of("game.tile.4.6").center();
-    let to = editor.rect_of("game.tile.4.4").center();
-    editor.drag(from, to);
+    let beside = pos2(30.0, clear.center().y);
+    let by = Vec2::new(40.0, 30.0);
+    editor.drag_along(&[beside, beside + by]);
+    let moved = editor.rect_of("game.tile.0.0").min - before.min;
+    assert!(
+        (moved - by).length() < 1.5,
+        "the board goes with the pointer, by {moved:?}"
+    );
+
+    editor.zoom("game.tile.4.4", 2.0);
+    editor.settle();
+    let at = editor.rect_of("game.tile.4.4");
+    assert!((at.width() / before.width() - 2.0).abs() < 0.1, "{at:?}");
+    editor.drag(editor.rect_of("game.tile.4.6").center(), at.center());
     editor.settle();
     assert_eq!(editor.label("game.history.0.0"), "e4");
-
-    assert_eq!(editor.pan_drags(), 0);
-    let beside = pos2(30.0, clear.center().y);
-    editor.drag_along(&[beside, beside + Vec2::new(40.0, 30.0)]);
-    assert_eq!(editor.pan_drags(), 1, "the board goes with the pointer");
+    let still = editor.rect_of("game.tile.4.4");
+    assert_eq!(still, at, "a piece carried moves no board");
 }

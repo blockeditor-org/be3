@@ -1,3 +1,4 @@
+use be_sdk_beui::be_block_content::{Misread, unread};
 use be_type_database::database_schema::{ChoiceColor, ChoiceIcon, DatabaseEnumOption};
 use beui::Align;
 use beui::TextAlign;
@@ -12,9 +13,9 @@ use beui::styled::theme::ThemeKind;
 use beui::styled::*;
 use beui::{Color, Color32, ColorDefinitions, ColorVar, NodeId, SchemeColors};
 
-pub fn choice_glyph(icon: ChoiceIcon) -> Option<Glyph> {
+pub fn choice_glyph(icon: &ChoiceIcon) -> Option<Glyph> {
     Some(match icon {
-        ChoiceIcon::None => return None,
+        ChoiceIcon::None | ChoiceIcon::Later(_) => return None,
         ChoiceIcon::Backlog => ICON_CIRCLE_ELLIPSIS,
         ChoiceIcon::Todo => ICON_CIRCLE,
         ChoiceIcon::Started => ICON_CIRCLE_DOT_DASHED,
@@ -30,7 +31,7 @@ pub fn choice_glyph(icon: ChoiceIcon) -> Option<Glyph> {
     })
 }
 
-pub fn choice_icon_label(icon: ChoiceIcon) -> &'static str {
+pub fn choice_icon_label(icon: &ChoiceIcon) -> &'static str {
     match icon {
         ChoiceIcon::None => "No icon",
         ChoiceIcon::Backlog => "Backlog",
@@ -45,10 +46,11 @@ pub fn choice_icon_label(icon: ChoiceIcon) -> &'static str {
         ChoiceIcon::Urgent => "Urgent",
         ChoiceIcon::Flag => "Flag",
         ChoiceIcon::Star => "Star",
+        ChoiceIcon::Later(_) => unread(Misread::Newer),
     }
 }
 
-pub fn choice_color_label(color: ChoiceColor) -> &'static str {
+pub fn choice_color_label(color: &ChoiceColor) -> &'static str {
     match color {
         ChoiceColor::Gray => "Gray",
         ChoiceColor::Blue => "Blue",
@@ -59,14 +61,15 @@ pub fn choice_color_label(color: ChoiceColor) -> &'static str {
         ChoiceColor::Red => "Red",
         ChoiceColor::Pink => "Pink",
         ChoiceColor::Purple => "Purple",
+        ChoiceColor::Later(_) => unread(Misread::Newer),
     }
 }
 
 beui::color_var!(GRAY, BLUE, TEAL, GREEN, YELLOW, ORANGE, RED, PINK, PURPLE);
 
-fn choice_var(color: ChoiceColor) -> ColorVar {
+fn choice_var(color: &ChoiceColor) -> ColorVar {
     match color {
-        ChoiceColor::Gray => GRAY,
+        ChoiceColor::Gray | ChoiceColor::Later(_) => GRAY,
         ChoiceColor::Blue => BLUE,
         ChoiceColor::Teal => TEAL,
         ChoiceColor::Green => GREEN,
@@ -83,8 +86,8 @@ fn choice_definitions(light: ThemeKind, dark: ThemeKind) -> ColorDefinitions {
         .into_iter()
         .map(|color| {
             let colors =
-                SchemeColors::new(choice_literal(color, light), choice_literal(color, dark));
-            (choice_var(color), colors)
+                SchemeColors::new(choice_literal(&color, light), choice_literal(&color, dark));
+            (choice_var(&color), colors)
         })
         .collect()
 }
@@ -98,15 +101,15 @@ pub fn use_choice_colors() -> ChoiceColors {
 }
 
 impl ChoiceColors {
-    pub fn get(self, color: ChoiceColor) -> Color {
+    pub fn get(self, color: &ChoiceColor) -> Color {
         self.0
             .themed(choice_var(color), |kind| choice_literal(color, kind))
     }
 }
 
-fn choice_literal(color: ChoiceColor, kind: ThemeKind) -> Color32 {
+fn choice_literal(color: &ChoiceColor, kind: ThemeKind) -> Color32 {
     let (dark, light) = match color {
-        ChoiceColor::Gray => ((141, 153, 174), (96, 106, 124)),
+        ChoiceColor::Gray | ChoiceColor::Later(_) => ((141, 153, 174), (96, 106, 124)),
         ChoiceColor::Blue => ((108, 140, 255), (37, 99, 235)),
         ChoiceColor::Teal => ((78, 196, 196), (13, 130, 122)),
         ChoiceColor::Green => ((63, 182, 139), (22, 128, 74)),
@@ -126,25 +129,25 @@ fn choice_literal(color: ChoiceColor, kind: ThemeKind) -> Color32 {
 #[component]
 pub fn ChoiceMark(
     option: Prop<Option<DatabaseEnumOption>>,
-    #[prop(default = TextSize::Base)] size: TextSize,
+    #[prop(default = TextSize::Body)] size: TextSize,
 ) -> NodeId {
     let colors = use_choice_colors();
     let option = option.memo();
     let dot_color = create_memo(move || {
         option.with(|option| match option {
-            Some(option) => ColorRole::Custom(colors.get(option.color)),
+            Some(option) => ColorRole::Custom(colors.get(&option.color)),
             None => ColorRole::TextMuted,
         })
     });
     let color = create_memo(move || {
         option.with(|option| match option {
-            Some(option) => TextColor::Custom(colors.get(option.color)),
+            Some(option) => TextColor::Custom(colors.get(&option.color)),
             None => TextColor::Muted,
         })
     });
     let glyph = create_memo(move || {
         option.with(|option| match option {
-            Some(option) => choice_glyph(option.icon),
+            Some(option) => choice_glyph(&option.icon),
             None => Some(ICON_CIRCLE),
         })
     });

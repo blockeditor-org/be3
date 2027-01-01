@@ -1,3 +1,4 @@
+use be_host_stack::invite_link;
 use be_wasm_password::Password;
 use be_wasm_stack_api::CoreCommand;
 
@@ -18,14 +19,14 @@ fn a_link_the_host_was_opened_at_opens_as_its_address_names() {
         stack.core_command(CoreCommand::OpenLink(Password::from(address.to_owned())));
     };
 
-    open(&mut stack, "https://example.com/#invite/not-a-code");
-    assert!(
-        stack.organization_error.is_some(),
-        "an invitation's opens at once, saying why this one is no invitation"
-    );
+    let code = be_block_keys::InviteCode::generate();
+    let at = "https://example.com";
 
-    open(&mut stack, "https://example.com/#contact/waits");
-    open(&mut stack, "https://example.com/#share/waits");
+    open(&mut stack, &invite_link::link(at, &code));
+    assert!(stack.joining.is_some(), "an invitation's opens at once");
+
+    open(&mut stack, &invite_link::contact_link(at, &code));
+    open(&mut stack, &invite_link::share_link(at, &code));
     assert!(
         !stack.contacts.open && !stack.share_links.open,
         "a contact's and a share's wait for the organization open"

@@ -74,9 +74,6 @@ tilt, which leans the eye with the device, is not part of this plan.
   page. What tells such glass from its page is a cool blue (`COOL`), as a face cannot be much brighter than a page
   that is nearly white, and, where it hangs over the page, an outline (`OUTLINE`). A window's frame has none: it would be a border. Over a picture the absorption is to be the full 1.34 with no outline: the materials hold both, and the
   window says whether there is a picture behind.
-- A field, tile or button lying on a `Panel` is to be filled with `ColorRole::OnPanel`, which is see-through so the
-  colour behind the panel reaches it too: white at 8% in dark themes and 42% in light ones, hovered 17% and 63%, and the
-  ordinary control colour in E-paper. It is the same with glass on or off.
 - `Card` is still a plain `Frame`. It chooses a `Material` in step 10.
 
 ### The desktop's bars and popovers
@@ -133,9 +130,8 @@ From the code; none of it has been run.
   1,170 by 140 of them, took 35 to 65 ms of lavapipe a frame, so one of 430 by 48 points at 2 should take about half that. A band beside its page has only
   what lies behind the window under it, which moves with the window alone. The pictures glass needs are the window's, whatever number of bars it has.
 - **An editor placed in another's page** draws its bars in the page's surface, and there the offer does not reach. To have a
-  view, its bar would be asked for as a joined dock's is, but cut to its card, under what its placer puts over that and moved with the
-  placer's camera, for every such editor on a canvas: a surface each and new rules for where it lies. Not worth it: a bar shows only
-  on the editor being edited, which can be opened in a tab.
+  view, its bar would be asked for as a joined dock's is, but cut to its card, under what its placer puts over that:
+  a surface each and new rules for where it lies. Not worth it: such an editor can be opened in a tab.
 
 ### Glass inside a page
 
@@ -152,7 +148,7 @@ and its lists of files are never glass.
   at a phone's 390 by 844 at 3 the frame takes at most 1.5 times what it takes with them solid, and a card nothing moved in costs nothing. A card over a plain
   colour can be drawn without a copy or frost: only its rim of bevel and side is traced, and the rest filled.
 - **What lies in it.** Tracks, fields and lines are filled with colours made for a solid card, and some are the very colour of a dark
-  glass one. They need `OnPanel` (What the materials lack).
+  glass one. They are to be seen through there, as on a panel (`ColorRole::resolve_fill`).
 - **Only the paint changes.** The same rects and radii with glass off.
 
 be-lib-glass must also run in a wasm guest on be3:gpu, since Space will be one.
@@ -163,11 +159,12 @@ On the desktop, glass over a plain colour shows little. The app window and the p
 (`DisplaySettings`, so it is chosen for every device or for one, as the theme is). It is picked with the
 block picker, and an image file imported there becomes a block as anywhere else.
 
-The desktop app shows the block as a child: passive, without a frame, taking no presses, its place
-covering the display at the proportions the child says it wants, cut off at the display's edges. So
-the image app decodes and draws it, and neither the desktop app nor be-root reads an image block. It
-is placed as a live child, not `ChildMode::Preview`, whose picture its placer draws in its own
-surface. Each further display's view places its own.
+The desktop app shows the block as a child, its place covering the display at the proportions the
+child says it wants, cut off at the display's edges. So the image app decodes and draws it, and
+neither the desktop app nor be-root reads an image block. It is neither placed `ChildMode::Live`,
+which would give it a frame and the presses, nor `ChildMode::Preview`, whose picture its placer
+draws in its own surface: `Behind`, below, is what says it is shown as its preview view in a layer
+of its own, hit nowhere. Each further display's view places its own.
 
 It cannot lie where children do. A view's glass is under its children, so the wallpaper would cover
 the bar's glass. `ChildLayer` gets a third value, `Behind`: under its placer's glass, and under
@@ -190,15 +187,16 @@ GPU; what they say is how much more there is to draw.
 | a tab's menu opened or closed at 4K | 70 ms | 485 ms |
 | a small window dragged at 4K | 91 ms | 890 ms |
 
-A phone's sheet of glass and the same sheet solid (`app-glass`, the time of 40 steps of a finger):
+A phone's sheet and bar of glass and the same solid (`app-glass`, the time of 40 steps of a finger):
 
 | | off | on |
 |---|---|---|
-| its list scrolled | 680 ms | 540 ms |
-| itself moved between its stops | 710 ms | 1,890 ms |
+| its list scrolled | 480 ms | 420 ms |
+| itself moved between its stops | 660 ms | 1,830 ms |
+| a page going back under the phone's bar | 460 ms | 770 ms |
 
-What lies under the topmost glass is kept (`Kept` in `src/root/window/glass.rs`), without which these were 3.7 and 3.5 times the solid
-sheet's. Nearly all that is left of the moved sheet is its glass, which looks different in each frame.
+What lies under the topmost glass is kept (`Kept` in `src/root/window/glass.rs`), without which the sheet's two were 3.7 and 3.5 times
+the solid sheet's. Nearly all that is left of the moved sheet is its glass, which looks different in each frame.
 
 The glass of a second bar costs far less than the first's: a page scrolled under a phone's bar and its own bar of tools takes 390 ms
 with glass off, 640 with the phone's bar of glass and 670 to 710 with both.
@@ -228,10 +226,6 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
 
 ## Steps
 
-1. **What lies on a panel.** `ColorRole::OnPanel` (What the materials lack), chosen by what is on a `Panel` itself and not by each
-   place it is used, with `held` and `provide_on_glass` gone where it takes their place. Done when: paintings of a popover of fields,
-   tiles and buttons, one of them dangerous, in every theme, the same with glass on or off but for the glass. Depends on: none. Crates:
-   beui-types, beui-components-styled.
 2. **The desktop's bars.** Laid out as above and made of materials. Done when: paintings of the desktop with its bars in
    every theme. Depends on: none. Crates: be-app-desktop, beui-dock, beui-dock-host.
 3. **Wallpaper.** `ChildLayer::Behind`, the display setting naming an image block with its row in the
@@ -250,7 +244,7 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
    user looks at pictures of both in every theme; a host test at a
    phone's size finds the format bar's panes over the page and a sheet's over both; lavapipe images of a page scrolled under both bars and
    under a sheet in the light, dark and OLED themes; and the Android build compiles with it. Record here, from lavapipe, a frame of a sheet
-   raised over a page and of what it holds scrolled, against the same with glass off. What lies on them (fields, tiles, chosen rows) gets its colours in step 1. A dock's dialogs with a title bar
+   raised over a page and of what it holds scrolled, against the same with glass off. A dock's dialogs with a title bar
    are windows and stay solid for now. Depends on:
    none. Crates: beui-components-styled, be-sdk-root, be-host.
 7. **Glass in Space.** The host composites an offscreen window with its lowest glass layer left out and hands back
@@ -280,7 +274,7 @@ Its pictures take 31 MB on the phone and 85 MB at 4K, and nothing where glass is
 10. **Glass cards.** As "Glass inside a page" has it. Done when: lavapipe
    images of Settings on a phone and a page of cards on the desktop, in every theme with glass; a test finds the same rects with glass off, a card
    in a card and a card over a picture solid; the scroll of 30 cards is measured, within its bound, and recorded here. The user picks from
-   pictures before any of it is built. Depends on: step 1. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
+   pictures before any of it is built. Depends on: none. Crates: beui-components-styled, beui-core, be-sdk-root, be-lib-glass, be-host.
 11. **Bars in wide windows.** As "Bars in wide windows" has it, first floated and popped-out ones, then bands: `DockBarSurface` made of
    materials in every `DockMode`, and `DockBarBandFace` a `Seam`. Done when: a test in beui-dock-host's tests in beui-host finds a hosted bar's panes in a tiled dock,
    floated, in a band and popped out, and none in a dock that joins none; paintings of each with glass off;

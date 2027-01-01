@@ -1,5 +1,5 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{BlockParent, ChildContent, NamedBlock, Search, SearchResults};
+use be_sdk_beui::{BlockParent, ChildContent, NamedBlock, SearchResults};
 
 use super::*;
 
@@ -13,7 +13,7 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
         ["Sheet", "Sketch"].map(|name| be_sdk_beui::TemplateDescriptor {
             template: name.to_lowercase(),
             name: name.to_owned(),
-            category: be_sdk_beui::TemplateCategory::Regular,
+            common: None,
             ..note.clone()
         }),
     );
@@ -21,11 +21,7 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
     let mut fixture = picking(&fixture, filter(), BlockParent::Root);
     fixture.settle();
     fixture.host.set_search(
-        Search {
-            text: "s".to_owned(),
-            within: None,
-            types: Vec::new(),
-        },
+        typing("s"),
         SearchResults {
             names: vec![NamedBlock {
                 block_id: Uuid::new_v4(),
@@ -33,14 +29,19 @@ fn a_kind_of_block_typed_in_the_picker_is_made_by_enter() {
                 name: "Sonata".to_owned(),
                 parent: Some(BlockParent::Root),
                 folders: Vec::new(),
+                can_edit: true,
             }],
             ..SearchResults::default()
         },
     );
     fixture.test.type_text("s");
     fixture.settle();
+    assert!(fixture.says("Create") && fixture.says("New \u{201c}s\u{201d}"));
     fixture.test.key(Key::ArrowDown, Modifiers::NONE);
     fixture.settle();
+    fixture
+        .test
+        .snapshot("the_one_highlight_among_the_kinds_to_make");
     fixture.test.key(Key::Enter, Modifiers::NONE);
     fixture.settle();
     fixture.settle();

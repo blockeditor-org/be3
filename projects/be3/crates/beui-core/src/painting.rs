@@ -13,9 +13,9 @@ pub use beui_paint_format::{
 use crate::display::Flat;
 use crate::draw::Quad;
 use crate::frame_output::{FrameOutput, WindowOutput};
+use crate::pictured::Pictured;
 use beui_text_layout::GlyphImage;
 use beui_types::Color32;
-use beui_types::Image;
 use beui_types::{Rect, Vec2, pos2};
 
 pub trait Paints {
@@ -258,6 +258,7 @@ impl Converting {
                     holes.push(hole);
                     continue;
                 }
+                let mut rounds = self.rounds.clone();
                 let (clip, content) = match quad {
                     Quad::Rect {
                         rect,
@@ -317,18 +318,22 @@ impl Converting {
                         source,
                         image,
                         tint,
+                        corner_radius,
                         turn,
                         ..
-                    } => (
-                        clip,
-                        Content::Mesh(mesh(
-                            points(rect),
-                            source,
-                            picture(textures, &image)?,
-                            tint.to_array(),
-                            turn_of(turn),
-                        )),
-                    ),
+                    } => {
+                        let (rect, turn) = (points(rect), turn_of(turn));
+                        if corner_radius > 0.0 {
+                            rounds.push(Round {
+                                rect,
+                                radii: [corner_radius / pixels_per_point; 4],
+                                turn,
+                            });
+                        }
+                        let texture = picture(textures, &image)?;
+                        let mesh = mesh(rect, source, texture, tint.to_array(), turn);
+                        (clip, Content::Mesh(mesh))
+                    }
                     Quad::Line {
                         clip,
                         segment,
@@ -357,7 +362,7 @@ impl Converting {
                 primitives.push(Primitive {
                     clip,
                     fade,
-                    rounds: self.rounds.clone(),
+                    rounds,
                     content,
                 });
             }
@@ -574,8 +579,12 @@ fn white(textures: &mut BTreeMap<TextureKey, Pixels>) -> Result<TextureKey, Stri
 
 fn picture(
     textures: &mut BTreeMap<TextureKey, Pixels>,
-    image: &Image,
+    image: &Pictured,
 ) -> Result<TextureKey, String> {
+    let image = match image {
+        Pictured::Image(image) => image,
+        Pictured::Texture(texture) => return Ok(texture.key()),
+    };
     let size = [image.width(), image.height()];
     let pixels: Vec<[u8; 4]> = image
         .pixels()

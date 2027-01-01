@@ -71,10 +71,11 @@ Viewers send `TerminalMessage`s to the client in `Terminal::host` as peer messag
 a viewer that may edit. The host and be-host are replicas of one session, so both need the same
 build of the type module (projects/be3/guides/type_modules.md); `be` carries that build in its executable.
 
-The host connects with a websocket (`connect_live`), unlike the rest of `be`, because the server
-pushes the relayed messages; a network whose proxy refuses websockets cannot run a host. A host
+The host connects with a websocket (`connect_live`), unlike the rest of `be`, so a network whose proxy
+refuses websockets cannot run a host. A host
 that loses the server, or whose edit the server refuses as its account may only view the block,
-keeps the shell and reconnects, backing off to 30 seconds.
+keeps the shell and reconnects, backing off to 30 seconds, or asks again every
+5 minutes while the server is of another build.
 
 A host on a machine trusted less than the person's devices (a boat.dev sandbox, below) signs in
 as a block's agent (projects/be3/guides/tracker.md, A block's agent): an app makes one with

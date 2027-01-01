@@ -1,16 +1,16 @@
 use std::collections::BTreeMap;
 
-use be_sdk_beui::be_block_content::{BlockContent, Misread};
+use be_sdk_beui::be_block_content::{BlockContent, Misread, ObjectId};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::{EditorExt, LiveExt, OpenRequest};
 use be_sdk_database::DatabaseBlockPickRequest;
-use be_sdk_database::{DatabaseValueEditor, RowValues, ValueLabels};
+use be_sdk_database::{DatabaseValueEditor, RowValues, ValueLabels, watch_fields};
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::{CellValue, DatabaseValue};
-use be_type_database::database_schema::DatabaseSchemaContent;
+use be_type_database::database_schema::{DatabaseSchema, DatabaseSchemaContent};
 use uuid::Uuid;
 
 use super::state::{
@@ -61,8 +61,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     let schema = state
         .editor()
         .content_signal::<DatabaseSchemaContent>(schema_id);
-    let fields = schema.project(|schema| schema.root().fields());
-    let fields = create_memo(move || fields.get());
+    let fields = watch_fields(schema.objects(ObjectId::ROOT, DatabaseSchema::FIELDS));
     let named = create_memo(move || {
         state
             .label_of(schema_id)
@@ -175,7 +174,7 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
     let remove_id = format!("{prefix}.remove");
     view! {
         <List spacing=Space::Sm>
-            <Text style=TextStyle::CAPTION>{named}</Text>
+            <Text weight=Weight::Medium>{named}</Text>
             <Show value={partial}>|| {
                 let add_id = add_id.clone(); view! {
                     <List spacing=Space::Sm>
@@ -203,7 +202,6 @@ fn ComponentRow(state: CanvasState, schema_id: Uuid) -> NodeId {
                     on_pick={picked}
                 />
             </Show>
-            <Separator />
         </List>
     }
 }

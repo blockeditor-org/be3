@@ -21,9 +21,9 @@ use crate::declare::{
 };
 use crate::link::{
     DockBodies, DockDeclaration, DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog,
-    DockDeclaredGroup, DockDeclaredHost, DockDeclaredTab, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest, DockWindowPlace, Joined,
-    Registry, use_dock_join,
+    DockDeclaredGroup, DockDeclaredHost, DockDeclaredLifted, DockDeclaredTab, DockHostEvent,
+    DockHostLink, DockHostSlot, DockHosted, DockJoin, DockKeeper, DockKept, DockRequest,
+    DockWindowPlace, Joined, Registry, use_dock_join,
 };
 use crate::styled::DockPanel;
 use beui_components_unstyled::DialogLayout;
@@ -745,6 +745,17 @@ impl AnyDockingLayout {
                 })
                 .collect()
         });
+        let lifted = found.with(|found| {
+            let lifted = found.lifted.iter();
+            lifted
+                .map(|(tab, lifted, parts)| DockDeclaredLifted {
+                    lifted: *lifted,
+                    tab: *tab,
+                    title: parts.title.get(),
+                    icon: parts.icon.get(),
+                })
+                .collect()
+        });
         DockDeclaration {
             spec,
             tabs,
@@ -753,6 +764,7 @@ impl AnyDockingLayout {
             groups,
             hosts,
             closed,
+            lifted,
             arranged: untrack(|| self.arranged()),
         }
     }
@@ -826,7 +838,7 @@ impl AnyDockingLayout {
         spec: &DockSpec,
         dialogs: &[(TabId, TabId)],
         hosts: &[TabId],
-        closed: &[TabId],
+        unopened: &[TabId],
     ) {
         let mut kept: HashSet<TabId> = spec.tabs().into_iter().collect();
         kept.extend(
@@ -845,7 +857,7 @@ impl AnyDockingLayout {
                 .iter()
                 .flat_map(|bar| std::iter::once(bar.bar).chain(bar.owner)),
         );
-        kept.extend(closed.iter().copied());
+        kept.extend(unopened.iter().copied());
         self.retain_keys(&kept);
         self.inner()
             .registry
@@ -914,16 +926,14 @@ impl AnyDockingLayout {
         spec.bars
             .iter()
             .filter_map(|bar| {
-                let (key, like, shown) = match found.bars.get(&bar.bar) {
-                    Some((key, like, (chrome, _))) => {
-                        (key.clone(), *like, !chrome || found.chrome_shown)
-                    }
+                let (key, like) = match found.bars.get(&bar.bar) {
+                    Some((key, like, _)) => (key.clone(), *like),
                     None => {
                         let (joined, held) = found.foreign.get(&bar.bar)?;
                         let declaration = joined.declaration.borrow();
                         let declared = declaration.as_ref()?.bar(*held)?;
                         let (host, _) = inner.registry.foreign.borrow().inner(bar.bar)?;
-                        (self.path(host, &declared.key)?, None, declared.shown)
+                        (self.path(host, &declared.key)?, None)
                     }
                 };
                 let owner = match bar.owner {
@@ -937,7 +947,6 @@ impl AnyDockingLayout {
                     placement: bar.placement,
                     display: bar.home.clone(),
                     like,
-                    shown,
                 })
             })
             .collect()
@@ -1053,13 +1062,15 @@ impl AnyDockingLayout {
             if let NodeKind::Closed { id, closed } = &node.kind {
                 found.closed.push((self.mint(id), *closed));
             }
+            if let NodeKind::Lifted { id, lifted, parts } = &node.kind {
+                found.lifted.push((self.mint(id), *lifted, *parts));
+            }
             if let NodeKind::Bar {
                 id,
                 parent,
                 placement,
                 display,
                 like,
-                chrome,
                 content,
             } = &node.kind
             {
@@ -1072,7 +1083,7 @@ impl AnyDockingLayout {
                 let like = like.as_ref().map(|like| self.mint(like));
                 found
                     .bars
-                    .insert(bar, (id.key().to_owned(), like, (*chrome, *content)));
+                    .insert(bar, (id.key().to_owned(), like, *content));
                 found.spec_bars.push(DockSpecBar {
                     bar,
                     owner,
@@ -1097,7 +1108,10 @@ impl AnyDockingLayout {
                     hidden: *hidden,
                     root: self.root(children, key, found),
                 }),
-                NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
+                NodeKind::Dialog { .. }
+                | NodeKind::Bar { .. }
+                | NodeKind::Closed { .. }
+                | NodeKind::Lifted { .. } => {}
                 _ if spec.main.is_none() => spec.main = self.node(node, &place.to_string(), found),
                 _ => {}
             }
@@ -1176,6 +1190,7 @@ impl AnyDockingLayout {
                         | NodeKind::Dialog { .. }
                         | NodeKind::Bar { .. }
                         | NodeKind::Closed { .. }
+                        | NodeKind::Lifted { .. }
                 )
             })
             .find_map(|(place, node)| self.node(node, &format!("{parent}.{place}"), found))
@@ -1230,14 +1245,11 @@ impl AnyDockingLayout {
                 locked,
                 bare,
                 stage,
-                chrome,
                 hide_empty_bar,
+                first_page_of,
                 empty,
                 entries,
             } => {
-                if *chrome && !found.chrome_shown {
-                    return None;
-                }
                 let key = key.get(
                     &mut found.held_keys,
                     || match stage {
@@ -1246,6 +1258,13 @@ impl AnyDockingLayout {
                     },
                     stepped,
                 );
+                if first_page_of.is_some() {
+                    let held = found.first_page.replace(key.clone());
+                    assert!(
+                        held.is_none(),
+                        "the panes {held:?} and {key:?} of a dock are both the first page of a tab"
+                    );
+                }
                 if empty.is_some() {
                     found.panes.insert(key.clone(), Rc::clone(node));
                 }
@@ -1284,12 +1303,14 @@ impl AnyDockingLayout {
                     keep: empty.is_some() || *bare,
                     bare: *bare,
                     hide_empty_bar: *hide_empty_bar,
+                    first_page_of: first_page_of.as_ref().map(|of| self.mint(of)),
                 }))
             }
             NodeKind::Window { .. }
             | NodeKind::Dialog { .. }
             | NodeKind::Bar { .. }
-            | NodeKind::Closed { .. } => None,
+            | NodeKind::Closed { .. }
+            | NodeKind::Lifted { .. } => None,
         }
     }
 
@@ -1490,6 +1511,7 @@ impl AnyDockingLayout {
                     key: format!("{prefix}{}", pane.key),
                     entries,
                     area: pane.area.as_ref().map(|area| format!("{prefix}{area}")),
+                    first_page_of: pane.first_page_of.map(|of| self.mint_foreign(host, of)),
                     ..pane.clone()
                 })
             }
@@ -1506,11 +1528,11 @@ struct Found {
     groups: HashMap<String, Rc<DockEntry>>,
     dialogs: Vec<(TabId, TabId)>,
     parts: HashMap<TabId, DialogParts>,
-    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`), and its content and
-    /// whether that goes with the frame's chrome.
-    bars: HashMap<TabId, (String, Option<TabId>, (bool, BuildFn<NodeId>))>,
+    /// Each bar's key, the one it starts out as (`DockDeclaredBar::like`), and its content.
+    bars: HashMap<TabId, (String, Option<TabId>, BuildFn<NodeId>)>,
     spec_bars: Vec<DockSpecBar>,
     closed: Vec<(TabId, ClosedParts)>,
+    lifted: Vec<(TabId, u64, ClosedParts)>,
     see_through: Vec<TabId>,
     side_panes: BTreeMap<TabId, TabId>,
     opens_in: BTreeMap<TabId, DockOpensIn<TabId>>,
@@ -1518,7 +1540,8 @@ struct Found {
     staged: bool,
     /// The stage's pane and its tab.
     stage: Option<(String, TabId)>,
-    chrome_shown: bool,
+    /// The pane of the first page of a tab.
+    first_page: Option<String>,
     /// The tabs whose bodies are the standard panel, and those that opted out.
     panels: HashSet<TabId>,
     bare: HashSet<TabId>,
@@ -1533,6 +1556,7 @@ impl Default for Found {
             bars: HashMap::default(),
             spec_bars: Vec::new(),
             closed: Vec::new(),
+            lifted: Vec::new(),
             foreign: HashMap::default(),
             hosts: Vec::new(),
             windows: Vec::new(),
@@ -1542,11 +1566,11 @@ impl Default for Found {
             dialogs: Vec::new(),
             parts: HashMap::default(),
             see_through: Vec::new(),
+            first_page: None,
             side_panes: BTreeMap::new(),
             opens_in: BTreeMap::new(),
             staged: false,
             stage: None,
-            chrome_shown: true,
             panels: HashSet::default(),
             bare: HashSet::default(),
             held_keys: HashSet::default(),
@@ -1570,7 +1594,8 @@ fn staged(node: &DockNode) -> bool {
         | NodeKind::Window { .. }
         | NodeKind::Dialog { .. }
         | NodeKind::Bar { .. }
-        | NodeKind::Closed { .. } => false,
+        | NodeKind::Closed { .. }
+        | NodeKind::Lifted { .. } => false,
     }
 }
 
@@ -1602,7 +1627,10 @@ fn hold_keys(node: &DockNode, found: &mut Found) {
             }
         }
         NodeKind::Window { children, .. } => nodes(children, found),
-        NodeKind::Dialog { .. } | NodeKind::Bar { .. } | NodeKind::Closed { .. } => {}
+        NodeKind::Dialog { .. }
+        | NodeKind::Bar { .. }
+        | NodeKind::Closed { .. }
+        | NodeKind::Lifted { .. } => {}
     }
 }
 
@@ -1615,6 +1643,12 @@ fn holds(node: &DockSpecNode, key: &str) -> bool {
 }
 
 impl Found {
+    /// The tabs that open once they are asked for.
+    fn unopened(&self) -> impl Iterator<Item = (TabId, ClosedParts)> {
+        let lifted = self.lifted.iter().map(|(tab, _, parts)| (*tab, *parts));
+        self.closed.iter().copied().chain(lifted)
+    }
+
     fn panel(&self, tab: TabId) -> bool {
         self.panels.contains(&tab) && !self.bare.contains(&tab)
     }
@@ -1636,8 +1670,8 @@ impl Found {
                     unread,
                     on_close,
                     on_add,
+                    may_rename,
                     back_closes,
-                    path,
                     may_fullscreen,
                     may_hide,
                     group,
@@ -1652,8 +1686,8 @@ impl Found {
                     unread: unread.get(),
                     closable: on_close.is_some(),
                     adds: on_add.is_some(),
+                    may_rename: may_rename.get(),
                     back_closes: back_closes.get(),
-                    path: path.get(),
                     group: group.get(),
                     notice: notice.get(),
                     may_fullscreen: may_fullscreen.get(),
@@ -1739,9 +1773,9 @@ impl Found {
         }
     }
 
-    fn on_path(&self, tab: TabId) -> Option<Callback<usize>> {
+    fn on_rename(&self, tab: TabId) -> Option<Callback<String>> {
         match &self.tabs.get(&tab)?.kind {
-            EntryKind::Tab { on_path, .. } => *on_path,
+            EntryKind::Tab { on_rename, .. } => Some(*on_rename),
             EntryKind::Group { .. } => None,
         }
     }
@@ -1769,7 +1803,7 @@ fn place_foreign(
     let registry = Rc::clone(registry);
     let placed = scope.run(|| {
         if let Some(control) = control {
-            provide_context(control);
+            control.provide();
         }
         if let Some(bar) = bar {
             provide_context(bar);
@@ -1787,42 +1821,6 @@ fn place_foreign(
     placed
 }
 
-/// What the frame around a dock does with its chrome, the panes and bars marked `chrome`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DockChrome {
-    Shown,
-    /// Another shows its own in its place for now: the panes go, and the bars don't show but keep
-    /// what is in them, so they are whole again at once.
-    Held,
-    /// The panes go, and the bars are empty.
-    Hidden,
-}
-
-#[derive(Clone, Copy)]
-struct ProvidedChrome(Memo<DockChrome>);
-
-/// Tells the docks below what the frame around them does with their chrome, as an editor's does;
-/// with none told, chrome always shows.
-pub fn provide_dock_chrome(chrome: Memo<DockChrome>) {
-    provide_context(ProvidedChrome(chrome));
-}
-
-/// The body of a bar that goes with the frame's chrome, kept while that is hidden. The bar stays
-/// declared, so it lies where the person moved it once it is back.
-#[component]
-fn ChromeBar(chrome: Memo<DockChrome>, content: BuildFn<NodeId>) -> NodeId {
-    let shown = create_memo(move || chrome.get() != DockChrome::Hidden);
-    view! {
-        <Layers>
-            <KeepAlive>
-                <Show value={shown}>
-                    <Kept>{content.call()}</Kept>
-                </Show>
-            </KeepAlive>
-        </Layers>
-    }
-}
-
 /// `layout` is the caller's handle on the dock, for a caller that reads it, shows tabs by key or
 /// saves it; left out, the dock makes its own. The dock starts focused on `focus`, else on its
 /// stage, else on its first pane.
@@ -1833,7 +1831,6 @@ pub fn Docking(
     children: Children<DockNode>,
 ) -> NodeId {
     let layout = layout.unwrap_or_else(AnyDockingLayout::new);
-    let chrome = use_context::<ProvidedChrome>();
     let nodes = children.into_run();
     let found = create_signal(Rc::new(Found::default()));
     let on_close = Callback::new(move |tab: TabId| {
@@ -1851,13 +1848,8 @@ pub fn Docking(
     });
     let body = RenderFn::new(move |tab: TabId| {
         let bar = |found: &Rc<Found>| found.bars.get(&tab).map(|(.., bar)| *bar);
-        if let Some((goes, content)) = found.with_untracked(bar) {
-            return match chrome.filter(|_| goes) {
-                Some(ProvidedChrome(chrome)) => view! {
-                    <ChromeBar chrome content />
-                },
-                None => content.call(),
-            };
+        if let Some(content) = found.with_untracked(bar) {
+            return content.call();
         }
         if let Some((content, panel)) =
             found.with_untracked(|found| Some((found.content(tab)?, found.panel(tab))))
@@ -1914,17 +1906,14 @@ pub fn Docking(
             changed.track();
         }
         let items = nodes.items();
-        let mut held = Found {
-            chrome_shown: chrome.is_none_or(|chrome| chrome.0.get() == DockChrome::Shown),
-            ..Found::default()
-        };
+        let mut held = Found::default();
         let declared = layout.spec(&items, focus.as_ref(), &mut held);
         let dialogs = held.dialogs.clone();
         let hosts: Vec<TabId> = held.hosts.iter().map(|(host, _, _)| *host).collect();
-        let closed: Vec<TabId> = held.closed.iter().map(|(tab, _)| *tab).collect();
+        let unopened: Vec<TabId> = held.unopened().map(|(tab, _)| tab).collect();
         untrack(|| {
             found.set(Rc::new(held));
-            layout.declared(&declared, &dialogs, &hosts, &closed);
+            layout.declared(&declared, &dialogs, &hosts, &unopened);
             spec.set(Some(declared));
             if laid.lays() {
                 laying.notify();
@@ -1953,21 +1942,21 @@ pub fn Docking(
                 }
             }
         }
-        DockHostEvent::GoTo(tab, place) => {
+        DockHostEvent::Rename(tab, name) => {
             let found = found.get_untracked();
             match found.foreign.get(&tab) {
-                Some((joined, inner)) => joined.tell(DockHostEvent::GoTo(*inner, place)),
+                Some((joined, inner)) => joined.tell(DockHostEvent::Rename(*inner, name)),
                 None => {
-                    if let Some(go) = found.on_path(tab) {
-                        go.call(place);
+                    if let Some(rename) = found.on_rename(tab) {
+                        rename.call(name);
                     }
                 }
             }
         }
-        DockHostEvent::Reopen(tab) => {
+        DockHostEvent::Open(tab) => {
             let open = found.with_untracked(|found| {
-                let mut closed = found.closed.iter();
-                closed
+                let mut unopened = found.unopened();
+                unopened
                     .find(|(held, _)| *held == tab)
                     .map(|(_, held)| held.on_open)
             });

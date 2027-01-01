@@ -1,7 +1,6 @@
-use crate::{
-    Owner,
-    search::{SearchAsk, Searching},
-};
+use be_sdk_api::Search;
+
+use crate::{Owner, search::Searching};
 
 #[test]
 fn an_empty_search_request_is_not_a_change() {
@@ -12,10 +11,10 @@ fn an_empty_search_request_is_not_a_change() {
             "nothing asked, nothing before"
         );
     }
-    let ask = vec![SearchAsk {
+    let ask = vec![Search {
         text: "word".into(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     }];
     assert!(
         search.want(Owner::Host, ask.clone()),

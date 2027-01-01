@@ -49,19 +49,17 @@ fn anchored_report(screen: ScreenId, placement: AnchoredPlacement) -> FrameRepor
     let size = placement.rect.size();
     FrameReport {
         screen,
-        content: None,
+        holds_content: false,
         painted: vec![Rect::from_min_size(Pos2::ZERO, size)],
         floating: vec![Rect::from_min_size(Pos2::ZERO, size)],
         floating_painted: Vec::new(),
         marks: Vec::new(),
         marks_painted: Vec::new(),
-        drawing: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
         description: None,
         anchored: Some(placement),
         scrim: None,
-        laid_view: None,
         backdrop: None,
     }
 }
@@ -136,7 +134,6 @@ mod a_childs_bar_splices_in_and_splits_back_out;
 mod a_childs_dock_splices_in_place_of_its_tab_and_splits_back_out;
 mod a_description_keeps_every_kind_of_node_property;
 mod a_dock_declaration_round_trips_and_names_only_its_own_tabs;
-mod a_frame_childs_bars_splice_in_place_of_its_parents_and_split_back_out;
 mod a_frame_says_which_host_state_it_was_laid_out_against;
 mod a_host_transform_maps_region_points_to_host_coordinates;
 mod a_hosted_state_waiting_for_the_editor_is_replaced_by_the_latest;
@@ -201,8 +198,8 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
         glyph: String::new(),
         closable: true,
         adds: false,
+        may_rename: false,
         back_closes: true,
-        path: Vec::new(),
         unread: 0,
         side_pane_of: None,
         group: None,
@@ -217,6 +214,7 @@ fn declared(path: DockTabPath, key: &str) -> DockTab {
 fn declaration() -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         focus: Some(DockTabPath::own(2)),
         groups: Vec::new(),
         tabs: vec![
@@ -232,6 +230,7 @@ fn declaration() -> DockDeclaration {
 fn child_declaration() -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         focus: None,
         groups: Vec::new(),
         tabs: vec![declared(DockTabPath::own(4), "side-tab")],

@@ -42,7 +42,7 @@ web_program(
     name = "web",
     files = [
         "web/index.html",
-        "//projects/be3/crates/beui-fonts:Inter-Regular.ttf",
+        "//projects/be3/crates/beui-fonts:Inter-Variable.ttf",
         "//projects/be3/crates/beui-fonts:Hack-Regular.ttf",
         "//projects/be3/crates/beui-fonts:NotoEmoji-Regular.ttf",
         "//projects/be3/crates/beui-fonts:lucide.ttf",

@@ -16,7 +16,7 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     let pasted = create_signal::<Vec<(usize, String)>>(Vec::new());
     let document = build_node(move || {
         view! {
-            <Frame width={Size::Custom(300.0)} height={Size::Custom(400.0)}>
+            <Frame width={Size::Custom(420.0)} height={Size::Custom(400.0)}>
                 <Collection
                     item={|key: usize| CollectionItem { label: format!("tile {key}"), ..CollectionItem::default() }}
                     pastes={|key: usize| match key % 2 {
@@ -92,8 +92,8 @@ fn a_grid_moves_by_rows_and_pastes_into_the_focused_tile() {
     );
     assert_eq!(
         open_after(&mut harness, &[Key::PageUp]),
-        0,
-        "and PageUp back to the top row, beneath which it stood"
+        1,
+        "and PageUp back to the top row, in the column the walk began in"
     );
     assert_eq!(open_after(&mut harness, &[Key::End]), 6);
     assert_eq!(open_after(&mut harness, &[Key::Home]), 0);

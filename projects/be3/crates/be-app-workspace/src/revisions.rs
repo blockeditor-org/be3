@@ -59,8 +59,6 @@ pub(crate) struct RevisionHistory {
     order: Memo<Vec<[u8; 32]>>,
     /// The block `rows` are of.
     shown: Signal<Option<Uuid>>,
-    /// The commit of the revision previewed, which only its row and the one before it hear.
-    previewed: Selector<Option<[u8; 32]>>,
     selected: Signal<Option<Selected>>,
     busy: Signal<bool>,
     /// Whether what it is busy with is a restore.
@@ -94,11 +92,12 @@ impl RevisionHistory {
         // None until the host answers, so that what it lists is what the head names.
         let head = create_memo(move || {
             let block = listed.get()?.id;
-            Some((block, editor.history(block).get()?.head))
+            let history = editor.history(block).get()?;
+            Some((block, history.head, history.versions_read))
         });
         let state = store(Requests::default());
         let listing = create_async_memo(move || {
-            let asked = head.get().map(|(block, _)| {
+            let asked = head.get().map(|(block, ..)| {
                 let since = state
                     .value()
                     .taken
@@ -121,7 +120,6 @@ impl RevisionHistory {
         });
         let shown = create_signal(None::<Uuid>);
         let selected = create_signal(None::<Selected>);
-        let previewed = create_selector(move || selected.get().map(|selected| selected.commit));
         // Each page that arrives writes what it changed into the rows.
         create_effect(move || {
             let behind = listing.with(|listed| {
@@ -175,7 +173,6 @@ impl RevisionHistory {
             rows,
             order,
             shown,
-            previewed,
             selected,
             busy: create_signal(false),
             restoring: create_signal(false),
@@ -201,7 +198,7 @@ impl RevisionHistory {
                 return;
             };
             // The rows of a listing before may lack it.
-            let listed = head.get().is_some_and(|(listed, _)| listed == block)
+            let listed = head.get().is_some_and(|(listed, ..)| listed == block)
                 && !listing.pending()
                 && shown.get() == Some(block);
             let found = listed.then(|| {
@@ -325,7 +322,7 @@ impl RevisionHistory {
 }
 
 /// About how tall a revision's row is, which the list estimates the rows it has not built by.
-const REVISION_ROW: Size = Size::Custom(40.0);
+const REVISION_ROW: f32 = 40.0;
 
 /// Empties `rows`: no block's revisions are shown.
 fn clear(
@@ -395,7 +392,33 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
         }
         .to_owned()
     });
-    let revision_row = use_tap_room(REVISION_ROW);
+    // Its name, or else when it was saved, over the rest.
+    let item = move |commit: [u8; 32]| {
+        let Some(entry) = history.rows.try_get(&commit).map(|row| row.get()) else {
+            return CollectionItem::default();
+        };
+        let state = entry.current.then(|| "Current".to_owned());
+        let time = revision_time(entry.time);
+        let mut words = entry.name.into_iter().chain([time]).chain(state);
+        CollectionItem {
+            label: words.next().unwrap_or_default(),
+            description: words.collect::<Vec<_>>().join(" · "),
+            disabled: stale.get(),
+            ..CollectionItem::default()
+        }
+    };
+    // The revision previewed shows by its row's fill.
+    let previewed = create_memo(move || history.selected.get().map(|selected| selected.commit));
+    let choose = move |commit: [u8; 32]| {
+        let Some(revision) = history.rows.try_get(&commit).map(|row| row.get_untracked()) else {
+            return;
+        };
+        history.choose(revision);
+        if workspace.phone().get_untracked() {
+            // Not back to it, which would close the history and with it the preview.
+            workspace.layout().show(&of);
+        }
+    };
     // The listing has its own boundary, so the workspace never waits for it: before the first
     // listing arrives it says so here.
     let fallback = move |pending: Pending| match pending {
@@ -428,48 +451,18 @@ fn RevisionHistoryPanel(history: RevisionHistory, of: TabId) -> NodeId {
                     <Show value={error}>|error: ReadSignal<String>|
                         <ListingFailed history error />
                     </Show>
-                    <VirtualList
-                        value={history.order}
-                        item_size={move || revision_row.get().px()}
-                    >|key: ReadSignal<[u8; 32]>| {
-                        let row = create_memo(move || {
-                            let commit = key.get();
-                            history.rows.try_get(&commit).map(|row| row.get())
-                        });
-                        // Its name, or else when it was saved, over the rest.
-                        let words = create_memo(move || row.with(|row| {
-                            let Some(entry) = row else {
-                                return Default::default();
-                            };
-                            let state = if history.previewed.is_selected(&Some(entry.commit)) {
-                                Some("Preview")
-                            } else {
-                                entry.current.then_some("Current")
-                            };
-                            let state = state.map(str::to_owned);
-                            let time = revision_time(entry.time);
-                            let mut words = (entry.name.iter().cloned()).chain([time]).chain(state);
-                            (words.next().unwrap_or_default(), words.collect::<Vec<_>>().join(" · "))
-                        }));
-                        view! {
-                            <ActionRow
-                                label={move || words.with(|(label, _)| label.clone())}
-                                detail={move || words.with(|(_, detail)| detail.clone())}
-                                disabled={stale}
-                                @test_id={move || format!("workspace.revision.{}", revision_key(&key.get()))}
-                                on_click={move || {
-                                    if let Some(revision) = row.get_untracked() {
-                                        history.choose(revision);
-                                        if workspace.phone().get_untracked() {
-                                            // Not back to it, which would close the history
-                                            // and with it the preview.
-                                            workspace.layout().show(&of);
-                                        }
-                                    }
-                                }}
-                            />
-                        }
-                    }</VirtualList>
+                    <Collection
+                        label="Revision history"
+                        item={item}
+                        current={previewed}
+                        on_open={move |open: CollectionOpen<[u8; 32]>| choose(open.key)}
+                    >||
+                        <CollectionList
+                            keys={history.order}
+                            item_size=REVISION_ROW
+                            entry_test_id={|key: [u8; 32]| format!("workspace.revision.{}", revision_key(&key))}
+                        />
+                    </Collection>
                 </Loading>
             </Section>
         </Page>

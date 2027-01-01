@@ -44,9 +44,7 @@ fn the_menu_key_opens_a_dock_tabs_menu_beneath_the_tab() {
 
     harness.key(Key::ContextMenu, Modifiers::NONE);
     harness.frame(Vec::new());
-    let close =
-        find_text(harness.document(), dock, "Close tab", Match::Exact).expect("the menu is open");
-    harness.click(harness.center(close));
+    harness.click(harness.center(harness.find("dock.tab.close")));
     harness.frame(Vec::new());
     assert!(
         harness.document().find_test_id("dock.tab.2").is_none(),

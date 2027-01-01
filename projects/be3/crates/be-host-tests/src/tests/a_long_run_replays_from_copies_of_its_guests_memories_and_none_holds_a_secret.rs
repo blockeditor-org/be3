@@ -45,14 +45,12 @@ fn a_long_run_replays_from_copies_of_its_guests_memories_and_none_holds_a_secret
         println!("{guest}: {steps} steps");
     }
 
-    files_does(&mut host, "host-menu");
-    host.click("#host.menu.accounts");
-    host.click("Button \"Add account\"");
-    host.click("#account.custom");
+    ways_to_an_account(&mut host);
+    host.click("#welcome.link");
     host.wait("Not recorded: root (a secret)");
-    host.click("#account.gateway");
-    paste(&mut host, "s3cret of the gateway");
-    let holds = holding(&host, "s3cret of the gateway");
+    host.click("#account.link");
+    paste(&mut host, "s3cret of a link");
+    let holds = holding(&host, "s3cret of a link");
     assert_eq!(holds, Vec::<String>::new());
     host.close();
 }

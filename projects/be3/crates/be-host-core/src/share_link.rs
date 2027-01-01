@@ -8,8 +8,10 @@ use be_host_stack::calls::SharePreview;
 use be_host_stack::invite_link::InviteLink;
 use uuid::Uuid;
 
+/// What a link the person opened shares.
+struct Previewed(InviteCode, Result<Option<SharePreview>, String>);
+
 enum Reply {
-    Previewed(InviteCode, Result<Option<SharePreview>, String>),
     /// The share link an invitation carries, read once its contact link made the contact.
     Invited(InviteCode, Result<Option<SharePreview>, String>),
     Opened(Result<SharePreview, String>),
@@ -25,10 +27,19 @@ pub struct ShareLinks {
     /// open (`take_elsewhere`).
     landed: Option<Uuid>,
     /// A link from the address bar, opened once the account is ready.
-    waiting: Option<String>,
+    pub(crate) waiting: Option<String>,
     pub busy: bool,
     pub error: Option<String>,
+    /// Dropped as the dialog closes or another link opens: a late answer greets no one.
+    previews: (Mailbox, Post<Previewed>),
+    /// Kept as the dialog closes: what was opened is the person's all the same.
     replies: (Mailbox, Post<Reply>),
+}
+
+fn previews() -> (Mailbox, Post<Previewed>) {
+    crate::desk().mailbox(|stack: &mut crate::StackState, previewed| {
+        stack.share_links.previewed(previewed);
+    })
 }
 
 impl Default for ShareLinks {
@@ -41,6 +52,7 @@ impl Default for ShareLinks {
             waiting: None,
             busy: false,
             error: None,
+            previews: previews(),
             replies: crate::desk().mailbox(|stack: &mut crate::StackState, reply| {
                 stack.share_links.replied(reply);
             }),
@@ -56,14 +68,23 @@ impl ShareLinks {
         self.error = None;
     }
 
-    /// Closes the dialog, keeping a link from the address bar not yet opened, and the mailbox.
+    /// Closes the dialog. A link from the address bar not yet opened stays, and so do what an
+    /// invitation shares and what was accepted, whose answers are on their way.
     pub fn close(&mut self) {
         self.open = false;
         self.offered = None;
         self.opened = None;
-        self.landed = None;
         self.busy = false;
         self.error = None;
+        self.previews = previews();
+    }
+
+    /// Lets go of all that is the account's, as another opens: a link that waits stays.
+    pub fn leave_account(&mut self) {
+        *self = Self {
+            waiting: self.waiting.take(),
+            ..Self::default()
+        };
     }
 
     /// Holds the link the host was opened at (`StackState::open_address`) until the
@@ -102,13 +123,14 @@ impl ShareLinks {
             ));
             return;
         }
-        let post = self.replies.1.clone();
+        self.previews = previews();
+        let post = self.previews.1.clone();
         let code = link.code.clone();
         self.busy = true;
         self.error = None;
         let previewed = be_host_stack::calls::preview_share_link(link.code);
         be_host_stack::spawn_request(async move {
-            post.send(Reply::Previewed(code, previewed.await));
+            post.send(Previewed(code, previewed.await));
         });
     }
 
@@ -144,13 +166,19 @@ impl ShareLinks {
         self.landed.take().filter(|landed| Some(*landed) != current)
     }
 
-    fn replied(&mut self, reply: Reply) {
+    fn previewed(&mut self, Previewed(code, preview): Previewed) {
         self.busy = false;
-        match reply {
-            Reply::Previewed(code, Ok(Some(preview))) => self.offered = Some((code, preview)),
-            Reply::Previewed(_, Ok(None)) => {
+        match preview {
+            Ok(Some(preview)) => self.offered = Some((code, preview)),
+            Ok(None) => {
                 self.error = Some("That link does not exist, or was revoked.".to_owned());
             }
+            Err(error) => self.error = Some(error),
+        }
+    }
+
+    fn replied(&mut self, reply: Reply) {
+        match reply {
             Reply::Invited(code, Ok(Some(preview))) => {
                 self.open = true;
                 self.opened = None;
@@ -162,11 +190,19 @@ impl ShareLinks {
                 self.open = true;
                 self.error = Some(error);
             }
-            Reply::Opened(Ok(opened)) => {
-                self.landed = Some(opened.organization);
-                self.opened = Some(opened);
+            Reply::Opened(opened) => {
+                if self.open {
+                    self.busy = false;
+                }
+                match opened {
+                    Ok(opened) => {
+                        self.landed = Some(opened.organization);
+                        self.opened = Some(opened).filter(|_| self.open);
+                    }
+                    Err(error) if self.open => self.error = Some(error),
+                    Err(error) => be_host_base::notices::refuse(error),
+                }
             }
-            Reply::Previewed(_, Err(error)) | Reply::Opened(Err(error)) => self.error = Some(error),
         }
     }
 }
@@ -194,3 +230,6 @@ impl ShareLinks {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

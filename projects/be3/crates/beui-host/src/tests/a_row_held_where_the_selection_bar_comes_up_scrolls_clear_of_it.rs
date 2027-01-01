@@ -6,6 +6,7 @@ use crate::unstyled::CollectionItem;
 #[test]
 fn a_row_held_where_the_selection_bar_comes_up_scrolls_clear_of_it() {
     let _root = crate::reactive::RootScope::new();
+    let selected = create_signal(Vec::<usize>::new());
     let document = build_node(move || {
         view! {
             <Collection
@@ -13,7 +14,8 @@ fn a_row_held_where_the_selection_bar_comes_up_scrolls_clear_of_it() {
                     label: format!("item {key}"),
                     ..CollectionItem::default()
                 }}
-                on_select={|_: Vec<usize>| {}}
+                selected={create_memo(move || selected.get())}
+                on_select={selected}
             >||
                 <Scroll>
                     <CollectionList

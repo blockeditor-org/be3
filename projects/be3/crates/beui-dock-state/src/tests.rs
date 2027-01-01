@@ -11,12 +11,15 @@ mod a_dock_joining_through_an_emptied_pane_of_a_group_lands_in_that_pane;
 mod a_document_a_link_opens_goes_beside_one_with_a_dock_of_its_own;
 mod a_document_a_link_opens_is_added_to_the_tab_of_the_one_it_was_in;
 mod a_document_added_to_a_tab_by_who_lays_the_dock_out_is_shown_by_who_shows_it;
+mod a_document_closed_beside_another_of_its_tab_leaves_that_tab_shown;
 mod a_document_open_before_a_link_to_it_stays_open_going_back;
 mod a_document_opened_beside_a_tab_of_several_is_a_tab_of_its_own;
 mod a_document_put_on_a_half_shows_together_with_the_one_shown;
 mod a_document_whose_dock_is_joined_groups_as_any_other;
 mod a_document_whose_opener_was_closed_or_that_was_moved_beside_it_still_goes_back;
 mod a_drop_beside_a_tabs_only_document_splits_inside_the_tab;
+mod a_first_page_is_the_bottom_of_its_tab_only_where_one_tab_shows_at_a_time;
+mod a_first_page_leaves_what_it_stands_beside_room_and_keeps_its_width;
 mod a_fixed_half_keeps_its_width_when_the_dock_resizes;
 mod a_fullscreen_tab_closed_and_opened_again_comes_back_in_its_pane;
 mod a_group_cannot_be_dropped_inside_itself;
@@ -65,11 +68,14 @@ mod a_split_follows_the_code_until_the_user_moves_it;
 mod a_split_leaves_each_pane_room_for_its_tab_bar;
 mod a_stage_stands_in_for_the_tab_of_every_joined_dock_around_it;
 mod a_subtree_names_where_its_moved_out_tabs_went_and_grafting_puts_them_back;
+mod a_switcher_lists_a_tab_and_its_first_page_as_one;
 mod a_tab_a_kept_layout_lacks_stays_behind_the_one_shown;
 mod a_tab_alone_in_its_pane_keeps_its_documents;
 mod a_tab_beside_a_document_opens_in_a_side_pane_of_its_tab;
+mod a_tab_closed_from_beside_a_first_page_shows_the_one_shown_before_it;
 mod a_tab_closed_is_put_back_with_its_documents_and_splits;
 mod a_tab_closed_outside_its_area_comes_back_in_it;
+mod a_tab_closed_shows_the_topmost_of_the_pages_behind_it;
 mod a_tab_closed_while_switching_leaves_the_switch;
 mod a_tab_declared_in_a_window_that_is_not_open_opens_the_window;
 mod a_tab_declared_later_in_a_locked_pane_is_locked_to_its_area;
@@ -81,6 +87,8 @@ mod a_tab_never_holds_another_tab;
 mod a_tab_of_an_unlocked_area_lands_where_it_is_dropped_and_is_held_where_it_locks;
 mod a_tab_opened_beside_a_joined_dock_just_restored_is_shown;
 mod a_tab_shown_another_way_starts_a_new_walk;
+mod a_tab_shows_on_as_the_dock_joined_in_it_goes_and_comes_back;
+mod a_tab_that_opens_where_it_was_dropped_lands_there_as_if_never_elsewhere;
 mod a_tab_whose_pane_is_gone_joins_the_nearest_open_tab;
 mod a_tab_with_no_open_neighbour_floats_in_a_window;
 mod a_window_declared_hidden_opens_hidden_and_unfocused_until_shown;
@@ -104,6 +112,7 @@ mod going_back_leaves_the_whole_document_a_tab_is_in_unless_it_stays_there;
 mod in_its_pane_a_page_goes_back_to_what_opened_it_unless_that_shows_beside;
 mod next_tab_walks_the_panes_split_beside_but_not_another_area;
 mod next_tab_walks_the_tabs_newest_first_until_it_ends;
+mod nothing_is_dropped_beside_the_panes_where_a_first_page_stands;
 mod nothing_is_dropped_into_the_pane_of_pages_over_one_another;
 mod opening_what_a_tab_was_opened_from_goes_back_to_it;
 mod pages_and_where_back_goes_from_them_outlast_a_restart;
@@ -132,6 +141,7 @@ fn pane_spec(key: &str) -> DockSpecPane {
         area: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     }
 }
 
@@ -248,6 +258,28 @@ fn sidebar_and_editors(files: &[u64], editors: &[u64]) -> DockSpec {
         locked("files", files),
         locked("editors", editors),
     ))
+}
+
+/// The first page (1) of the tab 2 beside a pane of `tabs`, each of `pages` opened over another.
+fn first_page_beside(tabs: &[u64], pages: &[(u64, u64)]) -> DockSpec {
+    let mut beside = locked("files", &[1]);
+    if let DockSpecNode::Pane(pane) = &mut beside {
+        pane.first_page_of = Some(TabId::new(2));
+    }
+    let mut editors = locked("editors", tabs);
+    if let DockSpecNode::Pane(pane) = &mut editors {
+        pane.keep = true;
+    }
+    DockSpec {
+        main: Some(sized(
+            "workspace",
+            Direction::Horizontal,
+            SplitSize::First(260.0),
+            beside,
+            editors,
+        )),
+        ..laid_over(&[], pages)
+    }
 }
 
 fn leaf_of(state: &DockState, tab: u64) -> LeafId {

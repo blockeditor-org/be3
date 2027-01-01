@@ -6,17 +6,18 @@ use beui_view::types::icons::Glyph;
 use crate::browser;
 use crate::context_menu::TextMenuParts;
 use crate::text_area::{FieldText, text_area_geometry};
-use crate::theme::{field_border, use_theme};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{InputKind, TextAreaGeometry, TextInputHandle, TextRowHandle};
 use beui_view::reactive::NodeId;
 use beui_view::types::icons::{ICON_COPY, ICON_X};
 
 use crate::list::List;
+use crate::material::unavailable;
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
 
 use crate::button::Button;
+use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, provide_on_fill, use_text_room};
 use beui_view::types::TextAlign;
 use beui_view::types::{Align, Direction};
@@ -50,7 +51,7 @@ pub fn TextInput(
     let glyph = glyph.memo();
     let clearable = clearable.memo();
     let copyable = copyable.memo();
-    let named = label.clone();
+    let (named, off) = (label.clone(), disabled.clone());
     let copy_label = create_memo(move || match named.with(String::is_empty) {
         true => "Copy".to_owned(),
         false => format!("Copy {}", named.get()),
@@ -69,8 +70,8 @@ pub fn TextInput(
             select_on_focus
             label
             geometry={field_geometry()}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
+            text={move |row: TextRowHandle| view! {
+                <FieldText row disabled={off.clone()} />
             }}
             on_submit={on_submit}
             on_focus_change={on_focus_change}
@@ -114,75 +115,69 @@ pub(crate) fn TextInputFrame(
     let focused = create_memo(move || focused.get() && keyboard.get());
     let raised = create_memo(move || !plain.get() || focused.get() || hovered.get());
     provide_on_fill(move || raised.get());
-    let theme = use_theme();
-    let border = create_memo(move || {
-        raised.get().then(|| {
-            Border::new(field_border(
-                &theme,
-                disabled.get(),
-                focused.get(),
-                hovered.get(),
-            ))
-        })
+    let fill = create_memo(move || match raised.get() {
+        true => field_fill(disabled.get(), focused.get(), hovered.get()),
+        false => ColorRole::None,
     });
-    let fill = create_memo(move || match (raised.get(), disabled.get()) {
-        (false, _) => ColorRole::None,
-        (true, true) => ColorRole::Surface,
-        (true, false) => ColorRole::Control,
-    });
+    let (_, strength) = unavailable(disabled, || TextColor::Default);
     view! {
         <Frame
             border={move || focused.get().then_some(Border::FOCUS.offset(Stroke::Focus))}
-            radius=Radius::Md
+            radius=Radius::Control
         >
-            <Frame
-                height={use_text_room(Size::Control)}
-                fill={fill}
-                border={border}
-                radius=Radius::Md
-            >
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <Show value={move || glyph.with(Option::is_some)}>
-                        <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
-                            <Text color=TextColor::Muted align=TextAlign::Center>
-                                <Icon glyph={glyph} />
-                            </Text>
-                        </Frame>
-                    </Show>
-                    <ListItem grow=1.0>{field}</ListItem>
-                    <Show value={move || clearable.get() && !empty.get()}>
-                        <Interactive capture_presses=true press_focus=false>
-                            <AtPlace place=Place::Field>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Clear"
-                                    on_click={clear}
-                                />
-                            </AtPlace>
-                        </Interactive>
-                    </Show>
-                    <Show value={copyable}>
-                        <Interactive capture_presses=true press_focus=false>
-                            <AtPlace place=Place::Field>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_COPY
-                                    label={copy_label}
-                                    on_click={copy}
-                                />
-                            </AtPlace>
-                        </Interactive>
-                    </Show>
-                </List>
+            <Frame height={use_text_room(Size::Control)} fill={fill} radius=Radius::Control>
+                <Frame opacity={strength}>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <Show value={move || glyph.with(Option::is_some)}>
+                            <Frame padding={Padding::ZERO.left(PADDING_HORIZONTAL)}>
+                                <Text color=TextColor::Muted align=TextAlign::Center>
+                                    <Icon glyph={glyph} />
+                                </Text>
+                            </Frame>
+                        </Show>
+                        <ListItem grow=1.0>{field}</ListItem>
+                        <Show value={move || clearable.get() && !empty.get()}>
+                            <Interactive capture_presses=true press_focus=false>
+                                <AtPlace place=Place::Field>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_X
+                                        label="Clear"
+                                        on_click={clear}
+                                    />
+                                </AtPlace>
+                            </Interactive>
+                        </Show>
+                        <Show value={copyable}>
+                            <Interactive capture_presses=true press_focus=false>
+                                <AtPlace place=Place::Field>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_COPY
+                                        label={copy_label}
+                                        on_click={copy}
+                                    />
+                                </AtPlace>
+                            </Interactive>
+                        </Show>
+                    </List>
+                </Frame>
             </Frame>
         </Frame>
     }
 }
 
+/// What a field is filled with. The focus ring is around one that is `focused`.
+pub(crate) fn field_fill(disabled: bool, focused: bool, hovered: bool) -> ColorRole {
+    match hovered && !focused && !disabled {
+        true => ColorRole::State(StateShade::Hover),
+        false => ColorRole::Control,
+    }
+}
+
 /// What a field of one line lays its text out in.
 pub(crate) fn field_geometry() -> Memo<TextAreaGeometry> {
-    text_area_geometry(TextSize::Base, Padding::horizontal(PADDING_HORIZONTAL))
+    text_area_geometry(TextSize::Body, Padding::horizontal(PADDING_HORIZONTAL))
 }
 
 /// The face of a field, with the menu of its text around it, or, where the field is the

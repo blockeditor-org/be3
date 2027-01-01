@@ -33,7 +33,7 @@ fn the_rename_card_from_the_files_reaches_past_them() {
     host.run(&["click", "TreeItem \"Text\"", "right"]);
     host.click("#file-tree.appearance");
     host.wait("#rename.search");
-    host.click("Tab \"Files\"");
+    host.click("#workspace.block");
     host.gone("#rename.search");
     host.close();
 }

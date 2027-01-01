@@ -31,7 +31,7 @@ const ICON_POINTS: f32 = 64.0;
 const PICTURE_SIZE: Size = Size::Xl3;
 const BODY_SPACING: Space = Space::Lg;
 const BUTTON_SPACING: Space = Space::Md;
-const BODY_PADDING: Space = Space::Xl3;
+const BODY_PADDING: Space = Space::Xl2;
 /// How tall a placeholder's list of windows to pick grows before it scrolls.
 const PICK_LIST_LENGTH: Size = Size::Custom(320.0);
 
@@ -1016,7 +1016,7 @@ fn Placeholder(workspace: Workspace, tab: TabId) -> NodeId {
                 <Show
                     value={move || picture.with(Option::is_some)}
                     fallback={|| view! {
-                        <Text size=TextSize::Xl5 color=TextColor::Muted>
+                        <Text size=TextSize::Display color=TextColor::Muted>
                             <Icon glyph=ICON_APP_WINDOW />
                         </Text>
                     }}

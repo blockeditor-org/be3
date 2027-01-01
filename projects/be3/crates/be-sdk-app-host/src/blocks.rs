@@ -12,7 +12,6 @@ use be_sdk_api::BlockParent;
 use be_sdk_api::BlockQuery;
 use be_sdk_api::EditorInstanceId;
 use be_sdk_api::MetadataEntries;
-use be_sdk_api::SearchResults;
 use be_sdk_api::VersionCommand;
 use be_sdk_api::blocks::BlockSubject;
 use be_sdk_api::blocks::BlockValue;
@@ -23,6 +22,7 @@ use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::encode;
+use be_sdk_api::{Search, SearchResults};
 use uuid::Uuid;
 
 /// What a watch an editor holds open follows.
@@ -281,14 +281,8 @@ pub trait BlockStore {
     /// `instance` opened the watch `op` of `subject`, which is in its `EditorBlocks` already.
     fn watch_opened(&mut self, instance: EditorInstanceId, op: OpId, subject: Subject) -> bool;
 
-    /// `instance` opened the search watch `op`, of a text within a block or everywhere, and of the
-    /// names of blocks of some types or of any.
-    fn search_opened(
-        &mut self,
-        instance: EditorInstanceId,
-        op: OpId,
-        _asked: (String, Option<Uuid>, Vec<Uuid>),
-    ) -> bool {
+    /// `instance` opened the search watch `op`.
+    fn search_opened(&mut self, instance: EditorInstanceId, op: OpId, _asked: Search) -> bool {
         self.watch_opened(instance, op, Subject::Search(op))
     }
 
@@ -481,16 +475,11 @@ pub fn call(store: &mut impl BlockStore, instance: EditorInstanceId, mut call: C
                     .is_some_and(|op| store.watch_opened(instance, op, subject)),
             )
         }
-        Call::Search {
-            stream,
-            text,
-            within,
-            types,
-        } => {
+        Call::Search { stream, asked } => {
             let op = stream.op();
             changed(
                 watch(store, instance, op, Subject::Search(op))
-                    .is_some_and(|op| store.search_opened(instance, op, (text, within, types))),
+                    .is_some_and(|op| store.search_opened(instance, op, asked)),
             )
         }
         Call::ShowRequests { stream } => changed(

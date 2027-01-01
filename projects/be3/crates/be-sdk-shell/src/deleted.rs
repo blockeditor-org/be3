@@ -2,14 +2,13 @@ use be_sdk_beui::beui::icons::{ICON_ROTATE_CCW_CLOCK, ICON_TRASH};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::panel::{Deleted, TabInfo};
+use super::panel::Deleted;
+use super::said::Subject;
 use super::workspace::Workspace;
 
 #[component]
-pub(crate) fn DeletedBar(
-    workspace: Workspace,
-    info: ReadSignal<Option<TabInfo>>,
-) -> DynamicSegment<ListItem> {
+pub(crate) fn DeletedBar(workspace: Workspace, said: Subject) -> DynamicSegment<ListItem> {
+    let info = said.info;
     let deleted = create_memo(move || {
         info.with(|info| {
             info.as_ref()
@@ -36,7 +35,12 @@ pub(crate) fn DeletedBar(
     });
     view! {
         <Show value={deleted}>|deleted: ReadSignal<Deleted>|
-            <Banner @test_id={"workspace.deleted"} glyph=ICON_TRASH title="Deleted block" caption>
+            <Banner
+                @test_id={"workspace.deleted"}
+                glyph=ICON_TRASH
+                title={said.titled("Deleted block")}
+                caption
+            >
                 <Button
                     @test_id={"workspace.deleted.restore"}
                     label="Restore"

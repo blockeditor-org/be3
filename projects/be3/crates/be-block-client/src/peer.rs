@@ -78,7 +78,10 @@ pub(crate) const CONTENTS_BLOCKS: usize = if cfg!(test) { 8 } else { 256 };
 
 pub mod account_block;
 mod authorship;
+pub mod carry;
 pub mod forks;
+pub mod former;
+mod gather;
 pub mod hosted;
 mod import;
 pub(crate) mod journal;
@@ -212,6 +215,7 @@ pub struct Write<'a> {
     merging: Option<(Option<CommitId>, CommitId)>,
     bookmark: Option<String>,
     sealed_through: Option<be_block_commit::SealedThrough>,
+    unanswered: Option<be_block_commit::Unanswered>,
     journal: Option<SealsJournal>,
     /// A seal of the session this write merges in, made on a commit it goes over
     /// (`Write::trims_journal_to`).
@@ -267,6 +271,7 @@ impl<'a> Write<'a> {
             merging: None,
             bookmark: None,
             sealed_through: None,
+            unanswered: None,
             journal: None,
             trims: None,
             journaled: false,
@@ -285,6 +290,8 @@ impl<'a> Write<'a> {
         self
     }
 
+    /// Merges `ours` in, which went from `base`. Where `base` is the head it goes on, there is
+    /// nothing to merge: it only keeps `ours` in history, and is kept itself for that (pinned).
     pub fn merging(mut self, base: Option<CommitId>, ours: CommitId) -> Self {
         self.merging = Some((base, ours));
         self
@@ -299,6 +306,12 @@ impl<'a> Write<'a> {
     /// (`Commit::sealed_through`).
     pub fn sealed_through(mut self, sealed: Option<be_block_commit::SealedThrough>) -> Self {
         self.sealed_through = sealed;
+        self
+    }
+
+    /// The commit holds edits the server was sent and never answered (`Commit::unanswered`).
+    pub fn unanswered(mut self, unanswered: Option<be_block_commit::Unanswered>) -> Self {
+        self.unanswered = unanswered;
         self
     }
 
@@ -461,7 +474,7 @@ pub enum Drained {
     },
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Reconciled {
     Done,
     Merge {
@@ -1092,7 +1105,8 @@ impl<S: ObjectStore> Peer<S> {
             reads.forgets += 1;
             reads.answered.clear();
         }
-        over(&connection, self.open_session()).await?;
+        // Boxed, as it is a large future that whoever connects a peer would hold on its stack.
+        over(&connection, Box::pin(self.open_session())).await?;
         *self.connection.lock().unwrap() = connection;
         Ok(())
     }
@@ -1319,16 +1333,16 @@ impl<S: ObjectStore> Peer<S> {
             .set_server(server.account, RecoveryPublic(server.public));
         self.follow_topics().await;
         let pins = self.contact_pins();
-        let (verified, retired) = crate::contacts::contacts_and_retired(
-            &connection,
-            self.account,
-            self.keys.identity(),
-            &pins,
-        )
-        .await?;
+        let read =
+            crate::contacts::read_contacts(&connection, self.account, self.keys.identity(), &pins)
+                .await?;
         // Before any key is read: one a contact sealed to a key this account replaced opens
         // with the secret the account's block keeps of it.
-        self.retire(retired, &verified);
+        self.retire(read.retired, &read.listed);
+        if let Some(former) = read.former {
+            self.adopt_former(former)?;
+        }
+        let verified = read.listed;
         crate::contacts::register_identity(&connection, self.keys.identity()).await?;
         // What this account pinned for the organization, from its block in the personal
         // organization (an agent's from the letter its maker left).
@@ -2514,25 +2528,32 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         parent: BlockParent,
         owner_only: bool,
+        kept: (&KeyBook, &[Uuid]),
     ) -> Result<(Uuid, KeySet, bool), ClientError> {
-        if owner_only {
-            let (scope, mut keys) = self.keys.mint_own_scope(block)?;
-            let (data, more) = self.keys.mint_data(block, scope)?;
-            keys.extend(more);
-            return Ok((data, keys, false));
-        }
-        let (under, unchecked) = match parent {
-            BlockParent::Block(parent) => self.scope_key_making(parent).await?,
-            BlockParent::Root | BlockParent::Detached => {
-                let (scope, keys) = self.keys.mint_scope(block, None)?;
-                let (data, more) = self.keys.mint_data(block, scope)?;
-                let mut keys = keys;
-                keys.extend(more);
-                return Ok((data, keys, false));
-            }
+        let under = match parent {
+            BlockParent::Block(parent) if !owner_only => Some(self.scope_key_making(parent).await?),
+            _ => None,
         };
-        let (data, keys) = self.keys.mint_data(block, under)?;
+        let unchecked = under.is_some_and(|(_, unchecked)| unchecked);
+        let scope = self.scope_made(block, under, owner_only)?;
+        let (data, keys) = self.keys_under(block, scope, kept)?;
         Ok((data, keys, unchecked))
+    }
+
+    /// The keys of `block`, which is made or carried here: the data keys `kept` of a book of this
+    /// device, which its content is sealed under already (`KeyBook::keep_data`), and one made now
+    /// after them, all under the key `scope`, made with the keys beside it. The data key made comes
+    /// with them.
+    fn keys_under(
+        &self,
+        block: Uuid,
+        (scope, mut keys): (Uuid, KeySet),
+        (from, kept): (&KeyBook, &[Uuid]),
+    ) -> Result<(Uuid, KeySet), ClientError> {
+        keys.extend(self.keys.keep_data(from, block, kept, scope)?);
+        let (data, more) = self.keys.mint_data(block, scope)?;
+        keys.extend(more);
+        Ok((data, keys))
     }
 
     pub async fn read_manifest(&self, manifest: &Manifest) -> Result<Vec<u8>, ClientError> {
@@ -2688,7 +2709,11 @@ impl<S: ObjectStore> Peer<S> {
         summary: &BlockSummary,
     ) -> Result<Vec<Uuid>, ClientError> {
         let block = summary.id;
-        match self.local_head(block).or_else(|| self.head_of(summary)) {
+        let head = match self.is_attached() {
+            true => None,
+            false => self.held_head(block),
+        };
+        match head.or_else(|| self.head_of(summary)) {
             Some(head) => {
                 let commit = self.load_head(block, head).await?;
                 self.references_of(block, &commit).await
@@ -2726,6 +2751,52 @@ impl<S: ObjectStore> Peer<S> {
         known.sort_by_key(|summary| summary.id);
         known.dedup_by_key(|summary| summary.id);
         Some((known, all))
+    }
+
+    /// The deleted blocks as this device has them, which no server tells it of: those put nowhere,
+    /// and those the content of their parent names no more, nor does it wait to
+    /// (`be_block_graph::Unplaced`). What lies in a parent whose content cannot be read is where
+    /// its summary says (`refs::lies_in`). Like `backrefs_here`, it reads the head of every block
+    /// with others in it.
+    async fn deleted_here(&self) -> Vec<BlockSummary> {
+        let mut deleted = Vec::new();
+        let mut inside: HashMap<Uuid, Vec<BlockSummary>> = HashMap::new();
+        for summary in self.refs.summaries() {
+            match summary.parent {
+                _ if !summary.access.can_know_exists() => {}
+                Some(BlockParent::Block(parent)) => inside.entry(parent).or_default().push(summary),
+                Some(BlockParent::Detached) => deleted.push(summary),
+                Some(BlockParent::Root) | None => {}
+            }
+        }
+        for (parent, children) in inside {
+            let parent = (self.refs.summary(parent)).filter(|parent| parent.access.can_view());
+            let (named, over) = match &parent {
+                Some(parent) if parent.content_type == be_block_graph::UNFILED_TYPE => continue,
+                Some(parent) => (
+                    self.content_references(parent).await.ok(),
+                    self.head_of(parent),
+                ),
+                None => (None, None),
+            };
+            let named: Option<HashSet<Uuid>> = named.map(|named| named.into_iter().collect());
+            deleted.extend(children.into_iter().filter_map(|child| {
+                let left_out = match &named {
+                    Some(named) => {
+                        !named.contains(&child.id)
+                            && child.unplaced != Some(be_block_graph::Unplaced { over })
+                    }
+                    None => crate::refs::lies_in(Listing::Deleted, &child) == Some(true),
+                };
+                left_out.then_some(BlockSummary {
+                    held: false,
+                    unplaced: None,
+                    ..child
+                })
+            }));
+        }
+        deleted.sort_by_key(|summary| summary.id);
+        deleted
     }
 
     /// The blocks this device holds whose content references `block`: a local account's answer
@@ -2782,6 +2853,20 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<Manifest, ClientError> {
         let key = self.sealing_key(block).await?;
         self.write_content_under(key, content_type, parts).await
+    }
+
+    /// The content of `manifest` as a commit of `block` made now would name it: the same, but for
+    /// the parts sealed under another key, which are sealed again and kept on this device.
+    pub async fn sealed_for(
+        &self,
+        block: Uuid,
+        manifest: Manifest,
+    ) -> Result<Manifest, ClientError> {
+        let parts = manifest
+            .root
+            .map_or_else(|| Part::from(Vec::new()), Part::Reused);
+        self.write_content_kept(block, manifest.content_type, parts)
+            .await
     }
 
     /// `write_content` for a commit headed for the outbox (`prepare_write`): written here and
@@ -3015,12 +3100,15 @@ impl<S: ObjectStore> Peer<S> {
             .or(summary.head)
     }
 
-    /// This device's own commit of `block` while one waits in the outbox.
+    /// This device's own commit of `block` while one waits in the outbox, or something that does
+    /// not read, which may be one.
     fn waiting_head(&self, block: Uuid) -> Option<CommitId> {
-        match self.pending_commits(block).is_empty() {
-            true => None,
-            false => self.local_head(block),
-        }
+        use crate::refs::Op::{Publish, Unread};
+        let waits = self.refs.pending_for(block, |ops| {
+            let mut ours = ops.filter(|(_, op)| matches!(op, Publish(_) | Unread(_)));
+            ours.next().is_some()
+        });
+        waits.then(|| self.local_head(block)).flatten()
     }
 
     /// Whether the server's head of `block`, as this device knows it, has moved on past `head`
@@ -3091,11 +3179,11 @@ impl<S: ObjectStore> Peer<S> {
         let (creation, made) = self
             .creation(block, content_type, parent, metadata, owner_only)
             .await?;
-        // A parent whose creation waits in the outbox is not on the server yet: this one waits
-        // behind it. One whose scope was taken unchecked goes only through the outbox, which
+        // A parent whose creation waits in the outbox, or was set aside, is not on the server: this
+        // one waits behind it, or is set aside with it as the outbox drains. One whose scope was taken unchecked goes only through the outbox, which
         // checks it before sending (`Creation::unchecked`).
         if let BlockParent::Block(above) = parent
-            && (self.refs.creating(above) || creation.unchecked)
+            && (self.uncreated(above) || creation.unchecked)
         {
             return self.create_locally(creation, made);
         }
@@ -3160,7 +3248,9 @@ impl<S: ObjectStore> Peer<S> {
     ) -> Result<(Creation, MadeRoot<'_>), ClientError> {
         // Failing from here on, the root made for it is let go as `made` drops.
         let (root, placement, made) = self.new_log(block, parent).await?;
-        let (key, keys, unchecked) = self.new_keys(block, parent, owner_only).await?;
+        let (key, keys, unchecked) = self
+            .new_keys(block, parent, owner_only, (&self.keys, &[]))
+            .await?;
         let references = bounded(deduplicated(self.resolve(
             block,
             metadata.references(),
@@ -3290,7 +3380,8 @@ impl<S: ObjectStore> Peer<S> {
     /// parent records place it now: walking up from `block`'s log, checked from the root this
     /// device pinned, through each block's last placement, each log checked from the root the
     /// placement under it names, and `above`'s matching the root this device pinned for it. A
-    /// block whose creation waits in the outbox lies where this device's own record placed it.
+    /// block whose creation waits in the outbox or was set aside lies where this device's own record
+    /// placed it.
     /// So a key of `block` is never wrapped under a scope key the server only claims is above it
     /// (projects/be3/guides/blocks/keys.md, "Parent records"). A local account has no server to claim anything.
     pub(crate) async fn signed_below(&self, block: Uuid, above: Uuid) -> Result<(), ClientError> {
@@ -3363,8 +3454,8 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    /// Where the parent record of `block`'s creation, waiting in the outbox, places it: none
-    /// when no creation of it waits (`Some(None)` for one whose record does not read).
+    /// Where the parent record of `block`'s creation, waiting in the outbox or set aside,
+    /// places it: none when there is no such creation (`Some(None)` for one whose record does not read).
     fn pending_placement(&self, block: Uuid) -> Option<Option<be_block_keys::Placement>> {
         Some(placement_in(&self.refs.creation_placement(block)?))
     }
@@ -4029,7 +4120,7 @@ impl<S: ObjectStore> Peer<S> {
             Some(summary) => summary,
             None => self.summary(block).await?,
         };
-        let head = self.local_head(block).or(summary.head);
+        let head = self.held_head(block).or(summary.head);
         // As the server refuses it, rather than for the key this account is not given to seal with.
         if !summary.access.can_edit() {
             return Err(ClientError::Refused(
@@ -4274,6 +4365,25 @@ impl<S: ObjectStore> Peer<S> {
         self.server_summary(block).await
     }
 
+    /// What is said of those of `blocks` that are there for this account, each as `summary` has it,
+    /// the server asked of all at once.
+    pub async fn known_summaries(&self, blocks: &[Uuid]) -> Result<Vec<BlockSummary>, ClientError> {
+        let own = |block: &Uuid| self.local || self.uncreated(*block);
+        let (own, asked): (Vec<Uuid>, Vec<Uuid>) = blocks.iter().partition(|block| own(block));
+        let mut known = match self.read_summaries(&asked).await {
+            Err(error) if error.is_unreachable() => {
+                let held: Option<Vec<_>> =
+                    (asked.iter().map(|block| self.refs.summary(*block))).collect();
+                held.ok_or(error)?
+            }
+            answered => (answered?.into_iter())
+                .map(|summary| self.summary_with_outbox(summary))
+                .collect(),
+        };
+        known.extend(own.iter().filter_map(|block| self.refs.summary(*block)));
+        Ok(known)
+    }
+
     /// What the server says of a block, asked now.
     async fn asked_summary(
         &self,
@@ -4468,6 +4578,7 @@ impl<S: ObjectStore> Peer<S> {
                     known.map(|(blocks, _)| blocks).unwrap_or_default()
                 }
                 Listing::Backrefs(block) => self.backrefs_here(block).await,
+                Listing::Deleted => self.deleted_here().await,
                 _ => self.refs.local_listing(listing),
             };
             blocks.sort_by_key(|summary| summary.id);
@@ -4513,11 +4624,13 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What this device has of `listing`, as `listing` answers it offline, and whether that is
     /// the listing rather than only a part of it: what a block references from the content it
-    /// kept of it, else the listing as it last fetched it, as summaries now place its blocks.
+    /// kept of it and, with no server, the deleted blocks from that of their parents, else the
+    /// listing as it last fetched it, as summaries now place its blocks.
     async fn held_listing(&self, listing: Listing) -> Option<(Listed, bool)> {
         let fetched = self.refs.cached_listing(listing);
         let known = match listing {
             Listing::References(block) => self.references_here(block).await,
+            Listing::Deleted if !self.is_attached() => Some((self.deleted_here().await, false)),
             _ => None,
         };
         let (blocks, whole) = match known {
@@ -4752,24 +4865,13 @@ impl<S: ObjectStore> Peer<S> {
             placed.insert(block, (order, summary));
             order += 1;
         };
-        for block in sent {
+        for block in sent.into_iter().chain(self.refs.placements()) {
             let Some(summary) = self.refs.summary(block) else {
                 continue;
             };
-            let here = match (listing, summary.parent) {
-                (Listing::Children(under), Some(parent)) => under == parent,
-                (Listing::Deleted, Some(parent)) => parent == BlockParent::Detached,
-                _ => continue,
-            };
-            place(block, here.then_some(summary));
-        }
-        for (block, parent) in self.refs.placements() {
-            let here = match listing {
-                Listing::Children(under) => under == parent,
-                Listing::Deleted => parent == BlockParent::Detached,
-                _ => continue,
-            };
-            place(block, here.then(|| self.refs.summary(block)).flatten());
+            if let Some(here) = crate::refs::lies_in(listing, &summary) {
+                place(block, here.then_some(summary));
+            }
         }
         if placed.is_empty() {
             return blocks;
@@ -4818,6 +4920,15 @@ impl<S: ObjectStore> Peer<S> {
     /// manifest tree), as much as the server still has, and answers whether it holds it all
     /// now: whether it loads as a merge's base. One the server pruned may be held nowhere.
     pub async fn try_hold(&self, commit: CommitId) -> Result<bool, ClientError> {
+        self.try_hold_telling(commit, &|_| {}).await
+    }
+
+    /// `try_hold`, which tells `got` the bytes of each object of its content as this device has it.
+    pub(super) async fn try_hold_telling(
+        &self,
+        commit: CommitId,
+        got: &(dyn Fn(u64) + Sync),
+    ) -> Result<bool, ClientError> {
         if !self.try_fetch(commit.hash()).await? {
             return Ok(false);
         }
@@ -4832,10 +4943,13 @@ impl<S: ObjectStore> Peer<S> {
             if missing.is_empty() {
                 return Ok(true);
             }
-            self.try_fetch_all(&missing).await?;
-            for hash in missing {
-                if !vault.store().has(hash)? {
-                    return Ok(false);
+            for some in missing.chunks(transfers::TOLD) {
+                self.try_fetch_all(some).await?;
+                for hash in some {
+                    match vault.store().len(*hash)? {
+                        Some(length) => got(length as u64),
+                        None => return Ok(false),
+                    }
                 }
             }
         }
@@ -4859,6 +4973,12 @@ impl<S: ObjectStore> Peer<S> {
         self.sealed_in(block, commit)?;
         self.compare_commit_head(block, &loaded).await;
         Ok(loaded)
+    }
+
+    /// `commit` where this device has it, and one of `block`'s keys sealed it (`sealed_in`).
+    pub fn held_commit(&self, block: Uuid, commit: CommitId) -> Option<Commit> {
+        let held = self.commits.try_get(commit).ok()??;
+        self.sealed_in(block, commit).ok().map(|()| held)
     }
 
     /// Whether `commit`, held, was sealed under one of `block`'s keys, as this device placed
@@ -4981,12 +5101,14 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The newest head of a block whose content this device holds whole, for reading it
-    /// offline: its own commit, else what the server last said, else what it last read whole. A
-    /// head the server moved to while this device was not reading the block is not held.
+    /// offline: its own commit while that waits in the outbox, else what the server last said, else
+    /// what this device last wrote or read whole. A head the server moved to while this device was
+    /// not reading the block is not held.
     pub fn held_head(&self, block: Uuid) -> Option<CommitId> {
         [
-            self.local_head(block),
+            self.waiting_head(block),
             self.known_remote_head(block),
+            self.local_head(block),
             self.refs.summary(block).and_then(|summary| summary.head),
             self.refs.held(block),
         ]
@@ -5056,15 +5178,13 @@ impl<S: ObjectStore> Peer<S> {
         self.write(block, write.bookmark(label)).await
     }
 
-    fn content_write<'a, C: BlockContent>(
+    pub(crate) fn content_write<'a, C: BlockContent>(
         &self,
         content: &'a C,
         expected: Option<CommitId>,
     ) -> Write<'a> {
-        Write::encoded(C::CONTENT_TYPE, content.parts(), expected).described(
-            content.references_in(self.organization()),
-            derived_metadata(content),
-        )
+        Write::encoded(C::CONTENT_TYPE, content.parts(), expected)
+            .described(content.references(), derived_metadata(content))
     }
 
     /// Seals the write and publishes it, or offline keeps it in the outbox (`Saved::Kept`):
@@ -5100,13 +5220,7 @@ impl<S: ObjectStore> Peer<S> {
             Content::Encoded(content_type, parts) => {
                 self.write_content_kept(block, content_type, parts).await?
             }
-            Content::Written(manifest) => {
-                let parts = manifest
-                    .root
-                    .map_or_else(|| Part::from(Vec::new()), Part::Reused);
-                self.write_content_kept(block, manifest.content_type, parts)
-                    .await?
-            }
+            Content::Written(manifest) => self.sealed_for(block, manifest).await?,
         };
         let mut parents = Vec::new();
         if let Some((base, ours)) = write.merging {
@@ -5164,7 +5278,12 @@ impl<S: ObjectStore> Peer<S> {
             .with_parent(write.expected)
             .with_references(write.references)
             .with_metadata(metadata.encode())
-            .with_sealed_through(write.sealed_through);
+            .with_kind(match write.bookmark {
+                Some(label) => be_block_commit::CommitKind::Bookmark(label),
+                None => be_block_commit::CommitKind::Autosave,
+            })
+            .with_sealed_through(write.sealed_through)
+            .with_unanswered(write.unanswered);
         let id = self.commits.put(key, &commit)?;
         let mut objects = vec![id.hash()];
         objects.extend(self.objects_of(&commit.manifest).await?);
@@ -5182,6 +5301,10 @@ impl<S: ObjectStore> Peer<S> {
         // Its rows would not be written over the one that does not read (`Refs::write`).
         self.refs.check_reads(block)?;
         let discards = self.refs.discards(block);
+        // A merge of nothing the head moved on from only brings in what is kept in history: pruned,
+        // it would take that with it.
+        let brings = (write.merging).filter(|(base, _)| *base != write.expected);
+        let mut keeps = write.merging.is_some() && brings.is_none();
         // A write on a commit sealed again since (`reseal`) goes on the one in its place.
         write.expected = write.expected.map(|expected| self.refs.replaced(expected));
         if let Some((_, ours)) = &mut write.merging {
@@ -5193,6 +5316,7 @@ impl<S: ObjectStore> Peer<S> {
             expected,
             bookmark,
             sealed_through,
+            unanswered,
             journal,
             trims,
             journaled,
@@ -5230,7 +5354,16 @@ impl<S: ObjectStore> Peer<S> {
         listed.extend(self.resolve(block, self.commits.vault().references(&manifest)?, &[]));
         let listed = deduplicated(listed);
         parents.extend(extra_parents);
-        let pinned = bookmark.is_some();
+        // Nor would the server keep what waits here to be kept, where it is sent this in place of it.
+        let goes_on = |commit| expected == Some(commit);
+        let alone = brings.is_some() && !self.pending_commits(block).into_iter().any(goes_on);
+        for kept in self.kept_by_waiting(block).filter(|_| alone) {
+            keeps = true;
+            if !parents.contains(&kept) {
+                parents.push(kept);
+            }
+        }
+        let pinned = bookmark.is_some() || keeps;
         let kind = match bookmark {
             _ if parents.len() > 1 => be_block_commit::CommitKind::Merge,
             Some(label) => be_block_commit::CommitKind::Bookmark(label),
@@ -5243,6 +5376,7 @@ impl<S: ObjectStore> Peer<S> {
             .with_references(references.clone())
             .with_metadata(encoded)
             .with_sealed_through(sealed_through)
+            .with_unanswered(unanswered)
             .with_log_through(self.signed_log_head(block).map(|signed| {
                 be_block_commit::LogThrough {
                     size: signed.head.size,
@@ -5365,8 +5499,12 @@ impl<S: ObjectStore> Peer<S> {
         block: Uuid,
         commit: CommitId,
     ) -> Result<Saved, ClientError> {
+        // The outbox's drain may send it first, or at the same time.
         let Some((sequence, pending)) = self.pending_publish(block, commit) else {
-            return Err(ClientError::MissingObject(commit.hash()));
+            return match self.known_remote_head(block) {
+                Some(head) if self.contains(head, commit).await? => Ok(Saved::Published(commit)),
+                _ => Err(ClientError::MissingObject(commit.hash())),
+            };
         };
         // With no server, what waits ahead of it is settled first, in order, and it is taken
         // if it goes on the head the block has then, or else refused as the server would.
@@ -5396,6 +5534,10 @@ impl<S: ObjectStore> Peer<S> {
             PublishOutcome::Published(head) => {
                 self.settle(block, head)?;
                 Saved::Published(head)
+            }
+            PublishOutcome::Rejected(Some(head)) if self.contains(head, commit).await? => {
+                self.settle(block, commit)?;
+                Saved::Published(commit)
             }
             PublishOutcome::Rejected(head) => Saved::Rejected { head },
         })
@@ -5431,9 +5573,12 @@ impl<S: ObjectStore> Peer<S> {
             None => None,
         };
         let made = self.commits.get(id)?;
+        // One made by another account, which this device carried the block from (`Peer::carry`),
+        // names a head of the log the block had there.
         let log_through = made
             .log_through
             .as_ref()
+            .filter(|_| made.author == self.account)
             .map(|head| be_block_protocol::LogHead {
                 size: head.size,
                 root: be_lib_parts::Hash::from_bytes(head.root),
@@ -5760,7 +5905,7 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     pub fn references<C: BlockContent>(&self, block: Uuid, content: &C) -> Vec<Uuid> {
-        self.resolve(block, content.references_in(self.organization()), &[])
+        self.resolve(block, content.references(), &[])
     }
 
     /// The blocks `references`, named by `block`'s content, are (`Resolver`), beside the
@@ -5825,7 +5970,7 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    async fn read_history(
+    pub(super) async fn read_history(
         &self,
         block: Uuid,
         since: Option<Vec<u8>>,
@@ -5841,6 +5986,25 @@ impl<S: ObjectStore> Peer<S> {
         .await
         .map_err(ClientError::from)
         .and_then(|page| page.map_err(ClientError::from))
+    }
+
+    /// `block`'s journal as the server has it now, opened. This device keeps none of it.
+    pub async fn server_journal(
+        &self,
+        block: Uuid,
+    ) -> Result<Option<be_block_protocol::Journal>, ClientError> {
+        if !self.is_attached() {
+            return Err(ClientError::Disconnected("offline".into()));
+        }
+        let journal = be_block_protocol::read::<Option<be_block_protocol::Journal>, _>(
+            &self.connection(),
+            Some(self.organization),
+            be_block_protocol::Query::Journal(block),
+        )
+        .await??;
+        journal
+            .map(|journal| self.open_journal(block, journal))
+            .transpose()
     }
 
     /// The history a whole `page` lists, kept to be asked after next.

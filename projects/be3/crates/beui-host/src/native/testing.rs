@@ -88,16 +88,18 @@ pub fn dock_tab(document: &Document, dock: NodeId, title: &str) -> NodeId {
 /// A `PanZoom` (`stage`) over a canvas holding one 100 by 50 item (`item`) at its origin.
 #[component]
 pub fn PanZoomStage(
-    #[prop(default = unstyled::PanZoomView::IDENTITY)] view: Binding<unstyled::PanZoomView>,
+    /// The part of the world its camera keeps fitted.
+    #[prop(default = None)]
+    fit: Prop<Option<Rect>>,
+    #[prop(default = ComponentRef::new())] api: ComponentRef<unstyled::Camera>,
 ) -> NodeId {
+    let camera = unstyled::Camera::new(fit);
+    api.fill(camera);
     view! {
-        <unstyled::PanZoom @test_id="stage" view>|handle: unstyled::PanZoomHandle| {
-            let unstyled::PanZoomHandle { view, .. } = handle;
-            view! {
-                <Canvas view>
-                    <CanvasItem @test_id="item" x=0.0 y=0.0 width=100.0 height=50.0 />
-                </Canvas>
-            }
-        }</unstyled::PanZoom>
+        <unstyled::PanZoom @test_id="stage" camera>
+            <Canvas view={camera.view()}>
+                <CanvasItem @test_id="item" x=0.0 y=0.0 width=100.0 height=50.0 />
+            </Canvas>
+        </unstyled::PanZoom>
     }
 }

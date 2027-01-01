@@ -5,15 +5,21 @@
 use super::*;
 
 use crate::accessibility::Fragment;
+use crate::pacing::FrameThreads;
 use crate::screen_simulation::ScreenSimulation;
 use crate::window::WindowHosting;
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::file_picker::FilePickId;
 use be_lib_window_system::file_saver::FileSaveId;
+use be_lib_window_system::window::Icon;
 use beui_types::{
     ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, PreferenceLayer,
-    PreferenceSource, Preferences, SavedFile, Sides,
+    PreferenceSource, Preferences, SavedFile, Sides, WindowPlacement,
 };
+use beui_types::{FontId, TextLayout, WindowSpec};
+
+/// How many pixels wide and high a window's icon is drawn: the size a phone lists apps at.
+const ICON_SIDE: u32 = 96;
 
 /// The clock a context's frames are timed by (`Context::clock`): the system's while it runs, or
 /// one a host or test stops and moves on itself.
@@ -116,6 +122,11 @@ impl<'a> Requests<'a> {
     /// `has_share_sheet` says it has one.
     pub fn share(&self, clip: Clip) {
         self.context.inner.services.share(clip)
+    }
+
+    /// Opens `link` in the person's browser at the end of the frame, and answers it.
+    pub fn open_link(&self, link: be_lib_window_system::links::LinkOpen) {
+        self.context.inner.services.open_link(link)
     }
 
     /// Whether the platform has a share sheet, as its runner last said.
@@ -418,9 +429,41 @@ impl<'a> Pacing<'a> {
         self.context.inner.pacing.note_prepared(at)
     }
 
+    /// Notes that the display showed what was last presented `at`.
+    pub fn note_shown(&self, at: Instant) {
+        self.context.inner.pacing.shown.set(Some(at));
+    }
+
+    /// When the display last showed something anew, where the platform says so.
+    pub fn last_shown(&self) -> Option<Instant> {
+        self.context.inner.pacing.shown.get()
+    }
+
     /// When the last frame was prepared.
     pub fn last_prepared(&self) -> Option<Instant> {
         self.context.inner.pacing.last_prepared()
+    }
+
+    /// The program's own `thread` (the system's id of it) worked for the next frame, which waits for
+    /// it, `longest` at one go. The window's own thread needs none of this.
+    pub fn waits_for(&self, thread: i32, longest: Duration) {
+        let waited_for = &self.context.inner.pacing.waited_for;
+        waited_for.borrow_mut().push((thread, longest));
+    }
+
+    /// The threads `waits_for` was told of since this was last asked.
+    pub fn take_waited_for(&self) -> Vec<(i32, Duration)> {
+        self.context.inner.pacing.waited_for.take()
+    }
+
+    /// The threads the last frame worked on.
+    pub fn frame_threads(&self) -> FrameThreads {
+        self.context.inner.pacing.frame_threads.borrow().clone()
+    }
+
+    /// Says which threads the last frame worked on.
+    pub fn set_frame_threads(&self, threads: FrameThreads) {
+        self.context.inner.pacing.frame_threads.replace(threads);
     }
 }
 
@@ -509,14 +552,14 @@ impl<'a> Windows<'a> {
         painting: &[(Rc<Display>, Vec2)],
         damage: Region,
         moved: Option<Moved>,
-        title: Option<String>,
-        notice: Option<String>,
+        spec: Option<&WindowSpec>,
         appearance: Option<&Appearance>,
     ) {
         let layers = painting
             .iter()
             .map(|(display, at)| Layer::Display(*at, Rc::clone(display)))
             .collect();
+        let icon = spec.and_then(|spec| self.icon(spec.icon?));
         let mut shown = self.context.inner.windows.shown_windows.borrow_mut();
         shown.push(ShownWindow {
             id,
@@ -524,10 +567,42 @@ impl<'a> Windows<'a> {
             layers,
             damage,
             moved,
-            title,
-            notice,
+            title: spec.and_then(|spec| spec.title.clone()),
+            icon,
+            notice: spec.and_then(|spec| spec.notice.clone()),
             appearance: appearance.cloned(),
         });
+    }
+
+    /// The shape of `glyph`, as the system lists a window by it.
+    fn icon(&self, glyph: beui_lucide::Glyph) -> Option<Icon> {
+        let mut icons = self.context.inner.windows.icons.borrow_mut();
+        let drawn = icons.entry(glyph);
+        drawn.or_insert_with(|| self.draw_icon(glyph)).clone()
+    }
+
+    fn draw_icon(&self, glyph: beui_lucide::Glyph) -> Option<Icon> {
+        let font = FontId::icons(ICON_SIDE as f32);
+        let galley = self
+            .context
+            .layout_at(glyph.as_str(), font, TextLayout::DEFAULT, 1.0);
+        let glyph = galley.glyphs().first()?;
+        let (image, at) = (glyph.image()?, glyph.offset()?);
+        let mut coverage = vec![0; (ICON_SIDE * ICON_SIDE) as usize];
+        let (left, top) = (at.x.round() as i64, at.y.round() as i64);
+        for (index, covered) in image.pixels.iter().enumerate() {
+            let index = index as u32;
+            let x = left + i64::from(index % image.width);
+            let y = top + i64::from(index / image.width);
+            let side = 0..i64::from(ICON_SIDE);
+            if side.contains(&x) && side.contains(&y) {
+                coverage[(y * i64::from(ICON_SIDE) + x) as usize] = *covered;
+            }
+        }
+        Some(Icon {
+            side: ICON_SIDE,
+            coverage: coverage.into(),
+        })
     }
 
     /// Whether a host opens every window the program asks for (a space).
@@ -543,6 +618,28 @@ impl<'a> Windows<'a> {
     /// Sets how the platform hosts the program's windows.
     pub fn set_window_hosting(&self, hosting: WindowHosting) {
         self.context.inner.windows.set_window_hosting(hosting)
+    }
+
+    /// The window its host last said the keyboard went to: the one the person is in, or was last
+    /// while another program has it.
+    pub fn front(&self) -> WindowId {
+        self.context.inner.windows.front.get()
+    }
+
+    /// Where the program opens a window to be a top-level one, beside the main one: none where the
+    /// platform opens none.
+    pub fn top_level(&self) -> Option<WindowPlacement> {
+        self.context.inner.windows.top_level()
+    }
+
+    /// Says that the platform opens top-level windows beside the main one, each window opened at
+    /// `placement`, under `WindowHosting::Placed`.
+    pub fn set_top_level(&self, placement: WindowPlacement) {
+        self.context
+            .inner
+            .windows
+            .top_level
+            .replace(Some(placement));
     }
 
     /// Whether the platform shows a main window of its own.
@@ -625,6 +722,11 @@ impl<'a> Windows<'a> {
     /// Sets `safe_area`, as the platform reports it.
     pub fn set_safe_area(&self, area: Sides) {
         self.context.inner.windows.safe_area.set(area)
+    }
+
+    /// How far in from each side its platform keeps `window`, another than the program's own, clear.
+    pub(crate) fn covered(&self, window: WindowId) -> Sides {
+        self.context.inner.windows.covered(window)
     }
 
     /// Shows the program in its own window `rect`: what the safe area leaves of it, which

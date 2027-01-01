@@ -1,11 +1,8 @@
-use crate::blocks::{OpenRequest, ShowBlock, ShowRequest};
+use crate::blocks::{OpenRequest, ShowRequest};
 use uuid::Uuid;
 
 fn shown(block: u8) -> ShowRequest {
-    ShowRequest::Block(ShowBlock {
-        open: OpenRequest::of(Uuid::from_bytes([block; 16]), Uuid::nil()),
-        from: None,
-    })
+    ShowRequest::Block(OpenRequest::of(Uuid::from_bytes([block; 16]), Uuid::nil()))
 }
 
 #[test]

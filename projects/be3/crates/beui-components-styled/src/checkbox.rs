@@ -7,6 +7,7 @@ use crate::focus_ring::FocusRing;
 use beui_view::types::TextAlign;
 
 use crate::list::List;
+use crate::material::unavailable;
 use crate::text::{Icon, Text, TextColor, TextSize};
 use crate::theme::{mark_border, use_tap_height, use_theme};
 use crate::tokens::{Length, Size, Space, Stroke};
@@ -29,7 +30,7 @@ pub fn Checkbox(
     checked: Binding<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = true)] tab_stop: Prop<bool>,
-    #[prop(default = TextSize::Base)] size: Prop<TextSize>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
     #[prop(default = String::new())] name: Prop<String>,
 ) -> NodeId {
     view! {
@@ -60,20 +61,14 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
     let side = create_memo(move || Size::Custom(BOX_SIZE * scale.get()));
     let tick = create_memo(move || TextSize::Custom(DRAWN_FOR * scale.get()));
     // The box of one that can't be changed is pale.
-    let tick_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::OnAccent,
-    });
+    let (tick_color, strength) = unavailable(disabled, || TextColor::OnAccent);
     let fill_color = create_memo(move || box_fill(disabled.get(), checked.get(), hovered.get()));
     let theme = use_theme();
     let border = create_memo(move || (!checked.get()).then(|| Border::new(mark_border(&theme))));
-    let label_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
-    });
+    let (label_color, _) = unavailable(disabled, || TextColor::Default);
 
     view! {
-        <Frame height align={Align2::new(Align::Stretch, Align::Center)}>
+        <Frame height align={Align2::new(Align::Stretch, Align::Center)} opacity={strength}>
             <FocusRing focused offset=Stroke::Focus>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <Frame
@@ -81,7 +76,7 @@ fn CheckboxFace(handle: ToggleHandle, size: Prop<TextSize>) -> NodeId {
                         height=side
                         fill={fill_color}
                         border={border}
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                         align=Align::Center
                     >
                         <Show
@@ -116,7 +111,7 @@ fn box_fill(disabled: bool, checked: bool, hovered: bool) -> ColorRole {
     if disabled {
         return match checked {
             true => ColorRole::AccentSoft,
-            false => ColorRole::Surface,
+            false => ColorRole::None,
         };
     }
     match (checked, hovered) {

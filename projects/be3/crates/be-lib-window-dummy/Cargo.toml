@@ -8,7 +8,11 @@ license.workspace = true
 [dependencies]
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-services = { path = "../be-lib-window-services" }
 be-lib-window-system = { path = "../be-lib-window-system" }
+
+[dev-dependencies]
+be-lib-window-conformance = { path = "../be-lib-window-conformance" }
 
 [lints]
 workspace = true

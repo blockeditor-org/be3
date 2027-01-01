@@ -4,7 +4,7 @@ const PHONE: Vec2 = Vec2::new(390.0, 844.0);
 const LANDSCAPE_PHONE: Vec2 = Vec2::new(844.0, 390.0);
 
 fn fitted(test: &BeuiTest<PanZoomRoot>) {
-    let stage = test.content_rect().expect("the editor reports its stage");
+    let stage = test.rect_of("pan_zoom.stage");
     let cards = test
         .rect_of("pan_zoom.card.0")
         .union(test.rect_of("pan_zoom.card.6"));
@@ -16,10 +16,9 @@ fn fitted(test: &BeuiTest<PanZoomRoot>) {
 
 #[test]
 fn on_a_phone_the_cards_are_gathered_beside_the_fitted_canvas() {
-    let (test, _editor) = editor();
-    let mut test = test.in_viewport().with_size(PHONE);
+    let mut test = editor().with_size(PHONE);
     test.settle();
-    let stage = test.content_rect().expect("the editor reports its stage");
+    let stage = test.rect_of("pan_zoom.stage");
     let gathered = test.rect_of("dock.compact");
     assert!(
         stage.bottom() <= gathered.top() + 1.0,
@@ -32,17 +31,14 @@ fn on_a_phone_the_cards_are_gathered_beside_the_fitted_canvas() {
     test.drag(splitter, splitter - Vec2::new(0.0, 200.0));
     test.settle();
     assert!(
-        test.content_rect()
-            .expect("the editor reports its stage")
-            .height()
-            < stage.height() - 100.0,
+        test.rect_of("pan_zoom.stage").height() < stage.height() - 100.0,
         "dragging the splitter up shortens the canvas"
     );
     fitted(&test);
 
     test.set_size(LANDSCAPE_PHONE);
     test.settle();
-    let stage = test.content_rect().expect("the editor reports its stage");
+    let stage = test.rect_of("pan_zoom.stage");
     let gathered = test.rect_of("dock.compact");
     assert!(
         stage.right() <= gathered.left() + 1.0,

@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 /// Lines of writing a few points high, each letter a loop and every third one dotted by a tap.
 #[test]
@@ -20,9 +20,8 @@ fn handwriting_is_drawn_as_it_was_written_however_small() {
             letter.push(vec![CanvasPoint::new(at.x + 1.0, at.y - 7.0)]);
         }
         for points in letter {
-            let mut stroke = path(Uuid::from_u128(strokes.len() as u128 + 1), &points);
-            stroke.shape = CanvasShape::Freehand;
-            stroke.pressures = vec![0.5; points.len()];
+            let id = Uuid::from_u128(strokes.len() as u128 + 1);
+            let mut stroke = stroke(id, &points, vec![0.5; points.len()]);
             stroke.style.stroke_width = 1.6;
             strokes.push(stroke);
         }
@@ -31,7 +30,7 @@ fn handwriting_is_drawn_as_it_was_written_however_small() {
     let size = editor.rect().size();
     let mut see = |scale: f32| {
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * scale), scale);
+        look(&mut editor, center, scale);
         editor.run();
         editor.settle();
         editor.snapshot(&format!(

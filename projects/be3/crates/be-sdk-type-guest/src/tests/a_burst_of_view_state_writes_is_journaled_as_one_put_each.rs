@@ -62,6 +62,6 @@ fn a_burst_of_view_state_writes_is_journaled_as_one_put_each() {
 
     let content = sim.content(0);
     let view: EditorView = content.root();
-    assert_eq!(view.view_state::<Scrolled>(), Some(Ok(Scrolled(199))));
-    assert_eq!(view.view_state::<Caret>(), Some(Ok(Caret(99))));
+    assert_eq!(view.view_state::<Scrolled>(None), Some(Ok(Scrolled(199))));
+    assert_eq!(view.view_state::<Caret>(None), Some(Ok(Caret(99))));
 }

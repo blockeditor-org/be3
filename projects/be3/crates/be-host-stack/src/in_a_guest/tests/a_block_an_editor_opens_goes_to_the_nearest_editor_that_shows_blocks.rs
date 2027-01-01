@@ -61,9 +61,10 @@ fn a_block_an_editor_opens_goes_to_the_nearest_editor_that_shows_blocks() {
         open_block(OpenRequest::of(other, Uuid::from_bytes([3; 16]))).detach();
     });
     let shown = || {
-        shows.borrow().iter().any(
-            |request| matches!(request, ShowRequest::Block(show) if show.open.block_id == other),
-        )
+        shows
+            .borrow()
+            .iter()
+            .any(|request| matches!(request, ShowRequest::Block(show) if show.block_id == other))
     };
     served.until(&mut app, shown);
     drop(served);

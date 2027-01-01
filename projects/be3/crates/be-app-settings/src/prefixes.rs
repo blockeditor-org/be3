@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block::PrefixRegistryContent;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, Vec2};
+use be_sdk_beui::beui::{Align, NodeId, Vec2};
 use be_sdk_beui::{BlockQuery, Editor, EditorExt, LiveExt, Loaded};
 use uuid::Uuid;
 
@@ -33,12 +33,11 @@ fn PrefixesView(editor: Editor) -> NodeId {
     let registry = editor.content_signal::<PrefixRegistryContent>(editor.block_id());
     let listed = registry.project(|registry| registry.root().prefixes());
     view! {
-        <Page>
-            <Section
-                grouped=true
-                title="Database prefixes"
-                description="The prefix in front of each row id, and the databases here that use it. A row id resolves through this list; a prefix two databases share names neither."
-            >
+        <Page
+            title="Database prefixes"
+            description="The prefix in front of each row id, and the databases here that use it. A row id resolves through this list; a prefix two databases share names neither."
+        >
+            <Section grouped=true>
                 <ForEach
                     value={listed}
                     key={|(prefix, _): &(String, Vec<Uuid>)| prefix.clone()}
@@ -54,7 +53,7 @@ fn PrefixesView(editor: Editor) -> NodeId {
                     };
                     view! {
                         <SettingsRow label={prefix.clone()} description={note}>||
-                            <List spacing=Space::Xs2>
+                            <List align=Align::End spacing=Space::Xs2>
                                 <ForEach value={databases}>|database: Uuid|
                                     <DatabaseName editor={editor} database={database} />
                                 </ForEach>

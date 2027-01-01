@@ -3,14 +3,12 @@ use be_block_content::ChildChange;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// Waits until a search for `text` finds `block`, everything queued indexed.
 fn finds(text: &str, block: Uuid) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?}"), |shared| {

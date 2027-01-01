@@ -11,7 +11,7 @@ fn canvases(host: &mut HostTest) -> usize {
     canvases.count()
 }
 
-/// Large icons of blocks whose content is not on this device show their icons while it is
+/// Cards of blocks whose content is not on this device show their icons while it is
 /// offline, with next to no editors running, and are drawn once it is online again.
 #[test]
 fn a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_them_once_online() {
@@ -38,7 +38,7 @@ fn a_folder_of_blocks_an_offline_device_never_read_runs_few_editors_and_shows_th
 
     phone.offline();
     phone.click("TreeItem \"My files\"");
-    files_arranged(&mut phone, "display.large-icons");
+    phone.click(AS_TILES);
     phone.wait("ListBoxOption \"Hazel\"");
     for _ in 0..4 {
         phone.pause(11_000);

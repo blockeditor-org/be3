@@ -3,16 +3,21 @@ use std::cell::RefCell;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
-    ICON_FILE_PLUS_CORNER, ICON_PENCIL_LINE, ICON_SHARE_2, ICON_TRASH, ICON_UNLINK,
+    ICON_FILE_PLUS_CORNER, ICON_FOLDER_INPUT, ICON_PENCIL_LINE, ICON_SHARE_2, ICON_TRASH,
+    ICON_UNLINK,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockInfo, BlockParent, PickAnchor};
+use be_sdk_beui::block_menu::{
+    CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
+};
+use be_sdk_beui::moving::Done;
+use be_sdk_beui::{BlockInfo, BlockParent, EditorExt, PickAnchor};
 use uuid::Uuid;
 
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_shell::{
-    BlockAction, Refs, TabInfo, TabItem, Watched, Workspace, apply, permissions, read_info,
+    Refs, TabInfo, TabItem, Watched, Workspace, menu_block, read_info, unlink_permission,
 };
 use beui::{Align, Direction};
 
@@ -81,25 +86,28 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 .unwrap_or_default()
         })
     });
-    let offers_share = workspace.editor().offers_share();
-    let rights = create_memo(move || {
+    let block = create_memo(move || {
         info.with(|info| {
-            info.as_ref().and_then(|info| {
-                let reference = workspace.info(info.item.id)?;
-                let allowed = permissions(&workspace, &reference, info.container);
-                Some((
-                    allowed.edit,
-                    allowed.delete,
-                    allowed.is_reference && allowed.unlink.is_ok(),
-                    allowed.is_reference,
-                    allowed.share,
-                    allowed.offers_delete,
-                ))
-            })
+            let info = info.as_ref()?;
+            let block = workspace.info(info.item.id)?;
+            Some(menu_block(&workspace, &block, info.container))
         })
     });
-    let offers_delete = create_memo(move || rights.get().is_none_or(|r| r.5));
-    let unlinkable = create_memo(move || rights.get().is_some_and(|r| r.2));
+    let is = move |may: fn(&MenuBlock) -> bool| {
+        create_memo(move || block.with(|block| block.as_ref().is_some_and(may)))
+    };
+    let why = move |not: WhyNot| move || why_not(block, not).unwrap_or_default().to_owned();
+    let fixed: WhyNot = |block| (!block.can_edit).then_some(CANT_EDIT);
+    let editable = is(|block| block.access.can_edit());
+    let linked = is(|block| block.is_reference);
+    let editor = workspace.editor();
+    let movable = is(|block| movable(std::slice::from_ref(block)));
+    let deletable = create_memo(move || block.with(|block| deletable(editor, block.as_slice())));
+    let manages = is(|block| block.access.can_manage());
+    let unlinkable = create_memo(move || {
+        let container = info.with(|info| info.as_ref().and_then(|info| info.container));
+        linked.get() && unlink_permission(&workspace, container).is_ok()
+    });
     let references = create_memo(move || {
         info.with(|info| {
             info.as_ref()
@@ -114,21 +122,10 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                 .unwrap_or_default()
         })
     });
-    let act = move |action: BlockAction| {
-        let Some((id, container)) =
-            info.with_untracked(|info| info.as_ref().map(|info| (info.item.id, info.container)))
-        else {
-            return;
-        };
+    let act = move |act: fn(Workspace, MenuBlock)| {
         sheet.set(PhoneSheet::Closed);
-        if let Some(reference) = workspace.info(id) {
-            apply(
-                &workspace,
-                &reference,
-                container,
-                action,
-                PickAnchor::Centre,
-            );
+        if let Some(block) = block.get_untracked() {
+            act(workspace, block);
         }
     };
     let new_here = move || {
@@ -160,20 +157,38 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                     glyph=ICON_FILE_PLUS_CORNER
                     on_click={new_here}
                 />
-                <ActionRow
-                    @test_id={"workspace.details.rename"}
-                    label="Rename"
-                    glyph=ICON_PENCIL_LINE
-                    disabled={move || !rights.get().is_some_and(|r| r.0)}
-                    on_click={move || act(BlockAction::Rename)}
-                />
-                <Show value={move || offers_share}>
+                <Show value={editable}>
+                    <ActionRow
+                        @test_id={"workspace.details.rename"}
+                        label="Rename"
+                        glyph=ICON_PENCIL_LINE
+                        detail={why(fixed)}
+                        disabled={move || why_not(block, fixed).is_some()}
+                        on_click={move || act(|workspace, block| {
+                            workspace.editor().rename_block(block.id, PickAnchor::Centre);
+                        })}
+                    />
+                </Show>
+                <Show value={movable}>
+                    <ActionRow
+                        @test_id={"workspace.details.move"}
+                        label="Move…"
+                        glyph=ICON_FOLDER_INPUT
+                        detail={why(MenuBlock::stays)}
+                        disabled={move || why_not(block, MenuBlock::stays).is_some()}
+                        on_click={move || act(|workspace, block| {
+                            let editor = workspace.editor();
+                            let told = Callback::new(move |done: Done| done.tell_alone(editor));
+                            ask_to_move(editor, &[block], told);
+                        })}
+                    />
+                </Show>
+                <Show value={manages}>
                     <ActionRow
                         @test_id={"workspace.details.share"}
                         label="Share"
                         glyph=ICON_SHARE_2
-                        disabled={move || !rights.get().is_some_and(|r| r.4)}
-                        on_click={move || act(BlockAction::Share)}
+                        on_click={move || act(|workspace, block| workspace.share(block.id))}
                     />
                 </Show>
                 <Show value={unlinkable}>
@@ -181,20 +196,28 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
                         @test_id={"workspace.details.unlink"}
                         label="Unlink"
                         glyph=ICON_UNLINK
-                        on_click={move || act(BlockAction::Unlink)}
+                        on_click={move || act(|workspace, block| {
+                            if let BlockParent::Block(container) = block.source {
+                                workspace.editor().unlink_block(block.id, container);
+                            }
+                        })}
                     />
                 </Show>
-                <Show value={offers_delete}>
+                <Show value={deletable}>
                     <ActionRow
                         @test_id={"workspace.details.delete"}
-                        label={move || match rights.get().is_some_and(|r| r.3) {
+                        label={move || match linked.get() {
                             true => "Remove link".to_owned(),
                             false => "Delete".to_owned(),
                         }}
                         glyph=ICON_TRASH
-                        disabled={move || !rights.get().is_some_and(|r| r.1)}
+                        detail={why(MenuBlock::kept)}
+                        disabled={move || why_not(block, MenuBlock::kept).is_some()}
                         danger=true
-                        on_click={move || act(BlockAction::Delete)}
+                        on_click={move || act(|workspace, block| {
+                            let editor = workspace.editor();
+                            delete_blocks(editor, &[block]).tell_alone(editor);
+                        })}
                     />
                 </Show>
                 <RelatedBlocks
@@ -214,6 +237,13 @@ fn DetailsBody(workspace: Workspace, sheet: Signal<PhoneSheet>, tab: TabId) -> N
             </List>
         </Frame>
     }
+}
+
+/// Why something is not done to a block now, if it isn't.
+type WhyNot = fn(&MenuBlock) -> Option<&'static str>;
+
+fn why_not(block: Memo<Option<MenuBlock>>, not: WhyNot) -> Option<&'static str> {
+    block.with(|block| block.as_ref().map_or(Some(CANT_EDIT), not))
 }
 
 #[component]

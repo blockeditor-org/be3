@@ -1,6 +1,6 @@
 use std::{collections::HashMap, future::Future, pin::Pin};
 
-use be_block_commit::{Commit, CommitKind};
+use be_block_commit::{Commit, CommitId, CommitKind};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, ErrorCode, KeySet, PublishOutcome};
 use be_block_store::{ObjectStore, StoreError};
@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     ClientError,
-    refs::{Creation, Op, Pending},
+    refs::{Creation, Op, Pending, batch::Batch},
     transfer::SavedBlock,
 };
 
@@ -22,10 +22,13 @@ const IN_FLIGHT: usize = 8;
 
 pub type Imported = Result<BlockSummary, ClientError>;
 
-struct Prepared {
+/// The scope key of blocks made together and whether it was taken unchecked (`Peer::scope_among`).
+pub(super) type Scopes = HashMap<Uuid, (Uuid, bool)>;
+
+pub(super) struct Prepared {
     id: Uuid,
     keys: KeySet,
-    creation: Creation,
+    pub(super) creation: Creation,
     publish: Option<Pending>,
     objects: Vec<Hash>,
     /// Its creation and its first commit in the outbox, which their answers take out.
@@ -67,8 +70,9 @@ impl<S: ObjectStore> Peer<S> {
         mut done: impl FnMut(Uuid, Imported),
         pause: impl AsyncFn(),
     ) -> Queued {
-        let mut scopes: HashMap<Uuid, (Uuid, bool)> = HashMap::new();
+        let mut scopes = Scopes::new();
         let mut prepared = Vec::with_capacity(blocks.len());
+        let time = self.commit_time(None);
         let mut tops: HashMap<Uuid, Uuid> = HashMap::with_capacity(blocks.len());
         // By the top of each tree let go of, the block that failed and why.
         let mut lost: HashMap<Uuid, (Uuid, String)> = HashMap::new();
@@ -85,7 +89,10 @@ impl<S: ObjectStore> Peer<S> {
                 continue;
             }
             pause().await;
-            match self.prepare(block, *parent, &mut scopes, &pause).await {
+            match self
+                .prepare(block, *parent, time, &mut scopes, &pause)
+                .await
+            {
                 Ok(ready) => prepared.push(ready),
                 Err(error) => {
                     lost.insert(top, (block.id, error.to_string()));
@@ -110,7 +117,7 @@ impl<S: ObjectStore> Peer<S> {
                 }
             }
         }
-        if let Err(error) = self.keep_import(&mut prepared, &pause).await {
+        if let Err(error) = self.keep_import(&mut prepared, |_| (), &pause).await {
             for ready in &prepared {
                 let _ = self.forget_made(&ready.creation);
                 done(ready.id, refused(error.to_string()));
@@ -120,9 +127,11 @@ impl<S: ObjectStore> Peer<S> {
         Queued { prepared }
     }
 
-    async fn keep_import(
+    /// Keeps what was `prepared`, and what `beside` adds, in one write.
+    pub(super) async fn keep_import(
         &self,
         prepared: &mut [Prepared],
+        beside: impl FnOnce(&mut Batch<'_>),
         pause: &impl AsyncFn(),
     ) -> Result<(), StoreError> {
         for object in prepared.iter().flat_map(|ready| &ready.objects) {
@@ -145,24 +154,27 @@ impl<S: ObjectStore> Peer<S> {
                 batch.set_head(ready.id, pending.commit);
             }
         }
+        beside(&mut batch);
         batch.write()
     }
 
     /// What `block`'s log is given of the block it was written in, sealed under `key`, each entry
     /// as it was written there, which it still verifies against. The new block's log is empty, and
     /// its history goes first: each entry lands at its place in it, which its importer signs
-    /// (`verify_imported`).
-    async fn imported_history(
+    /// (`verify_imported`). `log` is all of it, of which the first `there` entries went before.
+    pub(super) async fn imported_history(
         &self,
-        block: &SavedBlock,
+        block: Uuid,
+        log: &[crate::ExportedEntry],
+        there: usize,
         key: Uuid,
         pause: &impl AsyncFn(),
     ) -> Result<Vec<Op>, ClientError> {
-        let count = block.log.len() as u64;
-        let mut history = Vec::with_capacity(block.log.len());
-        for (place, original) in block.log.iter().enumerate() {
+        let count = log.len() as u64;
+        let mut history = Vec::with_capacity(log.len() - there);
+        for (place, original) in log.iter().enumerate().skip(there) {
             pause().await;
-            history.push(self.imported_entry(block.id, key, (place as u64, count), original)?);
+            history.push(self.imported_entry(block, key, (place as u64, count), original)?);
         }
         Ok(history)
     }
@@ -177,7 +189,7 @@ impl<S: ObjectStore> Peer<S> {
         (place, count): (u64, u64),
         original: &crate::ExportedEntry,
     ) -> Result<Op, ClientError> {
-        let id = Uuid::new_v4();
+        let id = imported_id(block, place, original.id);
         let plain = Payload::Imported(ImportedEntry {
             place,
             count,
@@ -262,44 +274,58 @@ impl<S: ObjectStore> Peer<S> {
         }
     }
 
-    async fn prepare(
+    /// The scope key of what is made in `parent`, itself made now or there before, by the scope key
+    /// of each block of `scopes` and whether it was taken unchecked (`scope_key_making`), as is
+    /// everything below it.
+    pub(super) async fn scope_among(
+        &self,
+        parent: BlockParent,
+        scopes: &mut Scopes,
+    ) -> Result<Option<(Uuid, bool)>, ClientError> {
+        let BlockParent::Block(parent) = parent else {
+            return Ok(None);
+        };
+        if !scopes.contains_key(&parent) {
+            scopes.insert(parent, self.scope_key_making(parent).await?);
+        }
+        Ok(scopes.get(&parent).copied())
+    }
+
+    /// The scope key `block` goes under, with the keys made for it: that of its place, `under`, or
+    /// one of its own at the top, and for an `owner_only` one.
+    pub(super) fn scope_made(
+        &self,
+        block: Uuid,
+        under: Option<(Uuid, bool)>,
+        owner_only: bool,
+    ) -> Result<(Uuid, KeySet), ClientError> {
+        Ok(match under {
+            _ if owner_only => self.keys.mint_own_scope(block)?,
+            Some((under, _)) => (under, KeySet::default()),
+            None => self.keys.mint_scope(block, None)?,
+        })
+    }
+
+    /// What is made together is committed at one `time`: one change to who reads the times.
+    pub(super) async fn prepare(
         &self,
         block: &SavedBlock,
         parent: BlockParent,
-        scopes: &mut HashMap<Uuid, (Uuid, bool)>,
+        time: i64,
+        scopes: &mut Scopes,
         pause: &impl AsyncFn(),
     ) -> Result<Prepared, ClientError> {
-        // Each block's scope key, and whether it was taken unchecked (`scope_key_making`), as
-        // is everything below it.
-        let under = match parent {
-            BlockParent::Block(parent) => match scopes.get(&parent) {
-                Some(scope) => Some(*scope),
-                None => {
-                    let scope = self.scope_key_making(parent).await?;
-                    scopes.insert(parent, scope);
-                    Some(scope)
-                }
-            },
-            BlockParent::Root | BlockParent::Detached => None,
-        };
+        let under = self.scope_among(parent, scopes).await?;
         let unchecked = under.is_some_and(|(_, unchecked)| unchecked);
         // Failing before it is prepared, the root made for it is let go as `made` drops; once
         // prepared, `queue_import` keeps its log with the creation or lets it go.
         let (root, placement, made) = self.new_log(block.id, parent).await?;
-        let (key, keys, children) = match under.map(|(under, _)| under) {
-            Some(under) => {
-                let (key, keys) = self.keys.mint_data(block.id, under)?;
-                (key, keys, under)
-            }
-            None => {
-                let (scope, mut keys) = self.keys.mint_scope(block.id, None)?;
-                let (key, more) = self.keys.mint_data(block.id, scope)?;
-                keys.extend(more);
-                (key, keys, scope)
-            }
-        };
-        scopes.insert(block.id, (children, unchecked));
-        let history = self.imported_history(block, key, pause).await?;
+        let scope = self.scope_made(block.id, under, false)?;
+        scopes.insert(block.id, (scope.0, unchecked));
+        let (key, keys) = self.keys_under(block.id, scope, (&self.keys, &[]))?;
+        let history = self
+            .imported_history(block.id, &block.log, 0, key, pause)
+            .await?;
         let vault = self.commits.vault();
         let creation = Creation {
             block: block.id,
@@ -327,13 +353,38 @@ impl<S: ObjectStore> Peer<S> {
                 history,
             });
         };
+        let (publish, objects) = self.commit_of(block, content, key, None, time)?;
+        made.hold();
+        Ok(Prepared {
+            id: block.id,
+            keys,
+            creation,
+            publish: Some(publish),
+            objects,
+            queued: Vec::new(),
+            history,
+        })
+    }
+
+    /// The commit of `content`, which `block` holds, sealed under `key`, on `over`, and the objects
+    /// it is made of.
+    pub(super) fn commit_of(
+        &self,
+        block: &SavedBlock,
+        content: &[u8],
+        key: Uuid,
+        over: Option<CommitId>,
+        time: i64,
+    ) -> Result<(Pending, Vec<Hash>), ClientError> {
+        let vault = self.commits.vault();
         let manifest = vault.write(key, block.block_type, content)?;
         let mut references = block.references.clone();
         references.extend(block.metadata.references());
         let references = deduplicated(references);
         let encoded = block.metadata.encode();
-        let commit = Commit::new(manifest.clone(), self.account, self.commit_time(None))
-            .with_parents(Vec::new())
+        let parents: Vec<CommitId> = over.into_iter().collect();
+        let commit = Commit::new(manifest.clone(), self.account, time)
+            .with_parents(parents.clone())
             .with_kind(CommitKind::Autosave)
             .with_references(references.clone())
             .with_metadata(encoded.clone());
@@ -341,28 +392,20 @@ impl<S: ObjectStore> Peer<S> {
         let chunks = vault.objects(&manifest)?;
         let mut objects = vec![id.hash()];
         objects.extend(chunks.iter().copied());
-        made.hold();
-        Ok(Prepared {
-            id: block.id,
-            keys,
-            creation,
-            publish: Some(Pending {
-                block: block.id,
-                commit: id,
-                expected: None,
-                parents: Vec::new(),
-                chunks,
-                time: commit.time,
-                pinned: false,
-                whole: false,
-                references,
-                metadata: vault.seal(key, &encoded)?,
-                journals: Default::default(),
-            }),
-            objects,
-            queued: Vec::new(),
-            history,
-        })
+        let pending = Pending {
+            block: block.id,
+            commit: id,
+            expected: over,
+            parents,
+            chunks,
+            time: commit.time,
+            pinned: false,
+            whole: false,
+            references,
+            metadata: vault.seal(key, &encoded)?,
+            journals: Default::default(),
+        };
+        Ok((pending, objects))
     }
 
     fn send_batch(&self, group: Vec<Prepared>) -> Sent<'_> {
@@ -479,4 +522,17 @@ impl<S: ObjectStore> Peer<S> {
             None => self.refs.summary(block).ok_or(ClientError::Unexpected),
         }
     }
+}
+
+/// The id of the entry of `block`'s log at `place` that carries `original`, imported: the same
+/// however often it is made, so one sent twice is there once.
+pub(super) fn imported_id(block: Uuid, place: u64, original: Uuid) -> Uuid {
+    let of = [
+        block.as_bytes(),
+        &place.to_le_bytes()[..],
+        original.as_bytes(),
+    ];
+    let [id @ .., _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _] =
+        *be_lib_parts::Hash::of(&of.concat()).as_bytes();
+    uuid::Builder::from_random_bytes(id).into_uuid()
 }

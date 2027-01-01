@@ -36,7 +36,7 @@ load when first read, through the `read-part` path a `Loads::FirstPart` type
 already uses. Saving hands an unloaded part back as `Reused`, which keeps its
 node's own references (`Part::Node { references }`,
 `be-block-model/src/parts.rs`), so such a document drops only the unloaded
-parts' references from `references_in`. Done when: a document with a lazy list opens
+parts' references from `references`. Done when: a document with a lazy list opens
 without reading that list's parts, and saving it reuses them with their
 references. Until this lands, documents merge as whole bytes (`merge3`), not by parts
 (projects/be3/guides/type_modules.md, "Merging by parts").
@@ -80,7 +80,7 @@ Set aside by the owner.
 
 ## Whole-content replacements
 
-- **A replacement that keeps undo.** A whole-content `Replace` (`FromEditor::Replace`: a
+- **A replacement that keeps undo.** A whole-content `Change::Replace` (a
   revision restore, an import over a block) clears the replica's undo history
   (be-sdk-type-guest's `clear_history`), since it reloads. For a document it could instead go
   through `Document::changes_to`, applying what differs as one ordinary step that undo
@@ -124,12 +124,6 @@ Set aside by the owner.
   platform without keeping a build script's dependencies apart, so the native host's naga carries
   `wgsl-out` and regex-automata carries `dfa` because vello_gpu_shaders' build script asks for
   them.
-
-## Local accounts
-
-- **A server for a local account.** Done when: a local account can be given a
-  server, sending everything it holds there as a push to a new remote, and goes
-  on as that server's account.
 
 ## beui platforms: needs a Mac
 

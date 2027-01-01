@@ -80,7 +80,7 @@ pub struct FontSources {
 impl FontSources {
     pub fn bundled() -> Self {
         Self {
-            proportional: vec![FontData::from_static(beui_fonts::INTER_REGULAR)],
+            proportional: vec![FontData::from_static(beui_fonts::INTER_VARIABLE)],
             monospace: vec![FontData::from_static(beui_fonts::HACK_REGULAR)],
             fallback: vec![FontData::from_static(beui_fonts::NOTO_EMOJI_REGULAR)],
             icons: vec![FontData::from_static(ICONS_FONT)],

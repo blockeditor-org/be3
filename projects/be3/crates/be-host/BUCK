@@ -1,7 +1,7 @@
 load("@root//projects/be3/buck:packages.bzl", "app_packages")
 load("@root//projects/be3/buck/android:defs.bzl", "android_apk")
 load("@root//projects/be3/buck/program:defs.bzl", "program")
-load("@root//projects/be3/buck/program:drive.bzl", "headless", "page_test", "web_host_test")
+load("@root//projects/be3/buck/program:drive.bzl", "firefox_program", "headless", "page_test", "web_host_test")
 load("@root//projects/be3/buck/wasm:defs.bzl", "wasi_program_module", "web_library")
 load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_binary", "cargo_package", "cargo_test")
 load(":test_environment.bzl", "HOST_TEST_ENVIRONMENT")
@@ -96,8 +96,12 @@ wasi_program_module(
 )
 
 web_files = glob(["web/*.js"]) + [
+    "web/manifest.webmanifest",
     "//projects/be3/buck/program:build-info.json",
     "//projects/be3/crates/be-tool-local:host-index",
+    "//projects/be3/crates/be-tool-local:web-icon-180",
+    "//projects/be3/crates/be-tool-local:web-icon-192",
+    "//projects/be3/crates/be-tool-local:web-icon-512",
     "//projects/be3/crates/be-wasm-guest-host:fetch_module.js",
 ]
 
@@ -146,6 +150,28 @@ program(
     ],
     wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
     visibility = ["//projects/be3/crates/be-tool-local:"],
+)
+
+# The page in Firefox, which makes a text and types in it: the web bundle with the apps that takes.
+firefox_apps = ["projects/be3/crates/be-app-" + name for name in ["file-tree", "text", "workspace"]]
+
+program(
+    name = "web-text",
+    app_types = ["//{}:types".format(package) for package in firefox_apps],
+    bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
+    data = ["//{}:data".format(package) for package in firefox_apps],
+    files = web_files,
+    hashes = True,
+    index = True,
+    linked = roots,
+    manifests = ["//{}:manifest".format(package) for package in firefox_apps],
+    modules = ["//{}:module".format(package) for package in firefox_apps],
+    wasm_bindgen = "//projects/monorepo/buck/rust:wasm-bindgen",
+)
+
+firefox_program(
+    name = "web-firefox",
+    bundle = ":web-text",
 )
 
 # What CI publishes: the bundle with be-root and the block stack's instance, which the page
@@ -251,7 +277,10 @@ export_file(
 export_file(
     name = "android-res",
     src = "android/res",
-    visibility = ["//projects/be3/crates/be-tool-launcher:"],
+    visibility = [
+        "//projects/be3/crates/be-tool-launcher:",
+        "//projects/be3/crates/beui-demo:",
+    ],
 )
 
 # be-host with its apps installed under /usr/local (or the prefix given after
@@ -404,6 +433,15 @@ web_host_test(
     test = "web-test/a_child_placed_in_a_popover_shows_above_it.mjs",
 )
 
+# The page can be installed, and is an app's then.
+web_host_test(
+    name = "installed-web-host-test",
+    bundle = ":web",
+    caddyfile = ":Caddyfile",
+    server = "//projects/be3/crates/be-server-bin:bin",
+    test = "web-test/a_page_installs_as_an_app_and_opens_its_own_links.mjs",
+)
+
 # A phone's keyboard comes up as a field is tapped, and for no other tap.
 web_host_test(
     name = "keyboard-web-host-test",
@@ -502,7 +540,7 @@ web_host_test(
     bundle = ":web",
     caddyfile = ":Caddyfile",
     server = "//projects/be3/crates/be-server-bin:bin",
-    test = "web-test/a_block_in_large_icons_shows_its_picture_open_and_closed.mjs",
+    test = "web-test/a_blocks_tile_shows_its_picture_open_and_closed.mjs",
 )
 
 # be-root fills its own surface with the backdrop of the workspace's view, under it, so a grown

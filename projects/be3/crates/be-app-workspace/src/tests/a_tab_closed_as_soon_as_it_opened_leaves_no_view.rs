@@ -7,10 +7,7 @@ fn a_tab_closed_as_soon_as_it_opened_leaves_no_view() {
     let block = Uuid::new_v4();
     let before = fixture.test.store().created();
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)),
     ));
     fixture.host.request(be_sdk_beui::ShellRequest::Dialog(
         block,

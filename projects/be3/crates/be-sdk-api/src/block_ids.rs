@@ -1,7 +1,8 @@
 use crate::{
-    ArtifactState, BlockCommand, BlockInfo, BlockParent, BlockQuery, BlockSize, ChildContent,
-    ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus, LayoutCommit, Opening,
-    OpeningKind, SearchResults, VersionCommand, blocks::OpenRequest,
+    ArtifactState, BlockCommand, BlockFilter, BlockInfo, BlockParent, BlockQuery, BlockSize,
+    ChildContent, ChildPlacements, EditorContext, EditorInstanceId, EditorState, Focus,
+    LayoutCommit, Opening, OpeningKind, PickPurpose, SearchResults, VersionCommand,
+    blocks::OpenRequest,
 };
 use uuid::Uuid;
 
@@ -53,11 +54,7 @@ impl ChildPlacements {
                 ChildContent::Picker { filter, parent, .. } => {
                     let instance = self.instance;
                     let mut existing = |id: &mut Uuid| visit(instance, BlockIdRole::Existing, id);
-                    filter.excluded.iter_mut().for_each(&mut existing);
-                    filter.recent.iter_mut().flatten().for_each(&mut existing);
-                    if let Some(place) = &mut filter.place {
-                        location(place, &mut existing);
-                    }
+                    picked(filter, &mut existing);
                     location(parent, &mut existing);
                 }
             }
@@ -81,15 +78,7 @@ impl Opening {
                 existing(&mut open.source);
             }
             OpeningKind::Picker(open) => {
-                open.filter.excluded.iter_mut().for_each(&mut existing);
-                open.filter
-                    .recent
-                    .iter_mut()
-                    .flatten()
-                    .for_each(&mut existing);
-                if let Some(place) = &mut open.filter.place {
-                    location(place, &mut existing);
-                }
+                picked(&mut open.filter, &mut existing);
                 location(&mut open.parent, &mut existing);
             }
             OpeningKind::Rename(open) => existing(&mut open.block_id),
@@ -122,6 +111,24 @@ fn focused(focus: &mut Focus, visit: &mut impl FnMut(&mut Uuid)) {
     focus.via.iter_mut().for_each(visit);
 }
 
+fn picked(filter: &mut BlockFilter, visit: &mut impl FnMut(&mut Uuid)) {
+    filter.excluded.iter_mut().for_each(&mut *visit);
+    match &mut filter.purpose {
+        PickPurpose::Put => {}
+        PickPurpose::New(place) => location(place, visit),
+        PickPurpose::GoTo { place, recent } => {
+            location(place, visit);
+            recent.iter_mut().for_each(visit);
+        }
+        PickPurpose::Move(moved) => {
+            for block in moved {
+                visit(&mut block.block_id);
+                location(&mut block.from, visit);
+            }
+        }
+    }
+}
+
 fn location(location: &mut BlockParent, visit: &mut impl FnMut(&mut Uuid)) {
     if let BlockParent::Block(block_id) = location {
         visit(block_id);
@@ -151,6 +158,10 @@ impl crate::host_services::embed::Call {
                 blocks.iter_mut().for_each(&mut *visit);
                 visit(holder);
             }
+            Self::CountGaining { blocks, place, .. } => {
+                blocks.iter_mut().for_each(&mut *visit);
+                visit(place);
+            }
             Self::PasteBlocks { blocks, parent, .. } => {
                 blocks.iter_mut().for_each(&mut *visit);
                 location(parent, visit);
@@ -161,6 +172,7 @@ impl crate::host_services::embed::Call {
             }
             Self::PickFile { .. }
             | Self::StepChanges { .. }
+            | Self::ChangesMade { .. }
             | Self::RevisionPreviewOpened { .. }
             | Self::SaveFile { .. }
             | Self::FileOfContent { .. }
@@ -170,6 +182,7 @@ impl crate::host_services::embed::Call {
             | Self::TerminalHostBuild { .. }
             | Self::ListData { .. }
             | Self::SetPushDevice { .. }
+            | Self::KeepStorage { .. }
             | Self::SetPhoneLayout { .. }
             | Self::ReadData { .. } => {}
         }
@@ -259,6 +272,8 @@ impl OpenRequest {
             at: None,
             keyboard: false,
             page: None,
+            lifted: None,
+            from: None,
         }
     }
 
@@ -267,12 +282,6 @@ impl OpenRequest {
         if let Some(via) = &mut self.via {
             visit(BlockIdRole::Existing, via);
         }
-    }
-}
-
-impl crate::blocks::ShowBlock {
-    pub fn visit_block_ids(&mut self, visit: &mut Ids<'_>) {
-        self.open.visit_block_ids(visit);
     }
 }
 
@@ -361,6 +370,7 @@ impl VersionCommand {
             | Self::Finish { .. }
             | Self::Update
             | Self::Switch { .. }
+            | Self::Discard { .. }
             | Self::Merge { .. }
             | Self::Undo { .. } => true,
             Self::CreateBranch { .. }
@@ -380,6 +390,7 @@ impl VersionCommand {
             | Self::Update
             | Self::Switch { .. }
             | Self::CreateBranch { .. }
+            | Self::Discard { .. }
             | Self::Merge { .. }
             | Self::Undo { .. }
             | Self::NewCheckout { .. }
@@ -415,9 +426,11 @@ impl crate::blocks::embed::Call {
                 | crate::blocks::BlockSubject::Artifact(block) => visit(existing, block),
                 crate::blocks::BlockSubject::Version | crate::blocks::BlockSubject::Members => {}
             },
-            Self::Search { within, .. } => {
-                if let Some(within) = within {
-                    visit(existing, within);
+            Self::Search { asked, .. } => {
+                let ids = asked.within.iter_mut().chain(&mut asked.except);
+                ids.for_each(|id| visit(existing, id));
+                if let Some(BlockParent::Block(outside)) = &mut asked.outside {
+                    visit(existing, outside);
                 }
             }
             Self::ReplicaFrames { .. } | Self::ReplicaSend { .. } | Self::ShowRequests { .. } => {}
@@ -457,7 +470,7 @@ impl crate::blocks::embed::Call {
                 // Names are for a person to read, and a host has none before it.
                 crate::blocks::BlockSubject::Members => false,
             },
-            Self::Search { within, .. } => within.is_some(),
+            Self::Search { asked, .. } => asked.within.is_some(),
             Self::WriteContent { .. }
             | Self::ReplicaNew { .. }
             | Self::ReplicaFrames { .. }

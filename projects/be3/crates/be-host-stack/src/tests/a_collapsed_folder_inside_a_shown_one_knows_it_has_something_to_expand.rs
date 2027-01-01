@@ -48,10 +48,9 @@ fn a_collapsed_folder_inside_a_shown_one_knows_it_has_something_to_expand() {
     ask_for(vec![Query::Children(outer)]);
     let expandable = |block| {
         with_shared(|shared| {
-            shared
-                .graph
-                .get(block)
-                .map(|node| crate::app_graph::info_of(node, false, None, false, None).references)
+            shared.graph.get(block).map(|node| {
+                crate::app_graph::info_of(node, false, false, None, false, None).references
+            })
         })
         .flatten()
     };

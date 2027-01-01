@@ -3,11 +3,15 @@ use crate::place::{AtPlace, Place};
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::text::TextColor;
 use crate::tokens::{Size, Space};
+use accesskit::{Node, Role};
 use beui_components_unstyled as unstyled;
+use beui_components_unstyled::{CompositeEntryHandle, Navigation, Roving, RovingLayout};
+use beui_view::primitives::Interactive;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::icons::Glyph;
-use beui_view::types::{Align, Direction, MainPointer};
+use beui_view::types::{Align, Direction, KeyPress, MainPointer};
+use std::hash::Hash;
 
 const CONTROL_SPACING: Space = Space::Xs2;
 /// How far down a row its controls are centred in.
@@ -43,6 +47,7 @@ pub fn ActionRow(
     );
     let detail = detail.memo();
     let children = children.map(Build::call);
+    let disabled = disabled.memo();
     view! {
         <unstyled::Button
             label
@@ -52,10 +57,10 @@ pub fn ActionRow(
             on_click={on_click}
         >|handle: unstyled::ButtonHandle|
             <RowFace
-                hovered={handle.hovered}
+                hovered={move || handle.hovered.get() && !disabled.get()}
                 active={handle.active}
                 focused={handle.focused}
-                disabled={handle.disabled}
+                disabled
                 danger
                 size={RowSize::here()}
                 label={handle.label}
@@ -66,6 +71,64 @@ pub fn ActionRow(
                 children
             />
         </unstyled::Button>
+    }
+}
+
+/// Rows that do something laid out beside each other, as the [`ActionGridRow`]s of `keys`, which are
+/// one Tab stop that the arrows walk as they lie. A press on one leaves the keyboard where it is, as
+/// a toolbar's does: what it opens may be typed into, with a screen keyboard up already.
+#[component]
+pub fn ActionGrid<K>(keys: Memo<Vec<K>>, label: Prop<String>, children: Build<NodeId>) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let label = label.memo();
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Toolbar);
+        node.set_label(label.get());
+        node
+    }));
+    provide_context(Roving::new(keys, create_memo(|| None), Default::default()));
+    view! {
+        <Interactive press_focus=false>{children.call()}</Interactive>
+    }
+}
+
+/// The row of `key` in the [`ActionGrid`] it is placed in, which shows its content and reads as its
+/// `label`.
+#[component]
+pub fn ActionGridRow<K>(
+    key: K,
+    label: Prop<String>,
+    on_click: Callback<()>,
+    children: Child,
+) -> NodeId
+where
+    K: Clone + Eq + Hash + 'static,
+{
+    let roving = use_context::<Roving<K>>().expect("in an `ActionGrid` of the same keys");
+    let from = store(key.clone());
+    view! {
+        <unstyled::CompositeEntry
+            roving
+            item_key={key}
+            role=Role::Button
+            label
+            on_click
+            on_key={move |press: KeyPress| {
+                let navigation = Navigation::new(RovingLayout::Wrapped);
+                from.with(|from| roving.navigate(from, &press, navigation))
+            }}
+        >|handle: CompositeEntryHandle|
+            <RowFace
+                hovered={handle.hovered}
+                active={handle.active}
+                focused={handle.focused}
+                size={RowSize::here()}
+            >
+                {children}
+            </RowFace>
+        </unstyled::CompositeEntry>
     }
 }
 

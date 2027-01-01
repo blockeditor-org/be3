@@ -2,19 +2,26 @@ use super::*;
 use be_block_content::THUMBNAIL;
 
 fn read(block: Uuid) -> thumbnails::Read {
-    let read = runtime().block_on(thumbnails::read(block));
+    let read = runtime().block_on(thumbnails::read(block, false));
     read.expect("the thumbnail is read")
 }
 
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
     let header = be_block::ThumbnailHeader {
         source,
-        nested: Vec::new(),
         app: "be3.text".to_owned(),
+        light: false,
         width: 2,
         height: 1,
+        intrinsic: None,
+        empty: false,
     };
-    let written = runtime().block_on(thumbnails::keep(block, header, picture.to_vec()));
+    let written = runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        picture.to_vec(),
+    ));
     assert_eq!(written, Ok(()), "the thumbnail is written");
     flush_and_send();
 }

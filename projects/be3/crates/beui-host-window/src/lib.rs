@@ -11,7 +11,9 @@ use std::error::Error;
 use beui::styled::Root;
 
 #[cfg(target_os = "android")]
-pub use beui_platform_android::{AndroidApp, forward_stdio_to_logcat, java_failed, on_activity};
+pub use beui_platform_android::{
+    AndroidApp, forward_stdio_to_logcat, java_failed, on_activity, on_front_activity,
+};
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub use beui_platform_winit::winit;
 
@@ -45,9 +47,23 @@ pub async fn run(
     root: impl FnOnce() -> Root + 'static,
 ) -> Result<(), Box<dyn Error>> {
     #[cfg(not(beui_html))]
-    return run_program(options, beui_host::native::build(root)).await;
+    {
+        take_in_time_zone();
+        return run_program(options, beui_host::native::build(root)).await;
+    }
     #[cfg(beui_html)]
     return html::run(options, root);
+}
+
+/// Takes in where the device is for a view that is built before its platform runs, which reports it
+/// from then on.
+#[cfg(not(beui_html))]
+fn take_in_time_zone() {
+    #[cfg(not(target_arch = "wasm32"))]
+    let seconds = be_lib_window_services::time_zone::utc_offset();
+    #[cfg(target_arch = "wasm32")]
+    let seconds = beui_web_input::time_zone::utc_offset();
+    beui_core::timer::set_utc_offset(seconds);
 }
 
 /// Runs a program of the native core's own, such as be-host's shell, as [`run`] runs a

@@ -419,31 +419,6 @@ impl Windows {
             .find(|layer| layer.surface == surface)
     }
 
-    /// Hands the press `pointer` holds in `window` to the layer `to` (`Router::hand_down`): a child its
-    /// placer promoted during it. Answers what the layer that held it hears: it cancelled.
-    pub fn hand_down(
-        &mut self,
-        window: Option<u64>,
-        pointer: be_lib_input_router::Pointer,
-        to: LayerId,
-    ) -> Vec<Delivery> {
-        let Some(routing) = self
-            .windows
-            .iter_mut()
-            .find(|routing| routing.window == window)
-        else {
-            return Vec::new();
-        };
-        let Some(from) = routing.router.held(pointer) else {
-            return Vec::new();
-        };
-        let routed = routing.router.hand_down(from, to);
-        let modifiers = routing.router.modifiers();
-        let (deliveries, dragged) = delivered(&routing.layers, routed, None, modifiers);
-        self.dragged.extend(dragged);
-        deliveries
-    }
-
     /// Hands the press the layer `from` holds to `to`, one it is placed in (`Router::hand_over`): a
     /// program window moved by it there. Answers what each hears; nothing while it holds none.
     pub fn hand_over(&mut self, from: LayerId, to: LayerId) -> Vec<Delivery> {
@@ -484,6 +459,15 @@ impl Windows {
     /// What carries between surfaces did since the last call, in order.
     pub fn take_dragged(&mut self) -> Vec<Dragged> {
         std::mem::take(&mut self.dragged)
+    }
+
+    /// The layer under what is carried hears it once more (`take_dragged`).
+    pub fn hear_carry(&mut self) {
+        let mut windows = self.windows.iter();
+        let carrying = windows.find(|routing| routing.router.carrying());
+        if let Some(window) = carrying.map(|routing| routing.window) {
+            self.carry_with(window, |routing| routing.router.hear_carry(&routing.layers));
+        }
     }
 
     /// The layer in `window` holding the pointer lock, which only the focused one may.

@@ -5,8 +5,8 @@ use super::*;
 /// sheet is gone.
 #[test]
 fn a_view_hands_the_keyboard_on_once_its_editors_popover_is_gone() {
-    let mut filling = up(7, ChildMode::Live);
-    filling.placement.own_frame = true;
+    let filling = up(7, ChildMode::Live);
+
     let mut children = placing(vec![filling]);
     let mut view = screen();
     view.metrics.logical = be_lib_geometry::vec2(100.0, 100.0);

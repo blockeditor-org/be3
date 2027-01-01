@@ -1,20 +1,23 @@
 name: CI
 
 on:
-  # Running on main is what gives every other run a cache to restore from. A
-  # GitHub Actions cache written on a branch can only be read back from that
-  # branch and from the runs of pull requests based on it, so until something
-  # ran here, every entry these jobs wrote was one only the branch that wrote
-  # it could ever use.
+  # On main, only what a factory batch leaves out runs: the Android and Firefox jobs
+  # (projects/monorepo/guides/parallel_agents.md, Landing). Nothing here keeps a GitHub Actions
+  # cache: what is built is kept on the build server, whichever run built it.
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # The factory has one batch at a time, so all its batches share a group: the next one's run
+  # cancels what still runs for one given up. A fork's branch of such a name is no batch.
+  group: >-
+    ${{ github.workflow }}-${{
+    github.event.pull_request.head.repo.full_name == github.repository &&
+    startsWith(github.head_ref, 'factory/batch/') && 'factory-batch' || github.ref }}
   # A superseded pull request run is work on a commit nobody is waiting for any
-  # more. A run on main is not: it is the one that fills the caches, so it is not
+  # more. A run on main is not: its APK is that commit's only one, so it is not
   # cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -31,11 +34,13 @@ env:
 # It is also the gate: a pull request is merged once ci passes on it, though
 # no rule of the repository's holds anyone to that.
 # It builds nothing for a device: android does that beside it, so nobody waits
-# for an APK to merge. Both run the pull request's code, so they hold no
+# for an APK to merge, and web-firefox builds the page that run-firefox opens in
+# Firefox. All three build the pull request's code, so they hold no
 # credential beyond the build server's token (BE3_NL_TOKEN) and the tracker's
 # header, all of which a build can already read. This workflow also runs on the
 # code of pull requests opened before it changed, so it hands that code no
 # secret it did not hand it before, and writes none into the checkout.
+# run-android and run-firefox run what was built, with no credential of their own.
 # The other jobs each run nothing from the pull request and hold the one
 # credential they work with: sign-android signs the APK, autofix pushes the
 # fixes, publish-summary comments with the summary, publish-bootstrap uploads
@@ -49,9 +54,8 @@ jobs:
   # accepted paintings in each crate's snapshots/ among them. On a pull request it fixes and
   # accepts instead of only reporting, and anything that leaves the checkout
   # changed is uploaded as a patch for the autofix job to push, and fails this
-  # job. Everywhere else nothing may be written: main and a manual
-  # run are asking whether what is there is right, and a fix on either has
-  # nowhere to go.
+  # job. In a manual run nothing may be written: it asks whether what is there is
+  # right, and a fix has nowhere to go.
   #
   # Accepting a painting that changed, or one that is new, is on purpose:
   # the commit that carries it is what a reviewer looks at in the paintings on
@@ -64,8 +68,13 @@ jobs:
   # compared are the ones committed on the head, so a painting the autofix job
   # accepts shows up in the run its commit starts. A fork's run has no build
   # server token to build with and no token to comment with, so it has no previews.
+  #
+  # A factory inbox (projects/monorepo/guides/parallel_agents.md) is a pull request for its
+  # comments alone, so nothing runs on one. Nor does this on a push to main, which a factory
+  # batch verified already, as the same commit, and which would run beside the next batch's.
   ci:
     name: ci
+    if: ${{ github.event_name != 'push' && !startsWith(github.head_ref, 'factory/inbox/') }}
     runs-on: ubuntu-24.04
     env:
       # The build server: Buildbarn on a Hetzner server, behind Caddy (projects/monorepo/guides/build_server.md).
@@ -80,10 +89,9 @@ jobs:
     steps:
       # A pull request is checked out at its head rather than at the merge
       # GitHub makes of it, because what this job fixes is pushed back to that
-      # head and has to apply there. main is checked again after each push. The
-      # whole history, since what a pull request changed in its paintings is
-      # measured from where it left its base rather than from wherever the base
-      # is now.
+      # head and has to apply there. The whole history, since what a pull request
+      # changed in its paintings is measured from where it left its base rather
+      # than from wherever the base is now.
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -217,12 +225,14 @@ jobs:
   # runs the pull request's code, so it holds the build server's token as ci
   # does, and not the key the APK is signed with: apk-sign puts a key made on
   # the spot on it, and sign-android replaces that signature. It is no part of
-  # the gate. A fork's run has no token to build with, so it has no APK.
+  # the gate. A fork's run has no token to build with, so it has no APK. A factory batch has
+  # none until it is on main, so that its verification has the build server to itself.
   android:
     name: build the Android app
     if: >-
       github.event_name == 'push' ||
       (github.event_name == 'pull_request' &&
+      !startsWith(github.head_ref, 'factory/') &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     env:
@@ -247,15 +257,29 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+      - name: Build the demo's APK
+        run: ./scripts/buck run -m release //projects/be3/crates/beui-demo:android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-demo
+          path: target/android/beui-demo.apk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
   # Starts the app android built in an emulator and fails if it stops or shows
-  # nothing. It runs on GitHub's machines because the emulator needs KVM, which
-  # neither the build server's actions nor an agent's container has. Its logs and
-  # a screenshot are the android-emulator artifact. It is no part of the gate.
+  # nothing, and opens two windows of beui's demo, each an activity. It runs on
+  # GitHub's machines because the emulator needs KVM, which neither the build
+  # server's actions nor an agent's container has. Its logs and a screenshot are
+  # the android-emulator artifact. It is no part of the gate.
   run-android:
     name: run the Android app
     needs: [android]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      BE3_AUTHORIZATION: ''
     steps:
       - uses: actions/checkout@v7
         with:
@@ -273,10 +297,90 @@ jobs:
           OUT_DIR="$RUNNER_TEMP/out" ./scripts/android-emulator \
             --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci
 
+      - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() }}
+        with:
+          name: android-demo
+          path: ${{ runner.temp }}/apk
+
+      - name: Open two windows of the demo
+        if: ${{ !cancelled() }}
+        run: |
+          OUT_DIR="$RUNNER_TEMP/out/windows" ./scripts/android-emulator windows \
+            --apk "$RUNNER_TEMP/apk/beui-demo.apk"
+
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-emulator
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  # The web host with what runs it in Firefox (projects/be3/buck/program/web-firefox-test.mjs), built from
+  # a pull request's head and from main. It runs the pull request's code, so it holds the build
+  # server's token as ci does, whose verification builds the same modules. It
+  # is no part of the gate. A fork's run has no token to build with.
+  web-firefox:
+    name: build the page for Firefox
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' &&
+      !startsWith(github.head_ref, 'factory/') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    env:
+      BE3_BUILD_SERVER: nl.be3.pfg.pw
+      BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - uses: $/.github/actions/buck2
+
+      # Packed, since an artifact keeps no executable bit.
+      - name: Build the page
+        run: |
+          set -euo pipefail
+          built="$(./scripts/buck build --show-full-simple-output //projects/be3/crates/be-host:web-firefox)"
+          tar -czhf "$RUNNER_TEMP/web-firefox.tar.gz" -C "$built" .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-firefox
+          path: ${{ runner.temp }}/web-firefox.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # Opens the page web-firefox built in Firefox, makes an account on the device
+  # and types in a text, and fails if the page keeps loading. It holds no secret:
+  # it runs the pull request's code, which needs none. The page's console and a
+  # screenshot are the firefox-page artifact. It is no part of the gate.
+  run-firefox:
+    name: run the page in Firefox
+    needs: [web-firefox]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BE3_AUTHORIZATION: ''
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: web-firefox
+          path: ${{ runner.temp }}/packed
+
+      - name: Run the page
+        run: |
+          mkdir "$RUNNER_TEMP/page"
+          tar -xzf "$RUNNER_TEMP/packed/web-firefox.tar.gz" -C "$RUNNER_TEMP/page"
+          sh "$RUNNER_TEMP/page/run.sh" --out="$RUNNER_TEMP/out"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: firefox-page
           path: ${{ runner.temp }}/out
           retention-days: 7
 
@@ -357,6 +461,8 @@ jobs:
       needs.publish-bootstrap.result != 'failure'
     needs: [ci, publish-bootstrap]
     runs-on: ubuntu-24.04
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
     steps:
       # A run that failed without changing anything uploaded nothing, so
       # finding no patch here is the ordinary way for this job to have nothing
@@ -409,6 +515,7 @@ jobs:
       # pushed while this ran, their commit wins, and the run their push
       # started has fixes of its own to make.
       - name: Push the fixes to the pull request
+        id: push
         if: steps.patches.outputs.found == 'true'
         env:
           TOKEN: ${{ steps.app-token.outputs.token }}
@@ -432,6 +539,39 @@ jobs:
           git show --stat HEAD
 
           git push "https://x-access-token:$TOKEN@github.com/$REPOSITORY.git" "HEAD:refs/heads/$BRANCH"
+          echo 'pushed=true' >> "$GITHUB_OUTPUT"
+
+  # Wakes the factory's orchestrator (projects/monorepo/guides/parallel_agents.md) once a batch's
+  # verification is over, by a comment on the pull request it is subscribed to, which the first
+  # line of the batch's description names. When autofixes were pushed, the run they start does.
+  # projects/monorepo/crates/be-tool-factory/src/github.rs knows this job by its name.
+  wake-factory:
+    name: wake the factory
+    needs: [ci, autofix]
+    if: >-
+      !cancelled() &&
+      github.event_name == 'pull_request' &&
+      startsWith(github.head_ref, 'factory/batch/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.autofix.outputs.pushed != 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment on the inbox
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          inbox="$(printf '%s\n' "$DESCRIPTION" | tr -d '\r' | sed -n '1s/^<!-- factory-inbox: \([0-9][0-9]*\) -->$/\1/p')"
+          if [ -z "$inbox" ]; then
+            echo '::error::The description names no inbox.'
+            exit 1
+          fi
+          gh api --method POST "repos/$REPOSITORY/issues/$inbox/comments" \
+            -f body='Run: ./scripts/factory run' > /dev/null
 
   # Every script runs projects/monorepo/crates/be-tool-bootstrap's release that scripts/internal/pins
   # names (projects/monorepo/guides/bootstrap.md). When a pull request changes the crate, ci

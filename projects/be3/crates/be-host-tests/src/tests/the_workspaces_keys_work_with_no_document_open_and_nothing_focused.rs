@@ -1,7 +1,7 @@
 use super::*;
 
 /// Ctrl+K is the workspace's, and Tab goes into it: as it starts, once its only document is
-/// closed, after Escape and after a press on the ground where documents open. On a phone nothing
+/// closed, after Escape and after a press on the empty ground of My files. On a phone nothing
 /// of that brings its keyboard up.
 #[test]
 fn the_workspaces_keys_work_with_no_document_open_and_nothing_focused() {
@@ -19,7 +19,7 @@ fn the_workspaces_keys_work_with_no_document_open_and_nothing_focused() {
     host.key("Tab");
     host.gone("Window \"be-host\" focused");
     host.key("Escape");
-    host.click("Heading \"No file open\"");
+    host.click("#workspace.block");
     ask_and_close(&mut host);
     host.become_a_phone("390x844");
     ask_and_close(&mut host);
@@ -34,7 +34,7 @@ fn the_workspaces_keys_work_with_no_document_open_and_nothing_focused() {
 fn ask_and_close(host: &mut HostTest) {
     host.run(&["settle"]);
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
 }

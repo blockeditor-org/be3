@@ -79,9 +79,10 @@ fn a_branch_moved_elsewhere_while_offline_keeps_both_changes() {
 
     let (merged, _) = repository(&peer);
     assert_eq!(merged.branch(MAIN_BRANCH), Some(elsewhere));
-    let kept = merged
-        .branch("main-2")
-        .expect("this device's change was kept beside main");
+    let mut names = merged.branches.keys();
+    let beside = names.find(|name| be_block_repository::is_apart(name));
+    let kept = beside.and_then(|name| merged.branch(name));
+    let kept = kept.expect("this device's change was kept beside main");
     assert_ne!(kept, started);
     let kind = other
         .runtime

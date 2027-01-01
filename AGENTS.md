@@ -4,7 +4,8 @@ You are inside of an Ubuntu VM. You may install and remove programs as needed, a
 
 Projects (projects/monorepo/guides/projects.md):
 - projects/be3: be3, the block editor and everything it is made of (be-host, the block stack, the apps, beui, tabletop). Read projects/be3/AGENTS.md before working in it.
-- projects/cvl2: a compiler for its own language that writes Minecraft datapacks. Read projects/cvl2/AGENTS.md before working in it.
+- projects/cvl: cvl, a small language with dependent types whose compilers are libraries written in it, and its bootstrap compiler. Read projects/cvl/AGENTS.md before working in it.
+- projects/citygame: a first-person city game that runs as a web page, in plain JavaScript. Read projects/citygame/AGENTS.md before working in it.
 - projects/monorepo: the build and its tooling, which every project uses: the buck2 rules (projects/monorepo/buck/), the bootstrap and verify, the build server and the servers' NixOS configurations.
 
 A path in any file of the repository is written from the repository's root, whichever project the file is in.
@@ -16,7 +17,7 @@ Guides:
 - projects/monorepo/guides/build_server.md
 - projects/monorepo/guides/servers.md: the servers' NixOS configurations in projects/monorepo/servers/, deploying a change, installing a new machine
 - projects/monorepo/guides/dependencies.md: every third-party dependency: where each kind is declared and pinned, the crates' `[workspace.dependencies]`, third-party/dependencies.json, our CDN and `./scripts/deps`
-- projects/monorepo/guides/parallel_agents.md: coordinating subagents: a pool of builder sessions, reviewers, changing course, landing on the integration branch, flaky tests, build server outages
+- projects/monorepo/guides/parallel_agents.md: many agents at once, with `./scripts/factory`: the queue of tasks, builder sessions, reviewers, batches and landing on main, flaky tests
 - projects/monorepo/guides/running/local_buck2.md: building with buck2 on this machine when no build server is reachable
 - projects/*/plans/: one file per plan of work not built yet, in the project it is for: its goal, the design what is left needs, and the open steps. Remove work from a plan as it lands. A step that needs another plan's step (or another step of its own plan) first says so on a `Depends on:` line of its own; a line at the top is only for what the whole plan needs. The plans form a DAG; keep it acyclic and current when a plan lands, splits or changes. No step asks for testing on anything but the Linux VMs agents run in: code for other platforms (Windows, macOS, Android, headsets) is compile-checked, reviewed and tested on Linux where its behaviour can be, never on the platform itself. A project's plans/deferred/ holds plans and parts of plans set aside until the user picks them up: don't start them unasked.
 - projects/*/decisions/: one file per decision, in the project it is about: what was decided, why, and what was rejected. Check it before re-proposing something it records as rejected.
@@ -50,6 +51,9 @@ Design principles:
 - Build system (buck2):
   - Keep `./scripts/verify` and `./scripts/ci` to exactly one buck2 invocation each, so buck2 can run everything in parallel.
   - Write anything that runs locally after that invocation in Rust, not shell. Rust has fewer footguns, and it compiles remotely inside the same invocation at almost no cost.
+- Servers:
+  - The Nix configurations in projects/monorepo/servers are the source of truth for the servers. Whatever changes on a server changes there, and an update is one Nix switch: nothing is installed, copied or configured by hand.
+  - Nix never builds our own code. buck2 builds it, and the configurations take what it built.
 
 Frozen formats (projects/be3/guides/frozen_formats.md). Every later build must read what an earlier one saved, so check here before you edit a type that is saved:
 - Never changes:

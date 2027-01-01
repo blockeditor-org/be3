@@ -15,8 +15,8 @@ fn a_drags_frames_absorbed_are_one_write_of_the_last() {
     );
     let frame = |at: f32| {
         let mut moved = entity.clone();
-        moved.transform.center = CanvasPoint::new(at, at / 2.0);
-        moved.transform.size = CanvasPoint::new(100.0 + at, 80.0 + at);
+        moved.center_at(CanvasPoint::new(at, at / 2.0));
+        moved.set_size(CanvasPoint::new(100.0 + at, 80.0 + at));
         crate::Canvas::edit_in(
             &start,
             &InfiniteCanvasOperation::Update {
@@ -31,7 +31,7 @@ fn a_drags_frames_absorbed_are_one_write_of_the_last() {
     }
     assert!(CanvasContent::encode_operation(&absorbed).len() <= one + 8);
     assert_eq!(
-        edited(&start, [absorbed]).root().entities(),
-        edited(&start, [frame(60.0)]).root().entities()
+        Canvas::entities(&edited(&start, [absorbed])),
+        Canvas::entities(&edited(&start, [frame(60.0)]))
     );
 }

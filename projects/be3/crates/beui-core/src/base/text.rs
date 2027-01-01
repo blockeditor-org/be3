@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use crate::painter::Painter;
 use beui_text_layout::Galley;
 use beui_types::Color;
-use beui_types::{FontFamily, FontId, TextLayout};
+use beui_types::{FontFamily, FontId, TextLayout, Weight};
 use beui_types::{Overflow, TextAlign, WrapAt};
 use beui_types::{Pos2, Rect, Vec2, pos2, vec2};
 
@@ -181,7 +181,9 @@ impl Shaped {
             },
             ..self.key
         };
-        rewrapped == *key && self.entries == entries && (laid == wrap || self.layout.fits(wrap))
+        rewrapped == *key
+            && self.entries == entries
+            && (laid == wrap || self.layout.wraps().contains(wrap))
     }
 }
 
@@ -200,7 +202,7 @@ struct FitKey {
 struct FontKey {
     size: u32,
     family: FontFamily,
-    bold: bool,
+    weight: Weight,
     italic: bool,
 }
 
@@ -209,7 +211,7 @@ impl FontKey {
         Self {
             size: font.size.to_bits(),
             family: font.family,
-            bold: font.bold,
+            weight: font.weight,
             italic: font.italic,
         }
     }
@@ -976,7 +978,7 @@ impl Element for TextNode {
 
     fn properties(&self) -> Vec<(&'static str, String)> {
         let styles: Vec<&str> = [
-            (self.font.bold, "bold"),
+            (self.font.weight != Weight::Regular, self.font.weight.name()),
             (self.font.italic, "italic"),
             (self.underline, "underline"),
             (self.font.family == FontFamily::Monospace, "monospace"),

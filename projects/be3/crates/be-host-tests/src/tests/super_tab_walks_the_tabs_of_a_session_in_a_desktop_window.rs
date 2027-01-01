@@ -30,6 +30,6 @@ fn super_tab_walks_the_tabs_of_a_session_in_a_desktop_window() {
     host.key("super+tab");
     host.wait("Tab \"One\" selected");
     host.key("super+shift+tab");
-    host.wait("Tab \"Two\" selected");
+    host.wait("Tab \"My files\" selected");
     host.close();
 }

@@ -52,7 +52,7 @@ fn reset(editor: &mut BeuiTest<InputSettingsRoot>, row: &str) {
 
 fn choose_pointer(editor: &mut BeuiTest<InputSettingsRoot>, index: usize) {
     editor.click("input.pointer");
-    editor.key(Key::Home, Modifiers::NONE);
+    editor.key(Key::PageUp, Modifiers::NONE);
     for _ in 0..index {
         editor.key(Key::ArrowDown, Modifiers::NONE);
     }

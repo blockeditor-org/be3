@@ -3,9 +3,8 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct DamagedDatabase
-  1 schema
-  2 prefix
-  3 rows
+  1 prefix
+  2 rows
 
 struct DamagedRow
   1 values
@@ -27,9 +26,11 @@ enum NewerColor
   10 Gold
 
 struct NewerDatabase
-  1 schema
-  2 prefix
-  3 rows
+  1 prefix
+  2 rows
+  3 fields
+  4 title
+  5 view
 
 struct NewerField
   1 name
@@ -50,9 +51,6 @@ enum NewerFieldType
 
 struct NewerRow
   1 values
-
-struct NewerSchema
-  1 fields
 
 enum NewerValue
   1 String
@@ -76,6 +74,9 @@ struct PaintedField
 struct PaintedOption
   1 name
   2 color
+  3 icon
+  4 closed
+  5 rule
 
 struct PaintedSchema
   1 fields
@@ -86,3 +87,23 @@ struct RuinedField
 
 struct RuinedSchema
   1 fields
+
+struct TimelineDatabase
+  1 prefix
+  2 rows
+  3 fields
+  4 title
+  5 view
+
+enum TimelineKind
+  1 Spreadsheet
+  2 Kanban
+  3 Scatter
+  4 List
+  5 Calendar
+  6 Timeline
+
+struct TimelineView
+  1 database
+  2 sorts
+  3 kind

@@ -5,22 +5,21 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, TextAlign, Vec2};
-use be_sdk_beui::{SIDE_PANEL_WIDTH, narrow_chrome};
-use be_sdk_database::{ChoiceMark, use_choice_colors};
+use be_sdk_beui::narrow_chrome;
+use be_sdk_database::{ChoiceMark, choice_glyph};
 use be_sdk_ui_database::cell_text;
 use be_type_database::database::{CellValue, DatabaseRow, DatabaseValue, short_id};
-use be_type_database::database_schema::{
-    ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
-};
+use be_type_database::database_schema::{DatabaseEnumOption, DatabaseField, DatabaseFieldType};
 use beui::Overflow;
 use std::rc::Rc;
 use uuid::Uuid;
 
-use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, HeadingScrolled};
 use crate::database_view::root::row::RowPanel;
-use crate::database_view::sort::BlockLabels;
+use be_sdk_database_view::groups::{Group, GroupKey};
+use be_sdk_database_view::sort::BlockLabels;
 use beui::drag::Carry;
 use beui::{Align, Direction};
 
@@ -61,7 +60,7 @@ pub enum Part {
 }
 
 #[component]
-pub fn ListView(data: Data) -> NodeId {
+pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
     let groups = visible_groups(data);
     let lines = create_memo(move || {
         let toggled = data.toggled.get();
@@ -90,11 +89,15 @@ pub fn ListView(data: Data) -> NodeId {
     let group_of = move |key: GroupKey| {
         groups.with(|groups| groups.iter().find(|group| group.key == key).cloned())
     };
+    let depth = move |line: Line| match line {
+        Line::Row(_) => {
+            groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All)) as usize
+        }
+        Line::Header(_) => 0,
+    };
     let item = move |line: Line| match line {
         Line::Row(row) => CollectionItem {
             label: row_name(data, row),
-            depth: groups.with(|groups| groups.iter().any(|group| group.key != GroupKey::All))
-                as usize,
             ..CollectionItem::default()
         },
         Line::Header(key) => {
@@ -140,8 +143,9 @@ pub fn ListView(data: Data) -> NodeId {
         let row = lines.first().copied().and_then(Line::row)?;
         data.reorderable.get_untracked().then(|| {
             Carry::new(Carried(row)).preview(move || {
+                let name = create_memo(move || row_name(data, row));
                 view! {
-                    <CarriedRow data={data} row={row} />
+                    <Chip label={name} />
                 }
             })
         })
@@ -171,19 +175,21 @@ pub fn ListView(data: Data) -> NodeId {
                         drops={vec![drops]}
                         on_open={move |CollectionOpen { key: line, .. }: CollectionOpen<Line>| {
                             match line {
-                                Line::Row(row) => data.select_row(row),
+                                Line::Row(row) => data.open_row(row),
                                 Line::Header(_) => toggle(line),
                             }
                         }}
                     >||
                         <Scroll @test_id={"database-view.list"}>
-                            <Frame padding={Padding::ZERO.bottom(Space::Xl3)}>
+                            <HeadingScrolled data={data} heading={heading} />
+                            <Frame padding={Padding::horizontal(Space::Md).bottom(Space::Xl3)}>
                                 <List spacing=Space::None>
                                     <Show value={empty}>
                                         <EmptyState title={blank} />
                                     </Show>
                                     <CollectionGroups
                                         keys={lines}
+                                        depth
                                         item_size=LINE_HEIGHT
                                         entry_test_id={|line: Line| match line {
                                             Line::Row(row) => {
@@ -242,23 +248,6 @@ fn landing(
     }
 }
 
-/// What floats for a row carried off the list.
-#[component]
-fn CarriedRow(data: Data, row: ObjectId) -> NodeId {
-    let name = create_memo(move || row_name(data, row));
-    view! {
-        <Frame
-            width={Size::Custom(SIDE_PANEL_WIDTH)}
-            fill=ColorRole::Control
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
-            padding={Padding::symmetric(Space::Md, Space::Sm)}
-        >
-            <Text overflow=Overflow::Ellipsis>{name}</Text>
-        </Frame>
-    }
-}
-
 #[component]
 pub fn OpenRow(data: Data, row: Memo<Option<ObjectId>>) -> NodeId {
     view! {
@@ -309,7 +298,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
         option.with(|option| {
             option
                 .as_ref()
-                .is_some_and(|option| option.icon != ChoiceIcon::None)
+                .is_some_and(|option| choice_glyph(&option.icon).is_some())
         })
     });
     let collapsed = create_memo(move || {
@@ -331,12 +320,16 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
         }
         data.new_row(values);
     };
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     let named = move |part: &'static str| {
         move || format!("database-view.group.{}.{part}", group_test_key(key.get()))
     };
     view! {
-        <Frame fill=ColorRole::Surface padding={Padding::symmetric(Space::Sm, Space::Xs2)}>
+        <Frame
+            fill=ColorRole::Surface
+            radius=Radius::Row
+            padding={Padding::symmetric(Space::Sm, Space::Xs2)}
+        >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <Button
                     icon_only=true
@@ -352,7 +345,7 @@ fn GroupHeader(data: Data, groups: Memo<Vec<Group>>, key: Memo<GroupKey>) -> Nod
                     <ChoiceMark option={option} size=MARK />
                 </Show>
                 <ListItem shrink=1.0>
-                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                    <Text weight=Weight::Medium overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>
                 <Text style=TextStyle::CAPTION>{count}</Text>
                 <ListItem grow=1.0>
@@ -438,7 +431,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                     </List>
                 }}
             >
-                <List spacing=Space::Xs>
+                <List spacing=Space::None>
                     <List direction=Direction::Horizontal align=Align::Start spacing=SPACING>
                         <Marks data={data} entry={entry} marks={marks} />
                         <ListItem grow=1.0>
@@ -451,7 +444,7 @@ fn RowLine(data: Data, row: Memo<ObjectId>) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{code}</Text>
                         <Parts parts={parts} keys={part_keys} />
                     </List>
                 </List>
@@ -556,7 +549,7 @@ fn RowPart(part: Memo<Option<Part>>) -> NodeId {
                         <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{text}</Text>
                     },
                     PartKind::Chip => view! {
-                        <Chip part={part} text={text} />
+                        <PartChip part={part} text={text} />
                     },
                 }
             }</Dynamic>
@@ -565,41 +558,24 @@ fn RowPart(part: Memo<Option<Part>>) -> NodeId {
 }
 
 #[component]
-fn Chip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
-    let colors = use_choice_colors();
+fn PartChip(part: Memo<Option<Part>>, text: Memo<String>) -> NodeId {
     let choice = create_memo(move || match part.get() {
         Some(Part::Choice(option)) => Some(option),
         _ => None,
     });
     let dotted = create_memo(move || choice.with(Option::is_some));
-    let dot = move || match choice.get() {
-        Some(option) => ColorRole::Custom(colors.get(option.color)),
-        None => ColorRole::TextMuted,
-    };
     let linked = create_memo(move || part.with(|part| matches!(part, Some(Part::Links(..)))));
     view! {
-        <Frame
-            border={Border::DEFAULT}
-            radius=Radius::Lg
-            padding={Padding::symmetric(Space::Md, Space::Xs2)}
-        >
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <Show value={dotted}>
-                    <Frame
-                        width={Size::Custom(8.0)}
-                        height={Size::Custom(8.0)}
-                        radius=Radius::Xs
-                        fill={dot}
-                    />
-                </Show>
-                <Show value={linked}>
-                    <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
-                        <Icon glyph=ICON_LINK />
-                    </Text>
-                </Show>
-                <Text style=TextStyle::CAPTION align=TextAlign::Start>{text}</Text>
-            </List>
-        </Frame>
+        <Chip label={text}>
+            <Show value={dotted}>
+                <ChoiceMark option={choice} size=MARK />
+            </Show>
+            <Show value={linked}>
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
+                    <Icon glyph=ICON_LINK />
+                </Text>
+            </Show>
+        </Chip>
     }
 }
 
@@ -608,7 +584,7 @@ pub fn iconic(field: &DatabaseField) -> bool {
         && field
             .enum_options
             .iter()
-            .any(|option| option.icon != ChoiceIcon::None)
+            .any(|option| choice_glyph(&option.icon).is_some())
 }
 
 pub fn row_title(entry: Option<&DatabaseRow>, field: Option<Uuid>) -> String {
@@ -641,7 +617,10 @@ pub fn row_parts(
                 }
                 (_, CellValue::Links(links)) => Part::Link(labels.row(links.first()?)),
                 (DatabaseFieldType::Enum, CellValue::Value(DatabaseValue::Enum(option))) => {
-                    Part::Choice(field.option(option)?.clone())
+                    match field.option(option) {
+                        Some(option) => Part::Choice(option.clone()),
+                        None => Part::Text(cell_text(entry, field, labels)),
+                    }
                 }
                 (DatabaseFieldType::Boolean, CellValue::Value(DatabaseValue::Boolean(on))) => {
                     if !on {

@@ -4,6 +4,7 @@ use be_block_model::{BlockRef, Document, List, Map, Misread, Model, ObjectId};
 use be_sdk_beui::beui::clipboard::formats;
 use be_sdk_beui::beui::{Key, Modifiers, PointerButton, Vec2, pos2};
 use be_type_database::database::DatabaseValue;
+use be_type_infinite_canvas::CanvasArea;
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -18,8 +19,8 @@ struct TimedCanvas {
 #[schema(unfrozen)]
 struct TimedEntity {
     shape: Option<CanvasShape>,
-    center: CanvasPoint,
-    size: CanvasPoint,
+    position: CanvasPoint,
+    area: CanvasArea,
     components: List<TimedComponent>,
 }
 
@@ -61,8 +62,8 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
     );
     let entity = TimedEntity {
         shape: Some(CanvasShape::Ellipse),
-        center: CanvasPoint::new(-120.0, 0.0),
-        size: CanvasPoint::new(120.0, 120.0),
+        position: CanvasPoint::new(-120.0, 0.0),
+        area: CanvasArea::centered(CanvasPoint::default(), CanvasPoint::new(120.0, 120.0)),
         components: [TimedComponent {
             schema: Some(BlockRef(schema)),
             values: [
@@ -84,11 +85,11 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
         CanvasContent::from_bytes(&newer.to_bytes()).expect("the canvas reads"),
     );
     let mut ellipse = shaped(whole, CanvasShape::Ellipse);
-    ellipse.transform = CanvasTransform::new(
+    ellipse.set_transform(CanvasTransform::new(
         CanvasPoint::new(120.0, 0.0),
         CanvasPoint::new(120.0, 120.0),
         0.0,
-    );
+    ));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Add {
@@ -97,7 +98,7 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
         },
     );
     editor.run();
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     let held = entities(&editor);
     let component = &held[0].components[0];
     assert_eq!(component.unread, BTreeMap::from([(spent, Misread::Newer)]));
@@ -114,8 +115,8 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
     select(&mut editor);
     editor.key(Key::ArrowRight, Modifiers::NONE);
     editor.run();
-    let moved = entities(&editor)[0].transform.center.x;
-    assert!(moved > held[0].transform.center.x);
+    let moved = entities(&editor)[0].transform().center.x;
+    assert!(moved > held[0].transform().center.x);
     editor.key(Key::ArrowLeft, Modifiers::NONE);
     editor.run();
     assert_eq!(entities(&editor), held);
@@ -180,7 +181,7 @@ fn an_entity_with_a_value_of_a_newer_version_is_never_copied_short() {
 
     // In its own canvas it is edited, and keeps what is not read.
     let mut edited = held[0].clone();
-    edited.transform.center.x -= 10.0;
+    edited.shift(CanvasPoint::new(-10.0, 0.0));
     (edited.components[0].values).insert(name, DatabaseValue::String("Moon".into()).into());
     let update = InfiniteCanvasOperation::Update {
         entities: vec![edited.clone()],

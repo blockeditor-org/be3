@@ -59,7 +59,6 @@ pub struct DefaultServer {
     pub name: String,
     pub api_url: String,
     pub auth_url: String,
-    pub gateway_required: bool,
 }
 
 fn development_program() -> String {

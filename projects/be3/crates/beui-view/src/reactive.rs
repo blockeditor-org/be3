@@ -22,7 +22,7 @@ pub use crate::file_picker::{
 pub use crate::file_saver::{FileSave, SavedFile, save_file};
 pub use crate::measure::{
     LineBox, TextGeometry, TextGeometrySignal, follow_window_rect, lay_out_text, measure,
-    measure_text, report_size, window_rect, window_scale,
+    measure_text, report_size, visible_rect, window_rect, window_scale,
 };
 pub use crate::nodes::{Inspect, TreeNode, sort_in_document_order};
 pub use crate::painter::{Draw, Painter, TextBlock};
@@ -178,6 +178,12 @@ pub fn wall_clock() -> Duration {
     core::wall_clock()
 }
 
+/// How far the local time is ahead of UTC, in seconds, read tracked: what is drawn by
+/// it is drawn again as the device goes to another time zone.
+pub fn utc_offset() -> i32 {
+    core::utc_offset()
+}
+
 pub fn pin_wall_clock(at: Option<(Instant, Duration)>) {
     core::pin_wall_clock(at);
 }
@@ -231,7 +237,23 @@ pub fn tree_local<T: Clone + 'static>(make: impl FnOnce() -> T) -> T {
 /// Puts `clip` on the clipboard: `Clip::text` for plain text, or several
 /// representations of the same content, richest first.
 pub fn copy(clip: be_lib_window_system::clip::Clip) {
+    COPIED.set(Some(now()));
     core::copy(clip);
+}
+
+thread_local! {
+    static COPIED: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// When something was last copied (`copy`) with nothing pasted or typed since (`copy_used`), by
+/// any document of the program.
+pub fn copied_at() -> Option<Instant> {
+    COPIED.get()
+}
+
+/// Notes that a text was changed since the last copy, which is not to be offered any more.
+pub fn copy_used() {
+    COPIED.set(None);
 }
 
 /// Hands `clip` to the platform's share sheet (the web's `navigator.share`, Android's send
@@ -241,6 +263,21 @@ pub fn share(clip: be_lib_window_system::clip::Clip) {
     core::share(clip);
 }
 
+/// Opens `url`, a page of the web, in the person's browser, from the press that asks for it: a
+/// browser opens a tab only within a user gesture.
+pub fn open_link(url: impl Into<String>) {
+    let url = url.into();
+    let asked = url.clone();
+    core::open_link(be_lib_window_system::links::LinkOpen::new(
+        url,
+        move |opened| {
+            if let Err(why) = opened {
+                eprintln!("beui: {asked} did not open: {why}");
+            }
+        },
+    ));
+}
+
 /// Whether the platform has a share sheet for `share`: show a Share control only while it does.
 pub fn use_share_sheet() -> ReadSignal<bool> {
     core::use_share_sheet()
@@ -248,6 +285,12 @@ pub fn use_share_sheet() -> ReadSignal<bool> {
 
 pub fn request_paste() {
     core::request_paste();
+}
+
+/// Whether the paste being handled (`on_paste`) is one asked for with `request_paste`, not one the
+/// person typed.
+pub fn paste_asked() -> bool {
+    core::paste_asked()
 }
 
 pub fn type_events(events: Vec<crate::types::Input>) {
@@ -438,10 +481,22 @@ pub fn takes_secret(secret: crate::reactive::Memo<bool>) {
     core::takes_secret(secret);
 }
 
+/// Whether the input being handled ended a tap by several fingers, which who hears it
+/// (`on_finger_tap`) is told after what waits for the input's end (`after_input`).
+pub fn fingers_tapped() -> bool {
+    core::fingers_tapped()
+}
+
 /// Has `tap` hear a tap by several fingers together, by how many, in the window it is asked in, until
 /// one that hears it says it took it.
 pub fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     core::on_finger_tap(tap);
+}
+
+/// Has `refused` hear each finger that lands, in the window it is asked in, where one draws and does
+/// nothing there, as canvas touch is off (`Preferences::canvas_touch`).
+pub fn on_finger_refused(refused: impl Fn() + 'static) {
+    core::on_finger_refused(refused);
 }
 
 /// Whether what was last pressed was a mouse's button or a key, so there are keys to hold with it:

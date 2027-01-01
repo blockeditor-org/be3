@@ -38,7 +38,7 @@ fn an_export_of_a_block_whose_parents_lead_back_to_it_is_refused() {
             .expect("it hears where the inner block is now");
         peer.detach();
 
-        let exported = collect(&peer, inner, |_| false, For::File, &mut replicas.modules).await;
+        let exported = collect(&peer, inner, For::File, &mut replicas.modules).await;
         let Err(NotCollected::Failed(ClientError::Refused(_, why))) = exported else {
             panic!("an export through a cycle is refused: {exported:?}");
         };

@@ -7,17 +7,11 @@ fn a_block_shown_on_the_desktop_opens_in_its_own_window() {
     let (first, second) = (Uuid::new_v4(), Uuid::new_v4());
 
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(first, SHOWN_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(first, SHOWN_TYPE)),
     ));
     fixture.settle();
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(second, SHOWN_TYPE),
-            from: None,
-        }),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(second, SHOWN_TYPE)),
     ));
     fixture.settle();
 

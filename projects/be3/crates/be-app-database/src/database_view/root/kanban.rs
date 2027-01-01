@@ -8,12 +8,13 @@ use be_type_database::database::{DatabaseValue, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
 use uuid::Uuid;
 
-use crate::database_view::groups::{Group, GroupKey};
 use crate::database_view::root::controls::MARK;
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, Part, Whole};
 use crate::database_view::root::list::{
     Carried, Parts, group_test_key, row_name, row_parts, row_title,
 };
+use be_sdk_database_view::groups::{Group, GroupKey};
 use beui::drag::Carry;
 use beui::{Align, Direction, Overflow};
 
@@ -25,7 +26,7 @@ const PADDING: Space = Space::Lg;
 const CARD_HEIGHT: f32 = 104.0;
 
 #[component]
-pub fn Kanban(data: Data) -> NodeId {
+pub fn Kanban(data: Data, heading: Memo<Heading>) -> NodeId {
     let status = status_field(data);
     let ready = create_memo(move || status.get().is_some());
     let columns = create_memo(move || {
@@ -38,36 +39,38 @@ pub fn Kanban(data: Data) -> NodeId {
     });
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=PADDING>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose the choice field whose options make the columns, under Display."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Scroll direction=Direction::Horizontal>
+            <Whole data={data} heading={heading}>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
                             <Frame padding=PADDING>
-                                <List direction=Direction::Horizontal spacing=COLUMN_SPACING>
-                                    <ForEach value={columns}>|key: GroupKey|
-                                        <Column data={data} key={key} />
-                                    </ForEach>
-                                </List>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose the choice field whose options make the columns, under Display."
+                                </Text>
                             </Frame>
-                        </Scroll>
-                    </ListItem>
-                </Show>
-            </List>
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Scroll direction=Direction::Horizontal>
+                                <Frame padding=PADDING>
+                                    <List direction=Direction::Horizontal spacing=COLUMN_SPACING>
+                                        <ForEach value={columns}>|key: GroupKey|
+                                            <Column data={data} key={key} heading={heading} />
+                                        </ForEach>
+                                    </List>
+                                </Frame>
+                            </Scroll>
+                        </ListItem>
+                    </Show>
+                </List>
+            </Whole>
         </Frame>
     }
 }
 
 #[component]
-fn Column(data: Data, key: GroupKey) -> NodeId {
+fn Column(data: Data, key: GroupKey, heading: Memo<Heading>) -> NodeId {
     let group = create_memo(move || {
         data.groups
             .with(|groups| groups.iter().find(|group| group.key == key).cloned())
@@ -81,7 +84,7 @@ fn Column(data: Data, key: GroupKey) -> NodeId {
             <Show
                 value={folded}
                 fallback={move || view! {
-                    <OpenColumn data={data} group={group} key={key} />
+                    <OpenColumn data={data} group={group} key={key} heading={heading} />
                 }}
             >
                 <FoldedColumn data={data} group={group} key={key} />
@@ -113,7 +116,7 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
         <Frame
             width=FOLDED_WIDTH
             fill=ColorRole::Surface
-            radius=Radius::Lg
+            radius=Radius::Card
             padding={Padding::vertical(Space::Md)}
         >
             <List align=Align::Center spacing=Space::Md>
@@ -134,7 +137,12 @@ fn FoldedColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId
 }
 
 #[component]
-fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
+fn OpenColumn(
+    data: Data,
+    group: Memo<Option<Group>>,
+    key: GroupKey,
+    heading: Memo<Heading>,
+) -> NodeId {
     let label = create_memo(move || {
         group.with(|group| {
             group
@@ -173,7 +181,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
         }
         data.new_row(values);
     };
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     let test_key = match key {
         GroupKey::Option(option) => option.to_string(),
         _ => "none".to_owned(),
@@ -214,7 +222,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
     );
     let drag = move |rows: Vec<ObjectId>| {
         let row = *rows.first()?;
-        (!data.read_only.get_untracked()).then(|| {
+        (!data.table_read_only.get_untracked()).then(|| {
             Carry::new(Carried(row)).preview(move || {
                 view! {
                     <Frame
@@ -240,49 +248,61 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
             drag={drag}
             drops={vec![drops]}
             on_open={move |CollectionOpen { key: row, .. }: CollectionOpen<ObjectId>| {
-                data.select(Line::Row(row), None);
+                data.open_row(row);
             }}
         >||
             <Frame
                 width={Size::Custom(COLUMN_WIDTH)}
                 fill=ColorRole::Surface
                 border={move || {
-                    let visited = collection.get().visited();
+                    let visited = collection.get().over().is_some();
                     visited.then_some(Border::new(ColorRole::Accent).width(Stroke::Focus))
                 }}
-                radius=Radius::Lg
+                radius=Radius::Card
                 padding={Padding::horizontal(Space::Md).bottom(Space::Md)}
                 @test_id={column_id}
             >
                 <List spacing=CARD_SPACING>
-                    <Frame padding={Padding::vertical(Space::Xs).left(Space::Xs)}>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <ChoiceMark option={option} size=MARK />
-                            <ListItem shrink=1.0>
-                                <Text overflow=Overflow::Ellipsis>{label}</Text>
-                            </ListItem>
-                            <Text style=TextStyle::CAPTION>{count}</Text>
-                            <ListItem grow=1.0>
-                                <Frame />
-                            </ListItem>
-                            <Toolbar>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_PLUS
-                                    label="Add card"
-                                    disabled={read_only}
-                                    @test_id={add_id}
-                                    on_click={add}
-                                />
-                            </Toolbar>
-                        </List>
-                    </Frame>
+                    <ListItem sticky=true>
+                        <Frame
+                            fill=ColorRole::Surface
+                            padding={Padding::vertical(Space::Xs).left(Space::Xs)}
+                        >
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::Md
+                            >
+                                <ChoiceMark option={option} size=MARK />
+                                <ListItem shrink=1.0>
+                                    <Text weight=Weight::Medium overflow=Overflow::Ellipsis>
+                                        {label}
+                                    </Text>
+                                </ListItem>
+                                <Text style=TextStyle::CAPTION>{count}</Text>
+                                <ListItem grow=1.0>
+                                    <Frame />
+                                </ListItem>
+                                <Toolbar>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_PLUS
+                                        label="Add card"
+                                        disabled={read_only}
+                                        @test_id={add_id}
+                                        on_click={add}
+                                    />
+                                </Toolbar>
+                            </List>
+                        </Frame>
+                    </ListItem>
                     <ListItem grow=1.0>
-                        <Scroll>
+                        <Part heading={heading}>
                             <CollectionList
                                 keys
                                 spacing=CARD_SPACING
                                 item_size=CARD_HEIGHT
+                                cards=true
                                 entry_test_id={|row: ObjectId| {
                                     format!("database-view.card.{}", row.as_uuid())
                                 }}
@@ -292,7 +312,7 @@ fn OpenColumn(data: Data, group: Memo<Option<Group>>, key: GroupKey) -> NodeId {
                                     <CardLines data={data} row={handle.key} @test_id={lines} />
                                 }
                             }</CollectionList>
-                        </Scroll>
+                        </Part>
                     </ListItem>
                 </List>
             </Frame>
@@ -305,8 +325,7 @@ fn CardFace(data: Data, row: ObjectId) -> NodeId {
     view! {
         <Frame
             fill=ColorRole::Control
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius={Radius::Tab}
+            radius={Radius::Row}
             padding={Padding::symmetric(Space::Md, Space::Md)}
         >
             <CardLines data={data} row={create_memo(move || row)} />

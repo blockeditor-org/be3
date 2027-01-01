@@ -14,6 +14,9 @@ pub use be_wasm_ops as ops;
 pub const STAGED_APP: &str = "be3.stack";
 pub const STAGED_ENTRY: &str = "stack.wasm";
 
+/// What the person is told of a server that runs another build than this device.
+pub const OTHER_BUILD: &str = "This app and the server are different versions.";
+
 /// What the stack says of itself and of the editors it opens in apps the root spawned, defined
 /// here once, which `be3:root` names too where the root and its host speak of the same.
 pub mod types {
@@ -220,6 +223,226 @@ pub mod types {
         pub current: bool,
         /// The organizations it belongs to, by name.
         pub organizations: Vec<String>,
+        /// The account on a server that its files were added to, until all of them are there and it
+        /// goes from this device.
+        pub attached_to: Option<AttachedTo>,
+    }
+
+    /// The account that the files of one kept on this device alone were added to.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AttachedTo {
+        pub name: String,
+        /// Whether some of them stay here.
+        pub stays: bool,
+    }
+
+    /// Attaching an account kept on this device alone to one on a server, until the person says
+    /// whether its files are added there.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Attaching {
+        /// The account kept on this device, by name. The other is the one of `accounts` that is
+        /// `current`, once one is chosen.
+        pub from: String,
+        pub comparing: Comparing,
+        /// Whether the files are being added.
+        pub busy: bool,
+        /// Why they were not, in words, until the next time.
+        pub error: Option<String>,
+    }
+
+    /// What attaching is to bring, while it is worked out.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Comparing {
+        UnderWay,
+        /// The server is not reached, which has to say what it has.
+        Offline,
+        /// Why the two could not be compared, in words.
+        Failed(String),
+        Done(Compared),
+    }
+
+    /// What attaching brings.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Compared {
+        pub rows: Vec<AttachedRow>,
+        pub apart: Vec<ApartRow>,
+        /// How many bytes there is no room for.
+        pub lacks: u64,
+    }
+
+    /// A file that attaching brings, or that it doesn't, with all that is new in it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AttachedRow {
+        /// Its name, if it has one: none too for what lay in My files.
+        pub name: Option<String>,
+        pub arrives: Arrives,
+        /// Who else reads what it goes onto or into, and so sees it too.
+        pub shared: Option<SharedIn>,
+        pub there: Option<There>,
+        /// How many blocks it is.
+        pub blocks: u64,
+        pub bytes: u64,
+    }
+
+    /// What the account attached to has where a file goes.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum There {
+        /// The workspace it goes into, by its name.
+        In(Option<String>),
+        /// A workspace of the same name as the one that arrives.
+        SameName,
+        /// The very file, which is this contact's.
+        Of(String),
+    }
+
+    /// A file or workspace that others were let into.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SharedIn {
+        /// Its name, where it is not the very file that is changed.
+        pub name: Option<String>,
+        pub by: SharedBy,
+    }
+
+    /// Whose what is shared is.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum SharedBy {
+        /// The account's own.
+        You,
+        Contact(String),
+        /// Someone who is no contact, or whom the account may not know.
+        Someone,
+    }
+
+    /// What becomes of a file as its account is attached.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Arrives {
+        /// It is a workspace of its own there too.
+        Workspace,
+        /// Those of My files and Unfiled come into the account's own.
+        MyFiles,
+        /// Those of My files and Unfiled come into a workspace made for them.
+        MyFilesBeside,
+        /// It is new, in something that is there.
+        Added,
+        /// It is there, and was changed here.
+        Changed,
+        /// It is in the trash here, so there.
+        Deleted,
+        /// Another account has it, and nothing is attached while there is one.
+        Another,
+        /// It is not added, and stays in the account kept on this device.
+        Stays(NotCarried),
+    }
+
+    /// Why a file does not go from one account to another.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum NotCarried {
+        /// It is damaged, or some of it is nowhere to be had.
+        Damaged,
+        /// A newer version of the app changed it.
+        Newer,
+        /// What the server says of it does not check.
+        Forged,
+        /// Some of its changes were never saved.
+        Unsaved,
+        /// Some of its changes could not be sent or read, and were set aside.
+        SetAside,
+        /// Something was written in it here and there.
+        BothWrote,
+        /// This device has no key yet for what the server has of it.
+        Locked,
+    }
+
+    /// Having the account open, one on a server, go on without it on this device alone, until that
+    /// is done or the person cancels.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Detaching {
+        /// What stays behind is being worked out.
+        Looking,
+        /// The server is not reached, which has to say what it has. It goes on by itself once it is.
+        Offline,
+        /// Why it did not go on, in words.
+        Failed(String),
+        /// What the person is told before they say so.
+        Asks(Leaves),
+        /// The files are being had here.
+        Fetching(Fetched),
+        /// They are all here, and the account on this device alone is given them: too late to cancel.
+        Finishing,
+        /// These can't be had, so nothing was detached.
+        Lacking(Vec<LackingRow>),
+    }
+
+    /// What detaching takes, and what stays with the account on the server.
+    #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Leaves {
+        /// How many files there are.
+        pub files: u64,
+        /// What they hold, of which some may be here.
+        pub bytes: u64,
+        /// What others own.
+        pub others: Vec<OthersRow>,
+        /// How many files in the account's own workspaces others keep from it.
+        pub kept_private: u64,
+        /// The companies whose workspaces stay.
+        pub companies: Vec<String>,
+    }
+
+    /// A file or workspace that is someone else's.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct OthersRow {
+        pub name: Option<String>,
+        pub by: SharedBy,
+    }
+
+    /// How far the files are had here.
+    #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Fetched {
+        pub files: u64,
+        pub of: u64,
+        /// What was downloaded since it began or went on.
+        pub bytes: u64,
+    }
+
+    /// A file that can't be had here whole.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct LackingRow {
+        pub name: Option<String>,
+        pub why: NotCarried,
+    }
+
+    /// A file that both accounts have, in another place in each, where it stays.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ApartRow {
+        pub name: Option<String>,
+        pub lies: Lies,
+    }
+
+    /// Where a file lies that is not in the same place in both accounts.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Lies {
+        Elsewhere,
+        /// In the trash of the account kept on this device alone.
+        TrashedHere,
+        /// In the trash of the account on the server alone.
+        TrashedThere,
     }
 
     /// A sign-in the person finishes in their browser.
@@ -232,12 +455,54 @@ pub mod types {
         pub code: String,
     }
 
+    /// Why a server did not do what it was asked.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct ServerError {
+        /// Why, in words.
+        pub why: String,
+        /// The server's address, where that is for running another build than this device, which an
+        /// update of either mends.
+        pub other_build: Option<String>,
+    }
+
+    impl AttachedRow {
+        /// Whether it is not added, and stays in the account kept on this device.
+        pub fn stays(&self) -> bool {
+            matches!(self.arrives, Arrives::Stays(_))
+        }
+    }
+
+    impl ServerError {
+        /// One an update mends nothing of.
+        pub fn said(why: impl Into<String>) -> Self {
+            Self {
+                why: why.into(),
+                other_build: None,
+            }
+        }
+    }
+
     /// Adding an account, while the stack is at it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SigningIn {
+        /// The server's address.
+        pub server: String,
         /// The browser sign-in, once the server gave one.
         pub browser: Option<BrowserSignIn>,
+    }
+
+    /// Why adding an account failed.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct SignInFailed {
+        /// The server's address: none for an account kept on this device alone.
+        pub server: Option<String>,
+        /// Whether the gateway in front of the server wants a token, or another than it was
+        /// given (`server-account.gateway`).
+        pub gateway: bool,
+        pub error: ServerError,
     }
 
     /// A new account on the server at `url`, which the person signs in to in
@@ -255,8 +520,8 @@ pub mod types {
     #[derive(Debug, Schema)]
     #[schema(unfrozen, closed)]
     pub enum NewAccount {
-        /// On this device alone, under this name.
-        Local(String),
+        /// On this device alone.
+        Local,
         /// On a server.
         Server(ServerAccount),
     }
@@ -349,6 +614,12 @@ pub mod types {
         /// Unlock the account's keys on this device: with the recovery phrase,
         /// or by pairing with a device that holds them.
         Unlock,
+        /// Nothing yet: the server is asked what the account just opened holds.
+        Arriving,
+        /// Say whether the files of an account kept on this device are added (`core-view.attaching`).
+        Attach,
+        /// Say whether the account goes on without its server (`core-view.detaching`).
+        Detach,
     }
 
     /// An organization the account belongs to.
@@ -397,8 +668,8 @@ pub mod types {
         pub joining: Option<Invitation>,
         /// Whether joining, creating or listing is under way.
         pub busy: bool,
-        /// Why joining, creating or listing failed last, in words.
-        pub error: Option<String>,
+        /// Why joining, creating or listing failed last.
+        pub error: Option<ServerError>,
     }
 
     /// An account whose sign-in ended, which the person signs in to again.
@@ -410,8 +681,8 @@ pub mod types {
         pub name: String,
         /// Whether its sign-in is under way.
         pub busy: bool,
-        /// Why signing in again failed, in words.
-        pub error: Option<String>,
+        /// Why signing in again failed.
+        pub error: Option<ServerError>,
         /// Its sign-in stands, and only the gateway in front of its server refused this device,
         /// which `authorize-gateway` gives a token for it.
         pub gateway: Option<GatewayToken>,
@@ -688,6 +959,23 @@ pub mod types {
         pub error: Option<String>,
     }
 
+    /// A link that waits for an account to open it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct WaitingLink {
+        /// Which of the links opened it is, counted by the host: another one of the same server is
+        /// another link.
+        pub number: u64,
+        /// The address of the server it is for, if it names one.
+        pub server: Option<String>,
+        /// Whose invitation it is, once the server said.
+        pub invitation: Option<Invitation>,
+        /// Whether the server is asked whose it is.
+        pub reading: bool,
+        /// Why the server could not be asked, which `ReadLinkAgain` tries again.
+        pub unread: Option<String>,
+    }
+
     /// Another device asking to pair, which shows a code its person types
     /// here to approve it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -804,6 +1092,8 @@ pub mod types {
         pub block: BlockId,
         pub block_type: BlockTypeId,
         pub name: String,
+        /// Opens the page of the files that lists what it holds, in place of its document.
+        pub contents: bool,
     }
 
     /// A block's kept thumbnail as the stack keeps it (projects/be3/guides/blocks/host.md,
@@ -819,6 +1109,70 @@ pub mod types {
         /// The manifest id of the app whose editor drew it: one drawn by
         /// another than the block's editor now is drawn again.
         pub app: String,
+        /// Whether it was drawn in a light theme: it is shown in one like it alone.
+        pub light: bool,
+        /// What it may show of other blocks: nothing in one that is shared.
+        pub given: Vec<Given>,
+        /// How large its block wants to be shown, if it says.
+        pub intrinsic: Option<IntrinsicSize>,
+        /// Whether it shows nothing, as its block has nothing to picture.
+        pub empty: bool,
+    }
+
+    /// A size in points.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct IntrinsicSize {
+        pub width: u32,
+        pub height: u32,
+    }
+
+    /// Something of another block than its own that the editor drawing a picture was given, which
+    /// the picture may show.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct Given {
+        pub of: GivenOf,
+        /// How that stood then, empty for a block that could not be read.
+        pub was: Vec<u8>,
+    }
+
+    /// What of another block an editor was given.
+    #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum GivenOf {
+        /// A block's content, or a preview of it, by its head.
+        Content(BlockId),
+        /// That the person may read a block, whose name shows.
+        Access(BlockId),
+        /// The blocks a query (the app protocol's `block-query`, encoded) lists, with their names
+        /// and all else a `block-info` says, by a hash.
+        Listing(Vec<u8>),
+        /// The access to more blocks of its listings than are followed one by one: a picture given
+        /// it goes, and is not only drawn anew, once one of them says otherwise.
+        More,
+        /// Anything else, which is not followed.
+        Other,
+    }
+
+    /// What the root drew as a block's thumbnail (`keep-thumbnail`).
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DrawnThumbnail {
+        /// The manifest id of the app whose editor drew it.
+        pub app: String,
+        /// The content it was drawn from, as `thumbnail` answered before the drawing began.
+        pub source: Vec<u8>,
+        /// What it may show of other blocks (`given`).
+        pub given: Vec<Given>,
+        /// Whether it was drawn in a light theme.
+        pub light: bool,
+        pub width: u32,
+        pub height: u32,
+        /// How large its block wants to be shown, if its editor says.
+        pub intrinsic: Option<IntrinsicSize>,
+        /// Whether it shows nothing, as its block has nothing to picture.
+        pub empty: bool,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
@@ -844,17 +1198,38 @@ pub mod types {
         /// Which change of it this is, which the next `previewed-heads` call
         /// names as `seen`: never 0.
         pub generation: u64,
-        /// Each block whose head the stack knows, once.
+        /// Each block shown as a preview, where the stack knows it.
         pub heads: Vec<PreviewedHead>,
+        /// The pictures they show whose `shown-child.given` stands otherwise than it did.
+        pub pictures: Vec<PictureStands>,
     }
 
-    /// The head of one block shown as a preview.
+    /// How the content of a block shown as a preview stands.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct PreviewedHead {
         pub block: BlockId,
-        /// Its newest commit the stack knows.
+        /// Empty for a block the person cannot read, or cannot any more.
         pub head: Vec<u8>,
+    }
+
+    /// What a picture was given of other blocks, by an id the root names it by.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PictureGiven {
+        pub id: u64,
+        pub given: std::sync::Arc<[Given]>,
+    }
+
+    /// How what a picture was given stands, otherwise than it did.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct PictureStands {
+        /// `picture-given.id`.
+        pub id: u64,
+        /// The same as long as it stands so: the picture is drawn anew for each once. None as the
+        /// person cannot read all of it any more, so that the picture is not shown.
+        pub now: Option<u64>,
     }
 
     /// A secret the host hands the person once, as the answer to the command
@@ -1001,11 +1376,14 @@ pub mod types {
         pub opening: Option<Opening>,
         /// The accounts this device keeps.
         pub accounts: Vec<AccountRow>,
+        /// Attaching one of them to another, until the person answered.
+        pub attaching: Option<Attaching>,
+        /// Detaching the one open from its server, until it is done.
+        pub detaching: Option<Detaching>,
         /// Adding an account, while the stack is at it.
         pub signing_in: Option<SigningIn>,
-        /// Why adding an account failed last, in words, until the next attempt: for the
-        /// dialog it is added in alone.
-        pub sign_in_error: Option<String>,
+        /// Why adding an account failed last, until the next attempt.
+        pub sign_in_failed: Option<SignInFailed>,
         /// Why opening or removing an account failed last, in words.
         pub account_error: Option<String>,
         /// The account's organizations.
@@ -1019,6 +1397,11 @@ pub mod types {
         pub members: MembersArea,
         /// The organization's agents.
         pub agents: AgentsArea,
+        /// The link that waits for an account to open it, if one does and it still opens something.
+        pub waiting_link: Option<WaitingLink>,
+        /// Why the link opened before there was an account opens nothing, in words, until
+        /// `LeaveLink`.
+        pub link_error: Option<String>,
         /// The person's contacts.
         pub contacts: ContactsArea,
         /// Opening a share link.
@@ -1082,8 +1465,6 @@ pub mod types {
         pub name: String,
         /// Its address.
         pub url: String,
-        /// Whether signing in needs a gateway token.
-        pub gateway_required: bool,
     }
 
     /// A block this device keeps hosting with no editor open (Keep hosting).
@@ -1201,12 +1582,30 @@ pub mod types {
         OpenAccount(String),
         /// Open the account of this key, choosing its organization afresh.
         ChooseOrganization(String),
+        /// Attach the account open, one kept on this device alone, to one on a server, which the
+        /// person chooses next.
+        AttachAccount,
+        /// Add its files to the account open now, as `core-view.attaching` shows.
+        AddAttached,
+        /// Compare the two accounts again.
+        CompareAgain,
+        /// Attach nothing, and open the account kept on this device again.
+        CancelAttach,
+        /// Show what detaching the account open, one on a server, takes, before anything is done.
+        DetachAccount,
+        /// Have all its files here, and then it on this device alone.
+        Detach,
+        /// Go on with what `core-view.detaching` says did not.
+        DetachAgain,
+        /// Detach nothing, and open the account again.
+        CancelDetach,
         /// Sign out of the account of this key and forget it on this device;
         /// one kept on this device alone takes its blocks with it, which the
         /// root asks the person to confirm first.
         ForgetAccount(String),
         /// Add an account, which `signing-in` shows until it is added or
-        /// fails, unless one is being added already.
+        /// fails, unless one is being added already. One on this device alone is added only
+        /// while no account is open.
         AddAccount(NewAccount),
         /// Ask the server now whether the browser sign-in finished, rather
         /// than at its next turn.
@@ -1224,11 +1623,15 @@ pub mod types {
         /// Open the invitation of the link the person pasted: a bearer
         /// secret, so a `password`, zeroed once decoded.
         OpenInvitation(Password),
-        /// Open a link the host was opened at (`host.opened-links`): an
+        /// Open a link the host was opened at (`host.opened-links`), or one the
+        /// person pasted before there was an account (`waiting-link`): an
         /// invitation's at once, a share's or a contact's once the
-        /// organization open is ready, as the host's address names it. A
-        /// bearer secret, so a `password`.
+        /// organization open is ready. A bearer secret, so a `password`.
         OpenLink(Password),
+        /// Ask the server again about the link that waits (`waiting-link`'s `unread`).
+        ReadLinkAgain,
+        /// Put the link that opens nothing aside, with why (`link-error`). One that waits stays.
+        LeaveLink,
         /// Join the organization of the invitation opened.
         JoinInvited,
         /// Put the invitation opened aside.
@@ -1339,20 +1742,6 @@ pub mod types {
         PairingCode,
     }
 
-    /// Which gestures over a pan-and-zoom editor's content move the root's
-    /// camera of it, as its manifest's `pan` capability says.
-    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum PanMode {
-        /// The wheel, a pinch, and a middle or Space drag.
-        TwoFinger,
-        /// No gesture: only the editor's own controls move its view.
-        None,
-        /// Also a plain drag, or one finger, when the editor asks
-        /// (`view-change.pan-drag`) for a press on nothing of its own.
-        OneFinger,
-    }
-
     /// What the root spawns to show a block: the staged app and its entry
     /// point, by the ids its manifest gives them.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -1368,16 +1757,6 @@ pub mod types {
         /// Whether the editor draws a preview of its block (its manifest's
         /// views name `preview`), which a child placed as one shows.
         pub preview: bool,
-        /// Whether the editor pans and zooms its own world (its manifest's
-        /// `pan-and-zoom` capability): placed with an intrinsic size, the
-        /// root tells it the part of its world it shows
-        /// (`editor-shown.view-frame`, with the screens it asks for)
-        /// rather than laying it out at that size and drawing it at its
-        /// place's zoom.
-        pub pan_and_zoom: bool,
-        /// Which gestures over its content move the root's camera of it
-        /// (its manifest's `pan` capability).
-        pub pan: PanMode,
         /// Whether the host shows the windows the editor opens from its
         /// main view as its own, as a desktop shows its shell's: the root
         /// asks the view with windows (`screen-request.windows`) and floats
@@ -1529,12 +1908,6 @@ pub mod types {
         /// in an app the root spawned for it: none while that is under way,
         /// or when the root shows nothing of it.
         pub shown_in: Option<OpenedIn>,
-        /// Whether it takes input where it is placed rather than leaving it
-        /// to its placer: a child placed active, live or in place.
-        pub active: bool,
-        /// The serial it is placed active with, once the root took that back
-        /// (`child-status.taken-back`).
-        pub taken_back: Option<std::num::NonZeroU64>,
         /// Why the root shows nothing of it, said for the person to read:
         /// its app could not start or stopped, or the root shows no such
         /// child yet.
@@ -1550,19 +1923,21 @@ pub mod types {
         /// app protocol's `child-preview.image`). The root names a new image
         /// each time the editor presents the view anew.
         pub picture: Option<PreviewPicture>,
+        /// What that picture was given of other blocks, or the render that failed in its place: how
+        /// that stands is told with its own block's head (`previewed-heads`). None while its editor
+        /// draws it, and for one given nothing.
+        pub given: Option<PictureGiven>,
         /// For a child sized by what it draws (one placed to fit its content,
         /// `child-placement.fit`, a dialog, or a host panel), the room it took
-        /// once it drew, in its placer's view's points, which its placer reads
+        /// once it drew, in its placer's view's points, and for one shown as a kept
+        /// picture the size its block wants, which its placer reads
         /// as the size it wants (`editor-state.intrinsic`).
         pub room: Option<ViewSize>,
         /// Whether its editor drew a card in `room` (`view-size.card`).
         pub card: bool,
-        /// For a child that takes its placer's frame (placed active or live,
-        /// not taken back), the state of the view whose chrome is drawn there,
-        /// that of the innermost child taking it in turn (the app protocol's
-        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops'
-        /// encoding); empty for none. A command of it the placer runs
-        /// (`shell-message.run-action`) runs in that view.
+        /// For a live child, the state of the view that holds its content (the app protocol's
+        /// `child-status.frame`: be-sdk-api's `ViewState` in be-wasm-ops' encoding), empty for any
+        /// other. A command of it the placer runs (`shell-message.run-action`) runs in that view.
         pub frame: Vec<u8>,
     }
 
@@ -1597,6 +1972,9 @@ pub mod types {
         /// Its editor draws no preview, so its placer draws the block's
         /// name in its place.
         Label,
+        /// Its block has nothing to picture (the app protocol's `presented-frame.empty`), so its
+        /// placer draws the block's name in its place until it has.
+        Empty,
     }
 
     /// A program window a child shows (`shown-child.window`): the host's id of it, and what it
@@ -1621,11 +1999,14 @@ pub mod stack {
     use super::types::CoreCommand;
     use super::types::CoreSecret;
     use super::types::DeviceSettings;
+    use super::types::DrawnThumbnail;
     use super::types::EditorApp;
     use super::types::EditorAsks;
+    use super::types::Given;
     use super::types::HeadlessEditors;
     use super::types::OpenableBlock;
     use super::types::OpenedEditor;
+    use super::types::OpenedIn;
     use super::types::PlacedAfter;
     use super::types::PreviewedHeads;
     use super::types::PushedNotification;
@@ -1635,7 +2016,7 @@ pub mod stack {
     use super::types::StackStateShown;
     use super::types::ThumbnailRead;
     use super::types::{SavingState, StackStopped};
-    use be_lib_ui_types::ThemeKind;
+    use be_lib_ui_types::{CanvasTouch, ThemeKind};
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::InStep;
     use be_wasm_host_types::Lifecycle;
@@ -1792,22 +2173,23 @@ pub mod stack {
         async fn block_types(seen: u64) -> BlockCatalog;
         /// The kept thumbnail of `block`, placed as a preview, if it has one
         /// (projects/be3/guides/blocks/host.md, "Thumbnails"), or why it could not be read, such
-        /// as its content not being on this device while it is offline.
-        async fn thumbnail(block: BlockId) -> Result<ThumbnailRead, String>;
+        /// as its content not being on this device while it is offline. Of several, the one that
+        /// serves a theme that is `light` or not.
+        async fn thumbnail(block: BlockId, light: bool) -> Result<ThumbnailRead, String>;
         /// The heads of the blocks shown as previews, once they differ from the generation
         /// `seen`: at once for any other generation, such as 0.
         #[standing]
         async fn previewed_heads(seen: u64) -> PreviewedHeads;
-        /// Keeps `picture` (PNG, `width` by `height` pixels) as `block`'s thumbnail, drawn by
-        /// the editor of `app` from `source` (as `thumbnail` answered before the drawing
-        /// began): shared with the block's other readers where this account may edit it, else
-        /// kept for this device alone. Answers why it was not kept.
+        /// What a picture that `editors`, all open, drew may show of other blocks: what each was
+        /// given so far, and `shown`, what the pictures inside it were. Or why it cannot tell.
+        async fn given(editors: Vec<OpenedIn>, shown: Vec<Given>) -> Result<Vec<Given>, String>;
+        /// Keeps `picture` (PNG) as `block`'s thumbnail, as it was `drawn`:
+        /// shared with the block's other readers where that was given nothing of any other block,
+        /// this account may edit it and the one shared is not a current one for the other theme,
+        /// else kept for this device alone. Answers why it was not kept.
         async fn keep_thumbnail(
             block: BlockId,
-            app: String,
-            source: Vec<u8>,
-            width: u32,
-            height: u32,
+            drawn: DrawnThumbnail,
             picture: Vec<u8>,
         ) -> Result<(), String>;
         /// Writes the next chunk of a file dropped on an editor of `block` into a part of the
@@ -1843,6 +2225,9 @@ pub mod stack {
         /// Writes the theme the person chose, none for the system's, as `change-displays`
         /// writes a setting.
         async fn set_theme(theme: Option<ThemeKind>);
+        /// Writes whether fingers draw on canvases on this device, as `set-theme` writes the
+        /// theme.
+        async fn set_canvas_touch(touch: CanvasTouch);
         /// The editor that shows `shown`, or why none does: no app edits its
         /// block's type, or the person may not view it. For a child an editor placed it is
         /// answered once the stack took the call `after`, or serves that editor no more.
@@ -1855,9 +2240,12 @@ pub mod stack {
         /// before this call (`be3:sandbox`'s `sibling`, served by the stack's instance) and names
         /// to it as it opens the editor (the app protocol's `editor`), until the root takes the
         /// grant back or the app stops: then the stack drops what it held for the editor.
+        /// One opened as a `preview` is a picture in its placer's view for as long as it is open:
+        /// this device does not host its block for it, and closing the block leaves it.
         async fn open_editor(
             instance: u64,
             shown: Shown,
+            preview: bool,
             grant: String,
         ) -> Result<OpenedEditor, String>;
         /// The editors the stack wants run with no view, once they differ from the generation
@@ -1883,9 +2271,8 @@ pub mod stack {
         /// (`picked`) and how it asked to be closed (`close-dialog`), which its
         /// placer's status says; the commit its placer sent it
         /// (`commit-child`); an artifact's settings its dialog accepts
-        /// (`apply-settings`), to store and make it again with; what it copied
-        /// (`copy`), for the clipboard; and a failure it reports to the person
-        /// (`report-failure`). The root acts on the rest itself, and the stack
+        /// (`apply-settings`), to store and make it again with; and what it copied
+        /// (`copy`), for the clipboard. The root acts on the rest itself, and the stack
         /// drops any other.
         async fn tell_shell(instance: u64, editor: u64, messages: Vec<u8>);
         /// What the editor `editor`, opened in the root's `instance`, says of
@@ -1954,6 +2341,7 @@ pub const MAX_SERVICE_REQUESTS: usize = 64;
 /// instance's to keep), and the root refuses a call past `MAX_SERVICE_REQUESTS` waiting.
 #[be_wasm_ops::interface(package = "be3:stack")]
 pub mod services {
+    use be_lib_ui_types::KeptStorage;
     use be_wasm_ops::ids::BlockId;
 
     // Each names the root's instance the editor runs in and `app`, the staged app the stack
@@ -1978,6 +2366,9 @@ pub mod services {
         /// platform does: answered once done, or why not. Whether they are on comes back in
         /// `Lifecycle::Device`.
         async fn set_push_device(instance: u64, app: String, on: bool) -> Result<(), String>;
+        /// Whether what this device holds stays kept, asking a browser that may delete it not to
+        /// first if `ask` (`host.keep-storage`).
+        async fn keep_storage(instance: u64, app: String, ask: bool) -> KeptStorage;
         /// Puts what an editor copied on the clipboard, every representation rendered
         /// (be-sdk-api's `ClipItem`s). It answers at once.
         async fn copy(instance: u64, app: String, items: Vec<Vec<u8>>);
@@ -1994,19 +2385,22 @@ pub mod services {
 
 pub use stack::{DevWorkspace, DeviceClass, StagedApp, StartConfig};
 pub use types::{
-    AccountRow, AgentCredentials, AgentRow, AgentsArea, BlockCatalog, BrokenApp, BrowserSignIn,
-    ContactCard, ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret,
-    CoreView, CoreWait, DefaultServer, DeviceSettings, EditorApp, EditorAsks, FoundApp,
-    GatewayToken, HeadlessEditor, HeadlessEditors, HeadlessRole, HostTask, HostedBlock,
-    HostingStands, Invitation, InvitationRow, InvitationState, InvitationsArea, Keeps,
-    KeptOrganization, Leaving, MemberRole, MemberRow, MembersArea, NewAccount, NotOpened,
-    OpenableBlock, OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow,
-    OrganizationsArea, OrganizationsListed, PairingApproval, PairingRequest, PanMode, PlacedAfter,
-    PreviewPicture, PreviewedHead, PreviewedHeads, ProfileRow, Reauthenticating, RecoveryArea,
-    Refusal, RoleChange, SavingState, SecretCommand, ServerAccount, SessionKind, SessionRow,
-    SessionSettings, SessionsArea, SetAside, ShareAccess, ShareLinksArea, SharePreview, Shown,
-    ShownBlock, ShownChild, ShownDialog, ShownPreview, ShownWindow, SigningIn, StackStateShown,
-    StackStopped, StoredThumbnail, SyncState, ThumbnailRead, Tries, UnlockArea, UnsentEdit,
+    AccountRow, AgentCredentials, AgentRow, AgentsArea, ApartRow, Arrives, AttachedRow, AttachedTo,
+    Attaching, BlockCatalog, BrokenApp, BrowserSignIn, Compared, Comparing, ContactCard,
+    ContactMismatch, ContactRow, ContactsArea, CoreChanges, CoreCommand, CoreSecret, CoreView,
+    CoreWait, DefaultServer, Detaching, DeviceSettings, DrawnThumbnail, EditorApp, EditorAsks,
+    Fetched, FoundApp, GatewayToken, Given, GivenOf, HeadlessEditor, HeadlessEditors, HeadlessRole,
+    HostTask, HostedBlock, HostingStands, IntrinsicSize, Invitation, InvitationRow,
+    InvitationState, InvitationsArea, Keeps, KeptOrganization, LackingRow, Leaves, Leaving, Lies,
+    MemberRole, MemberRow, MembersArea, NewAccount, NotCarried, NotOpened, OpenableBlock,
+    OpenedEditor, OpenedIn, Opening, OpeningFailure, OpeningWork, OrganizationRow,
+    OrganizationsArea, OrganizationsListed, OthersRow, PairingApproval, PairingRequest,
+    PictureGiven, PictureStands, PlacedAfter, PreviewPicture, PreviewedHead, PreviewedHeads,
+    ProfileRow, Reauthenticating, RecoveryArea, Refusal, RoleChange, SavingState, SecretCommand,
+    ServerAccount, ServerError, SessionKind, SessionRow, SessionSettings, SessionsArea, SetAside,
+    ShareAccess, ShareLinksArea, SharePreview, SharedBy, SharedIn, Shown, ShownBlock, ShownChild,
+    ShownDialog, ShownPreview, ShownWindow, SignInFailed, SigningIn, StackStateShown, StackStopped,
+    StoredThumbnail, SyncState, There, ThumbnailRead, Tries, UnlockArea, UnsentEdit, WaitingLink,
 };
 
 impl Refusal {

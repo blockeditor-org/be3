@@ -9,7 +9,7 @@ Guides:
 - projects/be3/guides/adding_an_app.md: writing an app (an editor): the package, the editor component, content and gestures, testing, the manifest, what an app may depend on, building
 - projects/be3/guides/apps/editor.md: inside an editor's frame: the frame menu, chrome and side panels, phones, pan and zoom, making blocks and artifacts, presence, accessibility
 - projects/be3/guides/apps/host_services.md: what an editor asks of the host: the Editor's calls and their answers, the graph, picking and renaming blocks, watches and host calls, extending the app protocol
-- projects/be3/guides/apps/children.md: placing children: Subregion and ChildBlock, modes, a child that takes the frame, focus, docks that join across apps, program windows
+- projects/be3/guides/apps/children.md: placing children: Subregion and ChildBlock, modes, focus, docks that join across apps, program windows
 - projects/be3/guides/apps/framework.md: be-sdk and be-sdk-beui: views, beui's app platform, windows, anchored views, input, fonts, where the pixels live
 - projects/be3/guides/apps/runtime.md: how the host runs apps: staging, backends, frames and pacing, layout and present commits, when an app stops
 - projects/be3/guides/beui.md: what beui is, the essentials of writing components, the crate map and the two cores, and which projects/be3/guides/beui/ file covers what
@@ -26,6 +26,7 @@ Guides:
 - projects/be3/guides/canvas.md: the infinite canvas app and its block type: the model and raster layers, profiles, line binding, hand-drawn and freehand drawing, gestures, device input, export, and its tests and bench
 - projects/be3/guides/chat.md: the chat block: its header and log, merging, the editor and sending state, notifications, unread counts
 - projects/be3/guides/common_commands.md: for people too: running things as a person (a window, the VR simulator and an XR headset, the displays and the login session, an Android device) and as an agent (headless `:dev`, `drive`), and every buck2 target
+- projects/be3/guides/formulas.md: the formulas of database tables: how one is stored, what its text means, how be-sdk-formula works them out
 - projects/be3/guides/frozen_formats.md: which saved formats are frozen and which are not, what a frozen one may still change and how, how to freeze another, and the tests that hold them
 - projects/be3/guides/hosting.md
 - projects/be3/guides/desktop.md: be-host as a desktop, what every host shares: the `be3:desktop` package, DesktopHost and the mailbox, program windows as tabs, displays as one space, a shell that stops
@@ -36,7 +37,7 @@ Guides:
 - projects/be3/guides/desktop/login_session.md: the Linux login session: installing it, the log, panics, screens turning off, switching terminals, power and logging out, the lock screen, rotation and pointing devices, input remaps
 - projects/be3/guides/desktop/linux_services.md: the D-Bus services in be-host-services: notifications, the tray, media and hardware keys, Wi-Fi
 - projects/be3/guides/desktop/windows.md: the Windows host, its crates (be-host-win32, be-host-win32-capture, be-host-win32-input) and focus mode
-- projects/be3/guides/pan_and_zoom.md: the camera an editor is handed by its host: fitting, gestures, who owns the camera, drawing and scaled items on a Canvas
+- projects/be3/guides/pan_and_zoom.md: an editor's camera: fitting, zoom controls, gestures, drawing and scaled items on a Canvas
 - projects/be3/guides/performance.md: benchmarks, comparing builds, profiling with perf, keeping verify cheap on the build server (what tests and compiles cost in CPU, how to measure it), and ideas already set aside
 - projects/be3/guides/app_libraries.md: the libraries apps are linked against, how they are linked and loaded, and the raw app interface
 - projects/be3/guides/pinenote.md: be-host's session on the PineNote: e-paper, a display device that cannot draw, building for it
@@ -98,5 +99,7 @@ Design principles:
   - Keep the app protocol independent of any GUI framework: no beui-specific types or ideas in it. Any framework that can render offscreen and run in wasm (egui, for example) should be able to use it unchanged.
   - Pass textures through the app protocol without them leaving the GPU.
   - All plugins are trusted for now; don't filter guest input.
+  - In the text block, moving the caret never shifts the text.
 - GUI:
   - Use icons from the icon library in `beui_core::icons`. Where no icon fits or the library isn't usable, use no icon. Never use emoji or other Unicode symbols as icons. If the user gives you a Unicode icon, that is for illustration, don't use it directly. This rule only applies within the repository, so it doesn't apply to a claude artifact for example.
+  - Don't use drop shadows.

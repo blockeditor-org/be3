@@ -52,6 +52,8 @@ driven without code of its own:
 - `BEUI_HEADLESS_WINDOW=WxH[@SCALE]` (1100x720) and `BEUI_HEADLESS_SCREEN=WxH`, headless only.
 - `BEUI_HEADLESS_DISPLAYS=WxH[@SCALE],WxH[@SCALE]...`, headless only: displays side by side, the
   main window the first's (projects/be3/guides/beui/platforms.md, Windows).
+- `BEUI_HEADLESS_TOP_LEVELS=1`, headless only: opens top-level windows on request, as a phone
+  does (projects/be3/guides/beui/platforms.md, Top-level windows).
 - `BEUI_HEADLESS_EPAPER=1`, headless only: an e-paper tablet, as the PineNote is
   (projects/be3/guides/pinenote.md): no keyboard attached, a touchscreen, the E-paper theme and
   instant motion.
@@ -124,7 +126,7 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 - `hit TARGET` says what a press there would reach, innermost first, and what it would dismiss:
   use it when a press goes to the wrong place. It sees the host's document only; be-host under a
   root answers instead with the root's layer a mouse press there reaches as the root's router
-  routes it (claims with the modifiers held, cameras, a press already held), and that layer's
+  routes it (claims with the modifiers held, a press already held), and that layer's
   placers (`Program::ask_hit`, `be3:root`'s `paintings.hit`).
 - `comps [--internals]` is the host document's component tree, as the inspector's Comp tab.
 - `state` is what the tree does not say: window size and focus, the cursor, held keys and
@@ -161,9 +163,8 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
   the root opened, as its app, its block and the root's instance it runs in (`APP BLOCK in N`),
   which a test reads to see an editor closed or which editors share an app, then each app that
   stopped since the root started, and why (`APP stopped: WHY`), though what it showed opened again.
-- `opened` lists the pages the program was asked to open in a browser (a browser sign-in's, an
-  app's link), which a test's in-process be-host keeps rather than opens
-  (`be_host_base::platform::keep_opened_pages`).
+- `opened` lists the links the program had opened in a browser (under be-host, a browser sign-in's
+  and an app's too), which a program without a screen keeps rather than opens.
 - `memory` lists the memory the program holds (`Program::memory`), `NAME BYTES` a line: be-host's
   resident memory (`resident`), then each wasm guest's linear memory by its name, then the
   pictures it keeps of its apps' views, shown or not (`pictures`), which a test reads to bound
@@ -175,6 +176,10 @@ Revealing a target a scroll cuts is not known to work there: scroll to it first 
 
 - `#TEST_ID`, or `#TEST_ID+X,Y` for a point inside that node;
 - `X,Y` in the tree's pixels, or `X,Y,W,H` for an area;
+- `#TEST_ID > TARGET` for a target within that node, such as one of two rows that read the same:
+  `'#file-tree.files > TreeItem "Plans"'` is the row of the files, and with `#file-tree.page` that of
+  the page beside them. Text that ends in a quoted name may stand for the node too:
+  `'TreeItem "My files" > Button "New here"'` is the plus of that row;
 - text in one line of the tree: `'"Send invitation"'`, `'Button "Create"'`. A match inside
   another match is the same target; unrelated matches are an error that lists them.
 

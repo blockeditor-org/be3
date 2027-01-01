@@ -82,7 +82,7 @@ Notes on particular calls:
   an `Arrival` (`blocks()`, `files()`, `read::<F>()`, `action()`), which its board
   chooses among as for any carry (projects/be3/guides/beui/components.md, Carries
   and drop sites); be-sdk-beui's `drags.rs` turns the protocol below into
-  those. While the pointer is over the views of the editor it was lifted in, the
+  those. While the pointer is over the views of the editor it was lifted in, or the windows it floats, the
   carry is that editor's own; once it is over none of them,
   `shell-message.drag` hands it to the root: the pointer that
   pressed, the clip, a label and where it was. The press ends cancelled in
@@ -95,7 +95,16 @@ Notes on particular calls:
   answers each drop with where it was put, where the label glides, or none,
   when it glides home. be-sdk answers none for a drop its editor did not take in
   the frame that heard it, and a drop its app never answers is let go of by the
-  next press. The source hears `drag-ended`, with whether it was taken.
+  next press. The source hears `drag-ended`, with what took it, if anything did.
+- What an editor can open is dragged out as a tab too (`Carry::leaves_or_opens`), as a row of the
+  files is: `drag-start.opens` numbers it, and the editor asks for it with that number
+  as it is lifted (`open-request.lifted`), so that a quick drop finds it known, and says once it is let go
+  of. The workspace opens nothing for that; its dock declares which tab it is, the
+  one it has or the one it would be (`Workspace::lifted_tab`, `LiftedTab`). The root's dock takes it at
+  the edge of a pane, in an empty one and in a row of tabs, before the views there hear of it
+  (`be_sdk_root::Opens`, projects/be3/guides/beui/docking.md). The editor has no more to do with it once
+  it is dropped: the dock moves the tab, or has the workspace open it. Held still where it has a place, it
+  shows that once the dock knows the tab (`Embedding::hear_opens`).
 - It ends with nothing dropped on Escape, once the source takes it back
   (its row went: `drag` with none), and when the source's app stops; a target
   that stops before it answers took nothing.
@@ -149,18 +158,24 @@ Notes on particular calls:
   `take_revision_previews` and `take_closed_previews`. `list_revisions` marks the head the server read
   with the list, and history keeps one state a minute (projects/be3/guides/blocks/server.md).
   A version kept under a name lists with it (`Revision::name`): the name is sealed in its commit, so
-  the host reads the few commits the server lists as pinned.
+  the host reads the few commits the server lists as pinned. A listing answers with those on this
+  device; the others are fetched at once after it, and `BlockHistory::versions_read` goes up when any
+  came, for the editor to list again.
   Asked with `since`, the sequence of the last `revisions-page` this instance
   took of the block, the host sends only the revisions new or changed and the
   commits gone (`ListedRevisions`, held per instance and block, at most 8
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
-  Restoring keeps the state it replaced: the lease holder seals it as a
-  "Before restoring" bookmark first (`Replicas::bookmark`), again if more was typed
-  meanwhile (`Replicas::edits`), and the replica
-  stashes what it showed under the restore, which the order takes as a
-  barrier; history never prunes a stash. An edit the server was sent and had not
-  answered as the connection dropped would be left out of the bookmark, so a restore
+  Restoring keeps the state it replaced (`Change::Replace`): the
+  replica stashes what it shows as a commit named "Before restoring", unordered edits with it, which
+  the restore names as what it `replaced`
+  (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes that stash
+  as its second
+  parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
+  own where it has a name or holds what no version beside it does. What was typed since, or numbered
+  by another device, goes as the restore lands, and whichever replica holds the lease then keeps that as
+  a stash of its own (`Entry::Keep`). An edit the server was sent and had not
+  answered as the connection dropped may be in its order, unknown to this device, so a restore
   is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:
@@ -181,6 +196,9 @@ Notes on particular calls:
   it (`Unsupported` on a host that cannot receive them, which is every host but the web build and Android); turning
   them on asks for the person's permission, so call it from their press. The settings list's
   "Notifications" switch is its one user (projects/be3/guides/running/web.md, push notifications).
+- `Account::keep_storage(ask)` answers whether what the device holds stays kept (`KeptStorage`), asking
+  a browser that may delete it to keep it first if `ask`, so ask from a press. The settings list's
+  "Keep files in this browser" row is its one user.
 - `be_sdk::shell::Shell` (share dialog, contacts, mutes, show and dialog requests, closing
   another editor, ...) serves the instance that draws the host's window, `placer::Placer` what is
   placed as a dialog, `account::Account` the settings, `StagedFiles` the files an app was staged with;
@@ -202,16 +220,25 @@ written, a file that could not be read or saved, a block that could not be
 copied. The SDK reports a failed `pick_block` and `paste_blocks` itself.
 `editor.report_failure(message)` hands the message, written for the
 person to read (a `Failure`'s `Display` usually is), to the host, which shows
-it as it shows its own failures: a toast (`be_host_base::notices::report`,
-drawn by the root, be-root's `guest/notices.rs`). It is the
-`report-failure` shell message (`be_sdk_api::shell`), told in order with the editor's
+it as it shows its own failures: a toast the root draws over the whole window
+(be-root's `guest/notices.rs`), whatever of the editor is in sight, clear of
+what covers the window's edges and of what the dock floats over the page there
+(a stacked page's bar), by the insets the page itself gets. It is the
+`notify` shell message (`be_sdk_api::shell`), told in order with the editor's
 other messages; a revision preview may tell it too. Lead with what failed,
 "The X could not be Y.", and follow it with the reason as a sentence of its
 own (`"The slide could not be duplicated. {failure}"`); a reason that already
 says what failed (boat's "Your plan's compute hours are used up for this
-month.") can stand alone. A failure identical to one still showing is not
-shown again, so an editor need not throttle its reports. The editor keeps no
-error signal for it, and nothing to dismiss. A failure that belongs
+month.") can stand alone. One that says the same as another of that
+editor's still showing takes its place, so an editor need not throttle its
+reports; one that every editor of a block meets each time it opens (lost edits)
+is `report_failure_once(what, message)`, said once while the app runs for each
+`what`. The editor keeps no
+error signal for it, and nothing to dismiss. `editor.offer(message, label,
+run)` says something that did not fail, with one button, as the frame's
+"Can't undo past here" does: the root answers `surface-event.notice-taken` when
+the person takes it. An editor has no toasts of its own in its frame: one whose
+dock joins another shows only its tabs and bars, never its main view. A failure that belongs
 to a place in the editor (a field that does not parse, a child that could not
 open, a list that could not load) is still drawn there. In a test,
 `BeuiTest::take_reported_failures()` returns the messages reported since the
@@ -232,11 +259,14 @@ what the editor's `open` says, showing what its `shown` filter does, and, while
 searching, keeping what `matches` with the blocks above it. Children come from
 whatever the editor lists them with: the files pane's live watch per open
 folder, or the picker's snapshot of the graph. A block on its own path shows
-but never unfolds. A block row's menu takes Move to, Delete (or Remove link)
+but never unfolds. A block's menu takes Move, Delete (or Remove link)
 and Export as (its own file, a block file, and its editor's exporters) from
-`be_sdk_beui::block_menu`, for a `MenuBlock` the row
+`be_sdk_beui::block_menu`, for a `MenuBlock` its place
 describes, and renames through `rename_block`, which says why a name is
-refused; the files pane uses them.
+refused; the files pane, a phone's details and a tab use them. What can never
+apply to the block is left out, what can't be done now is disabled and says why
+(`MenuBlock::stays`, `kept`). `ask_to_move` asks for the place with a pick
+(Picking a block, `Move`).
 
 The editor changes it: create, set parent, name, define metadata.
 Each is a `GraphCommand` the host applies to its mirror at once, checks
@@ -256,6 +286,10 @@ Each answers the id its change goes by, as `editor.set_name` does. An
 editor with an undo of its own keeps them and hands them to
 `editor.step_changes(changes, undone)`, which takes them back or makes them again,
 all or none, and answers how that went (projects/be3/guides/blocks/host.md, "Undo").
+What a move, a deletion or a name did is a `be_sdk_beui::moving::Done`: `tell` says it in a toast with
+Undo once one of its changes was made (`editor.changes_made`), and nothing of refused ones, and
+`tell_alone` is for an editor that keeps no history. `use_gaining` asks how many
+people gain access by a move (`editor.count_gaining`), for what asks for it or carries it to say.
 
 ## Opening blocks and pages
 
@@ -303,16 +337,30 @@ copy (`copy_blocks`), Ctrl+Shift for a reference.
 for one to be dragged in. The SDK places a picker child
 (`SubregionContent::Picker`) in an anchored view
 (`projects/be3/crates/be-sdk-beui/src/popover.rs`, `ChildPopover`); the host runs it in the
-editor that accepts `pick` (`be-app-workspace/src/picker.rs`). It is one list under one search
-field. With nothing typed it holds what is in the folder it opened at, each folder there to go
-into, every workspace, and what may be made: in the folder shown, or for an editor's own pick in
-its block, whatever folder is shown. Typing finds names and the
+editor that accepts `pick` (`be-app-workspace/src/picker.rs`). A `BlockFilter` says which types
+answer and what the pick is for (`PickPurpose`), which decides the panel it opens with:
+
+- `Put`, an editor's own: Search, among the types the editor takes, with those to make as tiles above
+  what is there while nothing is typed. What is made lies in the editor's block.
+- `New(place)`: New, which makes a block in that place (`Workspace::create_in`). Where the place is a
+  block, a row at the end of More kinds links one that is there already. Of one type alone it makes that at once.
+- `GoTo`: Search, which answers any block the account may see to go to it, and offers to make one in the
+  place given or the folder that lies in (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's
+  switcher).
+- `Move(blocks)`: every place one may add to as a tree, where the blocks are now marked, a row that makes
+  a folder in the one chosen, and a button that names it, or how many people gain access there
+  (`be-app-workspace/src/picker/places.rs`). It answers the place, and whoever asked moves them.
+
+New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
+kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their
+own, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
+is one field and one list. With nothing typed it lists what was shown lately, or the newest of the types
+taken, or of the one picked in the row of kinds; typed, the names and the
 names of the folders over them (the `blocks.search` watch, projects/be3/guides/blocks/host.md, Search), then
-what says it, then what may be made of that name. A `BlockFilter` says which types answer and
-where it opens; one with `recent` goes to a block instead of putting one somewhere, and lists
-those first (`Workspace::go_to`: Ctrl+K, and Add in a stacked dock's switcher). After a touch
+what says it, then up to three kinds so called and New with the name typed (for a `Put` before the names).
+Each panel opened from another is a page over it, which Back leads out of (`Pick::before`). After a touch
 or on a phone the view sits on the bottom edge and the picker draws itself as
-a sheet. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
+a sheet, New as high as what it offers. Asked for from a sheet that is closing (a menu's row), that one stands where it is, and
 shuts out what it covers, until the picker reports a size, which it does as its own sheet shows; the
 picker is told how high it stands (`ChildPlacement::stands`) and goes on from there. A popover is
 closed as its page goes out of sight, as when what was picked opens over it on a phone: the page
@@ -430,7 +478,8 @@ which an editor makes a block of the type that takes it with
 `Editor::create_child_of_file`, as an import the stack makes of one does,
 `be_host_stack::files::import_stored`), the device's notifications turned
 on or off (`set-push-device`; `host.set-push-device`, which the host does with
-its platform's handler), and the app's staged data read
+its platform's handler), a browser asked to keep the device's storage
+(`keep-storage`; `host.keep-storage`), and the app's staged data read
 (`list-data`, `read-data`, which the root reads among the files shipped with
 the host, `host.read-file`). The instance asks it for what an
 editor asks directly and for what it needs behind another of its calls (an
@@ -451,14 +500,14 @@ editor that closes has what it asked answered as cancelled.
 
 ## Offered and permitted
 
-Whether an editor shows a way to share is two questions. Whether sharing is
-offered at all is the host's (`opening.offers-share`,
-`Editor::offers_share`): false for a local account, which has no server,
-so the frame registers no `editor.share` and menus leave out Share and the
-access a block is viewed at rather than disable them. Whether this account may
+Whether the account has a server to share through is the host's
+(`opening.offers-share`, `Editor::offers_share`): false for a local account,
+where Share opens a dialog that offers to attach it to one that has
+(`Editor::attach_account`, `shell-message.attach-account`) and menus leave out
+the access a block is viewed at. Whether this account may
 share a given block is its access (it manages the block: the frame's
 `can_share`, be-sdk-shell's `Permissions::share`), which only enables or
-disables a Share that is offered. `offers-share` holds for the instance's
+disables Share. `offers-share` holds for the instance's
 life, as the account it opens for does.
 
 ## Naming a block's members
@@ -534,7 +583,8 @@ hosted block's host runs (projects/be3/guides/blocks/hosted.md), in be-host or h
 
 The stack's instance has the root run a block's host component while the device hosts the block
 (`projects/be3/crates/be-host-blocks/src/hosting.rs`'s `Hosts`): an editor of the block is open
-on the device, the account may edit it, and no other device hosts the block's
+on the device (one that only draws a preview does not count), the account may edit it, and no
+other device hosts the block's
 session (`be_host_stack::may_host`, from `Seen::session_hosts`, which follows
 `session-event.host` and the host each join answers); it stops it otherwise.
 Starting it claims the session's lease (`restart_host`), which makes this device

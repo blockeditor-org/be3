@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::time::{Duration, Instant};
 
+use be_lib_window_system::links::Unopened;
 use be_tool_drive::Driven;
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
@@ -37,7 +38,7 @@ const OUT_OF_STEP_WAIT: Duration = Duration::from_secs(5);
 const FILES: &str = "Pane \"Files\"";
 const DESKTOP: &str = "Pane \"Desktop\"";
 const SHOW_A_CODE: &str = "Button \"Show a code\"";
-const FILE_TREE: &str = "#file-tree.filter";
+const FILE_TREE: &str = "#file-tree.search";
 /// What a host running a root shows once it runs: the drawing of what the root shows
 /// (projects/be3/crates/be-host/src/root.rs).
 const ROOT_SHOWN: &str = "#root";
@@ -245,6 +246,13 @@ impl Host {
         }
     }
 
+    fn open_no_link(&mut self, why: Option<Unopened>) -> Result<(), String> {
+        match self {
+            Self::Process(_) => Err("a host in a process of its own has its own window".to_owned()),
+            Self::InProcess(host) => host.open_no_link(why),
+        }
+    }
+
     fn restart(&mut self) -> Result<(), String> {
         match self {
             Self::Process(driven) => driven.restart().map_err(|error| error.to_string()),
@@ -375,7 +383,7 @@ impl HostTest {
         };
         let mut other = Self::join(account, SHOW_A_CODE, &options);
         other.click(SHOW_A_CODE);
-        other.wait("Type this code on the other device:");
+        other.wait("#unlock.code");
         let tree = other.tree();
         let code = tree
             .split('"')
@@ -393,6 +401,20 @@ impl HostTest {
             true => DESKTOP,
             false => FILES,
         });
+    }
+
+    /// Has the host's window open no link, answering `why`, as a browser that blocks the tab does, or
+    /// open each again.
+    pub fn open_no_link(&mut self, why: Option<Unopened>) {
+        self.steps.push(format!("# links open: {}", why.is_none()));
+        let told = self
+            .host
+            .as_mut()
+            .expect("the host is still open")
+            .open_no_link(why);
+        if let Err(error) = told {
+            self.fail(&format!("its links open as before: {error}"));
+        }
     }
 
     /// Has the host's window be a phone's of `size` (`WIDTHxHEIGHT`) from now on, pointed at by
@@ -682,6 +704,16 @@ impl HostTest {
         link.hold_new(false);
         link.cut();
         link.offline(false);
+        self.run(&["network"]);
+    }
+
+    /// Has a gateway in front of the server refuse whatever token this device brings from now on,
+    /// ending its connections.
+    pub fn refused_at_a_gateway(&mut self) {
+        self.steps.push("# refused at a gateway".to_owned());
+        let link = self.link("refused_at_a_gateway");
+        link.refuse_at_a_gateway(true);
+        link.cut();
         self.run(&["network"]);
     }
 

@@ -1,0 +1,80 @@
+(Bool, Integer, Mut, context, if, struct, with) := #import("std")
+(Card, CardGame, Pile, Seat, Seats, Suit, acesHigh, case, cases, dealOut, gather, number, pile, player, seats, shuffle, slot, standardDeck, suit, times, until) := #import("../cards")
+
+hearts := CardGame(
+  title: "Hearts"
+  goal: "Take as few hearts as you can, and avoid the queen of spades. Or take all of them."
+  play: play
+)
+
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  passingPile: Pile = pile("passing pile", .faceDown)
+  playedCard: Pile = slot("played card", .faceUp)
+  wonPile: Pile = pile("won pile", .faceDown)
+  score: Mut(Integer) = number("score", 0)
+)
+
+Table := struct(
+  stock: Pile = pile("stock", .faceDown)
+  leader: Mut(Seat(Player)) = player("leader")
+  ledSuit: Mut(Suit) = suit("led suit")
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 4, most: .some(4), best: 4) { Player() }) { with(table, Table()) {
+    table.*.stock.fill(standardDeck)
+    until({ players.*.any((p) p.state.score.* >= 50) }) {
+      playRound()
+    }
+    players.*.withLeast((p) p.state.score.*).win()
+  } }
+}
+
+playRound "play a round" := () {
+  gather(table.*.stock)
+  shuffle(table.*.stock)
+  dealOut(table.*.stock, players.*.piles((p) p.state.hand))
+  players.*.atOnce((you) {
+    you.pickSome(you.state.hand, 3, 3, "choose 3 cards to pass on").moveTo(you.state.passingPile)
+  })
+  players.*.each((p "the player": _) {
+    p.state.passingPile.moveTo(players.*.after(p).state.hand)
+  })
+  table.*.leader = players.*.where((p) p.state.hand.any((card) card.is(2, .clubs))).only()
+  times(13) {
+    playTrick()
+  }
+  players.*.each((you) {
+    penalty "the penalty" := you.state.wonPile.sum(points)
+    if(penalty == 26) { you.state.score -= 26 } else { you.state.score += penalty }
+  })
+}
+
+playTrick "play a trick" := () {
+  (leader, ledSuit) := (table.*.leader, table.*.ledSuit)
+  players.*.from(leader.*).each((you) {
+    you.pick(you.state.hand.where((card) allowed(you, card)), "choose a card to play").moveTo(you.state.playedCard)
+    if(you == leader.*) {
+      ledSuit = you.state.playedCard.card().suit()
+    }
+  })
+  leader = players.*.where((p) p.state.playedCard.card().suit() == ledSuit.*).highest((p) p.state.playedCard.card().rank(), by: acesHigh).only()
+  players.*.piles((p) p.state.playedCard).cards().moveTo(leader.*.state.wonPile)
+}
+
+allowed "[card] is allowed" := (you: Seat(Player), card: Card) Bool :: cases((
+  case(you.state.hand.any((held) held.is(2, .clubs))) { card.is(2, .clubs) }
+  case(you == table.*.leader.*) { card.suit() != .hearts || heartsBroken() || you.state.hand.every((held) held.suit() == .hearts) }
+)) else { card.suit() == table.*.ledSuit.* || !you.state.hand.any((held) held.suit() == table.*.ledSuit.*) }
+
+heartsBroken "a heart has been played" := () Bool :: players.*.piles((p) p.state.wonPile).cards().any((card) card.suit() == .hearts)
+
+points "the points for [card]" := (card: Card) Integer :: cases((
+  case(card.suit() == .hearts) { 1 }
+  case(card.is(.queen, .spades)) { 13 }
+)) else { 0 }

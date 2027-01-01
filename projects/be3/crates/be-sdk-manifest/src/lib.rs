@@ -1,8 +1,8 @@
 use std::fmt;
 
 use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, EXTENSIONS, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, ParentView, ResizeMode, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, EXTENSIONS, Edits, MAX_STRING_BYTES, ParentView,
+    TemplateCategory,
 };
 use serde::{Deserialize, Serialize};
 
@@ -88,7 +88,6 @@ pub struct BlockTypeManifest {
     pub name: String,
     pub descriptor: BlockTypeDescriptor,
     pub module: String,
-    pub exported_whole: bool,
     /// The type counts what is unread (`counts_unread` in the manifest).
     pub counts_unread: bool,
     /// The type's format is frozen (`frozen` in the manifest).
@@ -109,9 +108,6 @@ pub struct EditorManifest {
     pub display_name: String,
     pub icon: String,
     pub templates: Vec<TemplateManifest>,
-    pub interaction: InteractionMode,
-    pub capabilities: EditorCapabilities,
-    pub resize: ResizeMode,
     pub views: Vec<ParentView>,
     pub accepts: Vec<ShellRequest>,
     pub opens: Vec<Uuid>,
@@ -152,6 +148,7 @@ pub struct TemplateManifest {
     pub name: String,
     pub icon: String,
     pub category: TemplateCategory,
+    pub common: Option<u8>,
     pub debug: bool,
     pub file: Option<FilesDocument>,
     pub block_type: Uuid,

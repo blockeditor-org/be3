@@ -62,12 +62,18 @@ pub(crate) fn grid_actions(state: CanvasState) -> GridActions {
     }
 }
 
-fn world_spacing(spacing: CanvasGridSpacing) -> f32 {
+pub(crate) fn world_spacing(spacing: CanvasGridSpacing) -> f32 {
     match spacing {
         CanvasGridSpacing::Small => 12.0,
         CanvasGridSpacing::Medium => 24.0,
         CanvasGridSpacing::Large => 48.0,
     }
+}
+
+/// About `scale`, in steps: what is to keep its size on screen is drawn again as this changes, not in
+/// each frame of a zoom.
+pub(crate) fn zoom_step(scale: f32) -> f32 {
+    ((scale.log2() * ZOOM_STEPS).round() / ZOOM_STEPS).exp2()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -76,7 +82,6 @@ pub(crate) struct GridLook {
     pub(crate) radius: f32,
     pub(crate) between: f32,
     pub(crate) color: Color32,
-    origin: Pos2,
 }
 
 impl GridLook {
@@ -84,7 +89,7 @@ impl GridLook {
         if !(scale.is_finite() && scale > 0.0) {
             return None;
         }
-        let zoom = ((scale.log2() * ZOOM_STEPS).round() / ZOOM_STEPS).exp2();
+        let zoom = zoom_step(scale);
         let mut step = world_spacing(spacing);
         while step * zoom < FADED_GAP {
             step *= 2.0;
@@ -95,7 +100,6 @@ impl GridLook {
             radius: DOT_RADIUS / zoom,
             between,
             color,
-            origin: Pos2::ZERO,
         })
     }
 
@@ -143,59 +147,51 @@ impl GridTile {
     }
 }
 
-fn draw_tile(painter: &Painter, corner: Pos2, look: GridLook, inside: &Option<Vec<Rect>>) {
+/// Draws the dots of a tile whose first is at `corner`, those `inside` alone if that is given.
+fn draw_tile(painter: &Painter, corner: Pos2, look: GridLook, inside: Option<Rect>) {
     let between = with_opacity(look.color, look.between);
     let size = Vec2::splat(look.radius * 2.0);
     for row in 0..TILE_DOTS {
         for column in 0..TILE_DOTS {
             let offset = Vec2::new(column as f32, row as f32) * look.step;
-            if let Some(inside) = inside {
-                let world = look.origin + offset;
-                if !inside.iter().any(|frame| frame.contains(world)) {
-                    continue;
-                }
+            let center = corner + offset;
+            if inside.is_some_and(|inside| !inside.contains(center)) {
+                continue;
             }
             let color = match row % 2 == 0 && column % 2 == 0 {
                 true => look.color,
                 false => between,
             };
-            let center = corner + offset;
             painter.rect_filled(Rect::from_center_size(center, size), look.radius, color);
         }
     }
 }
 
+/// One of the squares a grid is drawn in, of the canvas itself or of the frame that is `within` its
+/// own corner and its size.
 #[component]
 pub(crate) fn GridTileItem(
     tile: GridTile,
     look: Memo<Option<GridLook>>,
-    frames: Memo<Vec<Rect>>,
+    within: Option<Memo<Vec2>>,
 ) -> CanvasItem {
     let rect = tile.rect();
     let step = f32::from_bits(tile.step);
+    // None where all of its dots are, so that only those at the frame's edges follow its size.
     let inside = create_memo(move || {
-        frames.with(|frames| {
-            (!frames.is_empty()).then(|| {
-                frames
-                    .iter()
-                    .filter(|frame| frame.intersects(rect))
-                    .copied()
-                    .collect::<Vec<_>>()
-            })
-        })
+        let size = within?.get();
+        let dots = Rect::from_min_size(Pos2::ZERO, size).shrink(DOT_RADIUS);
+        (!dots.contains_rect(rect)).then(|| dots.translate(-rect.min.to_vec2()))
     });
     let draw = create_signal::<Draw>(Rc::new(|_, _| {}));
     create_effect(move || {
         let Some(look) = look.get().filter(|look| look.step == step) else {
             return;
         };
-        let look = GridLook {
-            origin: rect.min,
-            ..look
-        };
         let inside = inside.get();
         draw.set_unconditionally(Rc::new(move |painter: &Painter, rect: Rect| {
-            draw_tile(painter, rect.min, look, &inside)
+            let inside = inside.map(|inside| inside.translate(rect.min.to_vec2()));
+            draw_tile(painter, rect.min, look, inside)
         }));
     });
     view! {

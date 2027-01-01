@@ -7,14 +7,14 @@ fn the_layers_panel_selects_reorders_and_hides() {
         .map(|index| {
             let mut shape = card();
             shape.id = Uuid::from_u128(index);
-            shape.transform.center = CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0);
+            shape.center_at(CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0));
             shape
         })
         .collect();
     let [back, middle, front] = [shapes[0].id, shapes[1].id, shapes[2].id];
     let mut editor = vector_editor(&shapes);
     let row = |editor: &BeuiTest<CanvasRoot>, id: Uuid| {
-        editor.rect_of(&format!("infinite-canvas.layer.{id}"))
+        editor.rect_of(&format!("infinite-canvas.layer.{id}.row"))
     };
     assert!(
         row(&editor, front).top() < row(&editor, middle).top()
@@ -22,12 +22,12 @@ fn the_layers_panel_selects_reorders_and_hides() {
         "the frontmost layer is listed first"
     );
 
-    editor.click(format!("infinite-canvas.layer.{back}"));
+    editor.click(format!("infinite-canvas.layer.{back}.row"));
     assert_eq!(
         editor.label("infinite-canvas.selection"),
         "Rectangle selected"
     );
-    editor.click("infinite-canvas.delete");
+    editor.click("infinite-canvas.selection-bar.delete");
     assert_eq!(
         order(&editor),
         vec![middle, front],
@@ -52,6 +52,15 @@ fn the_layers_panel_selects_reorders_and_hides() {
         .collect();
     assert_eq!(hidden, vec![front], "the eye hides just its layer");
     editor.snapshot("the_layers_panel_selects_reorders_and_hides");
+    let mut said = |id: Uuid| {
+        editor.click(row(&editor, id).center());
+        let document = editor.document();
+        let focused = document.focus_ancestry();
+        let row = document.accessibility.get(&focused[0]);
+        row.expect("the row").description().map(str::to_owned)
+    };
+    assert_eq!(said(front).as_deref(), Some("Hidden"));
+    assert_eq!(said(middle), None);
 }
 
 fn order(editor: &BeuiTest<CanvasRoot>) -> Vec<Uuid> {

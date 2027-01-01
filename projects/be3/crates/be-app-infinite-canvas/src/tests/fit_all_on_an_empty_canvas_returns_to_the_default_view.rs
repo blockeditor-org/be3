@@ -3,12 +3,14 @@ use super::*;
 #[test]
 fn fit_all_on_an_empty_canvas_returns_to_the_default_view() {
     let mut far = card();
-    far.transform.center = CanvasPoint::new(3000.0, -2000.0);
+    far.center_at(CanvasPoint::new(3000.0, -2000.0));
     let mut editor = editor(std::slice::from_ref(&far));
-    let canvas = editor.rect_of("infinite-canvas.canvas");
+    let canvas = clear(&editor);
 
     editor.click("editor.zoom_fit");
+    editor.settle();
     editor.click("editor.zoom_in");
+    editor.settle();
     assert_ne!(editor.label("editor.zoom"), "100%");
     apply(
         &mut editor,
@@ -18,10 +20,11 @@ fn fit_all_on_an_empty_canvas_returns_to_the_default_view() {
     assert!(entities(&editor).is_empty());
 
     editor.click("editor.zoom_fit");
+    editor.settle();
 
     assert_eq!(editor.label("editor.zoom"), "100%");
     let mut home = card();
-    home.transform.center = CanvasPoint::new(0.0, 0.0);
+    home.center_at(CanvasPoint::new(0.0, 0.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Add {

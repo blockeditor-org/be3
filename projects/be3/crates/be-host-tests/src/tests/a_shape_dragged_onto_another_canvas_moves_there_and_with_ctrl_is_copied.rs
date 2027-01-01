@@ -33,21 +33,21 @@ fn a_shape_dragged_onto_another_canvas_moves_there_and_with_ctrl_is_copied() {
     let corner = (canvas.0 + 80.0, canvas.1 + 60.0);
     host.run(&["drag", &at((canvas.0 - 80.0, canvas.1 - 60.0)), &at(corner)]);
     host.run(&["settle"]);
-    assert_eq!(shapes(&mut host), [canvas]);
+    shapes_at(&mut host, &[canvas], "it is drawn");
 
     carry_shape(&mut host, canvas, sketch);
     host.snapshot("a_shape_dragged_over_another_canvas_shows_where_it_lands");
     host.run(&["up"]);
     glide(&mut host);
     assert_eq!(host.count(HELD), 0);
-    assert_eq!(shapes(&mut host), [sketch], "it moved");
+    shapes_at(&mut host, &[sketch], "it moved");
 
     host.run(&["keydown", "ctrl"]);
     carry_shape(&mut host, sketch, canvas);
     host.run(&["up"]);
     host.run(&["keyup", "ctrl"]);
     glide(&mut host);
-    assert_eq!(shapes(&mut host), [canvas, sketch], "it is in both");
+    shapes_at(&mut host, &[canvas, sketch], "it is in both");
     host.close();
 }
 
@@ -68,12 +68,19 @@ fn carry_shape(host: &mut HostTest, from: (f32, f32), to: (f32, f32)) {
     host.wait("#root.carried");
 }
 
-/// The middle of each shape shown, from left to right.
-fn shapes(host: &mut HostTest) -> Vec<(f32, f32)> {
+/// Whether the shapes shown have their middles at `expected`, from left to right. The tree says places
+/// in whole points, half of one off at most.
+fn shapes_at(host: &mut HostTest, expected: &[(f32, f32)], when: &str) {
     let mut shapes: Vec<(f32, f32)> = cards(host)
         .into_iter()
         .map(|(_, place)| middle(place))
         .collect();
     shapes.sort_by(|a, b| a.0.total_cmp(&b.0));
-    shapes
+    let near = |(shown, expected): (&(f32, f32), &(f32, f32))| {
+        (shown.0 - expected.0).abs() <= 0.5 && (shown.1 - expected.1).abs() <= 0.5
+    };
+    assert!(
+        shapes.len() == expected.len() && shapes.iter().zip(expected).all(near),
+        "{when}: {shapes:?}, not {expected:?}"
+    );
 }

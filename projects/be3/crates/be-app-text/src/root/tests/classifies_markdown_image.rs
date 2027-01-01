@@ -18,7 +18,7 @@ fn classifies_markdown_image() {
 
     assert_eq!(image.len(), 1);
     assert_eq!(image[0].range, 8..8 + url.len());
-    assert!(image[0].large);
+    assert_eq!(image[0].large.as_deref(), Some("link"));
     assert_eq!(plain.len(), 1);
-    assert!(!plain[0].large);
+    assert_eq!(plain[0].large, None);
 }

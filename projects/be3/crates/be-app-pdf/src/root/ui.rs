@@ -1,19 +1,17 @@
-use be_sdk_beui::Fit;
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
+use be_sdk_beui::beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarInset, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::icons::{ICON_ARROW_LEFT, ICON_ARROW_RIGHT};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
+use be_sdk_beui::beui::{Color32, FingerClaim, ImageFit, NodeId, PointerPress, Pos2, Rect, Vec2};
 use be_sdk_beui::{ContentFileReplace, Editor, EditorExt, LiveExt, keep};
 
 use super::pages::{Pages, Shown, Viewport};
 use super::{filter, imported};
 use be_type_pdf::PdfContent;
-use beui::styled::gestures;
 
 const PAGE_FILL: Color32 = Color32::from_rgb(255, 255, 255);
 const STAGE: &str = "stage";
@@ -24,12 +22,14 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
     let block = editor.content_signal::<PdfContent>(editor.block_id());
     let payload = block.payload();
     let pages = Pages::new();
+    pages.keep(editor);
     let shown = pages.shown();
     let performance = editor.measure(format!("PDF ({})", editor.block_id()));
 
-    let placed = editor.placed().signal();
-    let canvas = editor.canvas().signal();
-    let canvas_rect = editor.canvas_rect().signal();
+    let camera = editor.camera(Camera::new(move || {
+        let size = shown.get().size();
+        (size.x > 0.0 && size.y > 0.0).then(|| Rect::from_min_size(Pos2::ZERO, size))
+    }));
     let device = editor.pixels_per_point().signal();
     let rendered = create_trigger();
     let (waker, woken) = editor.on_wake(move || rendered.notify());
@@ -44,13 +44,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
             &performance,
             editor,
             waker.clone(),
-            viewport(
-                placed.get(),
-                canvas_rect.get(),
-                canvas.get(),
-                size,
-                device.get(),
-            ),
+            seen(camera, size, device.get()),
         );
     });
 
@@ -75,21 +69,9 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
     });
     let back = move || pages.go(pages.page().saturating_sub(1));
     let forward = move || pages.go(pages.page() + 1);
-    editor.keep_fitted(move || {
-        let size = shown.get().size();
-        (size.x > 0.0 && size.y > 0.0).then(|| Fit::Area(Rect::from_min_size(Pos2::ZERO, size)))
-    });
-    // The frame's fit, as the palette's `editor.zoom-fit` and every zoom bar's.
-    let zoom = editor.zoom_actions();
-    let fit = move || {
-        if let Some(zoom) = zoom.get_untracked() {
-            zoom.fit.run();
-        }
-    };
 
     let name = block.project(|pdf| pdf.header().source_name.clone());
 
-    let chrome = editor.chrome_shown().signal();
     let content = NodeRef::new();
     editor.frame(&content);
     let controls = Controls {
@@ -98,7 +80,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
         last,
         back: Callback::new(move |()| back()),
         forward: Callback::new(move |()| forward()),
-        fit: Callback::new(move |()| fit()),
+        fit: Callback::new(move |()| camera.fit()),
     };
     let details = Details {
         name,
@@ -106,20 +88,7 @@ pub fn PdfEditor(editor: Editor) -> NodeId {
         replaced: Callback::new(move |()| pages.go(0)),
     };
     view! {
-        <List spacing=Space::None>
-            <Show
-                value={chrome}
-                fallback={move || view! {
-                    <ListItem grow=1.0>
-                        <Viewer editor content shown />
-                    </ListItem>
-                }}
-            >
-                <ListItem grow=1.0>
-                    <PdfDock editor content shown controls details />
-                </ListItem>
-            </Show>
-        </List>
+        <PdfDock camera content shown controls details />
     }
 }
 
@@ -143,7 +112,7 @@ struct Details {
 
 #[component]
 fn PdfDock(
-    editor: Editor,
+    camera: Camera,
     content: NodeRef,
     shown: Memo<Shown>,
     controls: Controls,
@@ -154,7 +123,7 @@ fn PdfDock(
             <DockSplit>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <Viewer editor content shown />
+                        <Viewer camera content shown />
                     </DockTab>
                 </DockPane>
                 <DockPane>
@@ -222,7 +191,7 @@ fn DetailsPanel(details: Details) -> NodeId {
     } = details;
     view! {
         <List spacing=Space::Md>
-            <Text style=TextStyle::CAPTION @test_id={"pdf.name"}>{name}</Text>
+            <Text style=TextStyle::HEADING @test_id={"pdf.name"}>{name}</Text>
             <ContentFileReplace
                 editor
                 label="Replace PDF…"
@@ -236,28 +205,24 @@ fn DetailsPanel(details: Details) -> NodeId {
 }
 
 #[component]
-fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
-    let pan = gestures::pan_zoom(
-        move |delta: Vec2| editor.pan(delta),
-        Callback::empty(),
-        || (1.0, 1.0),
-    );
-    let canvas = NodeRef::new();
-    editor.name_canvas(&canvas);
-    let press = beui::styled::Press::new()
-        .on_press(move |_: PointerPress| editor.pan_drag())
-        .listening(pan.pointer);
+fn Viewer(camera: Camera, content: NodeRef, shown: Memo<Shown>) -> NodeId {
+    let drag = Drag::new()
+        .on_drag(move |press: PointerPress| camera.drag(press))
+        .on_drag_end(move |end: DragEnd| camera.throw(end))
+        .press(Press::new().on_press(move |press: PointerPress| {
+            camera.grab(press);
+        }));
     view! {
         <Frame @node_ref={&content}>
-            <Bleed>
+            <PanZoom camera>
                 <Interactive
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                    on_wheel={pan.wheel}
+                    takes={FingerClaim::all().pinching()}
+                    presses={drag.presses()}
+                    on_pointer={drag.on_pointer()}
                 >
-                    <PageCanvas shown={shown} view={editor.canvas().signal()} canvas />
+                    <PageCanvas shown={shown} view={camera.view()} />
                 </Interactive>
-            </Bleed>
+            </PanZoom>
         </Frame>
     }
 }
@@ -266,7 +231,6 @@ fn Viewer(editor: Editor, content: NodeRef, shown: Memo<Shown>) -> NodeId {
 fn PageCanvas(
     shown: Memo<Shown>,
     #[prop(default = None)] view: be_sdk_beui::beui::reactive::Prop<Option<CanvasView>>,
-    #[prop(default = NodeRef::new())] canvas: NodeRef,
 ) -> NodeId {
     let size = create_memo(move || shown.get().size());
     let keys =
@@ -276,7 +240,7 @@ fn PageCanvas(
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <Canvas @node_ref=&canvas view={view}>
+                <Canvas view>
                     <CanvasItem
                         x=0.0
                         y=0.0
@@ -333,8 +297,14 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     let pages = Pages::new();
     let shown = pages.shown();
     // The page is rendered on another thread, after its bytes came.
-    be_sdk_beui::hold_picture_while(move || {
-        shown.with(|shown| shown.tiles.is_empty() && shown.error.is_none())
+    be_sdk_beui::hold_picture_until(move || {
+        shown.with(
+            |shown| match shown.tiles.is_empty() && shown.error.is_none() {
+                true => Err(Pending::Loading),
+                // One that cannot be drawn says so on every device.
+                false => Ok(()),
+            },
+        )
     });
     let performance = editor.measure(format!("PDF preview ({})", editor.block_id()));
     let placed = editor.placed().signal();
@@ -352,7 +322,7 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
             &performance,
             editor,
             waker.clone(),
-            viewport(placed.get(), placed.get(), None, size, device.get()),
+            whole(placed.get(), size, device.get()),
         );
     });
     let content = NodeRef::new();
@@ -364,24 +334,26 @@ pub fn PdfPreview(editor: Editor) -> NodeId {
     }
 }
 
-/// What of the page shows in `canvas`, the page canvas's rect in the frame's points. `view` is in
-/// that canvas's own points; with none, the page is fitted to `content`.
-fn viewport(
-    content: Rect,
-    canvas: Rect,
-    view: Option<CanvasView>,
-    page_size: Vec2,
-    pixels_per_point: f32,
-) -> Viewport {
-    let page_rect = match view {
-        Some(view) => view
-            .rect_to_screen(Rect::from_min_size(Pos2::ZERO, page_size))
-            .translate(canvas.min.to_vec2()),
-        None => fitted(content, page_size),
-    };
+/// What of the page `camera` shows.
+fn seen(camera: Camera, page_size: Vec2, pixels_per_point: f32) -> Viewport {
+    let view = camera
+        .view()
+        .get()
+        .unwrap_or(CanvasView::new(Pos2::ZERO, 1.0));
+    let page_rect = view.rect_to_screen(Rect::from_min_size(Pos2::ZERO, page_size));
     Viewport {
         page_rect,
-        visible: page_rect.intersect(canvas),
+        visible: page_rect.intersect(view.rect_to_screen(camera.drawn().get())),
+        pixels_per_point,
+    }
+}
+
+/// The whole page, fitted to `content`.
+fn whole(content: Rect, page_size: Vec2, pixels_per_point: f32) -> Viewport {
+    let page_rect = fitted(content, page_size);
+    Viewport {
+        page_rect,
+        visible: page_rect,
         pixels_per_point,
     }
 }

@@ -1,14 +1,17 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::be_block_content::{Edit, Misread, unread as unread_words};
+use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, unread as unread_words};
 use be_sdk_beui::beui::canvas::Interactive;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_database::{ChoiceMark, choice_color_label, choice_glyph, choice_icon_label};
-use be_type_database::database::DatabaseContent;
+use be_sdk_database::{
+    ChoiceMark, choice_color_label, choice_glyph, choice_icon_label, watch_fields,
+};
 use be_type_database::database::DatabaseValue;
+use be_type_database::database::{Database, DatabaseContent};
 use be_type_database::database_schema::{
     ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType,
-    DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema, DatabaseSchemaContent,
+    DatabaseNumberOptions, DatabaseNumberScale, DatabaseSchema, DatabaseSchemaContent, EnumOption,
+    HoldsFields, SchemaField,
 };
 
 use be_sdk_beui::beui::icons::{
@@ -19,7 +22,7 @@ use be_sdk_beui::beui::icons::{
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{
-    BlockFilter, ChildTarget, ContentProjection, Editor, EditorExt, LiveExt, watch_block_label,
+    BlockFilter, ChildTarget, Editor, EditorExt, LiveExt, RelatedContent, watch_block_label,
 };
 use uuid::Uuid;
 
@@ -27,27 +30,90 @@ use super::field_line_count;
 use be_sdk_beui::beui::TextAlign;
 use beui::{Align, Direction, Justify};
 
+/// Whose fields these are.
 #[derive(Clone, Copy)]
-struct Schema(ContentProjection<DatabaseSchemaContent>);
+pub enum Schema {
+    Table(RelatedContent<DatabaseContent>),
+    /// Those of a canvas's components.
+    Components(RelatedContent<DatabaseSchemaContent>),
+}
 
 impl Schema {
-    fn operate(self, edit: Edit) {
-        self.0.operate(edit);
+    fn fields(self) -> Memo<Vec<DatabaseField>> {
+        watch_fields(match self {
+            Self::Table(table) => table.objects(ObjectId::ROOT, Database::FIELDS),
+            Self::Components(schema) => schema.objects(ObjectId::ROOT, DatabaseSchema::FIELDS),
+        })
     }
 
-    fn edit(self, edit: impl FnOnce(&DatabaseSchemaContent) -> Edit) {
-        if let Ok(edit) = self.0.read(edit) {
-            self.0.operate(edit);
+    fn operate(self, edit: Edit) {
+        match self {
+            Self::Table(table) => table.operate(edit),
+            Self::Components(schema) => schema.operate(edit),
         }
+    }
+
+    fn add_field(self) {
+        let (name, field_type) = ("Field", DatabaseFieldType::String);
+        self.operate(match self {
+            Self::Table(_) => Database::add_field(name, field_type).1,
+            Self::Components(_) => DatabaseSchema::add_field(name, field_type).1,
+        });
+    }
+
+    fn move_field(self, field: Uuid, after: Option<Uuid>) {
+        let edit = match self {
+            Self::Table(table) => table.read(|table| Database::move_field(table, field, after)),
+            Self::Components(schema) => {
+                schema.read(|schema| DatabaseSchema::move_field(schema, field, after))
+            }
+        };
+        self.operate(edit.unwrap_or_default());
+    }
+
+    fn set_field_type(self, field: Uuid, kind: DatabaseFieldType) {
+        let edit = match self {
+            Self::Table(table) => table.read(|table| Database::set_field_type(table, field, kind)),
+            Self::Components(schema) => {
+                schema.read(|schema| DatabaseSchema::set_field_type(schema, field, kind))
+            }
+        };
+        self.operate(edit.unwrap_or_default());
     }
 }
 
 const SECTION_SPACING: Space = Space::Md;
 const ROW_SPACING: Space = Space::Md;
+const FIELD_PADDING: Padding = Padding::all(Space::Lg);
 const NAME_WIDTH: Size = Size::Custom(240.0);
 const NUMBER_WIDTH: Size = Size::Custom(120.0);
 const INTRINSIC_WIDTH: f32 = 600.0;
 const ROW_HEIGHT: f32 = 40.0;
+
+/// The fields of a canvas's components, a block of their own.
+#[component]
+pub fn ComponentsEditor(editor: Editor) -> NodeId {
+    let block = editor.block_id();
+    let content = RelatedContent::following(editor, create_memo(move || Some(block)));
+    let schema = Schema::Components(content);
+    let rows = schema.fields();
+    create_effect(move || {
+        let (lines, count) = rows.with(|rows| {
+            (
+                rows.iter().map(field_line_count).sum::<usize>() + 2,
+                rows.len(),
+            )
+        });
+        let around = SECTION_SPACING.px() + 2.0 * Space::Lg.px();
+        let height = ROW_HEIGHT * lines as f32 + around * count as f32;
+        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
+    });
+
+    let read_only = create_memo(move || !editor.editable().get());
+    view! {
+        <SchemaView editor={editor} schema={schema} read_only={read_only} />
+    }
+}
 
 const FIELD_TYPES: [(DatabaseFieldType, &str, Glyph); 9] = [
     (DatabaseFieldType::String, "Text", ICON_TEXT_ALIGN_START),
@@ -85,31 +151,15 @@ fn number_scale_label(scale: DatabaseNumberScale) -> &'static str {
 }
 
 #[component]
-pub fn SchemaView(editor: Editor) -> NodeId {
-    let schema = editor.content_signal::<DatabaseSchemaContent>(editor.block_id());
-    let rows = schema.project(|schema| schema.root().fields());
-    let schema = Schema(schema);
+pub fn SchemaView(editor: Editor, schema: Schema, read_only: Memo<bool>) -> NodeId {
+    let rows = schema.fields();
     let keys = create_memo(move || {
         rows.with(|rows| rows.iter().map(|field| field.id).collect::<Vec<Uuid>>())
     });
-    let read_only = create_memo(move || !editor.editable().get());
 
-    create_effect(move || {
-        let (lines, count) = rows.with(|rows| {
-            (
-                rows.iter().map(field_line_count).sum::<usize>() + 2,
-                rows.len(),
-            )
-        });
-        let height = ROW_HEIGHT * lines as f32 + SECTION_SPACING.px() * count as f32;
-        editor.set_intrinsic_size(Vec2::new(INTRINSIC_WIDTH, height));
-    });
-
-    let add = move || {
-        schema.operate(DatabaseSchema::add_field("Field", DatabaseFieldType::String).1);
-    };
+    let add = move || schema.add_field();
     let moved = move |moved: ReorderMove<Uuid, Uuid>| {
-        schema.edit(|schema| DatabaseSchema::move_field(schema, moved.payload, moved.after));
+        schema.move_field(moved.payload, moved.after);
     };
     let name = move |id: Uuid| {
         rows.with_untracked(|rows| {
@@ -120,20 +170,12 @@ pub fn SchemaView(editor: Editor) -> NodeId {
     };
     let preview = move |id: Uuid| {
         view! {
-            <Frame
-                width=NAME_WIDTH
-                fill=ColorRole::Control
-                border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
-                padding={Padding::symmetric(Space::Md, Space::Sm)}
-            >
-                <Text>{name(id)}</Text>
-            </Frame>
+            <Chip label={name(id)} />
         }
     };
 
     view! {
-        <Page title="Fields">
+        <Page>
             <Reorder
                 value={keys}
                 payload={Func::new(|id: Uuid| Some(id))}
@@ -210,16 +252,16 @@ fn FieldRow(
     });
     let off = create_memo(move || read_only.get() || newer.get());
     let renamed = move |name: String| {
-        schema.operate(DatabaseSchema::rename_field(id, name));
+        schema.operate(SchemaField::rename(id, name));
     };
     let retyped = move |selected: Option<DatabaseFieldType>| {
         let Some(kind) = selected else {
             return;
         };
-        schema.edit(|schema| DatabaseSchema::set_field_type(schema, id, kind));
+        schema.set_field_type(id, kind);
     };
     let remove = move || {
-        schema.operate(DatabaseSchema::remove_field(id));
+        schema.operate(SchemaField::remove(id));
     };
     let glyph = create_memo(move || {
         kind.get()
@@ -230,141 +272,142 @@ fn FieldRow(
         reorder.step(id, by);
     };
     view! {
-        <List spacing=ROW_SPACING>
-            <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
-                <Text size=TextSize::Lg color=TextColor::Muted align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-                <ListItem grow=1.0>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        justify=Justify::SpaceBetween
-                        spacing=ROW_SPACING
-                        wrap=true
-                    >
-                        <Interactive capture_presses=true>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=ROW_SPACING
-                                wrap=true
-                            >
-                                <Frame width={Length::AtMost(NAME_WIDTH)}>
-                                    <TextInput
-                                        value={Binding::new(name, renamed)}
-                                        label="Field name"
-                                        disabled={off}
-                                        @test_id={format!("database-schema.name.{id}")}
-                                    />
-                                </Frame>
-                                <Show
-                                    value={newer}
-                                    fallback={move || view! {
-                                        <Select
-                                            options={view! {
-                                                <ForEach
-                                                    value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
-                                                >|kind: DatabaseFieldType|
-                                                    <ChoiceItem
-                                                        value=kind
-                                                        label={field_type_label(kind)}
-                                                    />
-                                                </ForEach>
-                                            }}
-                                            selected={Binding::new(kind, retyped)}
-                                            label="Field type"
-                                            disabled={read_only}
-                                            @test_id={format!("database-schema.type.{id}")}
-                                        />
-                                    }}
+        <Card padding=FIELD_PADDING>
+            <List spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                    <Text size=TextSize::Name color=TextColor::Muted align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                    <ListItem grow=1.0>
+                        <List
+                            direction=Direction::Horizontal
+                            align=Align::Center
+                            justify=Justify::SpaceBetween
+                            spacing=ROW_SPACING
+                            wrap=true
+                        >
+                            <Interactive capture_presses=true>
+                                <List
+                                    direction=Direction::Horizontal
+                                    align=Align::Center
+                                    spacing=ROW_SPACING
+                                    wrap=true
                                 >
-                                    <Text color=TextColor::Muted>{said}</Text>
-                                </Show>
-                            </List>
-                        </Interactive>
-                        <Interactive capture_presses=true>
-                            <Toolbar label="Field" spacing=ROW_SPACING>||
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_ARROW_UP
-                                    label="Move up"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.up.{id}")}
-                                    on_click={move || mover(-1)}
+                                    <Frame width={Length::AtMost(NAME_WIDTH)}>
+                                        <TextInput
+                                            value={Binding::new(name, renamed)}
+                                            label="Field name"
+                                            disabled={off}
+                                            @test_id={format!("database-schema.name.{id}")}
+                                        />
+                                    </Frame>
+                                    <Show
+                                        value={newer}
+                                        fallback={move || view! {
+                                            <Select
+                                                options={view! {
+                                                    <ForEach
+                                                        value={FIELD_TYPES.map(|(kind, _, _)| kind).to_vec()}
+                                                    >|kind: DatabaseFieldType|
+                                                        <ChoiceItem
+                                                            value=kind
+                                                            label={field_type_label(kind)}
+                                                        />
+                                                    </ForEach>
+                                                }}
+                                                selected={Binding::new(kind, retyped)}
+                                                label="Field type"
+                                                disabled={read_only}
+                                                @test_id={format!("database-schema.type.{id}")}
+                                            />
+                                        }}
+                                    >
+                                        <Text color=TextColor::Muted>{said}</Text>
+                                    </Show>
+                                </List>
+                            </Interactive>
+                            <Interactive capture_presses=true>
+                                <Toolbar label="Field" spacing=ROW_SPACING>||
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_ARROW_UP
+                                        label="Move up"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.up.{id}")}
+                                        on_click={move || mover(-1)}
+                                    />
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_ARROW_DOWN
+                                        label="Move down"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.down.{id}")}
+                                        on_click={move || mover(1)}
+                                    />
+                                    <Button
+                                        icon_only=true
+                                        glyph=ICON_TRASH
+                                        label="Delete field"
+                                        disabled={read_only}
+                                        @test_id={format!("database-schema.delete.{id}")}
+                                        on_click={remove}
+                                    />
+                                </Toolbar>
+                            </Interactive>
+                        </List>
+                    </ListItem>
+                </List>
+                <Show value={damaged}>
+                    <Text color=TextColor::Muted>{said}</Text>
+                </Show>
+                <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
+                    <Match value={kind}>
+                        <Case is={DatabaseFieldType::Number}>
+                            <Interactive capture_presses=true>
+                                <NumberOptions
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_ARROW_DOWN
-                                    label="Move down"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.down.{id}")}
-                                    on_click={move || mover(1)}
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Enum}>
+                            <Interactive capture_presses=true>
+                                <EnumOptions
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_TRASH
-                                    label="Delete field"
-                                    disabled={read_only}
-                                    @test_id={format!("database-schema.delete.{id}")}
-                                    on_click={remove}
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Block}>
+                            <Interactive capture_presses=true>
+                                <BlockOptions
+                                    editor={editor}
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
                                 />
-                            </Toolbar>
-                        </Interactive>
-                    </List>
-                </ListItem>
+                            </Interactive>
+                        </Case>
+                        <Case is={DatabaseFieldType::Relation}>
+                            <Interactive capture_presses=true>
+                                <RelationOptions
+                                    editor={editor}
+                                    schema={schema}
+                                    id={id}
+                                    field={field}
+                                    read_only={read_only}
+                                />
+                            </Interactive>
+                        </Case>
+                    </Match>
+                </Show>
             </List>
-            <Show value={damaged}>
-                <Text color=TextColor::Muted>{said}</Text>
-            </Show>
-            <Show value={kind}>|kind: ReadSignal<DatabaseFieldType>|
-                <Match value={kind}>
-                    <Case is={DatabaseFieldType::Number}>
-                        <Interactive capture_presses=true>
-                            <NumberOptions
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Enum}>
-                        <Interactive capture_presses=true>
-                            <EnumOptions
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Block}>
-                        <Interactive capture_presses=true>
-                            <BlockOptions
-                                editor={editor}
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                    <Case is={DatabaseFieldType::Relation}>
-                        <Interactive capture_presses=true>
-                            <RelationOptions
-                                editor={editor}
-                                schema={schema}
-                                id={id}
-                                field={field}
-                                read_only={read_only}
-                            />
-                        </Interactive>
-                    </Case>
-                </Match>
-            </Show>
-            <Separator />
-        </List>
+        </Card>
     }
 }
 
@@ -388,11 +431,11 @@ fn NumberOptions(
         let Some(scale) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_scale(id, scale));
+        schema.operate(SchemaField::set_scale(id, scale));
     };
     view! {
         <List spacing=ROW_SPACING>
-            <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+            <Frame padding={Padding::ZERO.left(Space::Xl2)}>
                 <List spacing=ROW_SPACING>
                     <OptionalNumber
                         schema={schema}
@@ -484,9 +527,9 @@ impl Bound {
 
     fn set(self, field: Uuid, value: Option<f64>) -> Edit {
         match self {
-            Bound::Minimum => DatabaseSchema::set_minimum(field, value),
-            Bound::Maximum => DatabaseSchema::set_maximum(field, value),
-            Bound::Step => DatabaseSchema::set_step(field, value),
+            Bound::Minimum => SchemaField::set_minimum(field, value),
+            Bound::Maximum => SchemaField::set_maximum(field, value),
+            Bound::Step => SchemaField::set_step(field, value),
         }
     }
 }
@@ -552,10 +595,10 @@ fn EnumOptions(
     let add = move || {
         let count = field
             .with_untracked(|field| field.as_ref().map_or(0, |field| field.enum_options.len()));
-        schema.operate(DatabaseSchema::add_enum_option(id, format!("Option {}", count + 1)).1);
+        schema.operate(SchemaField::add_option(id, format!("Option {}", count + 1)).1);
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List spacing=ROW_SPACING>
                 <ForEach
                     value={options}
@@ -569,16 +612,14 @@ fn EnumOptions(
                         read_only={read_only}
                     />
                 </ForEach>
-                <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+                <List direction=Direction::Horizontal spacing=Space::None>
                     <Button
-                        icon_only=true
                         glyph=ICON_PLUS
                         label="Add option"
                         disabled={read_only}
                         @test_id={format!("database-schema.enum.{id}.add")}
                         on_click={add}
                     />
-                    <Text>"Add option"</Text>
                 </List>
                 <Text style=TextStyle::CAPTION>
                     "A closed option marks a row finished: views can hide closed rows, the board folds their columns, and a merged pull request moves rows to the first one. New rows start at the default."
@@ -606,17 +647,17 @@ fn EnumOptionRow(
         field.with(|field| field.as_ref().and_then(DatabaseField::default_value) == Some(&option))
     });
     let renamed = move |name: String| {
-        schema.operate(DatabaseSchema::rename_enum_option(option_id, name));
+        schema.operate(EnumOption::rename(option_id, name));
     };
     let remove = move || {
-        schema.operate(DatabaseSchema::remove_enum_option(option_id));
+        schema.operate(EnumOption::remove(option_id));
     };
     let close = move |on: bool| {
-        schema.operate(DatabaseSchema::set_option_closed(option_id, on));
+        schema.operate(EnumOption::set_closed(option_id, on));
     };
     let defaulted = move |on: bool| {
         let value = on.then_some(DatabaseValue::Enum(option_id));
-        schema.operate(DatabaseSchema::set_default(id, value));
+        schema.operate(SchemaField::set_default(id, value));
     };
     let mover = move |by: isize| {
         let order: Vec<Uuid> = field.with_untracked(|field| {
@@ -640,10 +681,10 @@ fn EnumOptionRow(
         let mut moved = order.clone();
         moved.remove(at);
         let after = to.checked_sub(1).map(|before| moved[before]);
-        schema.operate(DatabaseSchema::move_enum_option(id, option_id, after));
+        schema.operate(SchemaField::move_option(id, option_id, after));
     };
     let color_label = create_memo(move || {
-        let color = || option.with(|option| choice_color_label(option.color));
+        let color = || option.with(|option| choice_color_label(&option.color));
         misread.get().map_or_else(color, unread_words).to_owned()
     });
     let marked = create_memo(move || Some(option.get()));
@@ -662,18 +703,21 @@ fn EnumOptionRow(
                 disabled={off}
                 icon_only=true
                 leading={view! {
-                    <ChoiceMark option={marked} size=TextSize::Base />
+                    <ChoiceMark option={marked} size=TextSize::Body />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.icon")}
                 menu={view! {
-                    <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon|
-                        <MenuItem
-                            label={choice_icon_label(icon)}
-                            glyph={choice_glyph(icon)}
-                            @test_id={format!("database-schema.enum.{id}.{option_id}.icon.{}", icon.name())}
-                            on_click={move || schema.operate(DatabaseSchema::set_option_icon(option_id, icon))}
-                        />
-                    </ForEach>
+                    <ForEach value={ChoiceIcon::ALL.to_vec()}>|icon: ChoiceIcon| {
+                        let (label, glyph, name) = (choice_icon_label(&icon), choice_glyph(&icon), icon.name());
+                        view! {
+                            <MenuItem
+                                label={label}
+                                glyph={glyph}
+                                @test_id={format!("database-schema.enum.{id}.{option_id}.icon.{name}")}
+                                on_click={move || schema.operate(EnumOption::set_icon(option_id, icon.clone()))}
+                            />
+                        }
+                    }</ForEach>
                 }}
             />
             <Frame width={Length::AtMost(NAME_WIDTH)}>
@@ -689,17 +733,20 @@ fn EnumOptionRow(
                 label={color_label}
                 disabled={off}
                 leading={view! {
-                    <ChoiceMark option={dotted} size=TextSize::Sm />
+                    <ChoiceMark option={dotted} size=TextSize::Small />
                 }}
                 @test_id={format!("database-schema.enum.{id}.{option_id}.color")}
                 menu={view! {
-                    <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor|
-                        <MenuItem
-                            label={choice_color_label(color)}
-                            @test_id={format!("database-schema.enum.{id}.{option_id}.color.{}", color.name())}
-                            on_click={move || schema.operate(DatabaseSchema::set_option_color(option_id, color))}
-                        />
-                    </ForEach>
+                    <ForEach value={ChoiceColor::ALL.to_vec()}>|color: ChoiceColor| {
+                        let (label, name) = (choice_color_label(&color), color.name());
+                        view! {
+                            <MenuItem
+                                label={label}
+                                @test_id={format!("database-schema.enum.{id}.{option_id}.color.{name}")}
+                                on_click={move || schema.operate(EnumOption::set_color(option_id, color.clone()))}
+                            />
+                        }
+                    }</ForEach>
                 }}
             />
             <ToggleButton
@@ -781,10 +828,10 @@ fn BlockOptions(
         let Some(block_type) = selected else {
             return;
         };
-        schema.operate(DatabaseSchema::set_block_type(id, block_type));
+        schema.operate(SchemaField::set_block_type(id, block_type));
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
                 <Text>"Block type"</Text>
                 <Select
@@ -847,26 +894,25 @@ fn RelationOptions(
     let choose = move || {
         editor.pick_block(
             BlockFilter {
-                name: "Linked database".to_owned(),
                 block_types: vec![DatabaseContent::CONTENT_TYPE],
                 ..BlockFilter::default()
             },
             button,
             move |picked| {
-                schema.operate(DatabaseSchema::set_links_to(id, Some(picked.block_id)));
+                schema.operate(SchemaField::set_links_to(id, Some(picked.block_id)));
             },
         );
     };
     let multiple = create_memo(move || options.get().multiple);
     let inverse = create_memo(move || options.get().inverse);
     let remultiplied = move |multiple: bool| {
-        schema.operate(DatabaseSchema::set_multiple(id, multiple));
+        schema.operate(SchemaField::set_multiple(id, multiple));
     };
     let renamed = move |inverse: String| {
-        schema.operate(DatabaseSchema::set_inverse(id, inverse));
+        schema.operate(SchemaField::set_inverse(id, inverse));
     };
     view! {
-        <Frame padding={Padding::ZERO.left(Space::Xl3)}>
+        <Frame padding={Padding::ZERO.left(Space::Xl2)}>
             <List spacing=ROW_SPACING>
                 <List
                     direction=Direction::Horizontal

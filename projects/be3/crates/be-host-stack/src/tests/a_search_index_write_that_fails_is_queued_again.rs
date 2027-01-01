@@ -3,8 +3,6 @@ use be_block_content::ChildChange;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 #[test]
 fn a_search_index_write_that_fails_is_queued_again() {
     let harness = Harness::start();
@@ -42,10 +40,10 @@ fn a_search_index_write_that_fails_is_queued_again() {
     type_text(note, 0, "apples and pears");
     flush();
 
-    let ask = SearchAsk {
+    let ask = Search {
         text: "apples".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found \"apples\" in the note", |shared| {

@@ -7,7 +7,7 @@ use crate::Event;
 
 /// Waits until a tree `peer` follows advances and holds `block` at `head`, reading it from
 /// `since` each time it is told; answers the sequence it read to.
-async fn heard(
+pub(super) async fn heard(
     peer: &Peer<MemoryStore>,
     events: &mut tokio::sync::broadcast::Receiver<Event>,
     block: Uuid,

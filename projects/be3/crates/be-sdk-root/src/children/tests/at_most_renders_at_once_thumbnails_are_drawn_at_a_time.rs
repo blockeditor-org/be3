@@ -60,7 +60,7 @@ fn at_most_renders_at_once_thumbnails_are_drawn_at_a_time() {
     ));
     assert_eq!(thumbnails::running(), 1);
     assert!(
-        !thumbnails::kept_as(&children[0].editor, Some(9)),
+        !thumbnails::kept_as(&children[0].editor, Some(picture((384.0, 384.0)))),
         "a late answer keeps nothing"
     );
     // Remembered, so its block is not drawn again from the same content, but is once it changes.

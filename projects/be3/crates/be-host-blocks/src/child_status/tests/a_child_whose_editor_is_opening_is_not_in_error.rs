@@ -12,7 +12,6 @@ fn a_child_whose_editor_is_opening_is_not_in_error() {
         };
         let facts = ChildFacts::<crate::instance_host::InstanceHost> {
             shown: None,
-            will_show: None,
             creation: None,
             by_shell: false,
             desktop: false,

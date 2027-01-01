@@ -32,7 +32,7 @@ pub(crate) fn MapToolbar(state: MapState) -> NodeId {
                 label="Zoom to the preview region"
                 disabled={move || state.preview_region.with(Option::is_none)}
                 @test_id={"map.zoom-region"}
-                on_click={move || state.request_fit()}
+                on_click={move || state.show_preview_region()}
             />
             <Button
                 icon_only=true

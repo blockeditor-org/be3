@@ -32,7 +32,7 @@ impl BeuiRoot for SwappedRoot {
 #[component]
 fn Hearing(editor: Editor, name: &'static str) -> NodeId {
     let times = create_signal(0_usize);
-    keep(editor.on_resized(move |_| {
+    keep(editor.on_reveal(move |_| {
         times.update(|times| *times += 1);
         HEARD.with_borrow_mut(|heard| heard.push((name, times.get_untracked())));
     }));
@@ -41,15 +41,23 @@ fn Hearing(editor: Editor, name: &'static str) -> NodeId {
     }
 }
 
+fn reveal(test: &mut BeuiTest<SwappedRoot>, key: &str) {
+    test.open_at(be_sdk_api::SearchLocation {
+        key: key.to_owned(),
+        text: String::new(),
+    });
+    test.run();
+}
+
 #[test]
 fn an_event_goes_to_the_component_shown_by_what_came_with_it() {
     let host = Host::default();
     let mut test = BeuiTest::<SwappedRoot>::new(open(&host, Uuid::new_v4()));
-    test.resize_embed(beui::Vec2::new(300.0, 200.0));
+    reveal(&mut test, "one");
     assert_eq!(HEARD.take(), [("before", 1)]);
 
     host.set_presenting(true);
-    test.resize_embed(beui::Vec2::new(200.0, 300.0));
+    reveal(&mut test, "two");
     assert_eq!(HEARD.take(), [("after", 1)]);
 }
 

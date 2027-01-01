@@ -342,7 +342,9 @@ def cargo_test(
                         {
                             "labels": test["labels"] + [THOROUGH],
                             "snapshots": native.glob(["snapshots/{}*".format(files[part].split("/")[-1].removesuffix(".rs")) for part in entry["parts"]]),
-                        } if apart else {}
+                        }
+                        if apart
+                        else {}
                     )
                 ),
             )

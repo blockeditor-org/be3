@@ -1,5 +1,4 @@
-use be_sdk_beui::Fit;
-use be_type_infinite_canvas::CanvasContent;
+use be_type_infinite_canvas::{Canvas, CanvasContent};
 
 use be_sdk_beui::Loaded;
 use be_sdk_beui::beui::NodeId;
@@ -10,7 +9,7 @@ use be_sdk_beui::beui::dock::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar, ZoomBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, LiveExt, PeopleBar, ZoomBar, no_picture_while};
 use uuid::Uuid;
 
 pub(crate) mod actions;
@@ -89,7 +88,7 @@ impl be_sdk_beui::BeuiRoot for CanvasRoot {
     }
 
     async fn create_block(creation: Creation) -> Result<Uuid, String> {
-        Ok(creation.create(&CanvasContent::default()))
+        Ok(creation.create(&CanvasContent::new(&Canvas::with_entities([]))))
     }
 
     fn exporters() -> Vec<be_sdk_beui::Exporter> {
@@ -106,8 +105,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
 
     let content = NodeRef::new();
     editor.frame(&content);
-    editor.keep_fitted(|| Some(Fit::Centre));
-    let chrome = editor.chrome_shown().signal();
     let scope = NodeRef::new();
     action_scope(&scope);
     let actions = canvas_actions(state);
@@ -116,7 +113,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
     let menu_actions = actions.clone();
     create_effect(move || {
         let fit_all = zoom.get().map(|zoom| zoom.fit);
-        untrack(|| add_to_menu(menu::frame_menu(&menu_actions, fit_all.as_ref())));
+        add_to_menu(menu::frame_menu(&menu_actions, state, fit_all.as_ref()));
     });
     let touch = actions.touch;
     provide_context(actions);
@@ -131,7 +128,7 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                             <TouchSetting editor choice={touch} />
                             <RasterDialogs state />
                             <CanvasStage @node_ref={&content} state={state} />
-                            <SelectionDock state layout open={chrome} bar={bar_size.read_only()} />
+                            <SelectionDock state layout bar={bar_size.read_only()} />
                         </Layers>
                     </DockTab>
                 </DockPane>
@@ -144,13 +141,13 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                         direction=Direction::Vertical
                         size={SplitSize::Second(LAYERS_HEIGHT)}
                     >
-                        <DockPane id="inspector" chrome=true>
+                        <DockPane id="inspector">
                             <DockTab id=INSPECTOR title="Inspector">
                                 <CanvasInspector state={state} />
                             </DockTab>
                         </DockPane>
-                        <DockPane chrome=true>
-                            <DockTab title="Layers">
+                        <DockPane>
+                            <DockTab title="Layers" bare=true>
                                 <CanvasLayers state={state} />
                             </DockTab>
                         </DockPane>
@@ -161,7 +158,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 id=MODE
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
-                chrome=true
             >
                 <ModeBar />
             </DockBar>
@@ -169,7 +165,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 id=TOOLS
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Bottom, DockAlign::Center)}
-                chrome=true
             >
                 <ToolBar state size={bar_size} />
             </DockBar>
@@ -177,7 +172,6 @@ fn CanvasEditor(editor: Editor) -> NodeId {
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
-                chrome=true
             >
                 <ZoomBar editor />
             </DockBar>
@@ -200,7 +194,6 @@ fn CanvasPresented(editor: Editor) -> NodeId {
     report_intrinsic_size(editor, state);
     let content = NodeRef::new();
     editor.frame(&content);
-    editor.keep_fitted(|| Some(Fit::Centre));
     provide_context(canvas_actions(state));
     view! {
         <CanvasStage @node_ref=&content state={state} />
@@ -213,6 +206,8 @@ fn CanvasPreview(editor: Editor) -> NodeId {
     state.watch();
     report_intrinsic_size(editor, state);
     provide_context(canvas_actions(state));
+    let drawn = state.entities.ids();
+    no_picture_while(move || drawn.with(Vec::is_empty));
     view! {
         <CanvasStage state={state} />
     }

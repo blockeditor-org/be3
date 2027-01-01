@@ -68,6 +68,12 @@ pub fn window_rect(node: NodeId) -> Option<Rect> {
     Active::window_rect(node)
 }
 
+/// The part of `window_rect` that no scroll or clip around `node` cuts off, empty where they cut
+/// off all of it. It tracks nothing.
+pub fn visible_rect(node: NodeId) -> Option<Rect> {
+    Active::visible_rect(node)
+}
+
 /// As `window_rect`, run again in the memo or effect reading it whenever the node moves, each
 /// frame of a scroll too: for what stays beside a node on screen, a few at a time, never for each
 /// row of a list. As `measure`, a move may be told a frame late.

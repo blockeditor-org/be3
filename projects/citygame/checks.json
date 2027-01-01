@@ -1,0 +1,198 @@
+{
+    "city-checks": [
+        {"name": "entries", "file": "city/entries.js"},
+        {"name": "warren", "file": "city/warren.js"},
+        {"name": "signs", "file": "city/signs.js"},
+        {"name": "widths", "file": "city/widths.js"},
+        {"name": "track", "file": "city/track.js"},
+        {"name": "below", "file": "city/below.js"},
+        {"name": "faces-0", "file": "city/faces.js", "args": ["part=0"]},
+        {"name": "faces-1", "file": "city/faces.js", "args": ["part=1"]},
+        {"name": "faces-2", "file": "city/faces.js", "args": ["part=2"]}
+    ],
+    "days-checks": [
+        {"name": "stepfree-0", "file": "days/stepfree.js", "args": ["part=0"]},
+        {"name": "stepfree-1", "file": "days/stepfree.js", "args": ["part=1"]},
+        {"name": "stepfree-2", "file": "days/stepfree.js", "args": ["part=2"]},
+        {"name": "interiors", "file": "days/interiors.js"},
+        {"name": "hangings", "file": "days/hangings.js"},
+        {"name": "signature", "file": "days/signature.js"},
+        {"name": "aisles", "file": "days/aisles.js"}
+    ],
+    "life-checks": [
+        {"name": "people", "file": "life/people.js"},
+        {"name": "sites", "file": "life/sites.js"},
+        {"name": "works", "file": "life/works.js"},
+        {"name": "water", "file": "life/water.js"},
+        {"name": "mends", "file": "life/mends.js"},
+        {"name": "vine", "file": "life/vine.js"},
+        {"name": "kettle", "file": "life/kettle.js"},
+        {"name": "passages", "file": "life/passages.js"},
+        {"name": "looks", "file": "life/looks.js"},
+        {"name": "homes", "file": "life/homes.js"},
+        {"name": "belongs", "file": "life/belongs.js"},
+        {"name": "traces", "file": "life/traces.js"},
+        {"name": "gestures", "file": "life/gestures.js"},
+        {"name": "power", "file": "life/power.js"},
+        {"name": "materials", "file": "life/materials.js"},
+        {"name": "purpose", "file": "life/purpose.js"},
+        {"name": "hands", "file": "life/hands.js"},
+        {"name": "ties", "file": "life/ties.js"},
+        {"name": "below-crew", "file": "life/below.js"},
+        {"name": "clear-0", "file": "life/clear.js", "args": ["part=0"]},
+        {"name": "clear-1", "file": "life/clear.js", "args": ["part=1"]},
+        {"name": "clear-2", "file": "life/clear.js", "args": ["part=2"]}
+    ],
+    "days-inside": [
+        {"name": "inside-0", "file": "days/rooms.js", "args": ["part=0"]},
+        {"name": "inside-1", "file": "days/rooms.js", "args": ["part=1"]},
+        {"name": "inside-2", "file": "days/rooms.js", "args": ["part=2"]}
+    ],
+    "player-weather": [
+        {"name": "weather", "file": "player/weather.js"}
+    ],
+    "player-animals": [
+        {"name": "animals", "file": "player/animals.js"}
+    ],
+    "player-sites": [
+        {"name": "sites-walk", "file": "player/sites.js", "args": ["part=0"]},
+        {"name": "sites-walk-1", "file": "player/sites.js", "args": ["part=1"]},
+        {"name": "sites-walk-2", "file": "player/sites.js", "args": ["part=2"]},
+        {"name": "sites-walk-3", "file": "player/sites.js", "args": ["part=3"]}
+    ],
+    "player-rigging": [
+        {"name": "rigging-0", "file": "player/rigging.js", "args": ["part=0"]},
+        {"name": "rigging-1", "file": "player/rigging.js", "args": ["part=1"]},
+        {"name": "weirs-0", "file": "player/rigging.js", "args": ["place=weirs", "part=0"]},
+        {"name": "weirs-1", "file": "player/rigging.js", "args": ["place=weirs", "part=1"]}
+    ],
+    "player-backs": [
+        {"name": "backs", "file": "player/backs.js"}
+    ],
+    "player-lifts": [
+        {"name": "lifts", "file": "player/lifts.js"}
+    ],
+    "player-leaves": [
+        {"name": "leaves", "file": "player/leaves.js"}
+    ],
+    "player-storeys": [
+        {"name": "storeys", "file": "player/storeys.js"}
+    ],
+    "player-opening": [
+        {"name": "opening", "file": "player/opening.js"}
+    ],
+    "player-hands": [
+        {"name": "my-hands", "file": "player/hands.js"}
+    ],
+    "player-fixtures": [
+        {"name": "fixtures", "file": "player/fixtures.js"}
+    ],
+    "player-route": [
+        {"name": "route", "file": "player/route.js", "args": ["part=0"]},
+        {"name": "route-1", "file": "player/route.js", "args": ["part=1"]},
+        {"name": "route-2", "file": "player/route.js", "args": ["part=2"]}
+    ],
+    "player-crowd": [
+        {"name": "crowd", "file": "player/crowd.js"}
+    ],
+    "player-together": [
+        {"name": "together", "file": "player/together.js"}
+    ],
+    "player-stairs-0": [
+        {"name": "stairs-0", "file": "player/stairs.js", "args": ["part=0"]},
+        {"name": "stairs-1", "file": "player/stairs.js", "args": ["part=1"]},
+        {"name": "stairs-2", "file": "player/stairs.js", "args": ["part=2"]},
+        {"name": "stairs-3", "file": "player/stairs.js", "args": ["part=3"]},
+        {"name": "stairs-4", "file": "player/stairs.js", "args": ["part=4"]}
+    ],
+    "player-stairs-1": [
+        {"name": "stairs-5", "file": "player/stairs.js", "args": ["part=5"]},
+        {"name": "stairs-6", "file": "player/stairs.js", "args": ["part=6"]},
+        {"name": "stairs-7", "file": "player/stairs.js", "args": ["part=7"]},
+        {"name": "stairs-8", "file": "player/stairs.js", "args": ["part=8"]},
+        {"name": "stairs-9", "file": "player/stairs.js", "args": ["part=9"]}
+    ],
+    "player-stairs-2": [
+        {"name": "stairs-10", "file": "player/stairs.js", "args": ["part=10"]},
+        {"name": "stairs-11", "file": "player/stairs.js", "args": ["part=11"]},
+        {"name": "stairs-12", "file": "player/stairs.js", "args": ["part=12"]},
+        {"name": "stairs-13", "file": "player/stairs.js", "args": ["part=13"]},
+        {"name": "stairs-14", "file": "player/stairs.js", "args": ["part=14"]}
+    ],
+    "player-rooms": [
+        {"name": "rooms-0", "file": "player/rooms.js", "args": ["part=0"]},
+        {"name": "rooms-1", "file": "player/rooms.js", "args": ["part=1"]},
+        {"name": "rooms-2", "file": "player/rooms.js", "args": ["part=2"]}
+    ],
+    "player-doors": [
+        {"name": "doors-0", "file": "player/doors.js", "args": ["part=0"]},
+        {"name": "doors-1", "file": "player/doors.js", "args": ["part=1"]},
+        {"name": "doors-2", "file": "player/doors.js", "args": ["part=2"]}
+    ],
+    "player-bridges": [
+        {"name": "bridges", "file": "player/bridges.js", "args": ["part=0"]},
+        {"name": "bridges-1", "file": "player/bridges.js", "args": ["part=1"]},
+        {"name": "bridges-2", "file": "player/bridges.js", "args": ["part=2"]}
+    ],
+    "player-escalators": [
+        {"name": "escalators", "file": "player/escalators.js"}
+    ],
+    "player-deck-stairs": [
+        {"name": "deck-stairs-0", "file": "player/deck-stairs.js", "args": ["part=0"]},
+        {"name": "deck-stairs-1", "file": "player/deck-stairs.js", "args": ["part=1"]}
+    ],
+    "player-houses": [
+        {"name": "houses-0", "file": "player/houses.js", "args": ["part=0"]},
+        {"name": "houses-1", "file": "player/houses.js", "args": ["part=1"]},
+        {"name": "houses-2", "file": "player/houses.js", "args": ["part=2"]},
+        {"name": "houses-3", "file": "player/houses.js", "args": ["part=3"]}
+    ],
+    "player-jobs": [
+        {"name": "jobs", "file": "player/jobs.js"}
+    ],
+    "player-train": [
+        {"name": "train", "file": "player/train.js"}
+    ],
+    "player-seats": [
+        {"name": "seats", "file": "player/seats.js"}
+    ],
+    "player-streets": [
+        {"name": "streets", "file": "player/streets.js"}
+    ],
+    "player-below": [
+        {"name": "below-ways-0", "file": "player/below.js", "args": ["part=0"]},
+        {"name": "below-ways-1", "file": "player/below.js", "args": ["part=1"]}
+    ],
+    "page-air": [
+        {"name": "weather-seen", "file": "page/weather.mjs", "args": ["part=0"]},
+        {"name": "weather-seen-1", "file": "page/weather.mjs", "args": ["part=1"]},
+        {"name": "mist", "file": "page/mist.mjs", "args": ["part=0"]},
+        {"name": "mist-1", "file": "page/mist.mjs", "args": ["part=1"]}
+    ],
+    "page-played": [
+        {"name": "menu", "file": "page/menu.mjs"},
+        {"name": "panel", "file": "page/panel.mjs"},
+        {"name": "maps", "file": "page/maps.mjs"},
+        {"name": "plans", "file": "page/plans.mjs"},
+        {"name": "stored", "file": "page/stored.mjs", "args": ["part=0"]},
+        {"name": "stored-1", "file": "page/stored.mjs", "args": ["part=1"]},
+        {"name": "stored-2", "file": "page/stored.mjs", "args": ["part=2"]},
+        {"name": "stored-3", "file": "page/stored.mjs", "args": ["part=3"]},
+        {"name": "stored-4", "file": "page/stored.mjs", "args": ["part=4"]}
+    ],
+    "page-drawn": [
+        {"name": "patches", "file": "page/patches.mjs"},
+        {"name": "hidden", "file": "page/hidden.mjs", "args": ["part=0"]},
+        {"name": "hidden-1", "file": "page/hidden.mjs", "args": ["part=1"]},
+        {"name": "afar", "file": "page/afar.mjs"},
+        {"name": "ladder", "file": "page/ladder.mjs"}
+    ],
+    "page-looks": [
+        {"name": "looks-0", "file": "page/looks.mjs", "args": ["part=0"]},
+        {"name": "looks-1", "file": "page/looks.mjs", "args": ["part=1"]},
+        {"name": "looks-2", "file": "page/looks.mjs", "args": ["part=2"]},
+        {"name": "looks-3", "file": "page/looks.mjs", "args": ["part=3"]},
+        {"name": "looks-4", "file": "page/looks.mjs", "args": ["part=4"]},
+        {"name": "looks-5", "file": "page/looks.mjs", "args": ["part=5"]}
+    ]
+}

@@ -3,7 +3,8 @@
 //! and undone like any other.
 
 use be_lib_diff::{Region, changed_regions, text_regions};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::cell::OnceCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::OnceLock;
 
 use crate::grid::{Cells, Paint};
@@ -83,6 +84,11 @@ impl<R: Model> Document<R> {
                     let anchor = previous.map_or(Anchor::Start, Anchor::After);
                     if work.contains(item) {
                         if !stay[at] {
+                            let within = work.object(item).and_then(Object::parent) == Some(place);
+                            let placed = match within {
+                                true => BTreeMap::new(),
+                                false => new.tree.placed(R::kind, place, item),
+                            };
                             apply(
                                 &mut work,
                                 Change::Move {
@@ -90,6 +96,7 @@ impl<R: Model> Document<R> {
                                     place,
                                     anchor,
                                     client: local_client(),
+                                    placed,
                                 },
                             );
                         }
@@ -122,7 +129,8 @@ impl<R: Model> Document<R> {
             .map(|(id, _)| *id)
             .collect();
         for object in gone {
-            apply(&mut work, Change::Remove { object });
+            let removal = work.removal(R::kind, object, &[]);
+            apply(&mut work, removal);
         }
 
         // Every other field of each object both hold.
@@ -138,9 +146,26 @@ impl<R: Model> Document<R> {
                 continue;
             };
             let mut made = Vec::new();
+            let list = held.parent;
+            let placed = OnceCell::new();
             for (field, (held, wanted)) in held.fields.iter().zip(wanted.fields.iter()).enumerate()
             {
                 let field = u16::try_from(field).unwrap_or(u16::MAX);
+                if let (Value::Register(held), Value::Register(wanted)) = (held, wanted) {
+                    if held != wanted {
+                        let placed = placed.get_or_init(|| {
+                            let kind = work.kind_of(R::kind, id);
+                            kind.map(|kind| kind.placed()).unwrap_or_default()
+                        });
+                        made.push(Change::Set {
+                            object: id,
+                            field,
+                            list: list.filter(|_| placed.contains(&field)),
+                            value: wanted.clone(),
+                        });
+                    }
+                    continue;
+                }
                 field_changes(id, field, held, wanted, &mut made);
             }
             for change in made {
@@ -250,7 +275,7 @@ fn emptied(object: &Object, place: Place) -> Object {
     }
 }
 
-/// The changes that make field `field` of `object` hold `wanted` rather than `held`.
+/// The changes that make field `field` of `object`, no register, hold `wanted` rather than `held`.
 fn field_changes(
     object: ObjectId,
     field: u16,
@@ -259,13 +284,6 @@ fn field_changes(
     out: &mut Vec<Change>,
 ) {
     match (held, wanted) {
-        (Value::Register(held), Value::Register(wanted)) if held != wanted => {
-            out.push(Change::Set {
-                object,
-                field,
-                value: wanted.clone(),
-            });
-        }
         (Value::Count(held), Value::Count(wanted)) => {
             // As many adds as the difference needs, each within what one can carry: from the
             // least count to the greatest is more than any one add.
@@ -476,22 +494,13 @@ fn mark_changes(
 /// The paint, or reshape and paint, that makes a grid holding `held` hold `wanted`.
 fn grid_change(object: ObjectId, field: u16, held: &Cells, wanted: &Cells) -> Change {
     let bounds = wanted.bounds();
-    let size = match bounds.area() {
-        0 => 0,
-        area => wanted.bytes().len() / area,
-    };
-    let blank = vec![0; size];
-    let cells: Vec<Paint> = bounds
-        .points()
-        .filter_map(|(x, y)| {
-            let value = wanted.get(x, y)?;
-            let kept = held.get(x, y).unwrap_or(&blank);
-            (kept != value).then(|| Paint {
-                x,
-                y,
-                expected: None,
-                value: value.to_vec(),
-            })
+    let cells: Vec<Paint> = wanted
+        .unlike(held)
+        .map(|(x, y, value, _)| Paint {
+            x,
+            y,
+            expected: None,
+            value: value.to_vec(),
         })
         .collect();
     match held.bounds() == bounds {

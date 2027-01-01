@@ -1,7 +1,14 @@
+use be_block::FilesSection;
 use be_sdk_ui::BlockTypes;
 use uuid::Uuid;
 
-use crate::{BlockInfo, BlockParent};
+use crate::{BlockInfo, BlockParent, Editor};
+
+/// The section of the account's files that `block` opens as a page of, if any: no block a person
+/// made, so nothing is done to it.
+pub fn files_section(editor: Editor, block: Uuid) -> Option<FilesSection> {
+    FilesSection::of(editor.organization_id(), editor.account_id(), block)
+}
 
 pub fn is_workspace(block: &BlockInfo) -> bool {
     block.parent == Some(BlockParent::Root) && !is_system(block.block_type)
@@ -42,20 +49,4 @@ pub fn shared_with_me(shared: Vec<BlockInfo>) -> Vec<BlockInfo> {
         .into_iter()
         .filter(|block| !is_system(block.block_type))
         .collect()
-}
-
-pub fn own_system(roots: Vec<BlockInfo>, account: Uuid) -> Vec<BlockInfo> {
-    let mut found: Vec<BlockInfo> = roots
-        .into_iter()
-        .filter(|block| {
-            be_block::SYSTEM_TYPES.contains(&block.block_type) && block.author == Some(account)
-        })
-        .collect();
-    found.sort_by_key(|block| {
-        let kind = be_block::SYSTEM_TYPES
-            .iter()
-            .position(|kind| *kind == block.block_type);
-        (kind, block.id)
-    });
-    found
 }

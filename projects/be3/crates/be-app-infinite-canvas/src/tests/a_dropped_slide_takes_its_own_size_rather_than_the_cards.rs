@@ -1,7 +1,7 @@
 use super::*;
+use be_sdk_beui::Vec2;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::Pos2;
-use be_sdk_beui::{InteractionMode, ResizeMode, Vec2};
 
 #[test]
 fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
@@ -28,8 +28,6 @@ fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
     let report = |editor: &mut BeuiTest<CanvasRoot>| {
         editor.report_children(|_, status| {
             status.state.intrinsic = Some(Vec2 { x: 960.0, y: 540.0 });
-            status.interaction = InteractionMode::Live;
-            status.resize = ResizeMode::Both;
         });
         editor.run();
     };
@@ -41,22 +39,19 @@ fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
         .expect("the drop added one card");
     assert_eq!(
         card.shape,
-        CanvasShape::Editor,
-        "the dropped block is a direct editor"
+        CanvasShape::Block,
+        "the dropped block is a picture of it"
     );
-    let scale = card.scale;
-    let content = crate::geometry::direct_editor_layout(&card)
-        .expect("a direct editor has a layout")
-        .content
-        .size();
-    assert!(
-        (content.x / scale - 960.0).abs() < 0.5 && (content.y / scale - 540.0).abs() < 0.5,
-        "the card shows the slide at its own size, scaled: {content:?} at {scale}"
+    assert_eq!(
+        card.transform().size,
+        CanvasPoint::new(640.0, 360.0),
+        "as large as fits the room a new one has, in the slide's own proportions"
     );
-    let assigned = editor.children()[0].intrinsic;
-    assert!(
-        assigned.is_none_or(|size| (size.x - 960.0).abs() < 0.5 && (size.y - 540.0).abs() < 0.5),
-        "the card would resize the slide to {assigned:?}"
+    let own = Some(Vec2 { x: 960.0, y: 540.0 });
+    assert_eq!(
+        editor.children()[0].intrinsic,
+        own,
+        "it is laid out at that"
     );
     editor.snapshot("a_dropped_slide_takes_its_own_size_rather_than_the_cards");
 
@@ -76,7 +71,7 @@ fn a_dropped_slide_takes_its_own_size_rather_than_the_cards() {
     );
     assert_eq!(
         editor.children()[0].intrinsic,
-        None,
-        "a card back at its placeholder does not resize the slide to it"
+        own,
+        "and is shown whole in it, laid out as before"
     );
 }

@@ -232,7 +232,7 @@ impl Boat {
         self.test
             .kept_view(Some(self.view))
             .root()
-            .view_state::<Listed>()
+            .view_state::<Listed>(Some(self.block))
             .and_then(Result::ok)
     }
 

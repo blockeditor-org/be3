@@ -20,7 +20,7 @@ fn an_app_whose_screen_only_moves_is_told_with_what_it_hears_next() {
                     scale: vec2(1.0, 1.0),
                 },
                 bounds: Rect::from_min_size(Pos2::ZERO, vec2(411.0, window.get())),
-                insets: Insets::default(),
+                insets: Default::default(),
             });
             app.show(vec![screen]);
         };

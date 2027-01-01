@@ -7,15 +7,11 @@ fn a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it() {
     canvas.grid.hidden = true;
     let mut editor = open(&canvas, false, &[]);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view, 1.0);
+    look(&mut editor, view.center(), 1.0);
     editor.run();
 
-    let pressed = editor.rect_of("infinite-canvas.canvas").min + Vec2::new(300.0, 200.0);
-    editor.secondary_drag(pressed, pressed);
-    editor.run();
-    editor.click("infinite-canvas.menu.canvas.add");
-    editor.run();
-    editor.click("infinite-canvas.menu.canvas.add.block");
+    let middle = editor.rect_of("infinite-canvas.canvas").center();
+    editor.run_action("canvas.add.block");
     editor.run();
     editor.show_picker(Vec2::new(240.0, 160.0), false);
     editor.settle();
@@ -23,8 +19,8 @@ fn a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it() {
         |editor: &BeuiTest<CanvasRoot>| editor.placed_picker().expect("a picker is open").rect.min;
     let opened = picker(&editor);
     assert!(
-        (opened - pressed).length() < 40.0,
-        "the picker {opened:?} opens where the menu was asked for, {pressed:?}"
+        (opened - middle).length() < 40.0,
+        "the picker {opened:?} opens in the middle, {middle:?}, where the block goes"
     );
 
     let card = |editor: &BeuiTest<CanvasRoot>| {
@@ -32,7 +28,7 @@ fn a_block_picker_opened_at_a_point_of_the_canvas_moves_with_it() {
         editor.rect_of(&id).min
     };
     let shown = card(&editor);
-    editor.set_view(view.translate(Vec2::new(40.0, 25.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(40.0, 25.0), 1.0);
     editor.settle();
     let by = card(&editor) - shown;
     assert!(by.length() > 40.0, "the canvas panned");

@@ -40,7 +40,7 @@ fn a_key_below_a_texts_title_wakes_neither_the_files_nor_the_workspace() {
     // The key was saved while the steps were counted: another device reads it.
     let mut other = host.another_device();
     other.synced();
-    other.click("TreeItem \"Notes\"");
+    other.click("#file-tree.files > TreeItem \"Notes\"");
     other.wait("a second linex");
     other.close();
     host.close();

@@ -14,6 +14,7 @@ fn the_menu_of_one_of_several_selected_rows_acts_on_them_all() {
 
     fixture.open_menu(second.id);
     assert!(!fixture.offers("Rename"), "a name is one block's");
+    fixture.click_item("More");
     fixture.click_item("Cut");
     let copied = fixture.test.take_copied(formats::BLOCKS);
     let copied = copied[0].decode::<Blocks>().expect("the blocks decode");

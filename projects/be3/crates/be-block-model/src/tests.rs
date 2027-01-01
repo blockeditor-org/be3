@@ -4,7 +4,7 @@ use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
 use crate::stored::DEEPEST_OBJECTS;
 use crate::{
     Anchor, Bounds, Change, Count, Document, Edit, Grid, Latest, LatestMap, List, Locked, Map,
-    Misread, Model, ObjectId, Paint, RichText, SeqOp, Stamp, Text, Touched,
+    Misread, Model, ObjectId, Paint, Placed, RichText, SeqOp, Stamp, Text, Touched,
 };
 use be_wasm_schema::Schema;
 use be_wasm_schema::Wire;
@@ -43,7 +43,10 @@ mod a_frozen_models_blank_stays_what_it_was_recorded_as;
 mod a_gestures_steps_fold_into_one_that_stays_as_small_as_its_last_values;
 mod a_grid_grown_the_same_way_on_both_sides_keeps_both_paints;
 mod a_grid_is_never_reshaped_past_what_a_document_may_hold;
+mod a_grid_is_not_merged_into_bounds_its_cells_do_not_fit;
+mod a_grid_larger_than_a_tile_holds_each_cell_where_it_was_set;
 mod a_grid_reshaped_differently_on_each_side_conflicts_and_keeps_ours;
+mod a_grid_whose_cells_are_of_another_size_counts_as_blank;
 mod a_hand_edit_merged_into_a_document_typed_in_since_reads_as_merged;
 mod a_key_removed_on_one_side_and_changed_on_the_other_stays_removed;
 mod a_later_stamp_wins_whichever_order_the_writes_arrive_in;
@@ -52,18 +55,28 @@ mod a_line_reworded_in_many_places_keeps_a_word_another_changed_in_it;
 mod a_list_that_merges_appends_keeps_the_published_side_and_puts_ours_after_it;
 mod a_mark_no_document_can_save_is_refused_from_an_edit_and_a_session;
 mod a_mark_put_back_on_text_that_was_renumbered_reaches_a_replica_that_joins;
+mod a_merge_brings_back_the_holder_of_an_object_that_has_no_place_left_elsewhere;
+mod a_merge_leaves_an_object_carried_onto_what_the_other_side_removed_where_it_was;
+mod a_merge_takes_an_objects_place_from_the_side_whose_list_it_is_in;
 mod a_message_of_no_fields_is_read_as_nothing;
 mod a_model_built_too_deep_makes_a_document_that_loads;
 mod a_model_encodes_as_its_document_is_saved;
+mod a_model_with_two_lists_has_an_example_that_reads_back_as_it_is;
+mod a_move_and_the_place_it_gives_land_together_or_not_at_all;
 mod a_move_that_changes_nothing_has_no_step;
+mod a_move_to_another_list_that_gives_no_place_there_is_refused;
 mod a_node_cannot_move_inside_itself;
 mod a_number_a_later_build_made_wider_is_told_from_damage;
 mod a_paint_the_other_side_cropped_away_counts_as_a_conflict;
 mod a_peer_edit_under_local_edits_touches_only_what_either_changed;
 mod a_pending_edit_of_any_kind_carries_over_onto_content_loaded_afresh;
+mod a_place_is_set_for_a_list_and_nothing_else_is;
+mod a_place_set_for_a_list_the_object_left_changes_nothing;
+mod a_placed_field_is_saved_as_its_value_is;
 mod a_property_only_a_newer_build_knows_survives_an_older_build_saving;
 mod a_range_someone_split_meanwhile_does_not_move;
 mod a_reloaded_document_that_adopts_removals_places_an_insert_after_a_removed_card;
+mod a_removal_of_what_is_as_expected_is_refused_once_something_deep_in_it_is_not;
 mod a_reshape_keeps_every_cell_at_its_coordinates;
 mod a_saved_document_is_its_fields_by_id_and_a_lists_items_beside_theirs;
 mod a_series_appended_on_both_sides_merges_to_both;
@@ -77,6 +90,10 @@ mod a_stored_value_that_does_not_hold_what_it_claims_is_refused;
 mod a_stream_that_repeats_its_parts_without_end_is_refused;
 mod a_text_field_keeps_bytes_that_are_not_utf8;
 mod a_text_field_saves_its_bytes_and_reloads_with_fresh_positions;
+mod a_tile_has_one_stored_form;
+mod a_tile_in_the_wrong_list_or_in_both_is_not_read;
+mod a_tile_of_few_colors_is_saved_as_its_rows;
+mod a_tile_of_just_few_enough_colors_is_saved_as_its_rows;
 mod a_value_nested_too_deep_or_of_no_known_form_is_told_as_its_document_is_read;
 mod a_value_no_document_can_save_is_refused_wherever_an_edit_holds_it;
 mod a_value_of_another_type_is_held_as_loading_holds_it;
@@ -91,6 +108,7 @@ mod an_edit_made_on_our_rich_text_before_a_clean_merge_lands_on_the_merge;
 mod an_edit_made_on_our_series_before_a_clean_merge_lands_on_the_merge;
 mod an_edit_made_on_our_text_before_a_clean_merge_lands_on_the_merge;
 mod an_edit_naming_text_a_document_never_held_is_not_held_by_it;
+mod an_edit_of_a_grid_saves_only_the_tiles_it_is_in;
 mod an_edit_that_changes_nothing_has_no_step;
 mod an_edit_touches_its_field_and_what_holds_it;
 mod an_entry_or_a_form_only_a_newer_build_knows_is_told_from_damage;
@@ -108,6 +126,7 @@ mod both_sides_setting_a_field_to_the_same_value_merge_without_a_conflict;
 mod cards_inserted_at_the_same_place_on_both_sides_merge_to_both_in_that_place;
 mod cards_inserted_at_the_start_and_the_end_at_once_keep_their_ends;
 mod changes_to_carries_a_count_across_its_whole_range;
+mod changes_to_carries_objects_and_their_places_into_other_lists;
 mod changes_to_leaves_the_text_between_two_changes_untouched;
 mod changes_to_marks_and_unmarks_a_rich_text;
 mod changes_to_marks_text_that_moved_where_it_now_is;
@@ -118,6 +137,7 @@ mod changes_to_turns_any_list_into_another;
 mod changes_to_turns_any_map_into_another;
 mod changes_to_turns_any_rich_text_and_its_marks_into_another;
 mod changes_to_turns_any_text_into_another;
+mod clearing_a_grid_looks_at_each_cell_a_few_times;
 mod copies_of_a_document_share_what_neither_changed;
 mod count_changes_made_at_once_add_up_in_either_order;
 mod counts_merge_by_adding_both_sides;
@@ -126,6 +146,7 @@ mod each_part_lists_the_blocks_its_own_objects_reference;
 mod editing_inserting_or_removing_one_object_in_a_large_list_changes_one_part;
 mod formatting_and_typing_at_once_converge_in_either_order;
 mod grids_merge_cell_by_cell_and_keep_coordinates_across_a_resize;
+mod holders_carried_into_each_other_on_each_side_merge_with_places_that_fit;
 mod inserting_touches_the_list_and_everything_inserted;
 mod latest_map_keys_merge_to_their_later_write_and_a_later_removal_wins;
 mod latest_values_merge_to_the_later_write_without_a_conflict;
@@ -151,9 +172,12 @@ mod painting_outside_a_grid_or_with_the_wrong_cell_size_changes_nothing;
 mod properties_kept_for_a_newer_build_merge_key_by_key;
 mod puts_to_different_keys_at_once_both_land;
 mod random_edits_from_several_clients_converge_on_one_tree;
+mod reading_one_object_alone_leaves_out_what_it_holds_of_its_kind;
 mod redo_leaves_a_field_someone_else_changed_after_the_undo;
 mod removals_are_kept_in_memory_and_never_saved;
 mod removing_a_column_while_the_other_side_moves_a_card_out_of_it_keeps_only_that_card;
+mod removing_a_holder_someone_put_something_in_meanwhile_is_refused;
+mod removing_a_holder_that_things_are_to_leave_first_is_refused_if_one_did_not;
 mod removing_touches_the_list_and_everything_that_was_inside;
 mod reorders_of_different_cards_on_each_side_merge_to_both;
 mod repeated_parts_count_the_memory_they_take;
@@ -169,6 +193,7 @@ mod stored_parts_are_found_by_place_and_checked;
 mod strokes_into_different_grids_undo_separately;
 mod text_changed_on_different_lines_on_each_side_merges_cleanly;
 mod text_changed_on_the_same_line_on_each_side_conflicts_with_markers;
+mod the_objects_that_name_a_block_are_found_at_any_depth;
 mod the_same_value_put_under_a_key_on_both_sides_merges_without_a_conflict;
 mod three_cards_move_in_one_change_and_undo_puts_them_back;
 mod two_inserts_after_the_same_card_at_once_both_land_after_it;
@@ -177,14 +202,17 @@ mod undo_leaves_a_field_someone_else_changed_since;
 mod undo_of_map_entries_restores_only_what_nobody_changed_since;
 mod undo_puts_a_removed_column_back_with_its_cards;
 mod undoing_a_format_takes_back_only_that_format;
+mod undoing_a_move_gives_back_the_place_it_took;
 mod undoing_a_move_puts_the_card_back_even_after_someone_moved_it_since;
 mod undoing_a_move_puts_the_card_back_where_it_was;
 mod undoing_a_put_of_a_new_key_removes_it_unless_someone_changed_it_since;
+mod undoing_a_removal_leaves_what_was_moved_out_before_it_where_it_went;
 mod undoing_a_removal_puts_the_card_back_after_its_neighbour_was_removed_since;
 mod undoing_an_add_takes_back_only_that_add;
 mod undoing_an_edit_to_a_card_removed_since_changes_nothing;
 mod undoing_an_insert_removes_the_card_and_redo_puts_it_back;
 mod undoing_paint_and_a_crop_restores_only_what_nobody_changed_since;
+mod undoing_the_insert_of_a_holder_leaves_it_once_someone_put_something_in_it;
 mod undoing_the_removal_of_several_cards_restores_their_order;
 mod what_two_sides_nest_too_deep_together_merges_to_what_loads;
 mod writing_a_field_leaves_its_siblings_and_an_earlier_copy_as_they_were;
@@ -213,9 +241,88 @@ struct Card {
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
+struct Crate {
+    shows: Option<BlockRef>,
+    notes: List<Tag>,
+    shelves: List<Crate>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Tag {
+    about: Option<BlockRef>,
+}
+
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
 struct Node {
     name: String,
     children: List<Node>,
+}
+
+/// A thing on a plane, `at` a place on what holds it.
+#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[schema(unfrozen)]
+struct Thing {
+    name: String,
+    at: Placed<i32>,
+    inside: List<Thing>,
+}
+
+/// A plane with a tray at 100, a box at 200 and a cup at 5, and the ids of the three.
+fn plane() -> (Document<Thing>, [ObjectId; 3]) {
+    let mut plane = Document::default();
+    let mut put = |name: &str, at| {
+        let thing = Thing {
+            name: name.to_owned(),
+            at: Placed(at),
+            inside: List::default(),
+        };
+        let (id, change) = Thing::INSIDE.insert(ObjectId::ROOT, Anchor::End, &thing);
+        plane.apply(&change.into());
+        id
+    };
+    let ids = [put("tray", 100), put("box", 200), put("cup", 5)];
+    (plane, ids)
+}
+
+/// `edits` made one after another.
+fn after<R: Model>(document: &Document<R>, edits: impl IntoIterator<Item = Change>) -> Document<R> {
+    let mut document = document.clone();
+    for edit in edits {
+        document.apply(&edit.into());
+    }
+    document
+}
+
+fn carried(thing: ObjectId, into: ObjectId, at: i32) -> Change {
+    Thing::INSIDE
+        .move_into(into, Anchor::End, thing)
+        .placing(Thing::AT, &at)
+}
+
+fn slid(thing: ObjectId, on: ObjectId, to: i32) -> Change {
+    Thing::AT.set_in_list(Thing::INSIDE.of(on), thing, &to)
+}
+
+/// Everything on a plane as `name@at`, what a thing holds in brackets behind it.
+fn shown(plane: &Document<Thing>) -> String {
+    fn show(things: &List<Thing>) -> String {
+        let show = |thing: &crate::Item<Thing>| {
+            let held = show(&thing.inside);
+            let inside = match held.is_empty() {
+                true => held,
+                false => format!("[{held}]"),
+            };
+            format!("{}@{}{inside}", thing.name, thing.at.0)
+        };
+        things.iter().map(show).collect::<Vec<_>>().join(" ")
+    }
+    assert_eq!(
+        Document::from_bytes(&plane.to_bytes()).expect("the plane decodes"),
+        *plane
+    );
+    show(&plane.root().inside)
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]

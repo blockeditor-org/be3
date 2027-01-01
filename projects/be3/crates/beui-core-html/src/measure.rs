@@ -210,14 +210,31 @@ pub(crate) fn pass() -> bool {
 
 #[cfg(target_arch = "wasm32")]
 pub fn window_rect(node: NodeId) -> Option<Rect> {
+    bounds(&shown_element(node)?)
+}
+
+/// As `window_rect`, less what the page and the scrolls and clips around `node` cut off.
+#[cfg(target_arch = "wasm32")]
+pub fn visible_rect(node: NodeId) -> Option<Rect> {
+    let element = shown_element(node)?;
+    let rect = bounds(&element)?;
+    let from_page = rect.min - crate::dom::client_rect(&element).min;
+    Some(rect.intersect(crate::dom::uncut(&element).translate(from_page)))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn shown_element(node: NodeId) -> Option<web_sys::Element> {
     use wasm_bindgen::JsCast;
 
-    let element: web_sys::Element = crate::dom::dom(crate::document::boxed(node)?)?
-        .dyn_into()
-        .ok()?;
-    if !element.is_connected() {
-        return None;
-    }
+    let element = crate::dom::dom(crate::document::boxed(node)?)?;
+    let element: web_sys::Element = element.dyn_into().ok()?;
+    element.is_connected().then_some(element)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn bounds(element: &web_sys::Element) -> Option<Rect> {
+    use wasm_bindgen::JsCast;
+
     let origin = crate::run::root()
         .and_then(crate::dom::dom)
         .and_then(|dom| dom.dyn_into::<web_sys::Element>().ok())
@@ -232,5 +249,10 @@ pub fn window_rect(node: NodeId) -> Option<Rect> {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub fn window_rect(_node: NodeId) -> Option<Rect> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn visible_rect(_node: NodeId) -> Option<Rect> {
     None
 }

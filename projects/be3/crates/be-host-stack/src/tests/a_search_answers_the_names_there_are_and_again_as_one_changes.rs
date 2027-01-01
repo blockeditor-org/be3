@@ -3,7 +3,7 @@ use super::*;
 use be_block_graph::BlockParent;
 
 /// Waits until the page is told the search for `ask` finds blocks named `names`, all there are.
-fn told(ask: &SearchAsk, names: &[&str]) {
+fn told(ask: &Search, names: &[&str]) {
     wait_until(&format!("told of {names:?}"), |_| {
         searched(ask).is_some_and(|found| {
             let named: Vec<&str> = found.names.iter().map(|block| &*block.name).collect();
@@ -28,14 +28,14 @@ fn a_search_answers_the_names_there_are_and_again_as_one_changes() {
         (team, budget)
     });
     harness.connect();
-    let ask = SearchAsk {
+    let ask = Search {
         text: "budg".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     told(&ask, &["Budget"]);
-    let parent = |ask: &SearchAsk| searched(ask).and_then(|found| found.names[0].parent);
+    let parent = |ask: &Search| searched(ask).and_then(|found| found.names[0].parent);
     assert_eq!(parent(&ask), Some(be_sdk_api::BlockParent::Block(team)));
     want(Owner::Host, vec![Query::Block(block)]);
     wait_until("listed the block", |shared| {
@@ -52,7 +52,7 @@ fn a_search_answers_the_names_there_are_and_again_as_one_changes() {
     let loose = be_block_content::BlockMetadata::named("Loose");
     let (kind, into) = (Uuid::from_u128(7), BlockParent::Block(unfiled));
     create(Uuid::now_v7(), kind, into, loose, None, false);
-    let ask = SearchAsk {
+    let ask = Search {
         text: "loose".to_owned(),
         ..ask
     };

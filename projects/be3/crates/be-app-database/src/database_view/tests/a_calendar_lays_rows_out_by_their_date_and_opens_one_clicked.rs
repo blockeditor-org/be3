@@ -21,9 +21,18 @@ fn a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked() {
         DatabaseValue::LocalDateTime((day + 2 * 24 + 14) * 60),
     );
     fixture.set(2, name, DatabaseValue::String("Someday".into()));
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(starts.into())));
-    fixture.edit_view(DatabaseView::set_calendar_end(Some(ends.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
+    fixture.edit(&DatabaseView::set_calendar_start(
+        Database::VIEW_ID,
+        Some(starts.into()),
+    ));
+    fixture.edit(&DatabaseView::set_calendar_end(
+        Database::VIEW_ID,
+        Some(ends.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Calendar,
+    ));
     fixture.settle();
 
     let event =
@@ -44,4 +53,7 @@ fn a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked() {
     fixture
         .harness
         .snapshot("a_calendar_lays_rows_out_by_their_date_and_opens_one_clicked");
+    fixture.harness.click("dock.tab.row.close");
+    fixture.settle();
+    fixture.harness.snapshot_looks("a_month_of_a_calendar");
 }

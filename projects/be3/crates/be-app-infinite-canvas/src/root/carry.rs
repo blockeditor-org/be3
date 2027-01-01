@@ -7,7 +7,6 @@
 //! copy of it would, and shows at home here meanwhile: the canvas it is dropped on takes
 //! them from this one (`CanvasState::take_arrival`).
 
-use be_sdk_beui::LiveExt;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -16,6 +15,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{PointerId, PointerPress, Pos2, Rect, Vec2};
 use be_type_infinite_canvas::{CanvasEntity, CanvasPoint};
+use beui::clipboard::ClipItem;
 use uuid::Uuid;
 
 use crate::geometry::{WorldRect, entity_bounds};
@@ -48,7 +48,6 @@ impl CanvasState {
             // board refuses a lift only while it carries something, so the move begun here is
             // lifted.
             if self.board().carrying()
-                || self.focused_editor.get_untracked().is_some()
                 || !self.tool.get_untracked().selects()
                 || self.gesture.with_untracked(Option::is_some)
                 || self.selected_unlocked().is_empty()
@@ -57,10 +56,12 @@ impl CanvasState {
             }
             self.begin_move(self.world_at(press.pos)?, false);
         }
+        self.settle_finger();
         let (start, bounds, clip) = self.gesture.with_untracked(|gesture| match gesture {
             Some(Gesture::Move {
                 start,
                 originals,
+                duplicate,
                 carried: false,
                 ..
             }) => Some((
@@ -70,11 +71,7 @@ impl CanvasState {
                     .map(entity_bounds)
                     .reduce(WorldRect::union)?,
                 // Out of the canvas they go as a copy, which may lack some of them.
-                match originals.iter().any(CanvasEntity::copies_short) {
-                    true => None,
-                    false => self.clip_items(originals),
-                }
-                .map(|items| {
+                self.clip_of_carried(originals, *duplicate).map(|items| {
                     let label = match &originals[..] {
                         [entity] => layer_label(self, entity),
                         several => format!("{} objects", several.len()),
@@ -84,7 +81,7 @@ impl CanvasState {
             )),
             _ => None,
         })?;
-        let camera = self.camera()?;
+        let camera = self.view()?;
         let grabbed = camera.to_screen(Pos2::new(start.x, start.y));
         let item = camera
             .rect_to_screen(bounds.rect())
@@ -94,11 +91,29 @@ impl CanvasState {
             grab: item.min.to_vec2(),
         })
         .item(item)
+        .kept_in(press.window)
         .drawn_by_site();
         Some(match clip {
             Some((items, label)) => carry.leaves_as(items, label),
             None => carry,
         })
+    }
+
+    /// What `originals` with all they hold are out of the canvas, none if some of it can't be read
+    /// here. Copies are not in it yet, and come with what they hold.
+    fn clip_of_carried(
+        &self,
+        originals: &[CanvasEntity],
+        duplicate: bool,
+    ) -> Option<Vec<ClipItem>> {
+        let copied = match duplicate {
+            true => originals.to_vec(),
+            false => self.entities.leaving(originals),
+        };
+        match copied.iter().any(CanvasEntity::copies_short) {
+            true => None,
+            false => self.clip_items(&copied),
+        }
     }
 
     /// The board chose `at` for the carried move, the world point under the pointer, or none
@@ -128,7 +143,8 @@ impl CanvasState {
     /// The board dropped the carried move at `at`: written as one step.
     fn drop_move(&self, at: CanvasPoint) {
         self.carry_over(Some(at));
-        if self.take_gesture().is_some() {
+        if let Some(gesture) = self.take_gesture() {
+            self.finish_gesture(gesture);
             self.commit_writes();
         }
     }
@@ -200,7 +216,9 @@ fn edge_scroll(state: CanvasState, surface: NodeRef) {
             return None;
         }
         let elapsed = now().saturating_duration_since(ticked.replace(now()));
-        state.editor().pan(-speed * elapsed.as_secs_f32());
+        if let Some(camera) = state.camera {
+            camera.pan(-speed * elapsed.as_secs_f32());
+        }
         Some(Duration::ZERO)
     });
     let edge = board.register_scroller(EdgeScroller {
@@ -221,9 +239,8 @@ fn edge_scroll(state: CanvasState, surface: NodeRef) {
     let unregister = Rc::clone(&board);
     on_cleanup(move || unregister.unregister_scroller(edge));
     // The world moved under a still pointer: the place under it is another.
-    let camera = state.editor().canvas().signal();
     create_effect_on(
-        move || camera.track(),
+        move || state.view.track(),
         move |_, _| {
             if untrack(ours) {
                 board.retrack();

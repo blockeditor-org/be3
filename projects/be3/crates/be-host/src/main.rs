@@ -4,10 +4,10 @@ mod android_activity;
 mod android_push;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 mod arguments;
+#[cfg(not(target_arch = "wasm32"))]
+mod audio;
 mod display;
-mod dropped;
 mod frame;
-mod frame_threads;
 mod host_files;
 mod host_platform;
 #[cfg(target_arch = "wasm32")]
@@ -28,9 +28,9 @@ mod root_turns;
 #[cfg(target_os = "linux")]
 mod sessions;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-mod stopping;
-#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub mod testing;
+#[cfg(target_arch = "wasm32")]
+mod web_links;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
 
@@ -69,8 +69,7 @@ pub const ROOT_SECRET: &str = "BE_ROOT_SECRET";
 
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 fn storage_dir() -> Option<PathBuf> {
-    directories_next::ProjectDirs::from("", "", program_id())
-        .map(|dirs| dirs.data_dir().to_path_buf())
+    be_lib_directories::Directories::of(program_id()).map(|directories| directories.data)
 }
 
 beui_host_window::main! {
@@ -156,7 +155,6 @@ async fn run_host(
     let mut core = host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
     if let Some(instance) = instance {
         core.hear_handoffs(instance);
-        core.hear_stop();
     }
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
@@ -172,7 +170,7 @@ async fn run_host(
         given: arguments.unknown,
         secret: root_secret,
     };
-    root::run(core, arguments, None, native_options()).await
+    root::run(core, arguments, native_options()).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -316,22 +314,12 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
     let options = run_options();
     web_push::install();
+    let _ = web_links::read_build();
     let location = web_sys::window()
         .map(|window| window.location())
         .ok_or("no browser window is available")?;
     let address = location.href().map_err(thrown)?;
     let page = web_sys::Url::new(&address).map_err(thrown)?;
-    // A link the page was opened at (an invitation's, a share's or a contact's), a bearer secret:
-    // taken out of the address so a reload does not open it again, and handed to the root.
-    let hash = location.hash().map_err(thrown)?;
-    let opened_link = ["#invite/", "#share/", "#contact/"]
-        .iter()
-        .any(|link| hash.starts_with(link))
-        .then(|| address.clone());
-    if opened_link.is_some() {
-        page.set_hash("");
-        location.replace(&page.href()).map_err(thrown)?;
-    }
     let mut platform = host_platform::Platform::new(host_state);
     platform.data_dir = PathBuf::from(WEB_DATA_DIR);
     platform._unkept = Some(unkept);
@@ -355,7 +343,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         given,
         secret: None,
     };
-    root::run(platform, arguments, opened_link, options).await
+    root::run(platform, arguments, options).await
 }
 
 /// Has the host read the files shipped with it, and its build, from the APK's assets.
@@ -389,7 +377,7 @@ fn android_main(android: beui_host_window::AndroidApp) {
         .and_then(|core| {
             // A push's root may have run in this process before.
             be_wasm_host::rest_cache(false);
-            beui_host_window::block_on(root::run(core, Default::default(), None, run_options()))
+            beui_host_window::block_on(root::run(core, Default::default(), run_options()))
                 .map_err(|error| error.to_string())
         }) {
         Ok(()) => 0,

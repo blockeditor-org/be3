@@ -12,8 +12,7 @@ fn an_import_into_a_folder_is_made_inside_it() {
     let mut info = BlockInfo::new(folder, FolderContent::CONTENT_TYPE, BlockParent::Root);
     info.set_name("Trips".to_owned());
     fixture.test.store().add_block(info);
-    let mut placing = filter();
-    placing.place = Some(BlockParent::Block(folder));
+    let placing = making_in(BlockParent::Block(folder));
     let mut fixture = picking(&fixture, placing, BlockParent::Detached);
     fixture.settle();
     fixture.test.take_requests();

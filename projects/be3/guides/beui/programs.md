@@ -91,6 +91,10 @@ by name (`beui_runner::environment::choose`). `BEUI_RENDERER` and
 `BEUI_LAYERS` pick the renderer and the layer stack the same way; the stacking
 is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/runner.rs.
 
+A native program finds the directories for its data and logs with be-lib-directories
+(`Directories::of(program)`, where its preferences are kept too), and plays PCM with
+be-lib-audio-output (`Stream::open`).
+
 `Program`'s other methods are optional. The ones with traps:
 
 - `setup(&Setup)` runs once after the gpu exists. `setup.get::<GpuSetup>()` is
@@ -103,7 +107,8 @@ is `choose_platform` and `stack` in projects/be3/crates/beui-host-window/src/run
   thread the newest wins, and once it drops, futures queue until another is
   installed. An app's platform installs be-sdk's executor over it instead.
 - `close_requested` may refuse a close (to ask about unsaved work, then call
-  `Windows::close`).
+  `Windows::close`). `stopped(left)` may not: the system stops the program, which answers whether it
+  closes itself within `left` (projects/be3/guides/beui/platforms.md, Being stopped).
 - `exiting` runs once, told whether a panic of the program's or a renderer that
   did not load ends it, while the GPU device and displays still exist; the
   program is dropped right after. Anything kept in a `thread_local!` has to be

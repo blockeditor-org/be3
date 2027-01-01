@@ -88,6 +88,14 @@ Each fails a whole `./scripts/verify` when it flakes.
   beside many crates' suites, with "within a few frames, it tries again". It passed 40 of 40 alone,
   six at a time. The test counts frames, not time, while the host reads what is shipped: from the
   code, a read slower than sixteen frames fails it. Done when: it waits for that read itself.
+- **`a_new_profile_takes_this_devices_class_and_its_defaults`** (be-host-core) failed once in
+  January 2027, in CI, its suite taking 100 s on a busy machine: the display settings were not made,
+  as their profile "does not exist", and the wait for them ended after 60 s. It passed about 1000
+  times since, on a loaded machine, with slow answers, paused and with its connection cut. A server
+  made to answer the creation of the settings block the profile is made in with `BlockNotFound`
+  gives the same output to the line. So it is inferred, not seen, that the server refused that
+  creation as one this account may not make, and that it was set aside with the profile. Since then what is made in a block set aside is kept, and a wait that ends says what is
+  set aside. Done when: why the server refused the creation is found.
 
 ## 64. The focus ring as F6 moves the keyboard
 
@@ -315,11 +323,6 @@ and finds the deletion finished once.
   a finger has no such key. The way that exists is the tab's menu, "Pop out into a window". No new
   gesture is wanted for now. Done when: a tablet has a way of dragging a tab into a window that is
   not hit by mistake, shown in the preview as Alt's is.
-- **A carried tab scrolls the page it is held over.** Near the edge of a beui page in the dock's own
-  document (the demo's; an app scrolls in its own) the page scrolls, and so does the carried page itself
-  where it is previewed. A tab lands only in a row of tabs, so only those should scroll for it: a `Carry`
-  can say only that it `scrolls_nothing`, and `Reorder` makes the tabs'. Done when: neither page has
-  moved after a tab is held at the bottom of one and dropped.
 - **A page uncovered in a carry takes the size of the page over it, with that page's tool bar taken
   off**: a canvas under a text is 48 points short until the drop. Knowing its size exactly needs a
   second measured wrapper around the tool bars, and a rule for bars that wrap in a narrow place, or
@@ -347,7 +350,8 @@ and finds the deletion finished once.
 ## 101. Bars of a dock
 
 - **A bar over all of a stacked dock doesn't tell a joined dock's pages what it covers**, as it tells the page of
-  its own tab, so a page there has no room kept clear of the bar. Done when: they are told, with a test.
+  its own tab, so a page there has no room kept clear of the bar. Rarely met: only the desktop has bars of a whole dock,
+  which lie beside its pages until someone moves one over them. Done when: they are told, with a test.
 
 ## 102. A link copied before the workspace's address is known
 
@@ -355,12 +359,6 @@ and finds the deletion finished once.
   `EditorExt::copy_references` (projects/be3/crates/be-sdk-beui/src/editor.rs) reads `Editor::link_base` at the copy, and the
   host tells the address only after it is first asked for. be3 still reads such a link as naming the block, a browser doesn't.
   Done when: a test copies blocks as the first thing an editor does and finds the whole link.
-
-## 103. Map, image and PDF shown in another block
-
-- **Whether they show the whole of what they told the size of, and stay in place while worked in, is not
-  checked.** A canvas did neither until it went by `Editor::in_place` (projects/be3/guides/pan_and_zoom.md). Not seen in
-  these. Done when: a test of each places it with `BeuiTest::place_in`, at rest and taking the frame.
 
 ## 104. Tabs of several documents
 
@@ -370,9 +368,6 @@ and finds the deletion finished once.
   one typed in shows its tool bar, with a test.
 - **A document in a window of the desktop's own (be-app-desktop) has no History**: `RevisionHistory` and the bar over a
   previewed revision are be-app-workspace's. Done when: its menu has it and it opens beside the document.
-- **A file found by its words from a dock's Add is opened twice**: once beside the document shown, then once more to go to
-  the words (`Workspace::go_to`, projects/be3/crates/be-sdk-shell/src/workspace.rs), as an `OpenRequest` names no document
-  to open beside. Done when: one request says both, with a test.
 
 ## 105. A dialog another app draws, on a phone
 
@@ -445,3 +440,27 @@ alone (`KeyBook::open_by_log`, projects/be3/guides/blocks/keys.md, "Access logs"
   `Peer::force_update`), so one that does not answer stops all typing meanwhile. Read, not seen. Done
   when: each waits beside the loop, with a test as `typing_goes_on_while_a_restore_waits_for_the_server`
   is one.
+
+## 112. A device that only showed a checkout can't move it to another branch offline
+
+- **Switching offline says "the connection is gone"** on a device that has run no version command in
+  that checkout yet: it lists the branches, but reading the repository's block for the command asks
+  the server (`read` in projects/be3/crates/be-host-stack/src/version.rs). Nothing is changed or held
+  up. Seen in a test. Done when: a checkout's status keeps what its commands read, and
+  `a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing` needs no branch of its own.
+
+## 114. The storage page counts what a branch lacks and doesn't show it
+
+- **A checkout is larger in the treemap of storage than what it shows adds up to**: the blocks other
+  branches have, and the versions of clashes sorted out, lie in it beside its root
+  (projects/be3/guides/blocks/version_control.md), and the server's size of its tree counts them, but no
+  tile names them (`Graph::is_put_by`). Read, not seen. Done when: a tile says how much they are.
+
+## 115. wgpu 31
+
+- **wgpu stays at 30** because vello_gpu (0.5.0 and its main branch, January 2027) requires it, and both
+  must share one. Once a vello_gpu takes wgpu 31, upgrade both. That drops the wgpu-core overlay
+  (third-party/rust/fixups.bzl), a backport of 31's gfx-rs/wgpu #10675; its test,
+  `a_surface_is_configured_while_another_thread_submits`, stays. Done when: each change of
+  third-party/rust/overlays/wgpu and overlays/vello_gpu is dropped if upstream has it by then, and
+  ported if not.

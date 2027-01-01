@@ -142,7 +142,7 @@ impl State {
         });
         let on_the_web = !editor.page_origin().is_empty();
         let web = create_memo(move || on_the_web);
-        let kept = editor.view_state::<Listed>();
+        let kept = editor.view_state::<Listed>().of(editor.block_id());
         let kept = create_memo(move || kept.get().ok().flatten());
         let fetched = create_signal(None::<Listed>);
         let listed = create_memo(move || {
@@ -323,6 +323,7 @@ impl State {
             });
         });
         let cache = self.editor.view_state::<Listed>();
+        let cache = cache.of(self.editor.block_id());
         let kept = cache.get_untracked().ok().flatten();
         let keep = kept.is_none_or(|kept| {
             kept.filters != listed.filters

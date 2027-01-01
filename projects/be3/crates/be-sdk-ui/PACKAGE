@@ -56,6 +56,20 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
+        "linux-x86_64-html": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/beui-lucide:beui-lucide",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "macos-arm64": {
             "binaries": {},
             "deps": [
@@ -85,6 +99,20 @@ write_package_value("rust.crate", {
             "test_features": [],
         },
         "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",
+                "//projects/be3/crates/be-lib-ui-types:be-lib-ui-types",
+                "//projects/be3/crates/be-sdk-descriptors:be-sdk-descriptors",
+                "//projects/be3/crates/beui-lucide:beui-lucide",
+                "//third-party/rust:uuid-1.29.1",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi-html": {
             "binaries": {},
             "deps": [
                 "//projects/be3/crates/be-lib-stable-hash:be-lib-stable-hash",

@@ -7,12 +7,15 @@ fn a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on() {
     let mut host = HostTest::start(Options::default());
     goes_into(&mut host, "My files");
     makes_a_folder(&mut host, "Outer");
-    start_adding_to_my_files(&mut host, "Text");
-    host.key("Enter");
+    adds(&mut host, "My files", "Text");
     opens_from_its_menu(
         &mut host,
         "Text",
-        &["#file-tree.tags", "#file-tree.tags.manage"],
+        &[
+            "#file-tree.more",
+            "#file-tree.tags",
+            "#file-tree.tags.manage",
+        ],
     );
     host.click("#tags.new-name");
     host.type_text("Work");
@@ -20,10 +23,18 @@ fn a_folders_settings_lead_to_the_tags_above_and_to_a_block_a_tag_is_on() {
     opens_from_its_menu(
         &mut host,
         "Text",
-        &["#file-tree.tags", "MenuItemCheckBox \"Work\""],
+        &[
+            "#file-tree.more",
+            "#file-tree.tags",
+            "MenuItemCheckBox \"Work\"",
+        ],
     );
 
-    opens_from_its_menu(&mut host, "Outer", &["#file-tree.settings"]);
+    opens_from_its_menu(
+        &mut host,
+        "Outer",
+        &["#file-tree.more", "#file-tree.settings"],
+    );
     host.wait("From above");
     assert!(
         !host.shown("#dock.editors.back"),

@@ -5,7 +5,7 @@ use std::time::Duration;
 #[test]
 fn a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place() {
     let mut shape = placed(1, CanvasShape::Rectangle, CanvasPoint::default());
-    shape.transform.size = CanvasPoint::new(240.0, 80.0);
+    shape.set_size(CanvasPoint::new(240.0, 80.0));
     shape.style.fill = CanvasFill::Solid;
     shape.text = "Hello world".into();
     let mut editor = editor(std::slice::from_ref(&shape));
@@ -28,8 +28,8 @@ fn a_drag_in_a_label_being_edited_selects_it_and_leaves_the_shape_in_place() {
     editor.fingers(TouchPhase::Move, &[(1, right)]);
     editor.fingers(TouchPhase::End, &[(1, right)]);
     assert_eq!(
-        entities(&editor)[0].transform,
-        shape.transform,
+        entities(&editor)[0].transform(),
+        shape.transform(),
         "no drag in the label being edited moves its shape, by mouse, pen or finger"
     );
 

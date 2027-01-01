@@ -18,7 +18,7 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     laptop.click("TextInput \"Organization name\"");
     laptop.type_text("Studio");
     laptop.click("Button \"Create\"");
-    laptop.wait("#file-tree.filter");
+    laptop.wait("#file-tree.search");
     open_settings(&mut laptop);
     laptop.click("#settings.organization");
     laptop.click("#settings.organization.share-links");
@@ -27,18 +27,17 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
     // The organization's settings opened in a tab of their own, which goes.
     laptop.click("Button \"Close tab\"");
     laptop.gone("Button \"Close tab\"");
-    laptop.click("Tab \"Files\"");
     // Paired once the laptop is in the organization, the phone opens it too.
     let mut phone = laptop.another_device();
     files_does(&mut phone, "host-menu");
     phone.click("#host.menu.switch-organization");
     phone.click("Button \"Studio\"");
-    phone.wait("#file-tree.filter");
+    phone.wait("#file-tree.search");
     add_to_my_files(&mut laptop, "Counter");
     hosts(&mut laptop, true);
 
     // A Join link, the level a hosted block's links start at.
-    laptop.run(&["click", "TreeItem \"Counter\"", "right"]);
+    laptop.run(&["click", "#file-tree.files > TreeItem \"Counter\"", "right"]);
     laptop.click("MenuItem \"Share\"");
     laptop.wait("ComboBox \"Who can open it\"");
     laptop.click("ComboBox \"Who can open it\"");
@@ -51,7 +50,7 @@ fn players_carry_on_with_the_next_host_once_the_first_closes_the_world() {
 
     // The phone opens the counter too, and stands by while the laptop hosts.
     phone.wait("TreeItem \"Counter\"");
-    phone.click("TreeItem \"Counter\"");
+    phone.click("#file-tree.files > TreeItem \"Counter\"");
     phone.wait("#counter.value");
     hosts(&mut phone, false);
 

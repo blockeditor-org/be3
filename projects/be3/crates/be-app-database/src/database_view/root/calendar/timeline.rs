@@ -5,23 +5,25 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, PointerPress, Pos2, Vec2};
+use be_sdk_beui::narrow_chrome;
 
 use super::{
-    DAY, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward, today,
-    weekday_abbreviation,
+    CELL_SPACING, DAY, DayFace, Event, EventLine, ITEM_PADDING, assign_lanes, events_on, forward,
+    today, weekday_abbreviation,
 };
+use crate::database_view::root::header::{Heading, Part};
 use beui::{Direction, Overflow, WrapAt};
 
 const HEADER_HEIGHT: Size = Size::Custom(22.0);
 const HOUR_HEIGHT: f32 = 40.0;
 const GUTTER: Size = Size::Custom(52.0);
-const HOUR_LABEL_HEIGHT: Size = Size::Custom(16.0);
+const HOUR_LABEL_HEIGHT: Size = Size::Custom(20.0);
 const CONTENT_HEIGHT: f32 = HOUR_HEIGHT * 24.0;
-const MIN_EVENT_HEIGHT: Size = Size::Custom(16.0);
-const MIN_COLUMN_WIDTH: f32 = 90.0;
-/// How many times its size a line of text is high, at most.
-const LINE: f32 = 1.25;
-const RULE: f32 = 1.0;
+const MIN_EVENT_HEIGHT: Size = Size::Custom(20.0);
+/// Between two days and two hours, as between the days of a month.
+const GAP: f32 = CELL_SPACING.px();
+
+const HEADER_PADDING: Padding = Padding::horizontal(Space::Custom(GAP / 2.0)).bottom(CELL_SPACING);
 
 #[derive(Clone, PartialEq)]
 struct Placed {
@@ -35,6 +37,7 @@ struct Placed {
 
 #[component]
 pub(super) fn Timeline(
+    heading: Memo<Heading>,
     first_day: Memo<i64>,
     days: usize,
     events: Memo<Vec<Event>>,
@@ -48,21 +51,24 @@ pub(super) fn Timeline(
     });
     view! {
         <List spacing=Space::None>
-            <List direction=Direction::Horizontal spacing=Space::None>
-                <Frame width={use_text_room(GUTTER)} />
-                <ForEach value={columns}>|day: i64|
-                    <ListItem grow=1.0>
-                        <DayHeader
-                            day={day}
-                            events={events}
-                            on_pick_event={forward(on_pick_event)}
-                        />
-                    </ListItem>
-                </ForEach>
-            </List>
-            <Separator />
+            <ListItem sticky=true>
+                <Frame fill=ColorRole::Background>
+                    <List direction=Direction::Horizontal spacing=Space::None>
+                        <Frame width={use_text_room(GUTTER)} />
+                        <ForEach value={columns}>|day: i64|
+                            <ListItem grow=1.0>
+                                <DayHeader
+                                    day={day}
+                                    events={events}
+                                    on_pick_event={forward(on_pick_event)}
+                                />
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                </Frame>
+            </ListItem>
             <ListItem grow=1.0>
-                <Scroll>
+                <Part heading={heading}>
                     <Grid
                         first_day={first_day}
                         days={days}
@@ -70,7 +76,7 @@ pub(super) fn Timeline(
                         on_pick_slot={on_pick_slot}
                         on_pick_event={on_pick_event}
                     />
-                </Scroll>
+                </Part>
             </ListItem>
         </List>
     }
@@ -91,19 +97,37 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
                 .collect::<Vec<ObjectId>>()
         })
     });
-    let label = format!("{} {}", weekday_abbreviation(day), Date::from_days(day).day);
+    let narrow = narrow_chrome();
+    let label = create_memo(move || {
+        // A day of a week on a phone is narrower than the two beside each other.
+        let between = if narrow.get() { "\n" } else { " " };
+        let number = Date::from_days(day).day;
+        format!("{}{between}{number}", weekday_abbreviation(day))
+    });
     let color = move || match day == today() {
         true => TextColor::Accent,
         false => TextColor::Default,
     };
+    // A day of a week on a phone is narrower than its name in large text.
+    let size = move || match narrow.get() {
+        true => TextSize::Small,
+        false => TextSize::Body,
+    };
+    let height = use_text_room(HEADER_HEIGHT);
     view! {
         <List spacing=Space::Xs2>
-            <Frame height={use_text_room(HEADER_HEIGHT)}>
-                <Text align=TextAlign::Center color={color}>{label}</Text>
+            <Frame height={move || Length::AtLeast(height.get())}>
+                <Text size weight=Weight::Medium align=TextAlign::Center color={color}>
+                    {label}
+                </Text>
             </Frame>
-            <ForEach value={rows}>|row: ObjectId|
-                <EventLine row={row} events={whole} on_pick={forward(on_pick_event)} />
-            </ForEach>
+            <Frame padding=HEADER_PADDING>
+                <List spacing=Space::Xs2>
+                    <ForEach value={rows}>|row: ObjectId|
+                        <EventLine row={row} events={whole} on_pick={forward(on_pick_event)} />
+                    </ForEach>
+                </List>
+            </Frame>
         </List>
     }
 }
@@ -122,11 +146,15 @@ fn Grid(
             let room = use_text_room(size);
             create_memo(move || room.get().px())
         });
-    let column_width =
-        create_memo(move || ((size.get().x - gutter.get()) / days as f32).max(MIN_COLUMN_WIDTH));
-    let rule_width = create_memo(move || size.get().x);
-    let hours = create_memo(|| (0..=24u8).collect::<Vec<u8>>());
-    let rules = create_memo(move || (0..=days).collect::<Vec<usize>>());
+    let column_width = create_memo(move || ((size.get().x - gutter.get()) / days as f32).max(GAP));
+    let rule_width = create_memo(move || days as f32 * column_width.get());
+    let theme = use_theme();
+    let hours = create_memo(|| (0..24u8).collect::<Vec<u8>>());
+    let columns = create_memo(move || (0..days).collect::<Vec<usize>>());
+    let rule = create_memo(move || match theme.lined.get() {
+        true => (ColorRole::Border, Stroke::Hairline.px()),
+        false => (ColorRole::Background, GAP),
+    });
     let placed = placements(
         (first_day, days),
         events,
@@ -149,33 +177,30 @@ fn Grid(
         beui::styled::Press::new().on_click_at(move |press: PointerPress| slot(press.local));
     let built = view! {
         <Frame height={Size::Custom(CONTENT_HEIGHT)}>
-            <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
+            <Interactive
+                @test_id={"database-view.calendar.hours"}
+                presses={press.presses()}
+                on_pointer={press.on_pointer()}
+            >
                 <Canvas>
+                    <ForEach value={columns}>|index: usize|
+                        <DayColumn index first_day gutter width={column_width} />
+                    </ForEach>
                     <ForEach value={hours}>|hour: u8| {
                         let top = f32::from(hour) * HOUR_HEIGHT;
                         view! {
-                            <CanvasItem x=0.0 y={top} width={rule_width} height=RULE>
-                                <Frame fill=ColorRole::Border />
-                            </CanvasItem>
-                        }
-                    }</ForEach>
-                    <ForEach value={hours}>|hour: u8| {
-                        let top = f32::from(hour) * HOUR_HEIGHT + 2.0;
-                        let label = match hour < 24 {
-                            true => format!("{hour:02}:00"),
-                            false => String::new(),
-                        };
-                        view! {
-                            <CanvasItem x=4.0 y={top} width={gutter} height={hour_label}>
-                                <Text style=TextStyle::CAPTION>{label}</Text>
-                            </CanvasItem>
-                        }
-                    }</ForEach>
-                    <ForEach value={rules}>|index: usize| {
-                        let x = create_memo(move || gutter.get() + index as f32 * column_width.get());
-                        view! {
-                            <CanvasItem x={x} y=0.0 width=RULE height=CONTENT_HEIGHT>
-                                <Frame fill=ColorRole::Border />
+                            {(hour > 0).then(|| view! {
+                                <CanvasItem
+                                    x={gutter}
+                                    y={move || top - rule.get().1 / 2.0}
+                                    width={rule_width}
+                                    height={move || rule.get().1}
+                                >
+                                    <Frame fill={move || rule.get().0} />
+                                </CanvasItem>
+                            })}
+                            <CanvasItem x=4.0 y={top + GAP} width={gutter} height={hour_label}>
+                                <Text style=TextStyle::CAPTION>{format!("{hour:02}:00")}</Text>
                             </CanvasItem>
                         }
                     }</ForEach>
@@ -195,6 +220,29 @@ fn Grid(
     built
 }
 
+/// The hours of a day, filled as that day is in a month.
+#[component]
+fn DayColumn(
+    index: usize,
+    first_day: Memo<i64>,
+    gutter: Memo<f32>,
+    width: Memo<f32>,
+) -> CanvasItem {
+    let today = create_memo(move || first_day.get() + index as i64 == today());
+    view! {
+        <CanvasItem
+            x={move || gutter.get() + index as f32 * width.get() + GAP / 2.0}
+            y=0.0
+            width={move || width.get() - GAP}
+            height=CONTENT_HEIGHT
+        >
+            <DayFace today>
+                <Frame />
+            </DayFace>
+        </CanvasItem>
+    }
+}
+
 #[component]
 fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> CanvasItem {
     let x = create_memo(move || item.get().map_or(0.0, |item| item.x));
@@ -208,7 +256,9 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
     let text_scale = use_text_scale();
     // As many lines as it is high, the last cut short.
     let overflow = create_memo(move || {
-        let line = TextSize::Sm.at(text_scale.get()) * LINE;
+        let line = TextSize::Detail
+            .line(text_scale.get(), true)
+            .expect("a caption says how far apart its lines are");
         match ((height.get() - 2.0 * Space::Xs.px()) / line) as u32 {
             0 | 1 => Overflow::Ellipsis,
             lines => Overflow::Wrap {
@@ -227,7 +277,7 @@ fn EventBlock(item: Memo<Option<Placed>>, on_pick: Callback<ObjectId>) -> Canvas
             <Pressable
                 label={title}
                 role=ButtonRole::Primary
-                radius=Radius::Xs
+                radius=Radius::Inner
                 padding=ITEM_PADDING
                 @test_id={element_test_id}
                 on_click={open}
@@ -257,7 +307,7 @@ fn placements(
             day_events.retain(|event| !event.whole_days);
             let (lanes, lane_count) = assign_lanes(&day_events);
             let column = gutter + offset as f32 * width;
-            let lane_width = (width - 2.0) / lane_count as f32;
+            let lane_width = (width - GAP) / lane_count as f32;
             for (event, lane) in day_events.into_iter().zip(lanes) {
                 let start = fraction(event.start.max(day_start) - day_start);
                 let end = fraction(event.end.min(day_end) - day_start);
@@ -266,10 +316,10 @@ fn placements(
                 placed.push(Placed {
                     key: (event.row, day),
                     event,
-                    x: column + 1.0 + lane as f32 * lane_width,
-                    y: top + 1.0,
-                    width: (lane_width - 2.0).max(1.0),
-                    height: (bottom - top - 2.0).max(least_height),
+                    x: column + GAP / 2.0 + lane as f32 * lane_width,
+                    y: top + GAP / 2.0,
+                    width: (lane_width - GAP).max(1.0),
+                    height: (bottom - top - GAP).max(least_height),
                 });
             }
         }

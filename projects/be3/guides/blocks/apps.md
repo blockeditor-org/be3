@@ -79,7 +79,7 @@ another holds. Block data can name a block of
 another type than it is held as: asked for so, it reads as failed (`Pending::Failed`),
 held by no cache, and the projection held goes on taking the block's updates.
 `RelatedContent::<C>::following(editor, memo)` follows whichever block a memo names (a
-database view follows its database and schema). Revision previews and blocks
+database view follows its table). Revision previews and blocks
 still uploading are answered with a host-made `Snapshot` with no session
 state. An exporter reads its source through `OwnedEditor::reading`, an editor
 on a block not its instance's own, and an artifact instance writes what it
@@ -295,10 +295,9 @@ the host's policy stays in its store: `admit` translates a call's ids through th
 and refuses what a preview or a host component may not do, and each method refuses what else its
 host does and does the call.
 
-Full-text search is a query of its own, not a `BlockQuery`: a `blocks.search` watch
-(text and an optional `within` block) answers hits of block, document key,
-snippet and match ranges, again whenever an index it read changes
-(`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").
+Full-text search is a query of its own, not a `BlockQuery`: a `blocks.search` watch of
+a `Search` (its docs say what it may ask for) answers `SearchResults`, again whenever an
+index it read changes (`editor.search(search)`; projects/be3/guides/blocks/host.md, "Search").
 
 A `BlockInfo` carries type, author, parent (`BlockParent`), name, references,
 access, artifact source, `locked` (viewable but no key yet, so metadata is

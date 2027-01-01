@@ -6,11 +6,13 @@ fn another_branch_is_combined_into_this_one() {
         branches: vec![
             VersionBranch {
                 name: "draft".into(),
-                head: [8; 32],
+                head: Some([8; 32]),
+                unsaved: 0,
             },
             VersionBranch {
                 name: "main".into(),
-                head: [7; 32],
+                head: Some([7; 32]),
+                unsaved: 0,
             },
         ],
         working: Some(working()),

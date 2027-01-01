@@ -3,6 +3,7 @@
 //! summaries this device keeps (`Peer::known_summary`), which it fills from the tree of each
 //! entry point the graph follows, and keeps up as the graph reads what changed in them.
 
+use std::cmp::{Ordering, Reverse};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -12,11 +13,9 @@ use be_block_protocol::{BlockSummary, ChangeCursor, DEPARTURES_KEPT};
 use be_sdk_api::NamedBlock;
 use uuid::Uuid;
 
-use crate::search::SearchAsk;
 use crate::worker::{Shared, Store, Tasks};
+use be_sdk_api::Search;
 
-/// The most blocks a find answers.
-const FOUND: usize = 50;
 /// The words of a query looked for: no more fit the bits a row's matches are kept in.
 const WORDS: usize = 32;
 /// The most summaries one pass of the worker reads into the table.
@@ -34,7 +33,9 @@ const DEEPEST: usize = 1_000;
 /// What the table answers the searches the page wants (`Seen::named`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Named {
-    pub found: HashMap<SearchAsk, Found>,
+    pub found: HashMap<Search, Found>,
+    /// The types of what this account may view.
+    pub kinds: Vec<Uuid>,
     /// Whether it has yet to hold all this account may view.
     pub listing: bool,
 }
@@ -42,7 +43,7 @@ pub struct Named {
 /// What a find answers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Found {
-    /// The best first, `FOUND` at most.
+    /// The best first.
     pub blocks: Vec<NamedBlock>,
     /// Whether others match too.
     pub more: bool,
@@ -59,6 +60,12 @@ struct Row {
     entry: bool,
     /// Its parent holds it, as last heard: else it is in the trash.
     held: bool,
+    /// Its parent's content names it, as last heard (`Graph::is_put_by`).
+    listed: bool,
+    can_edit: bool,
+    /// The larger, the newer its last change (`BlockSummary::changed`); the newest for a block the
+    /// server has yet to take.
+    changed: u64,
 }
 
 impl Row {
@@ -71,6 +78,12 @@ impl Row {
             parent: summary.parent,
             entry: summary.entry == Some(summary.id),
             held: summary.held || summary.unplaced.is_some(),
+            listed: summary.held,
+            can_edit: summary.access.can_edit(),
+            changed: match summary.changed {
+                0 => u64::MAX,
+                counted => counted,
+            },
         }
     }
 
@@ -81,6 +94,9 @@ impl Row {
     }
 }
 
+/// A row in a block: when it changed last, the words of its name and its id.
+type Below = (Reverse<u64>, Vec<Arc<str>>, Uuid);
+
 fn words(text: &str) -> Vec<Arc<str>> {
     be_lib_search::terms(text).map(Arc::from).collect()
 }
@@ -88,6 +104,34 @@ fn words(text: &str) -> Vec<Arc<str>> {
 fn bits(set: impl Iterator<Item = bool>) -> u32 {
     set.enumerate()
         .fold(0, |bits, (at, set)| bits | u32::from(set) << at)
+}
+
+fn drop_from<T: Ord>(rows: &mut HashMap<Uuid, BTreeSet<T>>, of: Uuid, row: &T) {
+    if let Some(held) = rows.get_mut(&of) {
+        held.remove(row);
+        if held.is_empty() {
+            rows.remove(&of);
+        }
+    }
+}
+
+/// When a block was made, in milliseconds, which its id says; 0 for an id that does not.
+fn made_at(block: Uuid) -> u64 {
+    match block.get_version_num() {
+        7 => block.as_u64_pair().0 >> 16,
+        _ => 0,
+    }
+}
+
+/// Leaves the first `most` of `found`, in order, and answers whether there were more.
+fn keep_first<T>(found: &mut Vec<T>, most: usize, order: impl Fn(&T, &T) -> Ordering) -> bool {
+    let more = found.len() > most;
+    if more {
+        found.select_nth_unstable_by(most, &order);
+        found.truncate(most);
+    }
+    found.sort_unstable_by(order);
+    more
 }
 
 /// How well a block found matches, the best first.
@@ -105,8 +149,10 @@ pub(crate) struct Names {
     rows: HashMap<Uuid, Row>,
     /// Every row's words, in order, so those that start alike lie together.
     words: BTreeSet<(Arc<str>, Uuid)>,
-    /// The rows in each block.
-    below: HashMap<Uuid, BTreeSet<Uuid>>,
+    /// The rows in each block, the newest change first, then by the words of their names.
+    below: HashMap<Uuid, BTreeSet<Below>>,
+    /// The rows of each type, by when they were made.
+    of_type: HashMap<Uuid, BTreeSet<(u64, Uuid)>>,
     /// The apps' block types by name, as of `apps`: a block of another is not found.
     types: HashMap<Uuid, String>,
     apps: Option<Arc<crate::apps::Apps>>,
@@ -126,7 +172,7 @@ pub(crate) struct Names {
     /// The graph's revision, and how many trees were listed, when none was left to list.
     settled: Option<(u64, usize)>,
     /// Counts what changes what a find answers.
-    revision: u64,
+    pub(crate) revision: u64,
     /// The rows and words finds looked at.
     #[cfg(test)]
     looked: std::cell::Cell<usize>,
@@ -138,22 +184,22 @@ impl Names {
             return;
         };
         self.revision += 1;
-        for word in row.words {
-            self.words.remove(&(word, block));
+        for word in &row.words {
+            self.words.remove(&(Arc::clone(word), block));
         }
-        if let Some(BlockParent::Block(parent)) = row.parent
-            && let Some(held) = self.below.get_mut(&parent)
-        {
-            held.remove(&block);
-            if held.is_empty() {
-                self.below.remove(&parent);
-            }
+        drop_from(
+            &mut self.of_type,
+            row.content_type,
+            &(made_at(block), block),
+        );
+        if let Some(BlockParent::Block(parent)) = row.parent {
+            let held = (Reverse(row.changed), row.words, block);
+            drop_from(&mut self.below, parent, &held);
         }
     }
 
     fn put(&mut self, summary: &BlockSummary, name: Option<String>) {
         let row = Row::of(summary, name, &self.types);
-        // Most changes are to what a block holds, which is nothing to a find.
         if self.rows.get(&summary.id) == Some(&row) {
             return;
         }
@@ -163,8 +209,11 @@ impl Names {
             self.words.insert((Arc::clone(word), summary.id));
         }
         if let Some(BlockParent::Block(parent)) = row.parent {
-            self.below.entry(parent).or_default().insert(summary.id);
+            let below = self.below.entry(parent).or_default();
+            below.insert((Reverse(row.changed), row.words.clone(), summary.id));
         }
+        let of_type = self.of_type.entry(row.content_type).or_default();
+        of_type.insert((made_at(summary.id), summary.id));
         self.rows.insert(summary.id, row);
     }
 
@@ -223,7 +272,8 @@ impl Names {
             })
     }
 
-    /// The rows in `blocks`, the nearest first, and not `blocks` themselves.
+    /// The rows in `blocks`, and not `blocks` themselves, the nearest first and of what lies in one
+    /// the newest change.
     fn beneath(&self, blocks: Vec<Uuid>) -> impl Iterator<Item = Uuid> + '_ {
         let mut seen: HashSet<Uuid> = blocks.iter().copied().collect();
         let mut inside = VecDeque::from(blocks);
@@ -239,7 +289,10 @@ impl Names {
                     continue;
                 }
                 let next = inside.pop_front()?;
-                children = self.below.get(&next).map(|held| held.iter().copied());
+                children = self
+                    .below
+                    .get(&next)
+                    .map(|held| held.iter().map(|(.., block)| *block));
             }
         })
     }
@@ -285,29 +338,54 @@ impl Names {
         found
     }
 
-    /// The best blocks whose names or folders' names hold a word starting with each word of
-    /// `text`, of `types` alone unless it is empty. `held` answers whether a block's parent holds
-    /// it, where the caller knows better than its summary.
-    fn find(&self, text: &str, types: &[Uuid], held: impl FnMut(Uuid) -> Option<bool>) -> Found {
-        let whole = words(text);
+    /// Whether `asked` finds blocks such as `block`, whatever they are called.
+    pub(crate) fn asks(
+        &self,
+        asked: &Search,
+        block: Uuid,
+        content_type: Uuid,
+        parent: Option<BlockParent>,
+    ) -> bool {
+        let lies = |outside| {
+            let parent = parent.map(|parent| crate::app_graph::location_of(parent, self.unfiled));
+            parent == Some(outside)
+        };
+        (asked.types.is_empty() || asked.types.contains(&content_type))
+            && !asked.except.contains(&block)
+            && !asked.outside.is_some_and(lies)
+    }
+
+    /// `asks` of a block by its row, if it has one.
+    pub(crate) fn may_find(&self, asked: &Search, block: Uuid) -> bool {
+        let row = self.rows.get(&block);
+        row.is_none_or(|row| self.asks(asked, block, row.content_type, row.parent))
+    }
+
+    /// `asks` of a row, whose type an app has to show.
+    fn shows(&self, asked: &Search, block: Uuid, row: &Row) -> bool {
+        self.types.contains_key(&row.content_type)
+            && self.asks(asked, block, row.content_type, row.parent)
+    }
+
+    /// The best blocks whose names or folders' names hold a word starting with each word asked for;
+    /// with no word, those there are. `held` answers whether a block's parent holds it, where the
+    /// caller knows better than its summary.
+    fn find(&self, search: &Search, held: impl FnMut(Uuid) -> Option<bool>) -> Found {
+        let most = search.most as usize;
+        if most == 0 {
+            return Found::default();
+        }
+        let whole = words(&search.text);
         let mut asked = whole.clone();
         asked.sort_unstable();
         asked.dedup();
         asked.truncate(WORDS);
-        if asked.is_empty() {
-            return Found::default();
-        }
         let all = bits(asked.iter().map(|_| true));
-        let mut paths = Paths {
-            names: self,
-            asked: &asked,
-            held,
-            reached: HashMap::new(),
-        };
-        let shows = |row: &Row| {
-            self.types.contains_key(&row.content_type)
-                && (types.is_empty() || types.contains(&row.content_type))
-        };
+        let mut paths = Paths::new(self, &asked, held);
+        if asked.is_empty() {
+            return self.latest(search, &mut paths);
+        }
+        let shows = |block: Uuid, row: &Row| self.shows(search, block, row);
         let mut found: Vec<(Rank, Uuid, &Row)> = Vec::new();
         let mut matching = Vec::new();
         for block in self.candidates(&asked) {
@@ -322,7 +400,7 @@ impl Names {
                 continue;
             }
             matching.push(block);
-            if !shows(row) {
+            if !shows(block, row) {
                 continue;
             }
             let rank = match own {
@@ -334,12 +412,17 @@ impl Names {
             found.push((rank, block, row));
         }
         // What lies in a match matches by its folders. One past the most tells that there are more.
-        if found.len() <= FOUND {
-            let missing = FOUND + 1 - found.len();
+        if found.len() <= most {
+            matching.sort_unstable_by(|a, b| {
+                let changed = |block: &Uuid| Reverse(self.rows[block].changed);
+                let order = changed(a).cmp(&changed(b));
+                order.then_with(|| self.by_name(*a, *b))
+            });
+            let missing = most + 1 - found.len();
             let inside: Vec<_> = self
                 .beneath(matching)
                 .filter_map(|block| {
-                    let row = self.rows.get(&block).filter(|row| shows(row))?;
+                    let row = self.rows.get(&block).filter(|row| shows(block, row))?;
                     paths.above(block, row)?;
                     Some((Rank::Folders, block, row))
                 })
@@ -347,17 +430,79 @@ impl Names {
                 .collect();
             found.extend(inside);
         }
-        let order = |(rank, block, row): &(Rank, Uuid, &Row)| {
+        let matches = |(rank, block, row): &(Rank, Uuid, &Row)| {
             let shown = self.shown.get(block).copied().unwrap_or_default();
-            (*rank, std::cmp::Reverse(shown), row.words.len(), *block)
+            (*rank, Reverse(shown), row.words.len(), Reverse(row.changed))
         };
-        let more = found.len() > FOUND;
-        if more {
-            found.select_nth_unstable_by_key(FOUND, order);
-            found.truncate(FOUND);
+        let more = keep_first(&mut found, most, |a, b| {
+            let order = matches(a).cmp(&matches(b));
+            order.then_with(|| self.by_name(a.1, b.1))
+        });
+        let named = |(_, block, row): (Rank, Uuid, &Row)| self.named(block, row);
+        Found {
+            blocks: found.into_iter().map(named).collect(),
+            more,
         }
-        found.sort_unstable_by_key(order);
-        let named = |(_, block, row): (Rank, Uuid, &Row)| NamedBlock {
+    }
+
+    /// The first blocks there are: of some types those made last, and of any those opened here last
+    /// before the others.
+    fn latest<H>(&self, search: &Search, paths: &mut Paths<'_, H>) -> Found
+    where
+        H: FnMut(Uuid) -> Option<bool>,
+    {
+        let (types, most) = (&search.types, search.most as usize);
+        let mut there = |block: Uuid| {
+            let row = self.rows.get(&block)?;
+            (self.shows(search, block, row) && paths.above(block, row).is_some())
+                .then_some((block, row))
+        };
+        let opened = self.shown.keys().filter(|_| types.is_empty());
+        let mut found: HashMap<Uuid, &Row> = opened.filter_map(|block| there(*block)).collect();
+        // One past the most of each type tells that there are more.
+        for (_, blocks) in self
+            .of_type
+            .iter()
+            .filter(|(kind, _)| types.is_empty() || types.contains(kind))
+            .filter(|(kind, _)| self.types.contains_key(kind))
+        {
+            let newest = blocks.iter().rev().filter_map(|(_, block)| there(*block));
+            found.extend(newest.take(most + 1));
+        }
+        let mut found: Vec<(Uuid, &Row)> = found.into_iter().collect();
+        let order = |(block, _): &(Uuid, &Row)| {
+            let shown = self.shown.get(block).filter(|_| types.is_empty());
+            Reverse((shown.copied(), made_at(*block), *block))
+        };
+        let more = keep_first(&mut found, most, |a, b| order(a).cmp(&order(b)));
+        Found {
+            blocks: found
+                .into_iter()
+                .map(|(block, row)| self.named(block, row))
+                .collect(),
+            more,
+        }
+    }
+
+    /// The types, of those an app shows, of the blocks there are.
+    fn kinds(&self, held: impl FnMut(Uuid) -> Option<bool>) -> Vec<Uuid> {
+        let mut paths = Paths::new(self, &[], held);
+        let mut there = |(_, block): &(u64, Uuid)| {
+            let row = self.rows.get(block);
+            row.is_some_and(|row| paths.above(*block, row).is_some())
+        };
+        let of_type = self.of_type.iter();
+        let mut kinds: Vec<Uuid> = of_type
+            .filter(|(kind, _)| self.types.contains_key(kind))
+            .filter(|(_, blocks)| blocks.iter().any(&mut there))
+            .map(|(kind, _)| *kind)
+            .collect();
+        kinds.sort_unstable();
+        kinds
+    }
+
+    fn named(&self, block: Uuid, row: &Row) -> NamedBlock {
+        NamedBlock {
             block_id: block,
             block_type: row.content_type,
             name: self.name(row),
@@ -365,10 +510,7 @@ impl Names {
                 .parent
                 .map(|parent| crate::app_graph::location_of(parent, self.unfiled)),
             folders: self.folders(row),
-        };
-        Found {
-            blocks: found.into_iter().map(named).collect(),
-            more,
+            can_edit: row.can_edit,
         }
     }
 
@@ -378,6 +520,19 @@ impl Names {
             .or_else(|| self.types.get(&row.content_type))
             .cloned()
             .unwrap_or_default()
+    }
+
+    /// The order of two blocks that nothing a person looks for them by tells apart: by name, then
+    /// by the folders they lie in.
+    pub(crate) fn by_name(&self, a: Uuid, b: Uuid) -> Ordering {
+        let rows = [a, b].map(|block| self.rows.get(&block));
+        let [name_a, name_b] = rows.map(|row| row.map(|row| self.name(row).to_lowercase()));
+        let order = name_a.cmp(&name_b).then_with(|| {
+            let folders = rows.map(|row| row.map(|row| self.folders(row)));
+            let [a, b] = folders.map(|names| names.map(|names| names.join("/").to_lowercase()));
+            a.cmp(&b)
+        });
+        order.then(a.cmp(&b))
     }
 
     fn folders(&self, row: &Row) -> Vec<String> {
@@ -403,7 +558,16 @@ struct Paths<'a, H> {
     reached: HashMap<Uuid, Option<u32>>,
 }
 
-impl<H: FnMut(Uuid) -> Option<bool>> Paths<'_, H> {
+impl<'a, H: FnMut(Uuid) -> Option<bool>> Paths<'a, H> {
+    fn new(names: &'a Names, asked: &'a [Arc<str>], held: H) -> Self {
+        Self {
+            names,
+            asked,
+            held,
+            reached: HashMap::new(),
+        }
+    }
+
     /// The words the names of what `block`, whose row is `row`, lies in hold, None for one that
     /// is deleted or out of this account's reach, itself or with something it lies in.
     fn above(&mut self, block: Uuid, row: &Row) -> Option<u32> {
@@ -412,11 +576,15 @@ impl<H: FnMut(Uuid) -> Option<bool>> Paths<'_, H> {
         let (mut at, mut lies) = (block, row);
         let mut above = loop {
             names.look();
-            if !(self.held)(at).unwrap_or(lies.held) || path.len() > DEEPEST {
+            let held = (self.held)(at);
+            if !held.unwrap_or(lies.held) || path.len() > DEEPEST {
                 break None;
             }
             match lies.parent {
                 Some(BlockParent::Block(parent)) if let Some(row) = names.rows.get(&parent) => {
+                    if held.is_none() && !lies.listed && crate::is_checkout(row.content_type) {
+                        break None;
+                    }
                     if let Some(known) = self.reached.get(&parent) {
                         break *known;
                     }
@@ -647,10 +815,20 @@ pub(crate) fn followed(peer: &Peer<Store>, shared: &Mutex<Shared>, entry: Uuid, 
 }
 
 /// What the table holds of `asked`.
-pub(crate) fn found(held: &Shared, asked: &SearchAsk) -> Found {
+pub(crate) fn found(held: &Shared, asked: &Search) -> Found {
+    held.names.find(asked, held_there(held))
+}
+
+/// Whether a block's parent holds it, which the graph knows better than the table only where it
+/// has read what the parent holds.
+fn held_there(held: &Shared) -> impl FnMut(Uuid) -> Option<bool> + '_ {
     let mut deletions = held.graph.deletions();
-    let held_there = |block| deletions.held(block);
-    held.names.find(&asked.text, &asked.types, held_there)
+    move |block| {
+        if let Some(BlockParent::Block(parent)) = held.graph.get(block)?.parent {
+            held.graph.get(parent)?.references.as_ref()?;
+        }
+        deletions.held(block)
+    }
 }
 
 /// What `named` depends on: it answers otherwise only once one of these is another.
@@ -671,10 +849,15 @@ pub(crate) fn named_at(held: &Shared) -> Option<NamedAt> {
 /// What the table answers each search wanted of everything this account may view.
 pub(crate) fn named(held: &Shared) -> Named {
     let asked = held.search.wanted().filter(|asked| asked.within.is_none());
+    let found: HashMap<_, _> = asked
+        .map(|asked| (asked.clone(), found(held, asked)))
+        .collect();
     Named {
-        found: asked
-            .map(|asked| (asked.clone(), found(held, asked)))
-            .collect(),
+        kinds: match found.is_empty() {
+            true => Vec::new(),
+            false => held.names.kinds(held_there(held)),
+        },
+        found,
         listing: listing(held),
     }
 }

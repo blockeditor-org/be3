@@ -940,15 +940,15 @@ impl RichLayout {
                 top += line.height;
                 let Some((_, reach, limit, ink)) = broke else {
                     if line.width > options.wrap_width {
+                        line.limit = line.width;
                         line.width = line.width.min(inked - origin + indent);
                     }
                     line.reach = inked - origin + indent - WRAP_SLACK;
                     lines.push(line);
                     break;
                 };
-                if line.width > options.wrap_width {
-                    line.width = line.width.min(ink + indent);
-                }
+                // The spaces it breaks at are no part of its width, whether or not they would fit.
+                line.width = line.width.min(ink + indent);
                 line.reach = reach + indent - WRAP_SLACK;
                 line.limit = limit + indent - WRAP_SLACK;
                 lines.push(line);
@@ -959,7 +959,12 @@ impl RichLayout {
             .iter()
             .map(|line| line.width.min(options.wrap_width))
             .fold(0.0, f32::max);
-        let reach = lines.iter().map(|line| line.reach).fold(0.0, f32::max);
+        // Nor does it hold narrower than it is: the spaces a paragraph ends with count where they
+        // fit, and hang past the edge where they don't.
+        let reach = lines
+            .iter()
+            .map(|line| line.reach)
+            .fold(width - WRAP_SLACK, f32::max);
         let limit = lines
             .iter()
             .map(|line| line.limit)
@@ -982,12 +987,9 @@ impl RichLayout {
         }
     }
 
+    /// The widths a layout at which would be this one.
     pub fn wraps(&self) -> Wraps {
         Wraps::between(self.reach, self.limit)
-    }
-
-    pub fn fits(&self, wrap_width: f32) -> bool {
-        wrap_width >= self.reach && wrap_width < self.limit
     }
 
     /// Whether a line is wider than `width`: by more than a box measured from the text itself loses

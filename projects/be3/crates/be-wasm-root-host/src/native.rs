@@ -21,6 +21,8 @@ use be_wasm_root_api::{
 };
 use be_wasm_sandbox_host::{Holds, Server};
 
+use be_lib_ui_types::KeptStorage;
+
 use crate::{
     Asked, AskedOfRecording, AskedOfReports, Core, FileReply, Inline, Password, Progress,
     WindowScale, compositor::Compositor, reports::Reports, watch::Watch,
@@ -82,8 +84,13 @@ impl Inline for Guest {
         reply.send(&mut core.connection, &read);
     }
 
-    fn keep_storage(core: &mut Core<Self>, reply: crate::Reply<bool>) {
-        reply.send(&mut core.connection, &true);
+    fn keep_storage(core: &mut Core<Self>, _ask: bool, reply: crate::Reply<KeptStorage>) {
+        reply.send(&mut core.connection, &KeptStorage::InFiles);
+    }
+
+    fn free_storage(core: &mut Core<Self>, reply: crate::Reply<Option<u64>>) {
+        let free = core.sandbox.directory().and_then(be_wasm_host::free_space);
+        reply.send(&mut core.connection, &free);
     }
 }
 
@@ -1274,6 +1281,12 @@ impl Root {
     /// The tests' root does exactly this (be-wasm-root-testing's `PAINTS`).
     pub fn surface(&self, instance: u64, surface: u32) -> Option<&PresentedTexture> {
         self.core.sandbox.surface(instance, surface)
+    }
+
+    /// Whether what `surface` answers is not the app's latest: it presented again since, which the
+    /// root did not hear of yet, or let the surface go, which `retain` keeps.
+    pub fn is_behind(&self, instance: u64, surface: u32) -> bool {
+        self.core.sandbox.is_behind(instance, surface)
     }
 
     /// Offers the instance with the op `to` a picture from pixels, as the image `image`

@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
+use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery, PickedBlock};
 
 use super::*;
 
@@ -59,8 +59,15 @@ fn several_rows_dropped_into_a_folder_or_moved_to_a_workspace_all_go_there() {
     click_with(&mut fixture, second.id, Modifiers::CTRL);
     fixture.asked();
     fixture.open_menu(second.id);
-    fixture.click_item("Move to");
-    fixture.test.click(format!("file-tree.move-to.{}", team.id));
+    fixture.click_item("Move\u{2026}");
+    fixture.test.answer_picker(Ok(Some(PickedBlock {
+        block_id: team.id,
+        block_type: WorkspaceContent::CONTENT_TYPE,
+        linked: true,
+        name: Some("Team".to_owned()),
+        placed: None,
+        at: None,
+    })));
     fixture.settle();
     assert_eq!(
         fixture.asked(),

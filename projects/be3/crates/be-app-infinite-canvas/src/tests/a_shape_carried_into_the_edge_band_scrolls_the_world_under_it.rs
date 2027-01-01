@@ -5,7 +5,7 @@ use be_sdk_beui::beui::Pos2;
 fn a_shape_carried_into_the_edge_band_scrolls_the_world_under_it() {
     let shape = card();
     let mut editor = editor(std::slice::from_ref(&shape));
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let from = editor.rect_of(&item).center();
     let canvas = editor.rect_of("infinite-canvas.canvas");
@@ -14,11 +14,11 @@ fn a_shape_carried_into_the_edge_band_scrolls_the_world_under_it() {
     editor.pen(PenPhase::Down(PointerButton::Primary), from, 0.5);
     editor.pen(PenPhase::Move, from + Vec2::new(40.0, 0.0), 0.5);
     editor.pen(PenPhase::Move, edge, 0.5);
-    let reached = entities(&editor)[0].transform.center.x;
+    let reached = entities(&editor)[0].transform().center.x;
     for _ in 0..10 {
         editor.step(Vec::new());
     }
-    let scrolled = entities(&editor)[0].transform.center.x;
+    let scrolled = entities(&editor)[0].transform().center.x;
     assert!(
         scrolled > reached + 10.0,
         "held in the edge band, the camera pans on and carries the shape further into the world: {reached} then {scrolled}"
@@ -29,7 +29,7 @@ fn a_shape_carried_into_the_edge_band_scrolls_the_world_under_it() {
     );
 
     editor.pen(PenPhase::Up(PointerButton::Primary), edge, 0.0);
-    let dropped = entities(&editor)[0].transform.center.x;
+    let dropped = entities(&editor)[0].transform().center.x;
     assert!(
         dropped >= scrolled,
         "it is dropped where the world had scrolled to"

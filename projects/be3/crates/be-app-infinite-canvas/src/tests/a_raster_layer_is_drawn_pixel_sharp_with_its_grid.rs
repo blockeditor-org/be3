@@ -5,7 +5,7 @@ fn a_raster_layer_is_drawn_pixel_sharp_with_its_grid() {
     let layer = raster_layer(1, CanvasPoint::new(0.0, 0.0), 8);
     let mut faded = raster_layer(2, CanvasPoint::new(-10.0, 0.0), 4);
     faded.style.opacity = 0.4;
-    let mut editor = raster_editor(&[layer.clone(), faded.clone()]).with_top_bar(false);
+    let mut editor = raster_editor(&[layer.clone(), faded.clone()]).with_top_bar();
     let heart = [
         (1, 1),
         (2, 1),
@@ -39,7 +39,7 @@ fn a_raster_layer_is_drawn_pixel_sharp_with_its_grid() {
     );
 
     let corner = editor.rect_of("infinite-canvas.canvas").center();
-    editor.zoom_view(corner, 3.0);
+    zoom_at(&mut editor, corner, 3.0);
     editor.settle();
     editor.snapshot("a_raster_layer_is_drawn_pixel_sharp_with_its_grid");
 }

@@ -22,6 +22,7 @@
 //!   finishes, it wakes itself, its slice ran out or the deadline passes, and the frame is handed
 //!   over once the root answers.
 
+use be_lib_ui_types::KeptStorage;
 use std::time::{Duration, Instant};
 
 use be_wasm_guest_host::STEP_TIMEOUT;
@@ -119,9 +120,13 @@ trait Inline {
     fn read_file(core: &mut Core<Self>, path: &str, reply: FileReply)
     where
         Self: Sized;
-    /// Answers `reply` with whether what the host keeps on this device stays kept
-    /// (`host.keep-storage`).
-    fn keep_storage(core: &mut Core<Self>, reply: Reply<bool>)
+    /// Answers `reply` with whether what the host keeps on this device stays kept, asking for that
+    /// first if `ask` (`host.keep-storage`).
+    fn keep_storage(core: &mut Core<Self>, ask: bool, reply: Reply<KeptStorage>)
+    where
+        Self: Sized;
+    /// Answers `reply` with how many bytes more this device may keep (`host.free-storage`).
+    fn free_storage(core: &mut Core<Self>, reply: Reply<Option<u64>>)
     where
         Self: Sized;
 }
@@ -2036,7 +2041,8 @@ impl<G: Inline> Core<G> {
                 let id = self.ask_file(instance, FileAskKind::Save(file));
                 self.file_replies.insert(id, reply);
             }
-            host::embed::Call::KeepStorage { reply } => G::keep_storage(self, reply),
+            host::embed::Call::KeepStorage { ask, reply } => G::keep_storage(self, ask, reply),
+            host::embed::Call::FreeStorage { reply } => G::free_storage(self, reply),
             host::embed::Call::ReadFile { path, reply } => {
                 match be_wasm_guest_host::shipped_path(&path) {
                     Ok(()) => G::read_file(self, &path, reply),

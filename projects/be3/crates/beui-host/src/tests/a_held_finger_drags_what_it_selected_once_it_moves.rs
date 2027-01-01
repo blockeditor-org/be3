@@ -32,10 +32,9 @@ fn a_held_finger_drags_what_it_selected_once_it_moves() {
     rows.let_go(0);
     rows.tap(3);
     assert_eq!(carry(&mut rows, 3), [0, 3], "all that is selected goes");
-    assert!(
-        rows.selected.with_untracked(Vec::is_empty),
-        "and is let go of where it is dropped"
-    );
+    assert_eq!(rows.selected.get_untracked(), [0, 3], "and stays selected");
+    rows.tap(2);
+    assert_eq!(rows.opened(), [(2, false)], "while a tap opens again");
 
     rows.hold(0);
     rows.let_go(0);

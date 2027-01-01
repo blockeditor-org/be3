@@ -16,11 +16,7 @@ fn a_new_text_box_left_empty_at_close_leaves_nothing() {
     drop(editor);
     store.detach_editors(None);
     assert!(
-        store
-            .content::<CanvasContent>(None)
-            .root()
-            .entities()
-            .is_empty(),
+        Canvas::entities(&store.content::<CanvasContent>(None)).is_empty(),
         "closing the canvas leaves no empty text"
     );
     assert!(store.take_written(None).is_empty(), "nor a step to undo");

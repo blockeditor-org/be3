@@ -24,7 +24,7 @@ fn renaming_a_folder_renames_it_where_its_childrens_inspection_names_it() {
         .host
         .set_blocks(BlockQuery::References(id), vec![inside]);
     fixture.settle();
-    fixture.choose(child, "Inspect");
+    fixture.choose_more(child, "Inspect");
     assert_eq!(
         fixture.test.label("file-tree.inspect.parent"),
         format!("Plans ({id})")
@@ -38,7 +38,7 @@ fn renaming_a_folder_renames_it_where_its_childrens_inspection_names_it() {
         .host
         .set_blocks(BlockQuery::References(MY_FILES), folder(id, child, "Ideas"));
     fixture.settle();
-    fixture.choose(child, "Inspect");
+    fixture.choose_more(child, "Inspect");
     assert_eq!(
         fixture.test.label("file-tree.inspect.parent"),
         format!("Ideas ({id})"),

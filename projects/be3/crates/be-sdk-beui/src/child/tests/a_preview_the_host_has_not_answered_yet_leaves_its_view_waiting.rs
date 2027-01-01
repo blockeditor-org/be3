@@ -1,5 +1,4 @@
 use super::*;
-use be_sdk_api::InteractionMode;
 
 #[test]
 fn a_preview_the_host_has_not_answered_yet_leaves_its_view_waiting() {
@@ -12,12 +11,13 @@ fn a_preview_the_host_has_not_answered_yet_leaves_its_view_waiting() {
         "a preview the host said nothing of yet is waited for, though its default says Hosted"
     );
     assert!(
-        !waits_for_picture(ChildMode::Live, &unheard),
-        "a child running its editor is no picture to wait for"
+        waits_for_picture(ChildMode::Live, &unheard),
+        "in a preview, which alone waits, it is one too"
     );
+    assert!(!waits_for_picture(ChildMode::Hidden, &unheard));
     let pictured = ChildState {
         placed: true,
-        interaction: Some(InteractionMode::Preview),
+        heard: true,
         preview: ChildPreview::Image(be_sdk_api::PreviewImage {
             image: 1,
             width: 2,

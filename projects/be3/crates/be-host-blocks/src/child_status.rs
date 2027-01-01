@@ -2,11 +2,11 @@
 //! that serves the editor words it: be-host's root serving and the stack's instance alike.
 
 use be_sdk_api::{
-    ChildId, ChildPreview, ChildStatus, CreationProgress, DialogAnswer, EditorCapabilities,
-    EditorInstanceId, EditorState, InteractionMode, ResizeMode, ViewId,
+    ChildId, ChildPreview, ChildStatus, CreationProgress, DialogAnswer, EditorInstanceId,
+    EditorState, ViewId,
 };
 use be_sdk_manifest::EditorManifest;
-use be_wasm_stack_api::{Shown, ShownChild, ShownPreview};
+use be_wasm_stack_api::{PictureGiven, Shown, ShownChild, ShownPreview};
 use uuid::Uuid;
 
 use crate::served_app::ServedApp;
@@ -14,17 +14,9 @@ use crate::serving::ServingHost;
 
 /// What the host knows of a child beside what the root says of it.
 pub struct ChildFacts<'a, H: ServingHost + Default> {
-    /// The editor showing it, once open: its manifest, the block it shows (none for a dialog),
-    /// and the `ServedApp` serving it with its id there.
-    pub shown: Option<(
-        &'a EditorManifest,
-        Option<Uuid>,
-        &'a ServedApp<H>,
-        EditorInstanceId,
-    )>,
-    /// Until it is open, the editor that will show it, which says how it is placed (its
-    /// interaction, capabilities and resizing), as the host knows it at once.
-    pub will_show: Option<&'a EditorManifest>,
+    /// The editor showing it, once open: the block it shows (none for a dialog), and the
+    /// `ServedApp` serving it with its id there.
+    pub shown: Option<(Option<Uuid>, &'a ServedApp<H>, EditorInstanceId)>,
     /// How far a creation's block got.
     pub creation: Option<CreationProgress>,
     /// Whether its placer is the session's editor, the shell, which alone places program
@@ -40,9 +32,10 @@ pub struct ChildFacts<'a, H: ServingHost + Default> {
 pub const WINDOW_UNAVAILABLE: &str = "only the desktop shows a program's window";
 
 /// The status of `child`, which `view` places: available once an editor shows it and said its first
-/// word, having its content (`ServedApp::said`), with what its app's manifest says of that editor.
+/// word, having its content (`ServedApp::said`).
 /// A preview is available at once: waiting while its editor opens, then shown in its placer as a
-/// picture, or drawn as its block's label by its placer when its editor draws none. A dialog (a
+/// picture, or drawn as its block's label by its placer when its editor draws none or its block has nothing
+/// to picture. A dialog (a
 /// picker, a rename form, an Export dialog) is available at once too: its placer shows its frame
 /// while its editor opens. One neither available nor in error is still opening.
 pub fn child_status<H: ServingHost + Default>(
@@ -54,11 +47,11 @@ pub fn child_status<H: ServingHost + Default>(
     if let Some(window) = &child.window {
         return window_status(placed_by, child, window, facts.desktop && facts.by_shell);
     }
-    let manifest = facts.shown.map(|(manifest, ..)| manifest);
-    let described = manifest.or(facts.will_show);
     let preview = match child.preview {
         ShownPreview::None => ChildPreview::Hosted,
-        ShownPreview::Label => ChildPreview::Label,
+        // One in error has no picture to wait for.
+        _ if child.error.is_some() => ChildPreview::Label,
+        ShownPreview::Label | ShownPreview::Empty => ChildPreview::Label,
         // Its picture, once offered to its placer (`preview-picture.offered`), says it is an
         // image.
         ShownPreview::View => match child
@@ -74,13 +67,13 @@ pub fn child_status<H: ServingHost + Default>(
         },
     };
     let dialog_shown = matches!(child.shows, Some(Shown::Dialog(_)));
-    let said = (facts.shown).and_then(|(_, _, app, editor)| app.said(editor));
+    let said = (facts.shown).and_then(|(_, app, editor)| app.said(editor));
     let available = said.is_some()
         || (dialog_shown && child.error.is_none())
         || (child.preview != ShownPreview::None && child.error.is_none());
     let error = facts
         .shown
-        .and_then(|(_, block, ..)| block)
+        .and_then(|(block, ..)| block)
         .and_then(be_host_stack::revisions::error)
         .or_else(|| child.error.clone());
     let mut state = said.cloned().unwrap_or_default();
@@ -97,12 +90,6 @@ pub fn child_status<H: ServingHost + Default>(
         // A root that encodes what no editor can read shows the child with no menu.
         frame: be_sdk_api::ops::decode(&child.frame).unwrap_or_default(),
         available,
-        active: available && child.active,
-        taken_back: child.taken_back,
-        interaction: described.map_or(InteractionMode::Preview, |editor| editor.interaction),
-        capabilities: described
-            .map_or_else(EditorCapabilities::default, |editor| editor.capabilities),
-        resize: described.map_or(ResizeMode::None, |editor| editor.resize),
         error,
         reopens: child.reopens,
         creation: facts.creation,
@@ -112,13 +99,9 @@ pub fn child_status<H: ServingHost + Default>(
         answer: match &child.shows {
             Some(Shown::Dialog(shown)) if shown.done => Some(DialogAnswer::Accepted),
             Some(Shown::Dialog(_)) if child.error.is_some() => Some(DialogAnswer::Dismissed),
-            _ => facts
-                .shown
-                .and_then(|(_, _, app, editor)| app.answer(editor)),
+            _ => facts.shown.and_then(|(_, app, editor)| app.answer(editor)),
         },
-        picked: facts
-            .shown
-            .and_then(|(_, _, app, editor)| app.picked(editor)),
+        picked: facts.shown.and_then(|(_, app, editor)| app.picked(editor)),
         title: None,
         icon: None,
         group: None,
@@ -153,11 +136,6 @@ fn window_status(
         card: false,
         frame: Default::default(),
         available,
-        active: available && child.active,
-        taken_back: child.taken_back,
-        interaction: InteractionMode::Preview,
-        capabilities: EditorCapabilities::default(),
-        resize: ResizeMode::None,
         error: (!available).then(|| WINDOW_UNAVAILABLE.to_owned()),
         reopens: false,
         creation: None,
@@ -189,6 +167,9 @@ pub struct OpenedEditor {
     pub editor: Uuid,
     pub block: Option<Uuid>,
     pub view: Option<Uuid>,
+    /// Whether it only draws a picture in its placer's view, as long as it is open: this device
+    /// does not host its block for it, and closing the block leaves it.
+    pub preview: bool,
 }
 
 impl OpenedEditor {
@@ -224,12 +205,15 @@ pub type PlacingView = (u64, u64, u64);
 pub struct Placed {
     pub placers: std::collections::HashMap<(u64, u64), (u64, u64)>,
     pub shown: std::collections::HashMap<PlacingView, Vec<ShownChild>>,
+    /// How often `shown` changed.
+    pub changes: u64,
 }
 
 impl Placed {
     /// The children `view` places now, as the root shows them: answers the view, whose
     /// statuses are to be worded again.
     pub fn show(&mut self, view: PlacingView, children: Vec<ShownChild>) -> PlacingView {
+        self.changes += 1;
         match children.is_empty() {
             true => self.shown.remove(&view),
             false => self.shown.insert(view, children),
@@ -266,29 +250,22 @@ impl Placed {
         Some(be_sdk_api::ChildId(placed.find(shows)?.child))
     }
 
-    /// The blocks shown as previews, each once.
-    pub fn previewed(&self) -> std::collections::BTreeSet<Uuid> {
-        self.shown
-            .values()
-            .flatten()
-            .filter(|child| child.preview == ShownPreview::View)
-            .filter_map(|child| match &child.shows {
-                Some(Shown::Block(shown)) => Some(shown.block),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Whether the editor `opened` only draws a preview: a picture in its placer's view, which
-    /// closing its block elsewhere leaves.
-    pub fn previews(&self, opened: &(u64, u64)) -> bool {
-        self.shown.values().flatten().any(|child| {
-            child.preview != ShownPreview::None
-                && child
-                    .shown_in
-                    .as_ref()
-                    .is_some_and(|shown| (shown.instance, shown.editor) == *opened)
-        })
+    /// The blocks shown as previews, and what the pictures shown of them were given of others.
+    pub fn previews(&self) -> (Vec<Uuid>, Vec<PictureGiven>) {
+        let shown = self.shown.values().flatten();
+        let previews =
+            shown.filter(|child| matches!(child.preview, ShownPreview::View | ShownPreview::Empty));
+        let (mut blocks, mut pictures) = (Vec::new(), Vec::new());
+        for child in previews {
+            if let Some(Shown::Block(shown)) = &child.shows {
+                blocks.push(shown.block);
+            }
+            pictures.extend(child.given.clone());
+        }
+        blocks.sort_unstable();
+        blocks.dedup();
+        pictures.sort_unstable_by_key(|shown| shown.id);
+        (blocks, pictures)
     }
 
     /// The views showing a child whose block's error (`error`, a revision's that cannot be read)

@@ -6,8 +6,9 @@ use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use beui_core::draw::Turn;
+use beui_core::pictured::Pictured;
 use beui_types::geometry::Region;
-use beui_types::{Image, ImageId, Vec2};
+use beui_types::{ImageId, Vec2};
 use beui_vello::vello_common::kurbo::{
     Affine, BezPath, PathEl, Point, Rect, Shape, Stroke, flatten,
 };
@@ -16,7 +17,7 @@ use beui_vello::vello_common::peniko::{BlendMode, Fill};
 use beui_vello::{Canvas, Fade};
 use vello_gpu::{Scene, TextureBindings, TextureId, geometry::RectU16};
 
-use crate::{Rounding, Space};
+use crate::{Rounding, Space, joined};
 
 /// The coverage glyph atlas, the colour glyph atlas, and the first of the images.
 const COVERAGE: TextureId = TextureId(1);
@@ -43,13 +44,15 @@ pub(crate) enum Item {
         /// Where it lies in its atlas, in texels: left, top, width, height.
         region: [u32; 4],
         colored: bool,
+        /// Whether it is the first of its text.
+        starts: bool,
         turn: Turn,
     },
     Image {
         rect: [f32; 4],
         clip: [f32; 4],
         source: [f32; 4],
-        image: Image,
+        image: Pictured,
         /// The level of the image's mip chain it samples.
         level: u32,
         tint: [u8; 4],
@@ -103,13 +106,18 @@ impl Item {
         }
     }
 
-    /// Where it may paint in its space: its bounds, with a pixel to spare but for a plain fill,
-    /// within its clip.
+    /// Where it may paint in its space: its bounds, with a pixel to spare but for a plain fill
+    /// or a punch, within its clip.
     fn reach(&self) -> [f32; 4] {
         let bounds = match self {
             Self::Rect {
                 rect,
                 stroke: 0.0,
+                turn: Turn::NONE,
+                ..
+            }
+            | Self::Punch {
+                rect,
                 turn: Turn::NONE,
                 ..
             } => return crate::overlap(*rect, self.clip()),
@@ -133,7 +141,7 @@ impl Item {
         crate::overlap(bounds, self.clip())
     }
 
-    pub(crate) fn picture(&self) -> Option<(&Image, u32)> {
+    pub(crate) fn picture(&self) -> Option<(&Pictured, u32)> {
         match self {
             Self::Image { image, level, .. } => Some((image, *level)),
             _ => None,
@@ -211,7 +219,8 @@ pub(crate) fn blur(scene: &mut Scene, size: (u32, u32), region: [f32; 4], sigma:
             EdgeMode::Duplicate,
         ))),
     );
-    let mut canvas = Gpu(scene);
+    let mut taken = false;
+    let mut canvas = Gpu(scene, &mut taken);
     beui_vello::image(
         &mut canvas,
         [0.0, 0.0, size.0 as f32, size.1 as f32],
@@ -225,8 +234,8 @@ pub(crate) fn blur(scene: &mut Scene, size: (u32, u32), region: [f32; 4], sigma:
     canvas.0.pop_layer();
 }
 
-/// vello_gpu's scene as the canvas beui's shapes are drawn on.
-pub(crate) struct Gpu<'a>(pub(crate) &'a mut Scene);
+/// vello_gpu's scene as the canvas beui's shapes are drawn on, and whether a layer was.
+pub(crate) struct Gpu<'a>(pub(crate) &'a mut Scene, pub(crate) &'a mut bool);
 
 impl Canvas for Gpu<'_> {
     fn set_transform(&mut self, transform: Affine) {
@@ -268,6 +277,7 @@ impl Canvas for Gpu<'_> {
     fn push_layer(&mut self, blend: Option<BlendMode>, opacity: Option<f32>) {
         #[cfg(test)]
         crate::tests::LAYERS.set(crate::tests::LAYERS.get() + 1);
+        *self.1 = true;
         self.0.push_layer(None, blend, opacity, None, None);
     }
     fn pop_layer(&mut self) {
@@ -275,8 +285,23 @@ impl Canvas for Gpu<'_> {
     }
 }
 
-fn shifted(rect: [f32; 4], [x, y]: [f32; 2]) -> [f32; 4] {
+pub(crate) fn shifted(rect: [f32; 4], [x, y]: [f32; 2]) -> [f32; 4] {
     [rect[0] + x, rect[1] + y, rect[2] + x, rect[3] + y]
+}
+
+/// Where in the document's pixels `item`, placed in `space`, may paint.
+pub(crate) fn reach(space: &Space, item: &Item) -> [f32; 4] {
+    crate::overlap(shifted(item.reach(), space.translation), space.clip)
+}
+
+/// `color`, straight sRGB, at `strength` of its own.
+fn dimmed([red, green, blue, alpha]: [u8; 4], strength: f32) -> [u8; 4] {
+    [
+        red,
+        green,
+        blue,
+        (f32::from(alpha) * strength).round() as u8,
+    ]
 }
 
 /// The target's pixels a punch erases whole, or none for one that needs a layer: rounded, turned,
@@ -343,7 +368,7 @@ fn outline(round: &Rounding) -> BezPath {
 }
 
 /// Whether a punch in `space` erases all of what it covers.
-fn erases(space: &Space) -> bool {
+pub(crate) fn erases(space: &Space) -> bool {
     space.opacity >= 1.0 && space.widths.iter().all(|width| *width <= 0.0)
 }
 
@@ -504,6 +529,7 @@ pub(crate) fn run(
         let ramps: Vec<_> = ramps
             .into_iter()
             .filter_map(|ramp| Some((ramp, within(ramp, drawn).reduce(joined)?)))
+            .filter(|(_, reached)| items.iter().any(|item| reaches(item, shift, *reached)))
             .collect();
         // Over one opaque colour the ramps need no layer: the colour drawn over the items fades
         // them.
@@ -524,6 +550,12 @@ pub(crate) fn run(
             placed(canvas, space, items, shift, textures, between, drawn);
         }
         for (_, ramp) in ramps {
+            let mut held = items.iter().filter(|item| reaches(item, shift, ramp));
+            if let (Some(item), None) = (held.next(), held.next())
+                && ramped(canvas, item, base, space.opacity, fade, (ramp, drawn))
+            {
+                continue;
+            }
             canvas.set_transform(Affine::IDENTITY);
             canvas.push_clip_rect(&beui_vello::rect(ramp));
             if punched {
@@ -548,6 +580,63 @@ pub(crate) fn run(
     for _ in &rounds {
         canvas.pop_clip();
     }
+}
+
+fn reaches(item: &Item, shift: [f32; 2], area: [f32; 4]) -> bool {
+    crate::overlaps(shifted(item.reach(), shift), area)
+}
+
+/// Draws `item`, all that a ramp of `fade` holds, faded by it: a fill whose colour ramps needs no
+/// layer. Whether it is one, and one edge alone ramps there.
+fn ramped(
+    canvas: &mut Gpu<'_>,
+    item: &Item,
+    base: Affine,
+    strength: f32,
+    fade: Fade,
+    (ramp, drawn): ([f32; 4], &[[f32; 4]]),
+) -> bool {
+    let (path, rule, color, placed) = match item {
+        Item::Rect {
+            rect,
+            color,
+            radii,
+            stroke: 0.0,
+            turn,
+            ..
+        } => (
+            Rc::new(beui_vello::rounded_path(beui_vello::rect(*rect), *radii)),
+            Fill::NonZero,
+            *color,
+            turned(base, *turn),
+        ),
+        Item::Path {
+            path,
+            style: Painted::Fill(rule),
+            transform,
+            color,
+            ..
+        } => (Rc::clone(path), *rule, *color, base * *transform),
+        _ => return false,
+    };
+    let Some(paint) = beui_vello::faded_paint(fade, ramp, dimmed(color, strength)) else {
+        return false;
+    };
+    let mut path = Rc::unwrap_or_clone(path);
+    path.apply_affine(placed);
+    let [x, y] = [base.translation().x as f32, base.translation().y as f32];
+    let clip = crate::overlap(ramp, shifted(item.clip(), [x, y]));
+    for part in within(clip, drawn) {
+        canvas.set_transform(Affine::IDENTITY);
+        canvas.push_clip_rect(&beui_vello::rect(part));
+        canvas.set_tint(None);
+        canvas.set_paint(paint.clone());
+        canvas.set_paint_transform(Affine::IDENTITY);
+        canvas.set_fill_rule(rule);
+        canvas.fill_path(&path);
+        canvas.pop_clip();
+    }
+    true
 }
 
 /// Fills `pixels` of the target, but for `holes`, with `color`, straight sRGB.
@@ -710,14 +799,6 @@ fn within(area: [f32; 4], parts: &[[f32; 4]]) -> impl Iterator<Item = [f32; 4]> 
         .filter(|[left, top, right, bottom]| left < right && top < bottom)
 }
 
-/// The rect around two.
-fn joined(one: [f32; 4], other: [f32; 4]) -> [f32; 4] {
-    std::array::from_fn(|edge| match edge < 2 {
-        true => one[edge].min(other[edge]),
-        false => one[edge].max(other[edge]),
-    })
-}
-
 /// Draws what `bound` holds of `items`, shifted by `shift`, in each rect of `drawn`.
 fn placed(
     canvas: &mut Gpu<'_>,
@@ -785,7 +866,13 @@ fn placed_in(
                     }
                 }
                 if let Item::Path { color, .. } = item {
-                    beui_vello::filled_path(canvas, &path, Fill::NonZero, *color, base);
+                    beui_vello::filled_path(
+                        canvas,
+                        &path,
+                        Fill::NonZero,
+                        dimmed(*color, space.opacity),
+                        base,
+                    );
                 }
             }
         }
@@ -827,6 +914,7 @@ fn seamed_together(first: &Item, next: &Item) -> bool {
     }
 }
 
+/// Draws `item` at `strength` of its own.
 fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures: &Textures) {
     match item {
         Item::Rect {
@@ -836,7 +924,14 @@ fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures
             stroke,
             turn,
             ..
-        } => beui_vello::filled_rect(canvas, *rect, *radii, *stroke, *color, turned(base, *turn)),
+        } => beui_vello::filled_rect(
+            canvas,
+            *rect,
+            *radii,
+            *stroke,
+            dimmed(*color, strength),
+            turned(base, *turn),
+        ),
         Item::Glyph {
             rect,
             color,
@@ -861,7 +956,7 @@ fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures
                 ImageSource::external_texture(id, TextureRegion::Rect(region), true),
                 [*width as f32, *height as f32],
                 *colored,
-                *color,
+                dimmed(*color, strength),
                 turned(base, *turn),
             );
         }
@@ -905,7 +1000,7 @@ fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures
                 *rect,
                 ImageSource::external_texture(*id, region, true),
                 size,
-                *tint,
+                dimmed(*tint, strength),
                 *radius,
                 *smooth,
                 turned(base, *turn),
@@ -916,7 +1011,7 @@ fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures
             width,
             color,
             ..
-        } => beui_vello::segment(canvas, *segment, *width, *color, base),
+        } => beui_vello::segment(canvas, *segment, *width, dimmed(*color, strength), base),
         Item::Punch {
             rect, radius, turn, ..
         } => beui_vello::punch(canvas, *rect, *radius, strength, turned(base, *turn)),
@@ -927,12 +1022,20 @@ fn draw(canvas: &mut Gpu<'_>, item: &Item, base: Affine, strength: f32, textures
             color,
             ..
         } => match style {
-            Painted::Fill(rule) => {
-                beui_vello::filled_path(canvas, path, *rule, *color, base * *transform)
-            }
-            Painted::Stroke(stroke) => {
-                beui_vello::stroked_path(canvas, path, stroke.clone(), *color, base * *transform)
-            }
+            Painted::Fill(rule) => beui_vello::filled_path(
+                canvas,
+                path,
+                *rule,
+                dimmed(*color, strength),
+                base * *transform,
+            ),
+            Painted::Stroke(stroke) => beui_vello::stroked_path(
+                canvas,
+                path,
+                stroke.clone(),
+                dimmed(*color, strength),
+                base * *transform,
+            ),
         },
     }
 }

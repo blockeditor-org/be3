@@ -1,5 +1,4 @@
 use be_sdk_beui::Editor;
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::be_block_content::ObjectId;
 use be_sdk_beui::beui::Key;
 use be_sdk_beui::testing::Host;
@@ -11,7 +10,6 @@ use uuid::Uuid;
 
 use crate::root::PresentationRoot;
 
-mod a_card_shows_only_the_stage;
 mod a_carried_slide_parts_the_filmstrip_and_settles_where_it_is_dropped;
 mod a_finger_drags_a_slide_across_the_filmstrip_and_scrolls_along_it;
 mod a_new_deck_says_it_has_no_slides_yet;

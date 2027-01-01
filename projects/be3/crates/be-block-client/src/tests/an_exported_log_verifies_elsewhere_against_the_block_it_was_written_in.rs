@@ -155,7 +155,7 @@ async fn an_exported_log_verifies_elsewhere_against_the_block_it_was_written_in(
     // Replayed into the log after an entry of the block's own, an exported entry lands past
     // the place its importer signed: no one's.
     let key = elsewhere.sealing_key(new).await.unwrap();
-    let entry = elsewhere.imported_entry(new, key, (0, 3), &saved.log[0]);
+    let entry = elsewhere.imported_entry(new, key, (1, 3), &saved.log[0]);
     elsewhere.kept_refs().push(entry.unwrap()).unwrap();
     elsewhere.drain(|_| false).await.unwrap();
     let after = elsewhere.read_log(new, 4, 10).await.unwrap();

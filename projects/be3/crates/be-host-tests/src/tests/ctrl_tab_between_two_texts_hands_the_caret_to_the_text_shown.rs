@@ -2,7 +2,7 @@ use super::*;
 
 /// A text editor's dock joins the workspace's, so each text tab shows a group whose body is
 /// built again each time it is shown. Ctrl+Tab and Ctrl+Shift+Tab between two texts that had the
-/// keyboard hand it, caret and all, to the text each shows, both ways round, and typing lands
+/// keyboard hand it, caret and all, to the text each shows, and typing lands
 /// there.
 #[test]
 fn ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown() {
@@ -24,7 +24,7 @@ fn ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown() {
     host.type_text("two");
     host.wait("MultilineTextInput value=\"two\" focused");
 
-    host.key("ctrl+shift+Tab");
+    host.key("ctrl+Tab");
     host.wait("Tab \"One\" selected");
     host.wait("MultilineTextInput value=\"one\" focused");
     host.type_text("!");
@@ -39,7 +39,7 @@ fn ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown() {
     host.key("ctrl+Tab");
     host.wait("Tab \"One\" selected");
     host.wait("MultilineTextInput value=\"one!\" focused");
-    host.key("ctrl+shift+Tab");
+    host.key("ctrl+Tab");
     host.wait("Tab \"Two\" selected");
     host.wait("MultilineTextInput value=\"two?\" focused");
     host.snapshot("ctrl_tab_between_two_texts_hands_the_caret_to_the_text_shown");

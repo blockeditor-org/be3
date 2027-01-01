@@ -5,6 +5,7 @@ use super::{
     Core, CursorPosition, MarkValue, Position, TextMark, UDDirection, UndoClassification,
     resolve_selection,
 };
+use crate::LineRange;
 use crate::document::{DocumentEdit, DocumentRead, DocumentView};
 use crate::rich::{
     Change, Expand, Formats, MarkSet, Name, Scope, VOID, Value, line_end, line_start,
@@ -252,18 +253,93 @@ fn keep_block(edit: &mut dyn DocumentEdit, last: usize, kept: &MarkSet) {
     else {
         return;
     };
-    let mut keys: Vec<Name> = kept
-        .iter()
-        .chain(now.iter())
-        .map(|(key, _)| key.clone())
-        .collect();
+    for (key, value) in differing(kept, &now) {
+        edit.format(last..last, &block(&key, value));
+    }
+}
+
+/// What must be set where `now` is for it to be `wanted`.
+fn differing(wanted: &MarkSet, now: &MarkSet) -> Vec<(Name, Option<Value>)> {
+    let keys = wanted.iter().chain(now.iter()).map(|(key, _)| key.clone());
+    let mut keys: Vec<Name> = keys.collect();
     keys.sort();
     keys.dedup();
-    for key in keys {
-        let wanted = kept.get(key.as_str());
-        if now.get(key.as_str()) != wanted {
-            edit.format(last..last, &block(&key, wanted.cloned()));
+    keys.into_iter()
+        .map(|key| (wanted.get(key.as_str()).cloned(), key))
+        .filter(|(value, key)| now.get(key.as_str()) != value.as_ref())
+        .map(|(value, key)| (key, value))
+        .collect()
+}
+
+/// The formats of a line, which it keeps as it is carried: a format covers a stretch of the
+/// text, so a line carried out of one would lose it, and one carried into it gain it.
+pub(super) struct Worn {
+    len: usize,
+    block: MarkSet,
+    runs: Vec<(Range<usize>, MarkSet)>,
+}
+
+impl Worn {
+    pub(super) fn of(formats: &Formats, line: LineRange) -> Self {
+        let within = |run: Range<usize>| run.start - line.start..run.end - line.start;
+        let runs = formats.marks_in(line.start..line.end);
+        Self {
+            len: line.end - line.start,
+            block: formats
+                .block_at(line.start)
+                .map(|held| held.props.clone())
+                .unwrap_or_default(),
+            runs: runs
+                .map(|(run, marks)| (within(run), marks.clone()))
+                .collect(),
         }
+    }
+
+    /// Makes it an item `by` levels deeper in its list.
+    pub(super) fn deepen(&mut self, schema: &dyn Schema, by: isize) {
+        if let Some(block) = deepened(schema, &self.block, by) {
+            self.block = block;
+        }
+    }
+}
+
+/// A line's `block` once it is an item `by` levels deeper in its list, if it can go that far. What
+/// is no item stays as it is.
+pub(super) fn deepened(schema: &dyn Schema, block: &MarkSet, by: isize) -> Option<MarkSet> {
+    let mut block = block.clone();
+    for _ in 0..by.unsigned_abs() {
+        let Some((key, value)) = schema.indent(&block, by < 0) else {
+            break;
+        };
+        if block.get(key.as_str()) == value.as_ref() {
+            return None;
+        }
+        block = block.with(&key, value);
+    }
+    Some(block)
+}
+
+/// Gives the lines from `start` on the formats they are to have.
+pub(super) fn wear(edit: &mut dyn DocumentEdit, schema: &dyn Schema, start: usize, worn: &[Worn]) {
+    let Some(formats) = edit.document().formats() else {
+        return;
+    };
+    let mut at = start;
+    for line in worn {
+        if let Some(now) = formats.block_at(at) {
+            for (key, value) in differing(&line.block, &now.props) {
+                edit.format(at..at, &block(&key, value));
+            }
+        }
+        for (run, wanted) in &line.runs {
+            for (range, now) in formats.marks_in(at + run.start..at + run.end) {
+                for (key, value) in differing(wanted, now) {
+                    let expand = schema.expand(key.as_str());
+                    edit.format(range.clone(), &inline(&key, expand, value));
+                }
+            }
+        }
+        at += line.len + 1;
     }
 }
 
@@ -686,6 +762,11 @@ impl Core {
     }
 
     pub(super) fn indent_blocks(&mut self, outdent: bool) -> bool {
+        let read = self.document.read();
+        if read.is_none_or(|read| read.formats().is_none()) {
+            return false;
+        }
+        let whole = self.touched_whole();
         let Some(read) = self.document.read() else {
             return false;
         };
@@ -694,26 +775,34 @@ impl Core {
         };
         let document = DocumentView::new(&*read);
         let schema = self.schema();
-        let changes: Vec<(Position, Name, Option<Value>)> = self
-            .cursor_positions
-            .iter()
-            .flat_map(|cursor| {
-                let range = resolve_selection(&document, cursor.pos);
-                formats
-                    .blocks
-                    .iter()
-                    .filter(move |block| block.end >= range.left && block.start <= range.right)
-                    .collect::<Vec<_>>()
-            })
-            .filter_map(|held| {
-                let (key, value) = schema.indent(&held.props, outdent)?;
-                Some((Position::at(&document, held.start), key, value))
-            })
-            .collect();
+        let by = if outdent { -1 } else { 1 };
+        let mut listed = false;
+        let mut changes: Vec<(Position, Name, Option<Value>)> = Vec::new();
+        for lines in whole {
+            let blocks = formats.blocks.get(lines).unwrap_or_default();
+            listed |= blocks
+                .iter()
+                .any(|held| schema.indent(&held.props, outdent).is_some());
+            let deeper = blocks
+                .iter()
+                .map(|held| deepened(&*schema, &held.props, by));
+            // All of an item goes, or none.
+            let Some(deeper) = deeper.collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            for (held, deeper) in blocks.iter().zip(&deeper) {
+                let at = Position::at(&document, held.start);
+                let changed = differing(deeper, &held.props).into_iter();
+                changes.extend(changed.map(|(key, value)| (at, key, value)));
+            }
+        }
         drop(document);
         drop(read);
-        if changes.is_empty() {
+        if !listed {
             return false;
+        }
+        if changes.is_empty() {
+            return true;
         }
         self.edit_rich(&mut |edit, _| {
             for (at, key, value) in &changes {

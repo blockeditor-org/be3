@@ -1,11 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use be_block_client::{BlockRead, ClientError, NewContent, Peer, Saved, Write};
 use be_block_commit::CommitId;
-use be_block_content::{
-    BlockContent, BlockMetadata, ChildChange, LiveEdit, ObjectId, be_block_model::BlockRef,
-};
+use be_block_content::{BlockContent, BlockMetadata, ChildChange, LiveEdit, ObjectId};
 use be_block_graph::BlockParent;
 use be_block_protocol::{BlockSummary, Listing};
 use be_block_store::ObjectStore;
@@ -17,8 +15,8 @@ use be_type_database::database::{
     inverses, short_id,
 };
 use be_type_database::database_schema::{
-    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType, DatabaseSchema,
-    DatabaseSchemaContent, FieldDefault,
+    ChoiceColor, ChoiceIcon, DatabaseEnumOption, DatabaseField, DatabaseFieldType, EnumOption,
+    FieldDefault, HoldsFields, SchemaField, defaults,
 };
 use be_type_database::database_view::{DatabaseView, DatabaseViewContent, DatabaseViewKind};
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
@@ -210,8 +208,8 @@ struct Labels {
 }
 
 impl Labels {
-    fn add_aliases(&mut self, database: Uuid, rows: &Database, schema: &DatabaseSchema) {
-        let texts: Vec<Uuid> = schema
+    fn add_aliases(&mut self, database: Uuid, rows: &Database) {
+        let texts: Vec<Uuid> = rows
             .fields()
             .into_iter()
             .filter(|field| field.field_type == DatabaseFieldType::String)
@@ -238,17 +236,22 @@ enum Writable {
     Inverse(Inverse),
 }
 
+fn field_named(fields: &[DatabaseField], name: &str) -> Option<DatabaseField> {
+    let mut fields = fields.iter();
+    let named = |field: &&DatabaseField| field.name.trim().eq_ignore_ascii_case(name.trim());
+    fields.find(named).cloned()
+}
+
 struct Loaded {
     id: Uuid,
     name: String,
     database: Database,
-    schema: DatabaseSchema,
     inverses: Vec<Inverse>,
 }
 
 impl Loaded {
     fn fields(&self) -> Vec<DatabaseField> {
-        self.schema.fields()
+        self.database.fields()
     }
 
     fn shown_fields(&self) -> Vec<DatabaseField> {
@@ -258,7 +261,7 @@ impl Loaded {
     }
 
     fn title_field(&self) -> Option<Uuid> {
-        self.schema.title_field()
+        self.database.title_field()
     }
 
     fn row(&self, row: ObjectId) -> Option<DatabaseRow> {
@@ -280,7 +283,7 @@ impl Loaded {
         {
             return Ok(Writable::Own(field));
         }
-        if let Some(field) = self.schema.field_named(name) {
+        if let Some(field) = field_named(&self.fields(), name) {
             return Ok(Writable::Own(field));
         }
         if let Some(inverse) = self
@@ -363,11 +366,7 @@ impl<S: ObjectStore> Tracker<S> {
         bytes: &[u8],
         expected: Option<CommitId>,
     ) -> Result<bool, String> {
-        let description = self
-            .types()
-            .await
-            .describe(content_type, bytes, self.peer.organization())
-            .await?;
+        let description = self.types().await.describe(content_type, bytes).await?;
         match self
             .peer
             .write(
@@ -405,7 +404,6 @@ impl<S: ObjectStore> Tracker<S> {
         content_type: Uuid,
         make: impl AsyncFnMut(Option<Vec<u8>>) -> Result<Option<Vec<u8>>, String>,
     ) -> Result<Option<Vec<u8>>, String> {
-        let organization = self.peer.organization();
         // Kept outside the futures `update` asks for, which borrow nothing of its closure.
         let make = Mutex::new(make);
         let written = std::sync::Mutex::new(None);
@@ -423,11 +421,7 @@ impl<S: ObjectStore> Tracker<S> {
                     if Some(&changed) == current.as_ref() {
                         return Ok(None);
                     }
-                    let description = self
-                        .types()
-                        .await
-                        .describe(content_type, &changed, organization)
-                        .await?;
+                    let description = self.types().await.describe(content_type, &changed).await?;
                     *written.lock().unwrap() = Some(changed.clone());
                     Ok::<_, Failed>(Some(NewContent {
                         parts: changed.into(),
@@ -545,8 +539,7 @@ impl<S: ObjectStore> Tracker<S> {
 
     /// A block by full id, by the id's last eight hex digits (UUIDv7's random
     /// end) or by name, searched a level at a time from the top; the shallowest
-    /// level with a match decides. A view and its database share a name, and
-    /// the name means the database.
+    /// level with a match decides.
     pub async fn find(&self, text: &str, accept: impl Fn(&Entry) -> bool) -> Result<Entry, String> {
         let wanted = text.trim();
         if let Ok(id) = Uuid::parse_str(wanted.rsplit('/').next().unwrap_or(wanted)) {
@@ -555,16 +548,6 @@ impl<S: ObjectStore> Tracker<S> {
         let mut level = self.top().await?;
         while !level.is_empty() {
             match find_in(&level, wanted, &accept) {
-                Found::One(entry)
-                    if entry.block_type == DatabaseViewContent::CONTENT_TYPE
-                        && entry.label().eq_ignore_ascii_case(wanted) =>
-                {
-                    let inside = self.children(entry.id).await?.into_iter().find(|child| {
-                        child.block_type == DatabaseContent::CONTENT_TYPE
-                            && child.label() == entry.label()
-                    });
-                    return Ok(inside.unwrap_or_else(|| entry.clone()));
-                }
                 Found::One(entry) => return Ok(entry.clone()),
                 Found::Ambiguous(error) => return Err(error),
                 Found::None => {}
@@ -597,119 +580,143 @@ impl<S: ObjectStore> Tracker<S> {
         }
     }
 
-    pub async fn outermost(&self, entry: &Entry) -> Result<Entry, String> {
-        if entry.block_type != DatabaseContent::CONTENT_TYPE {
-            return Ok(entry.clone());
-        }
-        let shell = match entry.parent.block() {
-            Some(parent) => self.entry(parent).await.ok(),
-            None => None,
-        };
-        Ok(shell
-            .filter(|parent| parent.block_type == DatabaseViewContent::CONTENT_TYPE)
-            .unwrap_or_else(|| entry.clone()))
-    }
-
     pub async fn place(&self, parent: BlockParent, child: Uuid) -> Result<(), String> {
-        self.relist(parent, ChildChange::Add(child)).await
-    }
-
-    async fn relist(&self, parent: BlockParent, change: ChildChange) -> Result<(), String> {
         let BlockParent::Block(parent) = parent else {
             return Ok(());
         };
-        let refused = || format!("{parent} cannot list blocks; do this in the app");
-        let content_type = self
-            .peer
-            .summary(parent)
-            .await
-            .map_err(explain)?
-            .content_type;
-        if be_block_type_host::plain_of(content_type) != be_block_type_host::Plain::Directory {
-            return Err(refused());
-        }
-        let mut listed = true;
+        let summary = self.peer.summary(parent).await.map_err(explain)?;
+        let content_type = summary.content_type;
         self.edit(parent, content_type, async |current| {
-            let changed = self
-                .types()
-                .await
-                .apply(content_type, current, CLIENT, Edit::Child(change))
-                .await?;
-            listed = changed.is_some();
-            Ok(changed)
+            let add = Edit::Child(ChildChange::Add(child));
+            let mut types = self.types().await;
+            let listed = types.apply(content_type, current, CLIENT, add).await?;
+            listed
+                .map(Some)
+                .ok_or_else(|| format!("{parent} cannot list blocks; do this in the app"))
         })
         .await?;
-        match listed {
-            true => Ok(()),
-            false => Err(refused()),
-        }
-    }
-
-    /// Refuses to move or delete a row's page apart from its row, which would leave the row
-    /// naming a page that is not beside it.
-    async fn refuse_row_page(&self, entry: &Entry) -> Result<(), String> {
-        let Some(parent) = entry.parent.block() else {
-            return Ok(());
-        };
-        let in_database = self
-            .entry(parent)
-            .await
-            .is_ok_and(|parent| parent.block_type == DatabaseContent::CONTENT_TYPE);
-        if in_database && self.row_pages(parent).await?.contains(&entry.id) {
-            return Err("a row's page goes with its row: `be ROW delete`".to_owned());
-        }
         Ok(())
     }
 
+    /// What `holder` holds once its type let go of `child`, or none where it names it nowhere.
+    async fn without(
+        &self,
+        holder: &Entry,
+        held: Option<Vec<u8>>,
+        child: &Entry,
+    ) -> Result<Option<Vec<u8>>, String> {
+        let Some(held) = held else {
+            return Ok(None);
+        };
+        let content_type = holder.block_type;
+        let mut types = self.types().await;
+        let before = types.describe(content_type, &held).await?;
+        if !before.references.contains(&child.id) {
+            return Ok(None);
+        }
+        let delete = Edit::Child(ChildChange::Delete(child.id));
+        let without = types
+            .apply(content_type, Some(held), CLIENT, delete)
+            .await?;
+        if let Some(without) = without {
+            let after = types.describe(content_type, &without).await?;
+            if !after.references.contains(&child.id) {
+                return Ok(Some(without));
+            }
+        }
+        Err(format!(
+            "{} ({}) names {} and does not let go of it; take it out there in the app",
+            holder.label(),
+            holder.short,
+            child.label()
+        ))
+    }
+
+    /// The block `child` is in, which has to let go of it before it goes elsewhere.
+    async fn holder(
+        &self,
+        child: &Entry,
+        parent: Option<BlockParent>,
+    ) -> Result<Option<Entry>, String> {
+        let Some(parent) = parent.and_then(BlockParent::block) else {
+            return Ok(None);
+        };
+        match self.entry(parent).await {
+            Ok(holder) if holder.access.can_edit() => Ok(Some(holder)),
+            _ => Err(format!(
+                "{} is in a block this account may not change",
+                child.label()
+            )),
+        }
+    }
+
+    /// Has `holder` let go of `child`, and answers whether it named it.
+    async fn let_go(&self, holder: &Entry, child: &Entry) -> Result<bool, String> {
+        let mut named = false;
+        self.edit(holder.id, holder.block_type, async |held| {
+            let without = self.without(holder, held, child).await?;
+            named = without.is_some();
+            Ok(without)
+        })
+        .await?;
+        Ok(named)
+    }
+
     pub async fn move_block(&self, entry: &Entry, to: &Entry) -> Result<String, String> {
-        self.refuse_row_page(entry).await?;
-        let moved = &self.outermost(entry).await?;
-        let from = self.peer.summary(moved.id).await.map_err(explain)?.parent;
+        let from = self.peer.summary(entry.id).await.map_err(explain)?.parent;
         let into = BlockParent::Block(to.id);
         if from == Some(into) {
-            return Ok(format!("{} is already in {}", moved.label(), to.label()));
+            return Ok(format!("{} is already in {}", entry.label(), to.label()));
         }
-        if self.lies_below(Some(moved.id), to.id).await || moved.id == to.id {
-            return Err(format!("{} cannot move into itself", moved.label()));
+        if self.lies_below(Some(entry.id), to.id).await || entry.id == to.id {
+            return Err(format!("{} cannot move into itself", entry.label()));
         }
-        self.place(into, moved.id).await?;
+        let holder = self.holder(entry, from).await?;
+        if let Some(holder) = &holder {
+            // Refused before anything changed.
+            let held = self.read_bytes(holder.id).await?;
+            self.without(holder, held, entry).await?;
+        }
+        self.place(into, entry.id).await?;
         self.peer
-            .set_parent(moved.id, into)
+            .set_parent(entry.id, into)
             .await
             .map_err(explain)?;
-        if let Some(from @ BlockParent::Block(_)) = from {
-            self.relist(from, ChildChange::Delete(moved.id)).await?;
+        if let Some(holder) = &holder {
+            self.let_go(holder, entry).await?;
         }
         self.invalidate().await;
         Ok(format!(
             "moved {} ({}) into {} ({})",
-            moved.label(),
-            moved.short,
+            entry.label(),
+            entry.short,
             to.label(),
             to.short
         ))
     }
 
     pub async fn delete_block(&self, entry: &Entry) -> Result<String, String> {
-        self.refuse_row_page(entry).await?;
-        let deleted = &self.outermost(entry).await?;
-        match self.peer.summary(deleted.id).await.map_err(explain)?.parent {
-            Some(BlockParent::Block(parent)) => {
-                self.relist(BlockParent::Block(parent), ChildChange::Delete(deleted.id))
-                    .await?;
-            }
-            _ => self
-                .peer
-                .set_parent(deleted.id, BlockParent::Detached)
+        if entry.deleted {
+            return Ok(format!("{} is already deleted", entry.label()));
+        }
+        let parent = self.peer.summary(entry.id).await.map_err(explain)?.parent;
+        let let_go = match self.holder(entry, parent).await? {
+            Some(holder) => self.let_go(&holder, entry).await?,
+            None => false,
+        };
+        // What its parent named and names no more is deleted from there.
+        if !let_go {
+            self.peer
+                .set_parent(entry.id, BlockParent::Detached)
                 .await
-                .map_err(explain)?,
+                .map_err(explain)?;
         }
         let queued = !self.peer.is_attached();
         self.invalidate().await;
         Ok(format!(
             "deleted {} ({}) and everything inside it{}; the app lists it under Recently Deleted",
-            deleted.label(),
-            deleted.short,
+            entry.label(),
+            entry.short,
             if queued {
                 " (queued until reconnected)"
             } else {
@@ -771,21 +778,9 @@ impl<S: ObjectStore> Tracker<S> {
         }
     }
 
-    async fn load_plain(&self, id: Uuid) -> Result<(Database, DatabaseSchema), String> {
-        let database = self
-            .read::<DatabaseContent>(id)
-            .await?
-            .map(|content| content.root())
-            .unwrap_or_default();
-        let schema = match database.schema {
-            Some(BlockRef(schema)) => self
-                .read::<DatabaseSchemaContent>(schema)
-                .await?
-                .map(|content| content.root())
-                .unwrap_or_default(),
-            None => DatabaseSchema::default(),
-        };
-        Ok((database, schema))
+    async fn table(&self, id: Uuid) -> Result<Database, String> {
+        let content = self.read::<DatabaseContent>(id).await?;
+        Ok(content.unwrap_or_default().root())
     }
 
     async fn load(&self, id: Uuid) -> Result<Loaded, String> {
@@ -793,38 +788,27 @@ impl<S: ObjectStore> Tracker<S> {
             .entry(id)
             .await
             .map_or_else(|_| "Database".to_owned(), |entry| entry.label());
-        let (database, schema) = self.load_plain(id).await?;
-        let mut sources: Vec<Uuid> = self
-            .peer
-            .list(Listing::Backrefs(id))
-            .await
+        let database = self.table(id).await?;
+        let linking = self.peer.list(Listing::Backrefs(id)).await;
+        let sources = linking
             .map_err(explain)?
             .into_iter()
-            .filter(|summary| summary.content_type == DatabaseSchemaContent::CONTENT_TYPE)
-            .filter_map(|summary| summary.parent.and_then(BlockParent::block))
-            .collect();
-        sources.sort();
-        sources.dedup();
+            .filter(|summary| summary.content_type == DatabaseContent::CONTENT_TYPE)
+            .map(|summary| summary.id);
+        // It may link its own rows to one another.
+        let sources: BTreeSet<Uuid> = sources.chain([id]).collect();
         let mut found = Vec::new();
         for source in sources {
-            let held;
-            let (source_database, source_schema) = match source == id {
-                true => (&database, &schema),
-                false => {
-                    held = match self.load_plain(source).await {
-                        Ok(held) => held,
-                        Err(_) => continue,
-                    };
-                    (&held.0, &held.1)
-                }
-            };
-            found.extend(inverses(id, source, source_database, source_schema));
+            if source == id {
+                found.extend(inverses(id, source, &database));
+            } else if let Ok(held) = self.table(source).await {
+                found.extend(inverses(id, source, &held));
+            }
         }
         Ok(Loaded {
             id,
             name,
             database,
-            schema,
             inverses: found,
         })
     }
@@ -840,15 +824,15 @@ impl<S: ObjectStore> Tracker<S> {
         targets.sort();
         targets.dedup();
         for target in targets {
-            let (database, schema) = match target == loaded.id {
-                true => (loaded.database.clone(), loaded.schema.clone()),
-                false => match self.load_plain(target).await {
+            let database = match target == loaded.id {
+                true => loaded.database.clone(),
+                false => match self.table(target).await {
                     Ok(held) => held,
                     Err(_) => continue,
                 },
             };
-            labels.add_aliases(target, &database, &schema);
-            let title = schema.title_field();
+            labels.add_aliases(target, &database);
+            let title = database.title_field();
             for row in database.rows.iter() {
                 labels.shown.rows.insert(
                     RowRef {
@@ -982,7 +966,7 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(view)
     }
 
-    pub async fn schema(&self, database: Uuid) -> Result<Vec<String>, String> {
+    pub async fn fields(&self, database: Uuid) -> Result<Vec<String>, String> {
         let loaded = self.load(database).await?;
         let title = loaded.title_field();
         let linked = loaded
@@ -1040,11 +1024,11 @@ impl<S: ObjectStore> Tracker<S> {
         }
         for inverse in &loaded.inverses {
             let source = self
-                .load_plain(inverse.source)
+                .table(inverse.source)
                 .await
                 .ok()
-                .and_then(|(_, schema)| {
-                    schema
+                .and_then(|table| {
+                    table
                         .fields()
                         .into_iter()
                         .find(|field| field.id == inverse.field)
@@ -1065,55 +1049,32 @@ impl<S: ObjectStore> Tracker<S> {
         name: &str,
         prefix: &str,
         parent: BlockParent,
-    ) -> Result<(Uuid, Uuid), String> {
+    ) -> Result<Uuid, String> {
         let prefix = prefix.trim().to_ascii_uppercase();
-        let (view, database, schema) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
-        let named = BlockMetadata::named(name);
-        self.peer
-            .create_block(
-                view,
-                DatabaseViewContent::CONTENT_TYPE,
-                parent,
-                &named,
-                false,
-            )
-            .await
-            .map_err(explain)?;
-        let mut shown = DatabaseView::of(database);
-        shown.kind = DatabaseViewKind::List;
-        self.save(view, &DatabaseViewContent::new(&shown)).await?;
-        self.place(parent, view).await?;
+        let database = Uuid::now_v7();
         let mut held = BlockMetadata::named(name);
         held.insert(&be_block_content::ROW_PREFIX, &prefix);
         self.peer
             .create_block(
                 database,
                 DatabaseContent::CONTENT_TYPE,
-                BlockParent::Block(view),
+                parent,
                 &held,
                 false,
             )
             .await
             .map_err(explain)?;
-        self.peer
-            .create_block(
-                schema,
-                DatabaseSchemaContent::CONTENT_TYPE,
-                BlockParent::Block(database),
-                &BlockMetadata::default(),
-                false,
-            )
-            .await
-            .map_err(explain)?;
-        let mut columns = DatabaseSchemaContent::default();
-        columns.apply(&DatabaseSchema::add_field("Title", DatabaseFieldType::String).1);
-        self.save(schema, &columns).await?;
-        let mut content = DatabaseContent::new(&Database::with_schema(schema));
+        let mut content = DatabaseContent::new(&Database::viewed(DatabaseView {
+            kind: DatabaseViewKind::List,
+            ..DatabaseView::default()
+        }));
+        content.apply(&Database::add_field("Title", DatabaseFieldType::String).1);
         content.apply(&Database::set_prefix(prefix.clone()));
         self.save(database, &content).await?;
+        self.place(parent, database).await?;
         self.register(database, &prefix).await?;
         self.invalidate().await;
-        Ok((view, database))
+        Ok(database)
     }
 
     pub async fn add_column(
@@ -1130,11 +1091,6 @@ impl<S: ObjectStore> Tracker<S> {
                 loaded.name
             ));
         }
-        let schema = loaded
-            .database
-            .schema
-            .map(Uuid::from)
-            .ok_or_else(|| format!("{} has no schema", loaded.name))?;
         let field_type = match kind.trim().to_ascii_lowercase().as_str() {
             "text" | "string" => DatabaseFieldType::String,
             "number" => DatabaseFieldType::Number,
@@ -1151,10 +1107,10 @@ impl<S: ObjectStore> Tracker<S> {
                 ));
             }
         };
-        let (id, add) = DatabaseSchema::add_field(name.trim(), field_type);
+        let (id, add) = Database::add_field(name.trim(), field_type);
         let mut edits = vec![add];
         for option in &column.options {
-            edits.push(DatabaseSchema::add_enum_option(id, option.trim()).1);
+            edits.push(SchemaField::add_option(id, option.trim()).1);
         }
         if field_type == DatabaseFieldType::Relation {
             let target = match &column.links {
@@ -1163,11 +1119,11 @@ impl<S: ObjectStore> Tracker<S> {
                     return Err("a relation column needs --links DATABASE".to_owned());
                 }
             };
-            edits.push(DatabaseSchema::set_links_to(id, Some(target)));
-            edits.push(DatabaseSchema::set_multiple(id, column.multiple));
-            edits.push(DatabaseSchema::set_inverse(id, column.inverse.trim()));
+            edits.push(SchemaField::set_links_to(id, Some(target)));
+            edits.push(SchemaField::set_multiple(id, column.multiple));
+            edits.push(SchemaField::set_inverse(id, column.inverse.trim()));
         }
-        self.change::<DatabaseSchemaContent>(schema, |_| Ok(edits.clone()))
+        self.change::<DatabaseContent>(database, |_| Ok(edits.clone()))
             .await?;
         self.invalidate().await;
         Ok(())
@@ -1182,14 +1138,7 @@ impl<S: ObjectStore> Tracker<S> {
         adding: bool,
     ) -> Result<Option<String>, String> {
         let loaded = self.load(database).await?;
-        let schema = loaded
-            .database
-            .schema
-            .map(Uuid::from)
-            .ok_or_else(|| format!("{} has no schema", loaded.name))?;
-        let field = loaded
-            .schema
-            .field_named(field)
+        let field = field_named(&loaded.fields(), field)
             .filter(|field| field.field_type == DatabaseFieldType::Enum)
             .ok_or_else(|| format!("{} has no choice column called {field}", loaded.name))?;
         let named = |name: &str| {
@@ -1218,7 +1167,7 @@ impl<S: ObjectStore> Tracker<S> {
                 return Err(format!("{} already has {}", field.name, option.trim()));
             }
             (Err(_), true) => {
-                let (id, add) = DatabaseSchema::add_enum_option(field.id, option.trim());
+                let (id, add) = SchemaField::add_option(field.id, option.trim());
                 edits.push(add);
                 id
             }
@@ -1229,31 +1178,34 @@ impl<S: ObjectStore> Tracker<S> {
                 return Err(format!("an option takes {}=VALUE", setting.field));
             }
             let edit = match setting.field.to_ascii_lowercase().as_str() {
-                "color" | "colour" => DatabaseSchema::set_option_color(
+                "color" | "colour" => EnumOption::set_color(
                     id,
                     ChoiceColor::named(value).ok_or_else(|| {
                         format!(
                             "{value} is not a colour; use {}",
-                            ChoiceColor::ALL.map(ChoiceColor::name).join(", ")
+                            ChoiceColor::ALL
+                                .each_ref()
+                                .map(ChoiceColor::name)
+                                .join(", ")
                         )
                     })?,
                 ),
-                "icon" => DatabaseSchema::set_option_icon(
+                "icon" => EnumOption::set_icon(
                     id,
                     ChoiceIcon::named(value).ok_or_else(|| {
                         format!(
                             "{value} is not an icon; use {}",
-                            ChoiceIcon::ALL.map(ChoiceIcon::name).join(", ")
+                            ChoiceIcon::ALL.each_ref().map(ChoiceIcon::name).join(", ")
                         )
                     })?,
                 ),
-                "closed" => DatabaseSchema::set_option_closed(id, yes(&setting.field, value)?),
+                "closed" => EnumOption::set_closed(id, yes(&setting.field, value)?),
                 "default" => match yes(&setting.field, value)? {
-                    true => DatabaseSchema::set_default(field.id, Some(DatabaseValue::Enum(id))),
+                    true => SchemaField::set_default(field.id, Some(DatabaseValue::Enum(id))),
                     false
                         if field.default == Some(FieldDefault::Value(DatabaseValue::Enum(id))) =>
                     {
-                        DatabaseSchema::set_default(field.id, None)
+                        SchemaField::set_default(field.id, None)
                     }
                     false => continue,
                 },
@@ -1266,14 +1218,14 @@ impl<S: ObjectStore> Tracker<S> {
                     if clash {
                         return Err(format!("{} already has {value}", field.name));
                     }
-                    DatabaseSchema::rename_enum_option(id, value)
+                    EnumOption::rename(id, value)
                 }
                 "after" => match named(value)? {
                     after if after == id => continue,
-                    after => DatabaseSchema::move_enum_option(field.id, id, Some(after)),
+                    after => SchemaField::move_option(field.id, id, Some(after)),
                 },
                 "first" => match yes(&setting.field, value)? {
-                    true => DatabaseSchema::move_enum_option(field.id, id, None),
+                    true => SchemaField::move_option(field.id, id, None),
                     false => continue,
                 },
                 other => {
@@ -1284,7 +1236,7 @@ impl<S: ObjectStore> Tracker<S> {
             };
             edits.push(edit);
         }
-        self.change::<DatabaseSchemaContent>(schema, |_| Ok(edits.clone()))
+        self.change::<DatabaseContent>(database, |_| Ok(edits.clone()))
             .await?;
         self.invalidate().await;
         Ok(adding.then(|| format!("added {} to {}", option.trim(), field.name)))
@@ -1300,9 +1252,8 @@ impl<S: ObjectStore> Tracker<S> {
         database: Uuid,
         field: &str,
     ) -> Result<Option<String>, String> {
-        let (_, schema) = self.load_plain(database).await?;
-        Ok(schema
-            .field_named(field)
+        let table = self.table(database).await?;
+        Ok(field_named(&table.fields(), field)
             .and_then(|field| field.first_closed().map(|option| option.name.clone())))
     }
 
@@ -1327,9 +1278,7 @@ impl<S: ObjectStore> Tracker<S> {
                 _ => None,
             })
             .collect();
-        let defaults = loaded
-            .schema
-            .defaults()
+        let defaults = defaults(&loaded.fields())
             .into_iter()
             .filter(|(field, _)| !named.contains(field));
         let (row, add) = Database::add_row(
@@ -1385,7 +1334,7 @@ impl<S: ObjectStore> Tracker<S> {
                     let wanted = self.wanted_links(&current, &field, assignment, &labels)?;
                     let source = match inverse.source == database {
                         true => loaded.database.clone(),
-                        false => self.load_plain(inverse.source).await?.0,
+                        false => self.table(inverse.source).await?,
                     };
                     let edit = inverse.edits(target, &wanted, &self.made(), |row| {
                         Some((**source.rows.get(row)?).clone())
@@ -1565,11 +1514,6 @@ impl<S: ObjectStore> Tracker<S> {
         Ok(format!("deleted {} {title}", loaded.database.short_id(row)))
     }
 
-    pub async fn row_pages(&self, database: Uuid) -> Result<Vec<Uuid>, String> {
-        let (database, _) = self.load_plain(database).await?;
-        Ok(database.rows.iter().filter_map(|row| row.page()).collect())
-    }
-
     pub async fn page_of(
         &self,
         database: Uuid,
@@ -1652,11 +1596,6 @@ impl<S: ObjectStore> Tracker<S> {
             .collect();
         let mut loaded = self.load(database).await?;
         let mut imported = Imported::default();
-        let schema = loaded
-            .database
-            .schema
-            .map(Uuid::from)
-            .ok_or_else(|| format!("{} has no schema", loaded.name))?;
         let column_values = |index: usize| -> Vec<String> {
             let mut values: Vec<String> = Vec::new();
             for row in &rows {
@@ -1669,7 +1608,7 @@ impl<S: ObjectStore> Tracker<S> {
         };
         let mut additions = Vec::new();
         for (index, name) in header.iter().enumerate() {
-            let Some(field) = loaded.schema.field_named(name) else {
+            let Some(field) = field_named(&loaded.fields(), name) else {
                 continue;
             };
             match field.field_type {
@@ -1683,7 +1622,7 @@ impl<S: ObjectStore> Tracker<S> {
                             continue;
                         }
                         imported.options.push(format!("{}: {option}", field.name));
-                        additions.push(DatabaseSchema::add_enum_option(field.id, option).1);
+                        additions.push(SchemaField::add_option(field.id, option).1);
                     }
                 }
                 DatabaseFieldType::Relation => {
@@ -1711,8 +1650,7 @@ impl<S: ObjectStore> Tracker<S> {
                     if missing.is_empty() {
                         continue;
                     }
-                    let (_, target_schema) = self.load_plain(target).await?;
-                    let title = target_schema.title_field().ok_or_else(|| {
+                    let title = self.table(target).await?.title_field().ok_or_else(|| {
                         format!("the database {} links to has no title column", field.name)
                     })?;
                     let adds: Vec<be_block_content::Edit> = missing
@@ -1737,7 +1675,7 @@ impl<S: ObjectStore> Tracker<S> {
             }
         }
         if !additions.is_empty() {
-            self.change::<DatabaseSchemaContent>(schema, |_| Ok(additions.clone()))
+            self.change::<DatabaseContent>(database, |_| Ok(additions.clone()))
                 .await?;
         }
         loaded = self.load(database).await?;
@@ -1767,7 +1705,7 @@ impl<S: ObjectStore> Tracker<S> {
             ));
         }
         let mut labels = self.labels(&loaded).await?;
-        let defaults = loaded.schema.defaults();
+        let defaults = defaults(&loaded.fields());
         let mut edits = Vec::new();
         let mut later: Vec<(usize, ObjectId, DatabaseField, String)> = Vec::new();
         let mut pages = Vec::new();
@@ -1894,13 +1832,7 @@ impl<S: ObjectStore> Tracker<S> {
             .apply(TextContent::CONTENT_TYPE, None, CLIENT, change)
             .await?
             .ok_or("text has no plain-file form")?;
-        let description = types
-            .describe(
-                TextContent::CONTENT_TYPE,
-                &content,
-                self.peer.organization(),
-            )
-            .await?;
+        let description = types.describe(TextContent::CONTENT_TYPE, &content).await?;
         Ok((content, description))
     }
 
@@ -1911,7 +1843,7 @@ impl<S: ObjectStore> Tracker<S> {
         title: &str,
         body: Body,
     ) -> Result<String, String> {
-        let (current, _) = self.load_plain(database).await?;
+        let current = self.table(database).await?;
         let page = match current.rows.get(row).and_then(|row| row.page()) {
             Some(page) => page,
             None => {
@@ -2110,25 +2042,4 @@ fn yes(setting: &str, value: &str) -> Result<bool, String> {
         "no" | "false" | "off" | "0" => Ok(false),
         _ => Err(format!("{setting} is yes or no, not {value}")),
     }
-}
-
-pub(crate) fn looks_like_row(text: &str) -> bool {
-    let Some((prefix, code)) = text.trim().rsplit_once('-') else {
-        return false;
-    };
-    !prefix.is_empty()
-        && prefix
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
-        && prefix
-            .chars()
-            .any(|character| character.is_ascii_alphabetic())
-        && is_code(code)
-}
-
-fn is_code(text: &str) -> bool {
-    text.len() == 6
-        && text
-            .chars()
-            .all(|character| character.is_ascii_alphanumeric())
 }

@@ -137,7 +137,10 @@ impl Builds {
         {
             let mut inner = self.inner.lock().unwrap();
             let entry = inner.builds.get(commit);
-            if entry.is_none_or(|entry| entry.state == State::Failed) {
+            // A build that another request began may have been published since this one came.
+            if entry.is_none_or(|entry| entry.state == State::Failed)
+                && self.backend.published(commit).is_none()
+            {
                 let _ = fs::remove_file(self.log_path(commit));
                 let queued = Entry {
                     state: State::Queued,

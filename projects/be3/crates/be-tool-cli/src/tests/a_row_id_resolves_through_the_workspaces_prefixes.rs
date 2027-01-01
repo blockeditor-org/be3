@@ -7,7 +7,7 @@ async fn a_row_id_resolves_through_the_workspaces_prefixes() {
     let workspace = tracker.top().await.unwrap()[0].id;
     let mut made = Vec::new();
     for (name, prefix) in [("Issues", "BE"), ("Milestones", "ms")] {
-        let (_, database) = tracker
+        let database = tracker
             .create_database(name, prefix, BlockParent::Block(workspace))
             .await
             .unwrap();
@@ -32,7 +32,7 @@ async fn a_row_id_resolves_through_the_workspaces_prefixes() {
     let unknown = run(&tracker, "ZZ-ABCDEF").await.unwrap_err();
     assert!(unknown.contains("no database"), "{unknown}");
 
-    let (_, second) = tracker
+    let second = tracker
         .create_database("Bugs", "BE", BlockParent::Block(workspace))
         .await
         .unwrap();

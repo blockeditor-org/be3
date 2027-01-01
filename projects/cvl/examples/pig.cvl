@@ -1,0 +1,65 @@
+(List, Text, exit) := #import("std")
+std := #import("std")
+(File, Folder) := #import("std/target")
+(choose, if, passTurn, perPlayer, repeat, roll, state, win, CardGame, Number) := #import("./dice")
+javascript := #import("./dice-js")
+rulebook := #import("./dice-rules")
+(heading, link, paragraph, verbatim, Page) := #import("./page")
+html := #import("./page")
+(squeeze) := #import("./squeeze")
+
+pig := CardGame(title: "Pig", play: main)
+
+score "your score" := perPlayer(Number :: 0)
+
+turnTotal "the turn total" := state(Number :: 0)
+
+main "play Pig" := () {
+  repeat {
+    takeTurn()
+    if(score.* >= 100) {
+      win()
+    }
+    passTurn()
+  }
+}
+
+takeTurn "take a turn" := () {
+  turnTotal = 0
+  exit((endTurn "end your turn": _) {
+    repeat {
+      choose("roll the die", "hold") {
+        die "the number you rolled" := roll()
+        if(die == 1) {
+          endTurn()
+        }
+        turnTotal += die
+      } or {
+        score += turnTotal.*
+        endTurn()
+      }
+    }
+  })
+}
+
+// A page that says where the rest is, in another language.
+index := Page(title: "Pig", body: page)
+
+page := () {
+  heading("Pig")
+  paragraph("A game for two players, two dice short of a pair.")
+  link("play.js", "Play it with Node")
+  verbatim(rulebook.compile(pig))
+}
+
+// `cvl build examples/pig.cvl "House rules"` gives the game another title.
+build := (arguments: List(Text)) Folder :: {
+  game := std.if(arguments.length() == 0) { pig } else { CardGame(title: arguments.get(0), play: pig.play) }
+  play := javascript.compile(game)
+  Folder((
+    File("index.html", html.compile(index))
+    File("rules.md", rulebook.compile(game))
+    File("play.js", play)
+    File("play.small.js", squeeze(play))
+  ))
+}

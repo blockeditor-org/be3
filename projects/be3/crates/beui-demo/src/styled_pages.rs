@@ -3,18 +3,18 @@ use be_lib_motion::SpringMotion;
 use be_lib_window_system::clip::Clip;
 use beui::KeyAt;
 use beui::TextAlign;
-use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
+use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::Glyph;
 use beui::icons::{
-    ICON_A_LARGE_SMALL, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE, ICON_CIRCLE_CHECK,
-    ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER, ICON_IMAGE, ICON_INFO,
-    ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE, ICON_SQUARE, ICON_STAR,
-    ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT, ICON_UNDO_2, ICON_WIFI,
-    ICON_ZOOM_IN, ICON_ZOOM_OUT,
+    ICON_A_LARGE_SMALL, ICON_BELL, ICON_BOOK_OPEN, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP, ICON_CIRCLE,
+    ICON_CIRCLE_CHECK, ICON_CLOCK, ICON_COPY_PLUS, ICON_FILE, ICON_FILE_UP, ICON_FOLDER,
+    ICON_IMAGE, ICON_INFO, ICON_PAPERCLIP, ICON_PLUS, ICON_QUOTE, ICON_REDO_2, ICON_SAVE,
+    ICON_SQUARE, ICON_STAR, ICON_TABLE, ICON_TEXT_ALIGN_START, ICON_TRIANGLE, ICON_TRIANGLE_ALERT,
+    ICON_UNDO_2, ICON_WIFI, ICON_ZOOM_IN, ICON_ZOOM_OUT,
 };
 use beui::keyboard::styled::SoftwareKeyboard;
 use beui::text::Phrase;
-use beui::{Align, CanvasView, Extent};
+use beui::{Align, Extent};
 use beui_components_styled::state_shade::StateShade;
 
 const RECIPES_HEIGHT: Size = Size::Custom(160.0);
@@ -75,17 +75,16 @@ const EDITOR_HEIGHT: f32 = 320.0;
 const NOTE_HEIGHT: f32 = 150.0;
 const NOTE_TEXT: &str = "This note can be selected and copied, but not changed.\nIt has no line numbers or find bar, and draws in the accent colour at a larger size.\n";
 const STAGE_HEIGHT: f32 = 360.0;
-const STAGE_VIEW: PanZoomView = PanZoomView::new(beui::pos2(200.0, 120.0), 0.8);
+const STAGE_WORLD: Rect = Rect::from_min_max(beui::Pos2::ZERO, beui::pos2(440.0, 290.0));
 const STAGE_CARDS: [(f32, f32, f32, f32, &str); 4] = [
     (0.0, 0.0, 170.0, 90.0, "Inbox"),
     (230.0, 30.0, 150.0, 80.0, "Notes"),
     (50.0, 150.0, 210.0, 110.0, "Canvas"),
     (320.0, 190.0, 130.0, 70.0, "Archive"),
 ];
-const STAGE_ZOOM_STEP: f32 = 1.3;
 const STAGE_LABEL_SIZE: f32 = 15.0;
 const STAGE_PADDING: Space = Space::Md;
-const EDITOR_TEXT: &str = "# Notes\n\nA **multiline** editor with a gutter, wrapping and `markdown`\nstyling.\n\n- [x] click a checkbox\n- [ ] press Ctrl+F to find\n- [ ] type :smile to pick an emoji\n";
+const EDITOR_TEXT: &str = "# Notes\n\nA **multiline** editor with a gutter, wrapping and `markdown`\nstyling.\n\n- [x] click a checkbox\n- [ ] press Ctrl+F to find\n- [ ] type :smile to pick an emoji\n- [ ] drag a box or a bullet to move an item\n  - what is under it goes along\n";
 const TREE_NODES: [(&str, usize); 9] = [
     ("Project", 0),
     ("src", 1),
@@ -528,6 +527,9 @@ pub(crate) fn TextPage() -> NodeId {
             <Sample title="Icons and chips" code={vec![IconsAndChips::SOURCE]}>
                 <IconsAndChips />
             </Sample>
+            <Sample title="Icon tiles" code={vec![IconTiles::SOURCE]}>
+                <IconTiles />
+            </Sample>
             <Sample title="Count badges" code={vec![CountBadges::SOURCE]}>
                 <CountBadges />
             </Sample>
@@ -553,8 +555,10 @@ fn TypeScale() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::DISPLAY>"Display"</Text>
+            <Text style=TextStyle::PAGE>"Page"</Text>
             <Text style=TextStyle::TITLE>"Title"</Text>
             <Text style=TextStyle::HEADING>"Heading"</Text>
+            <Text style=TextStyle::SECTION>"Section"</Text>
             <Text>"Body text for labels and values."</Text>
             <Text style=TextStyle::CAPTION>"Caption text, muted, for secondary details."</Text>
             <Text color=TextColor::Muted>
@@ -592,6 +596,10 @@ fn TextColors() -> NodeId {
             </ForEach>
             <Text>
                 "Regular, "
+                <Span weight=Weight::Medium>"medium"</Span>
+                ", "
+                <Span weight=Weight::Semibold>"semibold"</Span>
+                ", "
                 <Span weight=Weight::Bold>"bold"</Span>
                 ", "
                 <Span italic=true>"italic"</Span>
@@ -616,7 +624,7 @@ fn InlineIcons() -> NodeId {
                 <Icon glyph=ICON_CLOCK />
                 "Edited five minutes ago"
             </Text>
-            <Text size=TextSize::Lg color=TextColor::Success>
+            <Text size=TextSize::Name color=TextColor::Success>
                 <Icon glyph=ICON_CIRCLE_CHECK />
                 "Every check passed"
             </Text>
@@ -658,7 +666,7 @@ fn QuotedNames() -> NodeId {
 #[component]
 fn InheritedStyle() -> NodeId {
     view! {
-        <TextStyleProvider style={TextStyle::new().size(TextSize::Sm).color(TextColor::Muted)}>
+        <TextStyleProvider style={TextStyle::new().size(TextSize::Detail).color(TextColor::Muted)}>
             <List spacing=SECTION_SPACING>
                 <Text>"Small and muted, from the provider around it."</Text>
                 <Text weight=Weight::Bold>"Still small and muted, but bold."</Text>
@@ -679,11 +687,27 @@ fn IconsAndChips() -> NodeId {
             <Text align=TextAlign::Center>
                 <Icon glyph=ICON_STAR />
             </Text>
-            <Text size=TextSize::Xl color=TextColor::Accent align=TextAlign::Center>
+            <Text size=TextSize::Title color=TextColor::Accent align=TextAlign::Center>
                 <Icon glyph=ICON_PALETTE />
             </Text>
             <Chip label="Chip" />
-            <Chip label="Another chip" />
+            <Chip label="Another chip">
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
+                    <Icon glyph=ICON_STAR />
+                </Text>
+            </Chip>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn IconTiles() -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <IconTile glyph=ICON_FOLDER color={Color32::from_rgb(0xa8, 0x7f, 0xe0)} />
+            <IconTile glyph=ICON_IMAGE color={Color32::from_rgb(0x3f, 0xa9, 0xb8)} />
+            <IconTile glyph=ICON_FILE_UP color=None />
         </List>
     }
 }
@@ -787,11 +811,17 @@ pub(crate) fn ButtonsPage() -> NodeId {
             <Sample title="Icon buttons" code={vec![IconButtons::SOURCE]}>
                 <IconButtons />
             </Sample>
+            <Sample title="A button marked with a dot" code={vec![MarkedButton::SOURCE]}>
+                <MarkedButton />
+            </Sample>
             <Sample title="Back button" code={vec![BackToAlbums::SOURCE]}>
                 <BackToAlbums />
             </Sample>
             <Sample title="Action rows" code={vec![ActionRows::SOURCE]}>
                 <ActionRows />
+            </Sample>
+            <Sample title="Action tiles" code={vec![ActionTiles::SOURCE]}>
+                <ActionTiles />
             </Sample>
             <Sample title="Toggle button" code={vec![PinToggle::SOURCE]}>
                 <PinToggle />
@@ -854,7 +884,7 @@ fn BackToAlbums() -> NodeId {
 #[component]
 fn ButtonsOnShade() -> NodeId {
     view! {
-        <Frame fill=ColorRole::Shade radius=Radius::Md padding=Space::Md>
+        <Frame fill=ColorRole::Shade radius=Radius::Control padding=Space::Md>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Button label="Secondary" on_click={|| {}} @test_id="buttons.shade.secondary" />
                 <Toolbar>||
@@ -880,7 +910,7 @@ fn FocusedTile() -> NodeId {
                     label="Open the album"
                     on_click={move || opened.set("Opened the album".to_owned())}
                 >|handle: beui::unstyled::ButtonHandle|
-                    <FocusRing focused={handle.focused} radius=Radius::Lg offset=Stroke::Focus>
+                    <FocusRing focused={handle.focused} radius=Radius::Card offset=Stroke::Focus>
                         <Card>
                             <Text>{handle.label}</Text>
                         </Card>
@@ -1011,6 +1041,63 @@ fn ActionRows() -> NodeId {
     }
 }
 
+/// Things to do beside each other: one Tab stop, which the arrows walk as they lie.
+#[sample]
+#[component]
+fn ActionTiles() -> NodeId {
+    let clicked = create_signal("Nothing clicked yet".to_owned());
+    let tiles = [
+        ("Copy", ICON_COPY),
+        ("Share", ICON_SHARE_2),
+        ("Rename", ICON_PENCIL),
+        ("Appearance", ICON_CONTRAST),
+    ];
+    let keys = create_memo(move || tiles.map(|(name, _)| name).to_vec());
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Frame width={Extent::at_most(360.0)}>
+                <ActionGrid keys label="What to do">||
+                    <Grid
+                        columns={vec![beui::Track::Fraction(1.0); 3]}
+                        column_spacing=Space::Xs2
+                        row_spacing=Space::Xs2
+                    >
+                        <ForEach value={tiles.to_vec()}>|(name, glyph): (&'static str, Glyph)|
+                            <ActionGridRow
+                                key={name}
+                                label={name}
+                                on_click={move || clicked.set(format!("Clicked {name}"))}
+                            >
+                                <List align=Align::Center spacing=Space::Sm>
+                                    <IconTile glyph={glyph} color={None::<beui::Color32>} />
+                                    <Text size=TextSize::Detail>{name}</Text>
+                                </List>
+                            </ActionGridRow>
+                        </ForEach>
+                    </Grid>
+                </ActionGrid>
+            </Frame>
+            <Text style=TextStyle::CAPTION>{clicked}</Text>
+        </List>
+    }
+}
+
+#[sample]
+#[component]
+fn MarkedButton() -> NodeId {
+    let unseen = create_signal(true);
+    let bell = Action::new("demo.bell", "Notifications", move || unseen.set(false))
+        .glyph(ICON_BELL)
+        .marked(unseen)
+        .detached();
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
+            <Button action={bell} icon_only=true />
+            <Button label="Another one" on_click={move || unseen.set(true)} />
+        </List>
+    }
+}
+
 #[sample]
 #[component]
 fn IconButtons() -> NodeId {
@@ -1068,8 +1155,8 @@ fn PressableRow() -> NodeId {
                     <ListItem grow=1.0>
                         <Text
                             weight={move || match handle.hovered.get() {
-                                true => Weight::Bold,
-                                false => Weight::Normal,
+                                true => Weight::Semibold,
+                                false => Weight::Regular,
                             }}
                         >
                             "Shipping details"
@@ -1297,6 +1384,7 @@ fn SignInForm() -> NodeId {
         <Form on_submit={move || signed_in.set(format!("Signed in as {}", email.get_untracked()))}>
             <Field label="Email">
                 <TextInput
+                    @test_id="demo.sign_in.email"
                     value={email}
                     label="Email"
                     kind=InputKind::Email
@@ -1573,7 +1661,7 @@ fn PanelSwitches() -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding={Padding::all(Space::Lg)}
         >
             <List spacing=Space::Md>
@@ -1698,6 +1786,14 @@ fn PeriodSegments() -> NodeId {
                 selected={period}
             />
             <Text style=TextStyle::CAPTION>{period_text}</Text>
+            <SegmentedControl
+                label="Shown as"
+                options={view! {
+                    <ChoiceItem value="list" label="List" glyph={beui::icons::ICON_LIST} />
+                    <ChoiceItem value="grid" label="Grid" glyph=ICON_LAYOUT_GRID />
+                }}
+                selected="grid"
+            />
         </List>
     }
 }
@@ -1723,7 +1819,7 @@ fn ShapeTiles() -> NodeId {
                         selected={create_memo(move || chosen.get() == index)}
                         on_click={move || chosen.set(index)}
                     >
-                        <Text size=TextSize::Xl align=TextAlign::Center>
+                        <Text size=TextSize::Title align=TextAlign::Center>
                             <Icon glyph={SHAPES[index].1} />
                         </Text>
                     </TileButton>
@@ -1904,7 +2000,7 @@ fn PaintPicker() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <ColorPicker value={paint} alpha=false />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -1949,7 +2045,7 @@ fn HueWheel() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <ColorWheel value={paint} />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -1972,7 +2068,7 @@ fn PerceptualWheel() -> NodeId {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>"Turning the hue keeps lightness and chroma"</Text>
             <ColorWheel model=WheelModel::Oklch value={paint} />
-            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Md />
+            <Frame height=SWATCH_HEIGHT fill={ColorRole::custom(paint)} radius=Radius::Control />
             <Text style=TextStyle::CAPTION>{paint_text}</Text>
         </List>
     }
@@ -2219,7 +2315,7 @@ fn CardMenu() -> NodeId {
                         @test_id="demo.menu.copy"
                         label="Copy"
                         glyph=ICON_COPY
-                        detail="Ctrl+C"
+                        shortcut="Ctrl+C"
                         on_click={move || {
                             copied.set(true);
                             menu_text.set("Chose: Copy".to_owned());
@@ -2229,7 +2325,7 @@ fn CardMenu() -> NodeId {
                         @test_id="demo.menu.paste"
                         label="Paste"
                         glyph=ICON_CLIPBOARD
-                        detail="Ctrl+V"
+                        shortcut="Ctrl+V"
                         disabled={move || !copied.get()}
                         on_click={move || menu_text.set("Chose: Paste".to_owned())}
                     />
@@ -2897,13 +2993,19 @@ fn Banners() -> NodeId {
 fn RecipeList() -> NodeId {
     let loading = create_signal(false);
     view! {
-        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+        <Frame fill=ColorRole::Surface radius=Radius::Card height=RECIPES_HEIGHT>
             <Show
                 value={loading}
                 fallback={move || view! {
                     <EmptyState
                         title="No recipes yet"
                         message="Recipes you save are kept here."
+                        tile={view! {
+                            <IconTile
+                                glyph=ICON_BOOK_OPEN
+                                color={Color32::from_rgb(0xcb, 0x5b, 0x7d)}
+                            />
+                        }}
                         action={view! {
                             <Button
                                 label="Import recipes"
@@ -2925,7 +3027,7 @@ fn RecipeList() -> NodeId {
 #[component]
 fn RecipeOnItsWay() -> NodeId {
     view! {
-        <Frame fill=ColorRole::Surface radius=Radius::Lg height=RECIPES_HEIGHT>
+        <Frame fill=ColorRole::Surface radius=Radius::Card height=RECIPES_HEIGHT>
             <LoadingLate label="Opening the recipe" />
         </Frame>
     }
@@ -2958,8 +3060,8 @@ fn HeldPopover() -> NodeId {
         <Frame
             @node_ref=&place
             border={Border::DEFAULT}
-            radius=Radius::Lg
-            padding={Padding::all(Space::Xl3)}
+            radius=Radius::Card
+            padding={Padding::all(Space::Xl2)}
             align=Align::Center
         >
             <List align=Align::Center spacing=Space::None>
@@ -3297,6 +3399,25 @@ fn ProgramGrid() -> NodeId {
 
 #[sample]
 #[component]
+fn OpenedSearch() -> NodeId {
+    let opened = create_signal(0u32);
+    let outcome = create_memo(move || format!("Opened {} times", opened.get()));
+    view! {
+        <Frame width={Extent::at_most(360.0)}>
+            <List spacing=Space::Md>
+                <SearchButton
+                    label="Search"
+                    shortcut={Chord::ctrl(Key::K).label()}
+                    on_click={move || opened.update(|opened| *opened += 1)}
+                />
+                <Text style=TextStyle::CAPTION>{outcome}</Text>
+            </List>
+        </Frame>
+    }
+}
+
+#[sample]
+#[component]
 fn PlacedSearch() -> NodeId {
     let query = create_signal(String::new());
     let outcome = create_signal("Nothing opened".to_owned());
@@ -3381,7 +3502,7 @@ fn ActionsSheet() -> NodeId {
                         <MenuItem
                             label="Rename"
                             glyph=ICON_PENCIL
-                            detail="Ctrl+R"
+                            shortcut="Ctrl+R"
                             on_click={move || outcome.set("Renamed".to_owned())}
                         />
                         <MenuItem label="Share" glyph=ICON_SHARE_2 disabled=true />
@@ -3430,7 +3551,7 @@ fn ToastArea() -> NodeId {
             @node_ref=&area
             height=TOAST_AREA_HEIGHT
             fill=ColorRole::Surface
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Lg
         >
             <List spacing=Space::None>
@@ -3570,6 +3691,9 @@ pub(crate) fn RowsPage() -> NodeId {
             <Sample title="Search whose results a page places" code={vec![PlacedSearch::SOURCE]}>
                 <PlacedSearch />
             </Sample>
+            <Sample title="A button that opens a search" code={vec![OpenedSearch::SOURCE]}>
+                <OpenedSearch />
+            </Sample>
             <Sample title="Nothing here yet" code={vec![RecipeList::SOURCE]}>
                 <RecipeList />
             </Sample>
@@ -3599,7 +3723,7 @@ fn SelectableServerLog() -> NodeId {
             </Text>
             <Frame
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll max_length=SERVER_LOG_HEIGHT @test_id="rows.server">
                     <Frame
@@ -3674,7 +3798,7 @@ fn FittedScroll() -> NodeId {
             </List>
             <Frame
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll max_length=FITTED_SCROLL_HEIGHT>
                     <ForEach value={rows}>|index: usize|
@@ -3719,7 +3843,7 @@ fn FollowingLog() -> NodeId {
             <Frame
                 height=LOG_HEIGHT
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             >
                 <Scroll follow_end=true api>
                     <Frame
@@ -3760,7 +3884,7 @@ fn StripCard(index: ReadSignal<usize>) -> NodeId {
             <Frame
                 fill=ColorRole::Control
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::symmetric(Space::Lg, Space::Md)}
             >
                 <Text align=TextAlign::Center>{label}</Text>
@@ -3864,7 +3988,7 @@ fn ScrollRowFace(
         <Frame
             fill={fill_color}
             focus={focused}
-            radius=Radius::Md
+            radius=Radius::Control
             height={use_tap_height()}
             align={beui::Align2::new(Align::Stretch, Align::Center)}
             padding={move || Padding::symmetric(ROW_PADDING_HORIZONTAL, vertical.get())}
@@ -3911,6 +4035,17 @@ pub(crate) fn TreePage() -> NodeId {
                 <Slots />
             </Sample>
             <Sample
+                title="A grid of cells, typed in where they are"
+                code={vec![
+                    Budget::SOURCE,
+                    budget_column::SOURCE,
+                    budget_value::SOURCE,
+                    budget_edit::SOURCE,
+                ]}
+            >
+                <Budget />
+            </Sample>
+            <Sample
                 title="Treemap"
                 code={vec![DiskTreemap::SOURCE, disk_level::SOURCE, disk_size::SOURCE]}
             >
@@ -3922,6 +4057,15 @@ pub(crate) fn TreePage() -> NodeId {
         </ScrollPage>
     }
 }
+
+const COSTS: [[&str; 3]; 6] = [
+    ["Venue", "1200", "yes"],
+    ["Food", "about 800", ""],
+    ["Music", "450", ""],
+    ["Flowers", "180", "yes"],
+    ["Printing", "95.5", ""],
+    ["Travel", "", ""],
+];
 
 /// A disk: (name, parent, size in bytes, opens). A folder's size is its own
 /// field, as a server would report it, never added up from below.
@@ -4018,7 +4162,6 @@ fn DiskFiles() -> NodeId {
                         label: names.with(|names| names[at].clone()),
                         description: disk_size(DISK[at].2),
                         heading: DISK[at].3 && shown.get() == Arranged::Groups,
-                        depth: disk_depth(at),
                         expandable: DISK[at].3,
                         expanded: expanded.with(|expanded| expanded.contains(&at)),
                         ..CollectionItem::default()
@@ -4041,6 +4184,7 @@ fn DiskFiles() -> NodeId {
                             Arranged::Tree => view! {
                                 <CollectionTree
                                     keys={rows}
+                                    depth={disk_depth}
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     on_expand={expand}
                                     leading={move |row: CollectionEntryHandle<usize>| {
@@ -4055,22 +4199,28 @@ fn DiskFiles() -> NodeId {
                                 </CollectionTree>
                             },
                             Arranged::List => view! {
-                                <CollectionList
-                                    keys={disk_rows(None, &[])}
-                                    entry_test_id={|at: usize| format!("demo.disk.{at}")}
-                                    leading={move |row: CollectionEntryHandle<usize>| {
-                                        Children::from([into_segment(view! {
-                                            <Text color=TextColor::Muted align=TextAlign::Center>
-                                                <Icon glyph={move || glyph(row.key.get())} />
-                                            </Text>
-                                        })])
-                                    }}
-                                />
+                                <Scroll>
+                                    <CollectionList
+                                        keys={disk_rows(None, &[])}
+                                        entry_test_id={|at: usize| format!("demo.disk.{at}")}
+                                        leading={move |row: CollectionEntryHandle<usize>| {
+                                            Children::from([into_segment(view! {
+                                                <Text
+                                                    color=TextColor::Muted
+                                                    align=TextAlign::Center
+                                                >
+                                                    <Icon glyph={move || glyph(row.key.get())} />
+                                                </Text>
+                                            })])
+                                        }}
+                                    />
+                                </Scroll>
                             },
                             Arranged::Groups => view! {
                                 <Scroll>
                                     <CollectionGroups
                                         keys={disk_groups}
+                                        depth={disk_depth}
                                         item_size=GROUP_ROW
                                         entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                         on_expand={expand}
@@ -4096,17 +4246,21 @@ fn DiskFiles() -> NodeId {
                                     entry_test_id={|at: usize| format!("demo.disk.{at}")}
                                     leading={move |tile: CollectionEntryHandle<usize>| {
                                         Children::from([into_segment(view! {
-                                            <Text
-                                                size={size.icon()}
-                                                color=TextColor::Muted
-                                                align=TextAlign::Center
-                                            >
-                                                <Icon glyph={move || glyph(tile.key.get())} />
-                                            </Text>
+                                            <ListItem grow=1.0>
+                                                <Frame align={beui::Align2::CENTER}>
+                                                    <Text size={size.icon()} color=TextColor::Muted>
+                                                        <Icon
+                                                            glyph={move || glyph(tile.key.get())}
+                                                        />
+                                                    </Text>
+                                                </Frame>
+                                            </ListItem>
                                         })])
                                     }}
                                 >|tile: CollectionEntryHandle<usize>|
-                                    <Text align=TextAlign::Center>{name(tile.key)}</Text>
+                                    <Text overflow={beui::Overflow::Ellipsis}>
+                                        {name(tile.key)}
+                                    </Text>
                                 </CollectionGrid>
                             },
                         }
@@ -4253,6 +4407,136 @@ fn frame_time(key: u64) -> ChartBar {
     }
 }
 
+/// What a [`DataGrid`] shows: rows of a name, a cost and whether it is paid, each as its text.
+#[sample]
+#[component]
+fn Budget() -> NodeId {
+    let held = create_signal(COSTS.map(|row| row.map(str::to_owned).to_vec()).to_vec());
+    let widths = create_signal([None::<f32>; 3]);
+    let filled = create_memo(move || held.with(Vec::len));
+    // One more than hold something, to type another in.
+    let rows = create_memo(move || (0..filled.get() + 1).collect::<Vec<usize>>());
+    let columns = create_memo(|| vec![0usize, 1, 2]);
+    let selection = GridSelection::new(create_signal(None), rows, filled, columns);
+    let text = move |(row, column): (usize, usize)| {
+        held.with(|held| held.get(row).map(|row| row[column].clone()))
+            .unwrap_or_default()
+    };
+    let source = GridSource {
+        column: Func::new(move |column: usize| budget_column(column, widths.get()[column])),
+        value: Func::new(move |at: (usize, usize)| budget_value(at.1, text(at))),
+        takes: Func::new(|_: (usize, usize)| true),
+        read_only: create_memo(|| false),
+        widths_read_only: create_memo(|| false),
+        format: None,
+        on_edit: Callback::new(move |edit: GridEdit<usize, usize>| match edit {
+            GridEdit::Widened { column, width } => {
+                widths.update(|widths| widths[column] = Some(width));
+            }
+            edit => held.update(|held| budget_edit(held, edit)),
+        }),
+    };
+    view! {
+        <List spacing=SECTION_SPACING>
+            <Text style=TextStyle::CAPTION>
+                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider."
+            </Text>
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <DataGridMenu selection source parts_test_id="demo.budget" />
+            </List>
+            <DataGrid selection source label="Budget" parts_test_id="demo.budget" />
+        </List>
+    }
+}
+
+#[sample]
+fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
+    let (name, usual) = [("Item", 180.0), ("Cost", 110.0), ("Paid", 80.0)][column];
+    GridColumn {
+        name: name.to_owned(),
+        label: name.to_owned(),
+        width: width.unwrap_or(usual),
+        sorted: None,
+    }
+}
+
+/// What doesn't read as a cost is kept as it was typed, and marked.
+#[sample]
+fn budget_value(column: usize, text: String) -> GridValue {
+    let cost = column == 1;
+    let wrong = cost && !text.is_empty() && text.parse::<f64>().is_err();
+    GridValue {
+        ticked: (column == 2).then(|| text == "yes"),
+        wrong: wrong.then(|| "Not a number".to_owned()),
+        at_end: cost && !wrong,
+        text,
+        swatch: None,
+    }
+}
+
+#[sample]
+fn budget_edit(held: &mut Vec<Vec<String>>, edit: GridEdit<usize, usize>) {
+    let set = |held: &mut Vec<Vec<String>>, row: usize, column: usize, text: String| {
+        if column < 3 {
+            held.resize(held.len().max(row + 1), vec![String::new(); 3]);
+            held[row][column] = text;
+        }
+    };
+    match edit {
+        GridEdit::Typed { row, column, text } => set(held, row, column, text),
+        GridEdit::Toggled { row, column } => {
+            let ticked = held.get(row).is_some_and(|row| row[column] == "yes");
+            let text = if ticked { "" } else { "yes" };
+            budget_edit(
+                held,
+                GridEdit::Typed {
+                    row,
+                    column,
+                    text: text.to_owned(),
+                },
+            );
+        }
+        GridEdit::Cleared(area) => {
+            for row in area.rows {
+                area.columns
+                    .clone()
+                    .for_each(|column| set(held, row, column, String::new()));
+            }
+        }
+        GridEdit::Pasted { area, item } => {
+            let cells = text_to_cells(&item.as_text().unwrap_or_default());
+            // Over more cells than came, they go on over and over.
+            for down in 0..cells.len().max(area.rows.len()) {
+                let line = &cells[down % cells.len()];
+                for across in 0..line.len().max(area.columns.len()) {
+                    let text = line.get(across % line.len().max(1)).cloned();
+                    let column = area.columns.start + across;
+                    set(
+                        held,
+                        area.rows.start + down,
+                        column,
+                        text.unwrap_or_default(),
+                    );
+                }
+            }
+        }
+        // Each cell has what is in the first ones, over and over.
+        GridEdit::Filled { from, to } => {
+            let first = from.rows.clone().map(|row| held.get(row).cloned());
+            let first = first.map(Option::unwrap_or_default).collect::<Vec<_>>();
+            for row in to.rows {
+                for column in to.columns.clone() {
+                    let across = (column - from.columns.start) % from.columns.len();
+                    let source = &first[(row - from.rows.start) % first.len()];
+                    let text = source.get(from.columns.start + across);
+                    set(held, row, column, text.cloned().unwrap_or_default());
+                }
+            }
+        }
+        GridEdit::Widened { .. } => {}
+    }
+}
+
 #[sample]
 #[component]
 fn DiskTreemap() -> NodeId {
@@ -4375,6 +4659,7 @@ fn ProjectTree() -> NodeId {
                             }}
                         />
                     }))}
+                    selected={create_memo(move || selected.get())}
                     on_select={selected}
                     on_edit={move |row: usize| editing.set(Some(row))}
                     on_rename={move |(row, renamed): (usize, String)| {
@@ -4396,6 +4681,7 @@ fn ProjectTree() -> NodeId {
                 >||
                     <CollectionTree
                         keys
+                        depth={move |row: usize| nodes.with(|nodes| depth_of(nodes, row))}
                         ancestors={move |row: usize| nodes.with(|nodes| tree_ancestors(nodes, row))}
                         entry_test_id={|row: usize| format!("demo.tree.{row}")}
                         on_reveal={move |row: usize| {
@@ -4442,7 +4728,6 @@ fn tree_item(
 ) -> CollectionItem {
     CollectionItem {
         label: name.to_owned(),
-        depth: depth_of(nodes, row),
         expandable: has_children(nodes, row),
         expanded: !collapsed.contains(&row),
         ..CollectionItem::default()
@@ -4651,7 +4936,7 @@ fn sunset() -> Image {
 #[sample]
 #[component]
 fn Pictures() -> NodeId {
-    const RADII: [Radius; 4] = [Radius::None, Radius::Sm, Radius::Lg, Radius::Full];
+    const RADII: [Radius; 4] = [Radius::None, Radius::Inner, Radius::Card, Radius::Full];
     let image = sunset();
     view! {
         <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
@@ -4681,14 +4966,14 @@ fn SpacedMarks() -> NodeId {
                         width=Size::Xs
                         height=Size::Xs
                         fill=ColorRole::Accent
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                     />
                     <Spacer width={Space::ALL[index]} />
                     <Frame
                         width=Size::Xs
                         height=Size::Xs
                         fill=ColorRole::Accent
-                        radius=Radius::Sm
+                        radius=Radius::Inner
                     />
                     <Spacer />
                     <Text style=TextStyle::CAPTION>{Space::ALL[index].name()}</Text>
@@ -4753,7 +5038,7 @@ fn MovementPlot(points: Vec<f32>) -> NodeId {
     let points = std::rc::Rc::new(points);
     let room = PLOT_HEIGHT - PLOT_DOT;
     view! {
-        <Frame fill=ColorRole::Shade radius=Radius::Sm padding=Space::Xs>
+        <Frame fill=ColorRole::Shade radius=Radius::Inner padding=Space::Xs>
             <List direction=Direction::Horizontal spacing=Space::Xs2>
                 <ForEach value={(0..points.len()).collect::<Vec<_>>()}>|index: usize| {
                     let y = (1.2 - points[index]) / 1.4 * room;
@@ -4809,7 +5094,7 @@ fn FrameTokens() -> NodeId {
                             height={Size::Lg}
                             fill=role
                             border=Border::DEFAULT
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                         />
                         <Text style=TextStyle::CAPTION>{role.name()}</Text>
                     </List>
@@ -4831,7 +5116,7 @@ fn FrameTokens() -> NodeId {
             <List direction=Direction::Horizontal wrap=true spacing=ROW_SPACING>
                 <ForEach value={(0..Space::ALL.len()).collect::<Vec<_>>()}>|index: usize|
                     <List spacing=Space::Xs>
-                        <Frame fill=ColorRole::Surface border=Border::DEFAULT radius=Radius::Sm>
+                        <Frame fill=ColorRole::Surface border=Border::DEFAULT radius=Radius::Inner>
                             <Frame padding={Space::ALL[index]}>
                                 <Frame width=Size::Xs height=Size::Xs fill=ColorRole::AccentSoft />
                             </Frame>
@@ -4847,7 +5132,7 @@ fn FrameTokens() -> NodeId {
                             width={Size::ALL[index]}
                             height={Size::ALL[index]}
                             fill=ColorRole::AccentSoft
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                         />
                         <Text style=TextStyle::CAPTION>{Size::ALL[index].name()}</Text>
                     </List>
@@ -4861,7 +5146,7 @@ fn FrameTokens() -> NodeId {
                             height={Size::Xl2}
                             fill=ColorRole::Surface
                             border={Some(BORDERS[index].1)}
-                            radius=Radius::Md
+                            radius=Radius::Control
                         />
                         <Text style=TextStyle::CAPTION>{BORDERS[index].0}</Text>
                     </List>
@@ -4925,7 +5210,7 @@ fn Disclosures() -> NodeId {
                 <Disclosure
                     title="More options"
                     detail="Repeats, ends at midnight"
-                    size=TextSize::Base
+                    size=TextSize::Body
                     open=false
                 >
                     <Text color=TextColor::Muted>
@@ -4950,7 +5235,7 @@ fn ProfilePage() -> NodeId {
         false => String::new(),
     });
     view! {
-        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Lg>
+        <Frame height={Size::Custom(PAGE_HEIGHT)} border={Border::DEFAULT} radius=Radius::Card>
             <Page
                 title="Profile"
                 description="A page insets its sections, keeps them no wider than reads well, and scrolls."
@@ -5123,6 +5408,19 @@ fn SettingsSections() -> NodeId {
                         on_click={|| {}}
                     />
                 </GroupedRow>
+                <SettingsRow
+                    label="Ada"
+                    description="ada@example.org"
+                    warning="Nobody invited them."
+                >||
+                    <Button label="Make administrator" on_click={|| {}} />
+                    <Button
+                        icon_only=true
+                        glyph={beui::icons::ICON_USER_MINUS}
+                        label="Remove"
+                        on_click={|| {}}
+                    />
+                </SettingsRow>
             </Section>
         </List>
     }
@@ -5141,7 +5439,7 @@ fn Separators() -> NodeId {
                 <Text>"Three"</Text>
             </List>
             <Separator />
-            <Frame border={Border::DEFAULT} radius=Radius::Lg padding=ROW_SPACING>
+            <Frame border={Border::DEFAULT} radius=Radius::Card padding=ROW_SPACING>
                 <Text>"A border drawn around whatever it holds"</Text>
             </Frame>
         </List>
@@ -5247,7 +5545,7 @@ fn ReadOnlyNote() -> NodeId {
                     state={state}
                     read_only=true
                     color=TextColor::Accent
-                    size=TextSize::Lg
+                    size=TextSize::Name
                     line_numbers=false
                     find=false
                 />
@@ -5264,9 +5562,6 @@ pub(crate) fn CanvasPage() -> NodeId {
                 title="Pan and zoom"
                 code={vec![
                     ZoomableStage::SOURCE,
-                    scale_out::SOURCE,
-                    scale_in::SOURCE,
-                    CanvasStage::SOURCE,
                     CanvasBoard::SOURCE,
                     StageCard::SOURCE,
                 ]}
@@ -5280,8 +5575,8 @@ pub(crate) fn CanvasPage() -> NodeId {
 #[sample]
 #[component]
 fn ZoomableStage() -> NodeId {
-    let stage_view = create_signal(STAGE_VIEW);
-    let zoom_label = create_memo(move || format!("{:.0}%", stage_view.get().scale * 100.0));
+    let camera = Camera::new(Some(STAGE_WORLD));
+    let zoom_label = create_memo(move || format!("{:.0}%", camera.scale().get() * 100.0));
     view! {
         <List spacing=ROW_SPACING>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING>
@@ -5289,54 +5584,33 @@ fn ZoomableStage() -> NodeId {
                     <Text style=TextStyle::CAPTION>{zoom_label}</Text>
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button label="-" on_click={move || stage_view.update(scale_out)} />
+                    <Button label="-" on_click={move || camera.zoom(1.0 / ZOOM_STEP)} />
                 </ListItem>
                 <ListItem length=ICON_BUTTON_WIDTH>
-                    <Button label="+" on_click={move || stage_view.update(scale_in)} />
+                    <Button label="+" on_click={move || camera.zoom(ZOOM_STEP)} />
                 </ListItem>
-                <Button label="Reset" on_click={move || stage_view.set(STAGE_VIEW)} />
+                <Button label="Fit" on_click={move || camera.fit()} />
             </List>
             <ListItem length=STAGE_HEIGHT>
-                <CanvasStage view={stage_view} />
+                <PanZoom camera>
+                    <CanvasBoard camera />
+                </PanZoom>
             </ListItem>
             <Text style=TextStyle::CAPTION>
-                "Scroll to pan, Shift+scroll sideways, Ctrl+scroll or pinch to zoom, \
-                 and drag with the middle button. Tab to it for arrows, + and -."
+                "Scroll to pan, Shift+scroll sideways, Ctrl+scroll or pinch to zoom, and drag with \
+                 the middle button or with Space held. Tab to it for arrows, + and -."
             </Text>
         </List>
     }
 }
 
 #[sample]
-fn scale_out(view: &mut PanZoomView) {
-    view.scale = (view.scale / STAGE_ZOOM_STEP).clamp(MIN_SCALE, MAX_SCALE);
-}
-
-#[sample]
-fn scale_in(view: &mut PanZoomView) {
-    view.scale = (view.scale * STAGE_ZOOM_STEP).clamp(MIN_SCALE, MAX_SCALE);
-}
-
-#[sample]
 #[component]
-fn CanvasStage(#[prop(default = PanZoomView::IDENTITY)] view: Binding<PanZoomView>) -> NodeId {
-    view! {
-        <PanZoom view>|handle: PanZoomHandle| {
-            let PanZoomHandle { view, focused, .. } = handle;
-            view! {
-                <CanvasBoard view focused />
-            }
-        }</PanZoom>
-    }
-}
-
-#[sample]
-#[component]
-fn CanvasBoard(view: Memo<Option<CanvasView>>, focused: ReadSignal<bool>) -> NodeId {
+fn CanvasBoard(camera: Camera) -> NodeId {
     let [first, second, third, fourth] = STAGE_CARDS;
     view! {
-        <Frame focus={focused} radius=Radius::Md>
-            <Canvas view>
+        <Frame focus={camera.focused()} radius=Radius::Control>
+            <Canvas view={camera.view()}>
                 <StageCard card=first />
                 <StageCard card=second />
                 <StageCard card=third />
@@ -5355,7 +5629,7 @@ fn StageCard(card: (f32, f32, f32, f32, &'static str)) -> CanvasItem {
             <Frame
                 fill=ColorRole::Control
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Lg
+                radius=Radius::Card
                 padding=STAGE_PADDING
             >
                 <Text size=TextSize::Custom(STAGE_LABEL_SIZE)>{label.to_string()}</Text>
@@ -5396,7 +5670,7 @@ fn MaterialSample() -> NodeId {
                 "A pane of a window's frame is made of a material: glass where the window's host \
                  draws glass under it, and a plain fill elsewhere, as here."
             </Text>
-            <Pane material=Material::Seam radius=Radius::Md border={Border::DEFAULT}>
+            <Pane material=Material::Seam radius=Radius::Control border={Border::DEFAULT}>
                 <List direction=Direction::Horizontal spacing={Space::Custom(1.0)}>
                     <ForEach value={Material::ALL.to_vec()}>|material: Material|
                         <ListItem grow=1.0>
@@ -5489,7 +5763,7 @@ fn WindowSample() -> NodeId {
 #[component]
 fn ThemeSample(name: &'static str) -> NodeId {
     view! {
-        <Frame fill=ColorRole::Background radius=Radius::Lg padding=ROW_SPACING>
+        <Frame fill=ColorRole::Background radius=Radius::Card padding=ROW_SPACING>
             <Card>
                 <List spacing=SECTION_SPACING>
                     <Text style=TextStyle::HEADING>{name}</Text>
@@ -5670,7 +5944,7 @@ fn ReorderColumn(column: usize, columns: Signal<Vec<Vec<ReorderCard>>>) -> NodeI
             width=REORDER_COLUMN_WIDTH
             height=REORDER_COLUMN_HEIGHT
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Sm
         >
             <Reorder
@@ -5761,7 +6035,7 @@ fn ReorderChip(label: String) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Md
+            radius=Radius::Control
             padding={Padding::symmetric(Space::Md, Space::Sm)}
         >
             <Text>{label}</Text>
@@ -5919,17 +6193,7 @@ fn folder_name(folder: u64) -> &'static str {
     PAGE_FOLDERS[folder as usize].1
 }
 
-/// The folders `folder` is in, the outermost first.
-fn folders_above(folder: u64) -> Vec<u64> {
-    let mut above: Vec<u64> = std::iter::successors(PAGE_FOLDERS[folder as usize].0, |at| {
-        PAGE_FOLDERS[*at as usize].0
-    })
-    .collect();
-    above.reverse();
-    above
-}
-
-/// Folders that open over one another in their tab, each naming the ones it is in.
+/// Folders that open over one another in their tab.
 #[component]
 pub(crate) fn DockPagesPage() -> NodeId {
     let layout = DockingLayout::<u64>::new();
@@ -5951,30 +6215,21 @@ pub(crate) fn DockPagesPage() -> NodeId {
                     <DockTab id=0u64 title="Home" icon=beui::icons::ICON_FOLDER>
                         <FolderPage folder=0 go />
                     </DockTab>
-                    <ForEach value={open}>|(folder, beneath): (u64, u64)| {
-                        let above = folders_above(folder);
-                        let place = |folder: &u64| DockPathPlace {
-                            title: folder_name(*folder).to_owned(),
-                            icon: Some(beui::icons::ICON_FOLDER),
-                        };
-                        view! {
-                            <DockTab
-                                id=folder
-                                title={folder_name(folder)}
-                                icon=beui::icons::ICON_FOLDER
-                                opens_in={DockOpensIn::Over(DockId::of(&beneath))}
-                                path={above.iter().map(place).collect::<Vec<_>>()}
-                                on_path={move |at: usize| if let Some(folder) = above.get(at) { go.call(*folder) }}
-                                on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
-                            >
-                                <FolderPage folder go />
-                            </DockTab>
-                        }
-                    }</ForEach>
+                    <ForEach value={open}>|(folder, beneath): (u64, u64)|
+                        <DockTab
+                            id=folder
+                            title={folder_name(folder)}
+                            icon=beui::icons::ICON_FOLDER
+                            opens_in={DockOpensIn::Over(DockId::of(&beneath))}
+                            on_close={move || open.update(|open| open.retain(|(id, _)| *id != folder))}
+                        >
+                            <FolderPage folder go />
+                        </DockTab>
+                    </ForEach>
                     <DockTab id=BUDGET title="Budget" icon=beui::icons::ICON_STICKY_NOTE>
                         <Frame padding=PAGE_PADDING>
                             <Text color=TextColor::Muted>
-                                "The folders beside this lie in a tab of their own, which has their path while it is shown."
+                                "The folders beside this lie in a tab of their own, whose Back closes the one on top."
                             </Text>
                         </Frame>
                     </DockTab>
@@ -5984,7 +6239,7 @@ pub(crate) fn DockPagesPage() -> NodeId {
                         <Frame padding=PAGE_PADDING>
                             <List spacing=SECTION_SPACING>
                                 <Text color=TextColor::Muted>
-                                    "What a letter links to opens over the folder shown. Its path names the folders it is in all the same, and Back returns to that folder."
+                                    "What a letter links to opens over the folder shown. Back returns to that folder."
                                 </Text>
                                 <Button
                                     @test_id="pages.link"

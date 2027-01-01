@@ -30,19 +30,27 @@ it holds every block whose parent names it (projects/be3/guides/blocks/server.md
 Liveness), so making a block there edits nothing anyone else must be able to
 edit.
 
-The files pane (`projects/be3/crates/be-app-file-tree`) shows a section per visible
-workspace (My files first, never another account's), Unfiled below My files,
-Shared with me (`BlockQuery::Shared`), Recently Deleted, and System (the
-account's own `SYSTEM_TYPES` roots, for debugging). To a guest (`Editor::role`) it shows Shared
-with me alone, holding everything the guest reaches there, and no New button: a guest makes
+Home, the files' first page (`HomePage`, `projects/be3/crates/be-app-file-tree`), is the sidebar where the dock is
+wide or medium and a page of its own where it is narrow: a button that opens the search (Ctrl+K's picker,
+`PickPurpose::GoTo`), Recent, Pinned (the pins of every workspace, once each) and Places: a row per
+visible workspace (My files first, never another account's), New workspace, Unfiled, Shared with me
+(`BlockQuery::Shared`) and Recently Deleted, which are listed when empty too. The sidebar has them as
+a tree, whose rows that hold others have a plus; "Show only this in sidebar" in a folder's menu makes that
+folder its root, for that window. A narrow Home has them as rows with their counts, and Recent as
+cards. To a guest (`Editor::role`) Places is Shared with me alone, holding everything the guest
+reaches there, and nothing offers New: a guest makes
 nothing in the organization but its own settings (projects/be3/decisions/a_guest_makes_only_its_own_shell.md).
+System, the account's own `SYSTEM_TYPES` roots, is a page the host menu opens. The account's button on Home
+opens that menu, and has a dot while something waits to be sent or the device is offline
+(`StandingWatch`).
+
 A row whose block has
 something unread (`BlockInfo::unread`, a chat's new messages) carries its count
 as a badge at its end, as a messaging app's conversation list does.
 
 A document that is open anywhere is shown where it is. One opened in what a tab shows (a link, a card
 on a canvas) opens in that tab, after it: the request says which of the shell's children it was made in
-(be-sdk-api's `ShowBlock::from`), and the shell knows that one's tab (`TabItem::opens_in`). One
+(be-sdk-api's `OpenRequest::from`), and the shell knows that one's tab (`TabItem::opens_in`). One
 opened from the files or with Ctrl+K is a tab of its own, and one that Add in a phone's switcher picks
 opens in the tab shown (`Workspace::go_to`).
 
@@ -52,9 +60,11 @@ editor (`OpenRequest::page`; projects/be3/guides/apps/host_services.md, Pages), 
 its name, over the page it was opened from in the same tab, or with a middle click, Ctrl+Enter or
 Open in new tab in a tab of its own. Any block with children has such a page, from its row's menu.
 Opened anywhere without an editor asked for (Ctrl+K, a card, a link, a picker's answer), the
-workspace shell lays the container's page over what the files' tab shows (`Workspace::set_files`
-names that tab and its editor). The path in the tab is the blocks above it, from their parents, so it
-follows a move (`path_of`). A page is not the focused block: that stays the document shown last. The
+workspace shell lays the container's page over what the tab of My files shows (`MY_FILES_TAB`). That
+tab is always there, as the files are: they are its first page (projects/be3/guides/beui/docking.md),
+so a wide dock has them beside the tabs, a narrower one behind a button, and a phone beneath the
+folders gone into, with My files left out unless somebody opened it (`Workspace::open_place`).
+`Workspace::set_files` names the files' tab and editor. A page is not the focused block: that stays the document shown last. The
 pages of a tab share its view, where how each container is arranged is kept, and the host's undo
 goes by the view, so Undo takes back what was done in a folder since left. Only an editor asked for
 by id (the debug editor, `be-app-example-block-debug`, from Open with) shows a container as a
@@ -62,17 +72,46 @@ document. The picker makes a folder itself, empty, where an import would land (`
 making one opens nothing and the files name it in place. The files are also how a person fills one:
 its rows, and blocks carried in from a tab, a card or another page of the files, drop into a
 folder's row, among the rows of one and on the page itself (carried in, moved, or linked with the
-link modifier, or copied), and a row's menu renames it in place.
+link modifier, or copied; beneath what is carried it says where it goes and how many people gain
+access), and a row's menu renames it in place, or on a narrow dock in a panel. A tab's title is
+renamed in place too, by a double click or F2 (`BlockTab`, be-sdk-shell). A row dropped at a
+pane's edge or in a row of tabs opens there, a container as its page.
 
-New, and what else is done in the page as a whole, is in the dock's bar and its More
-(be-app-file-tree's `root/bar.rs`). The View menu there, and nowhere else, lists the page's children as a
-compact tree or a comfortable one (by the main pointer until one is picked), small icons or large icons (a
-grid of tiles, each the block's thumbhash or icon, which are dragged and dropped on as rows are),
-and in an order: the block's own (the default, the only one rows are dragged among) or a sort by
-name, kind, newest or size, which leaves the stored order alone and marks the container's row, and what is dropped among its children goes
-into it. Each
-container's choice is the files' view state
-(projects/be3/decisions/file_tree_arrangements_live_in_the_view.md).
+Unfiled, Shared with me and Recently Deleted (`be_block::FilesSection`) open as such pages too, from
+their rows on Home, whose chevrons fold them in the sidebar.
+The page of each is a block the account has one of in an organization, with an id derived from both, so
+that two devices of an account make the same one. A local account's stay behind with its settings as it is
+attached to one on a server, which has its own. Unfiled is
+its own, and the others are views of the files' editor in the account's settings, listed in
+`Settings::pages`. The host makes them without the network (`RootSettings::ensure_pages`; for a guest,
+Shared with me alone), lists them nowhere, and lets no app change, move, share or delete one
+(`be_host_stack::access`). An app that is given the id tells the section from it
+(`files_section`, be-sdk-beui). Unfiled's page takes what is made and dropped there
+(`be_host_stack::may_fill`), the others' nothing.
+
+What the files do to a block is in one menu (`root/menu.rs`), the same from a row, a tile and a
+right click: Rename, Move and Share, then what is for it now, More with the rest, and Delete. Its
+page's More (`container_menu` in `root/bar.rs`) and a phone's File details (be-app-workspace's
+`phone.rs`) have its head and Delete, but not yet what it has under More
+(projects/be3/plans/files_pages.md). What each offers of a block, and why not now, is said once, by
+`MenuBlock`, `movable` and `deletable` (be-sdk-beui's `block_menu.rs`): a workspace has no Move and
+My files no Delete. What was
+moved, deleted or renamed is told with Undo beside it, which goes through the view's history
+(`root/history.rs`); the name a new block is given at once is not told.
+
+A container's page (`root/page.rs`) has the folders above it, from their parents, so they follow a move
+(`folders_above`), then its name with what is done in it as a whole: the order, rows or tiles, More and
+New. On a narrow dock New and Search float at the bottom (`PageFoot`), and the page ends above them.
+What it holds is one flat list: only the sidebar is a tree. A row and a tile (`root/icons.rs`) show the
+block's picture, else its thumbhash, else its icon, and a folder the icons of its first children. Rows
+are compact or comfortable and pictures small or large, rows by the main pointer until one is picked.
+The order is the block's own (the default, the only one rows are dragged among) or a sort by name, kind,
+newest or size, which leaves the stored order alone; what is dropped on the page then goes into the
+container. Each container's choice is the files' view state
+(projects/be3/decisions/file_tree_arrangements_live_in_the_view.md). While it loads, where it could not,
+where there is no access and where it is empty the page says so in place of its rows; an empty one offers
+the kinds of New as tiles to whoever may add. Beside its name a row says at most two things of its block,
+the most pressing (`root/marks.rs`): the rest is in Inspect.
 
 A picker places a new block where it is asked. A block made without a place
 the person chose goes to Unfiled: a pick with no place (whether it makes the
@@ -81,11 +120,10 @@ to `created_parent`), an editor with no block of its own, "New file here"
 beside a block nothing holds, a new database view beside one in no folder. `be` imports and `be sync` always name their place. So
 My files holds only what the person put there. Apps name it
 `block-location::unfiled` and list it with `block-query::unfiled`; the host
-resolves it to the account's own and reads a block in it back as `unfiled`, so
-no app learns its id. Until the graph has it (it waits for the organization's
-blocks, so offline on a first run it never comes) the host refuses a call
-naming it, and a creation committed there fails with "Your files are still
-loading". Moving a block out files it; moving between workspaces is the host's
+resolves it to the account's own and reads a block in it back as `unfiled`.
+Until the graph has it (it waits for the organization's blocks, so offline on a
+first run it never comes) the host refuses a call naming it, and a creation
+committed there fails with "Your files are still loading". Moving a block out files it; moving between workspaces is the host's
 `move_block`.
 
 Unfiled in the files pane is a flat list, newest made first (block ids are
@@ -234,10 +272,11 @@ most: opening a document of a closed tab, in the editor its view was of
 kept (the text app's scroll position and caret) survives going back on a phone
 or a restart. The views of a tab pushed off the end are detached.
 
-The files list them first, 5 of them, with a row that unfolds the rest, reading the
-view state of the block their own view is in: on a phone all of them, and
-elsewhere the closed ones, since the tab bar beside the files shows the others
-and the files then stay still as tabs are opened and switched between. While a
+Home lists them first, reading the
+view state of the block its own view is in: on a narrow dock the last two of all of them, and
+beside the tabs 5 of the closed ones, since the tab bar there shows the others
+and the files then stay still as tabs are opened and switched between. "See all" opens the
+switcher (`Editor::show_tabs`). While a
 pointer is over the files the list waits, so no row moves from under it.
 They ask for one as
 `open_block_via(view, VIEW_TYPE, session)`, and the shell shows it or puts it
@@ -280,7 +319,9 @@ deleted child is blanked (`ViewRef::block()` reads `None`) and a replaced one
 repointed in place, without the type knowing the value's type.
 
 An editor learns its view block from `Open { view_block }`
-(`ChildTarget::viewed_by(view)`). `editor.view_state::<K>()` is a `Copy` handle:
+(`ChildTarget::viewed_by(view)`). One that places editors it makes anew (a deck its slides, a
+database its rows' pages) hands them its own, so how an editor shows its block (its camera, its
+caret) is kept `of(editor.block_id())`: another block's lies in the same view. `editor.view_state::<K>()` is a `Copy` handle:
 `get()` is tracked and returns `Ready<Option<K>>` (`Loading` until the view
 block is read, `Ok(None)` when nothing is kept or there is no view block,
 `Failed` when what is kept does not decode). Most kinds, and `keep`, start

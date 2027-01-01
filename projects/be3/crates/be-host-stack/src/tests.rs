@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use be_block_content::{BlockContent, LiveEdit};
+use be_sdk_api::Search;
 use be_type_checklist::{Checklist, ChecklistContent};
 use be_type_example_counter::{Counter, CounterContent};
 use uuid::Uuid;
@@ -10,6 +11,13 @@ use super::*;
 use crate::calls::*;
 use crate::search::Searching;
 use be_block_client::Event;
+
+/// A folder of its own, as each file beside the tests is taken for one (`run_apart`).
+mod walk {
+    use super::*;
+
+    pub(super) mod branches;
+}
 
 mod a_batch_given_back_waits_for_its_index_to_move_on_or_a_growing_delay;
 mod a_batch_on_an_index_head_the_server_let_go_is_written_on_the_newer_one;
@@ -32,6 +40,7 @@ mod a_block_left_unsealed_that_does_not_open_holds_up_no_other_and_is_sealed_at_
 mod a_block_made_offline_and_damaged_is_offered_to_discard_once_the_server_is_reached;
 mod a_block_made_while_a_listing_is_answered_stays_listed;
 mod a_block_made_while_the_server_is_silent_shows_and_takes_edits_at_once;
+mod a_block_marked_as_refusing_edits_has_the_graphs_watchers_ask_again;
 mod a_block_moved_twice_with_both_refused_is_listed_where_it_was;
 mod a_block_muted_behind_a_silent_server_takes_edits;
 mod a_block_named_before_it_arrives_is_created_with_that_name;
@@ -69,6 +78,8 @@ mod a_blocks_members_are_named_by_their_contact_cards_and_others_by_the_server_u
 mod a_branch_is_combined_into_another;
 mod a_branch_is_made_and_combined_offline;
 mod a_branch_moved_elsewhere_while_offline_keeps_both_changes;
+mod a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing;
+mod a_branch_reads_as_it_was_left_whatever_was_done_on_the_others;
 mod a_branch_two_merges_resolved_differently_keeps_both_resolutions;
 mod a_catch_up_indexes_a_block_moved_elsewhere_where_it_is_now;
 mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
@@ -77,8 +88,10 @@ mod a_catch_up_settle_that_fails_to_write_is_settled_again_first;
 mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
+mod a_change_on_no_branch_is_saved_once_it_has_one;
 mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
+mod a_change_set_apart_is_listed_until_it_is_thrown_away;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
 mod a_chat_message_notifies_the_members_away_who_want_it_through_the_server;
 mod a_chat_message_redacted_while_this_device_was_offline_is_not_found_once_it_reconnects;
@@ -97,6 +110,7 @@ mod a_chats_messages_are_found_by_what_they_say_now;
 mod a_chats_unread_count_is_counted_from_its_head_and_the_accounts_reads;
 mod a_checklist_and_a_counter_are_held_by_one_peer;
 mod a_checkout_no_longer_shown_lets_go_of_what_its_status_read;
+mod a_checkout_restored_from_the_deleted_blocks_has_every_branchs_change;
 mod a_child_added_while_its_folder_is_renamed_stays_in_it;
 mod a_child_moved_into_a_block_is_added_to_its_content;
 mod a_child_reordered_in_a_folder_is_listed_in_its_new_place;
@@ -121,11 +135,15 @@ mod a_debug_print_shows_no_phrase_or_invite_link;
 mod a_defined_index_keeps_the_host_busy_until_its_root_is_read_again;
 mod a_deleted_block_remembers_where_it_was_until_it_is_restored;
 mod a_deleted_database_row_is_no_longer_found;
+mod a_detach_has_what_another_device_left_out_of_every_commit;
+mod a_detach_waits_for_what_a_kill_left_unsealed_and_names_what_does_not_open;
 mod a_device_hosts_only_once_its_component_claims_the_lease;
 mod a_device_keeps_its_distributors_address_and_unseals_pushes_to_its_keys;
 mod a_device_opens_a_push_from_its_refs_database_with_its_stack_stopped;
 mod a_device_that_never_wrote_an_index_hears_what_another_device_indexes;
+mod a_device_that_writes_a_move_late_does_not_write_over_the_next;
 mod a_discarded_block_opened_before_a_join_says_it_may_be_edited_is_read_only;
+mod a_dropped_try_does_not_unsay_that_the_server_is_of_another_build;
 mod a_failed_drain_drains_again_when_a_lane_command_ends;
 mod a_file_dropped_is_stored_while_a_call_waits_on_a_silent_server;
 mod a_file_is_copied_and_exported_though_it_saves_in_parts;
@@ -143,6 +161,7 @@ mod a_flush_waiting_its_turn_leaves_the_stack_able_to_end_and_an_edit_does_not;
 mod a_flush_waits_for_an_edit_sent_to_a_block_still_opening;
 mod a_folder_a_newer_build_wrote_is_asked_before_a_checkout_or_fork_is_made_in_it;
 mod a_folder_another_device_fills_is_followed_with_only_what_is_shown_mirrored;
+mod a_folder_edited_after_a_move_took_it_away_comes_back_with_what_is_in_it;
 mod a_folder_is_not_listed_again_for_the_blocks_made_in_it;
 mod a_folder_is_versioned_copied_and_undone_offline;
 mod a_folder_lists_a_new_child_before_its_edit_is_sealed;
@@ -186,15 +205,22 @@ mod a_member_that_handshakes_again_is_admitted_again_and_goes_when_banned;
 mod a_merge_conflict_shows_both_versions_and_keeps_the_one_chosen;
 mod a_merge_of_an_open_block_the_server_refuses_is_not_copied_nor_sent_again_until_an_edit_makes_it_pass;
 mod a_message_written_after_a_late_join_is_cut_off_shows_as_sending;
+mod a_move_another_device_left_half_done_is_finished_here;
 mod a_move_of_one_chats_read_place_recounts_that_chat_alone;
 mod a_move_taken_back_just_before_a_crash_stays_taken_back;
+mod a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again;
 mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
+mod a_new_branch_takes_the_change_along_and_undoing_it_loses_none;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
+mod a_note_in_a_folder_of_a_shared_checkout_stays_there_as_it_is_edited;
+mod a_note_kept_in_a_presentation_is_on_one_slide_however_often_it_is_written;
 mod a_note_made_and_deleted_before_a_kill_is_deleted_after_it;
+mod a_note_moved_out_as_a_move_is_cut_off_does_not_stop_it_for_good;
 mod a_note_restored_once_its_folder_may_be_edited_again_is_found_before_it_is_sent;
 mod a_note_typed_in_while_its_move_waits_is_indexed_only_where_the_server_has_it;
+mod a_note_with_nothing_in_it_goes_and_comes_with_its_branch;
 mod a_note_written_outside_its_session_is_taken_as_written;
 mod a_pairing_ends_after_as_many_wrong_answers_as_it_tries;
 mod a_part_an_editor_puts_is_held_for_its_block_once_the_server_has_it;
@@ -202,6 +228,9 @@ mod a_paste_too_large_to_relay_is_acknowledged_to_its_editor;
 mod a_peer_rejoins_what_was_open_when_the_server_comes_back;
 mod a_peers_edit_during_a_gesture_here_reaches_editors_beneath_it;
 mod a_picked_file_becomes_a_block_of_the_type_that_claims_it;
+mod a_picture_given_something_that_stands_otherwise_is_drawn_anew_or_goes;
+mod a_picture_of_more_blocks_than_the_mirror_lists_is_kept;
+mod a_picture_that_may_show_another_block_stays_on_the_device_that_drew_it;
 mod a_push_opens_through_the_stack_running_in_its_organization;
 mod a_push_opens_while_a_call_waits_on_a_silent_server;
 mod a_queued_block_the_mirror_cannot_place_is_dropped_and_counted;
@@ -216,8 +245,11 @@ mod a_rename_of_a_block_this_account_may_only_view_says_why_it_is_not_made;
 mod a_reply_calls_back_once_what_its_command_did_can_be_read;
 mod a_reply_that_is_not_answered_calls_back_nothing;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
+mod a_restore_sent_as_the_stack_stops_may_not_have_been_made;
 mod a_restore_the_stack_stops_amid_is_told;
+mod a_restore_the_stack_stops_amid_keeping_what_it_replaces_is_finished;
 mod a_restore_waits_for_no_other_blocks_order;
+mod a_restore_whose_disk_keeps_nothing_changes_nothing;
 mod a_row_of_unsent_edits_says_why_its_own_block_is_listed;
 mod a_saved_change_is_undone_and_later_edits_stay;
 mod a_seal_made_as_the_connection_dropped_and_merged_with_a_rename_counts_its_edit_once;
@@ -228,6 +260,7 @@ mod a_seal_the_server_refuses_as_the_outbox_drains_is_told_until_the_edit_is_und
 mod a_seal_the_server_refuses_of_a_closed_block_stays_told_until_the_block_moves_on;
 mod a_seal_whose_publish_was_lost_trims_the_journal_when_the_outbox_drains_it;
 mod a_search_answers_the_names_there_are_and_again_as_one_changes;
+mod a_search_finds_a_hit_worse_than_all_that_it_leaves_out;
 mod a_search_finds_what_another_device_indexes_while_this_one_is_online;
 mod a_search_index_is_tried_again_when_the_reason_it_failed_has_passed;
 mod a_search_index_made_before_the_server_has_its_root_is_made_again_without_an_error;
@@ -254,6 +287,7 @@ mod a_simulated_access_caps_a_blocks_access_and_tells_the_graphs_watchers;
 mod a_stack_whose_copy_does_not_read_stops_at_once_and_opens_once_started_over;
 mod a_stack_whose_copy_is_a_newer_builds_says_so_and_never_starts_over;
 mod a_status_after_a_version_command_reads_nothing_the_command_read;
+mod a_step_is_undone_on_its_branch_while_another_is_shown;
 mod a_stop_from_the_background_behind_a_silent_server_loses_nothing_made_since;
 mod a_stopped_clocks_frame_waits_for_no_command_held_for_the_server;
 mod a_sync_error_clears_once_nothing_waits_to_be_sent;
@@ -261,14 +295,16 @@ mod a_take_returns_once_an_earlier_take_has_told_what_it_took;
 mod a_terminal_host_answers_this_peer_through_the_blocks_session;
 mod a_terminal_host_takes_the_lease_of_a_session_this_peer_opened_first;
 mod a_terminal_hosts_be_is_the_deployments_or_one_built_here;
+mod a_text_a_branch_lacks_is_not_found_while_that_is_shown;
 mod a_text_rewritten_by_two_clients_in_turn_holds_the_second;
 mod a_third_partys_junk_answer_does_not_end_a_pairing;
 mod a_thumbnail_drawn_again_with_the_same_picture_seals_only_its_header;
 mod a_thumbnail_drawn_again_with_the_same_picture_uploads_only_its_header_and_reads_after_a_rotation;
+mod a_thumbnail_drawn_in_the_other_theme_is_kept_on_this_device_alone;
 mod a_thumbnail_is_kept_and_is_current_until_its_blocks_content_changes;
 mod a_thumbnail_is_left_out_of_search;
-mod a_thumbnail_naming_too_many_nested_blocks_is_stale_unread;
 mod a_thumbnail_reference_to_any_other_block_names_no_thumbnail;
+mod a_thumbnail_that_does_not_decode_is_none_and_is_replaced;
 mod a_transient_version_failure_is_retried_on_the_backoff_and_on_reconnecting;
 mod a_type_module_that_stops_is_started_again_with_the_edits_it_had_not_sealed;
 mod a_version_command_under_way_as_a_local_accounts_stack_stops_is_finished;
@@ -307,7 +343,6 @@ mod an_edit_the_server_took_is_held_though_it_refused_the_one_after;
 mod an_edit_to_a_block_made_editable_again_after_its_edits_were_discarded_lands_once_across_a_crash;
 mod an_edit_two_devices_seal_counts_once_as_their_seals_merge;
 mod an_edit_typed_here_and_not_yet_sent_when_a_switch_writes_its_block_is_not_doubled;
-mod an_edit_typed_here_while_a_switch_writes_its_block_is_merged_in;
 mod an_edit_undone_under_a_merge_the_server_refused_is_saved_and_told_no_more;
 mod an_edit_waiting_behind_one_refused_for_now_still_shows_as_sending;
 mod an_editor_of_a_block_no_module_opens_is_told_it_failed;
@@ -324,8 +359,10 @@ mod an_index_over_the_merge_cap_is_left_alone_on_battery;
 mod an_invitation_code_opened_as_a_contact_link_is_refused;
 mod an_invitation_the_host_makes_opens_the_block_to_the_one_it_admits;
 mod an_invite_link_joins_the_organization_and_makes_the_two_contacts;
+mod an_older_head_of_a_note_a_branch_lacks_lists_it_nowhere;
 mod an_older_version_restored_as_the_connection_drops_keeps_the_edit_before_it;
 mod an_older_version_restored_offline_keeps_the_edit_before_it;
+mod an_older_version_restored_offline_keeps_the_edit_before_it_where_another_device_saved;
 mod an_older_version_restored_while_the_server_is_silent_keeps_the_edit_before_it;
 mod an_open_chat_far_behind_shows_the_newest_page_and_reads_the_rest_when_asked;
 mod an_open_editor_goes_on_from_the_servers_head_after_a_refusal;
@@ -361,8 +398,13 @@ mod flushing_seals_what_the_sessions_hold_and_leaves_them_live;
 mod going_to_the_background_is_done_once_the_device_holds_what_was_edited_whatever_the_server_does;
 mod going_to_the_background_is_done_only_once_what_can_be_sealed_is;
 mod going_to_the_background_waits_for_what_the_lane_holds_up;
+mod history_shows_before_the_names_of_its_versions_come;
+mod hits_as_good_as_each_other_come_in_one_order_wherever_they_are_looked_for;
+mod hits_go_by_the_names_read_after_they_were_shown;
 mod kept_edits_that_do_not_open_are_told_once_and_the_block_opens_without_them;
 mod many_blocks_are_indexed_in_few_writes;
+mod moving_a_block_counts_who_may_view_it_then_and_not_before;
+mod names_as_good_as_each_other_come_in_one_order_on_every_device;
 mod names_of_a_workspace_not_kept_offline_are_listed_again_after_a_restart;
 mod names_that_left_a_tree_while_this_device_was_away_for_months_are_not_found;
 mod news_is_taken_by_number;
@@ -402,8 +444,10 @@ mod version_history_lists_the_commits_kept_here_with_the_head_here_current;
 mod what_a_block_that_left_a_tree_became_is_read_again_when_a_read_of_it_fails;
 mod what_a_device_shows_is_what_the_last_of_its_editors_to_say_shows;
 mod what_a_flush_writes_is_told_while_the_worker_waits_for_a_type_module;
+mod what_a_note_read_as_that_was_thinned_away_stops_no_move;
 mod what_a_stop_forgets_is_gone_from_the_disk;
 mod what_an_editor_shows_before_its_block_opens_is_told_once_it_does;
+mod what_another_device_typed_in_a_note_a_move_took_away_is_listed_and_kept;
 mod what_does_not_combine_with_a_damaged_version_is_told_once_and_waits;
 mod what_is_imported_is_found_by_search;
 mod what_is_refused_as_the_stack_stops_is_told;
@@ -416,14 +460,17 @@ mod what_is_typed_while_a_reconnect_waits_on_a_silent_server_survives_a_crash;
 mod what_is_typed_while_a_seal_waits_on_a_silent_server_survives_a_crash_and_is_sent_once;
 mod what_is_written_offline_is_found_by_search;
 mod what_keeps_edits_back_for_two_reasons_is_told_once_of_each;
+mod what_one_of_two_accounts_puts_on_a_branch_is_there_for_both;
 mod what_only_its_owner_reads_is_not_copied;
 mod what_only_moves_how_much_is_left_to_save_is_told_from_what_the_page_shows;
+mod what_two_devices_do_on_branches_apart_is_all_there;
 mod what_waits_behind_a_silent_server_as_the_stack_stops_is_kept_in_order;
 mod what_waits_behind_an_import_as_the_stack_stops_is_kept;
 mod what_waits_is_written_as_the_app_goes_away_whatever_the_worker_waits_for;
 mod what_waits_to_be_restored_in_a_workspace_not_kept_outlives_a_stop;
 mod what_was_made_offline_stays_shown_when_the_connection_goes_again_mid_merge;
 mod who_hosts_a_block_this_device_left_is_not_taken;
+mod words_shown_on_a_branch_that_has_the_note_empty_are_its_change;
 #[cfg(not(target_os = "android"))]
 #[cfg(not(target_os = "android"))]
 
@@ -1156,6 +1203,16 @@ fn background() -> impl Fn() -> bool {
     move || kept.load(std::sync::atomic::Ordering::SeqCst)
 }
 
+/// Whether a request has the server keep a commit no head is on yet, as a restore's.
+fn holds_objects(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    method == be_block_protocol::server::__args::SERVER_WRITE
+        && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerWriteArgs>(args)
+            .is_some_and(|written| {
+                (written.ops.iter())
+                    .any(|op| matches!(op, be_block_protocol::Op::HoldObjects { .. }))
+            })
+}
+
 /// Whether a request sends an open block's edits to the server, to order.
 fn is_submission(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
     method == be_block_protocol::server::__args::SERVER_SEND
@@ -1293,12 +1350,18 @@ fn add_kept<S: be_block_store::ObjectStore>(
 /// makes nothing.
 #[track_caller]
 pub(crate) fn make(block: Uuid, content_type: Uuid) {
+    make_in(block, content_type, be_block_graph::BlockParent::Detached);
+}
+
+/// Makes `block` in `parent`.
+#[track_caller]
+pub(crate) fn make_in(block: Uuid, content_type: Uuid, parent: be_block_graph::BlockParent) {
     let peer = crate::wait_until("has its peer", |shared| shared.peer.clone());
     runtime()
         .block_on(peer.create_block(
             block,
             content_type,
-            be_block_graph::BlockParent::Detached,
+            parent,
             &be_block_content::BlockMetadata::default(),
             false,
         ))
@@ -1325,6 +1388,7 @@ fn version_status(shared: &Shared, block: Uuid) -> Option<&be_sdk_api::VersionSt
 
 fn settled(shared: &Shared, block: Uuid) -> bool {
     version_status(shared, block).is_some_and(|status| !status.busy)
+        && checkout_state(shared, block).is_none_or(|state| !state.unwritten())
 }
 
 fn checkout_state(shared: &Shared, block: Uuid) -> Option<be_block_repository::Checkout> {
@@ -1363,13 +1427,10 @@ fn type_into(editor: &mut Editor<be_type_text::TextContent>, at: usize, text: &s
 }
 
 fn checkouts(shared: &Shared) -> Vec<Uuid> {
-    shared
-        .graph
-        .query(super::graph::Query::Roots)
-        .into_iter()
-        .filter(|node| node.content_type == be_block_repository::CheckoutContent::CONTENT_TYPE)
-        .map(|node| node.id)
-        .collect()
+    let nodes = shared.graph.nodes();
+    let checkouts = nodes
+        .filter(|node| node.content_type == be_block_repository::CheckoutContent::CONTENT_TYPE);
+    checkouts.map(|node| node.id).collect()
 }
 
 struct Versioned {
@@ -1389,6 +1450,11 @@ fn show_version(block: Uuid, content_type: Uuid) {
 }
 
 fn start_versioning(text: &str) -> Versioned {
+    start_versioning_in(be_block_graph::BlockParent::Root, text)
+}
+
+/// `start_versioning`, with all of it in `place`.
+fn start_versioning_in(place: be_block_graph::BlockParent, text: &str) -> Versioned {
     wait_until("loaded the graph", |shared| {
         shared.graph.ready(super::graph::Query::Roots)
     });
@@ -1410,7 +1476,7 @@ fn start_versioning(text: &str) -> Versioned {
     create(
         folder,
         be_type_workspace::FolderContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
+        place,
         be_block_content::BlockMetadata::named("Notes"),
         Some(be_lib_parts::WrittenContent::of(&parts).expect("the folder is written in parts")),
         false,
@@ -1426,11 +1492,18 @@ fn start_versioning(text: &str) -> Versioned {
     create(
         repository,
         be_block_repository::RepositoryContent::CONTENT_TYPE,
-        be_block_graph::BlockParent::Root,
+        place,
         be_block_content::BlockMetadata::named("History"),
         Some(be_block_repository::RepositoryContent::default().written()),
         false,
     );
+    if let be_block_graph::BlockParent::Block(place) = place {
+        let of = be_type_workspace::WorkspaceContent::CONTENT_TYPE;
+        for block in [folder, repository] {
+            let listing = be_block_content::ChildChange::Add(block);
+            assert!(made(change_child(place, of, listing)));
+        }
+    }
     show_version(
         repository,
         be_block_repository::RepositoryContent::CONTENT_TYPE,
@@ -1528,6 +1601,19 @@ impl Someone {
         }
     }
 
+    /// This account's own device, signed in to the same server as the one of `harness`.
+    fn config(&self, harness: &Harness, organization: Uuid) -> Config {
+        Config {
+            token: self.session.token.clone(),
+            account: self.session.account,
+            organization,
+            identity: self.phrase.secret().to_bytes(),
+            display_name: self.session.display_name.clone(),
+            email: self.session.email.clone(),
+            ..harness.config(harness.directory.join("someone"))
+        }
+    }
+
     async fn peer(
         &self,
         url: &str,
@@ -1569,19 +1655,6 @@ impl Harness {
                 database.execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
             })
             .expect("the table is renamed");
-    }
-
-    fn personal(&self) -> Uuid {
-        runtime()
-            .block_on(crate::accounts::organizations(
-                self.url.clone(),
-                self.token.clone(),
-            ))
-            .expect("the organizations load")
-            .into_iter()
-            .find(|organization| organization.kind == be_block_protocol::OrganizationKind::Personal)
-            .expect("registering joined the personal organization")
-            .id
     }
 
     fn connect_personal(&self) -> Uuid {
@@ -2346,13 +2419,14 @@ impl Member {
 
 /// Someone else in the personal space, who took this account as a contact: their peer, and this
 /// account's keys to share with.
-fn sharer(
-    harness: &Harness,
-) -> (
-    std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
-    tokio::runtime::Runtime,
-    be_block_keys::PublicIdentity,
-) {
+struct Sharer {
+    someone: Someone,
+    peer: std::sync::Arc<be_block_client::Peer<be_block_store::MemoryStore>>,
+    runtime: tokio::runtime::Runtime,
+    public: be_block_keys::PublicIdentity,
+}
+
+fn sharer(harness: &Harness) -> Sharer {
     let sharer = Someone::register(
         harness.server.directory(),
         &harness.url,
@@ -2379,7 +2453,48 @@ fn sharer(
     let public = peer
         .verified_identity(harness.account)
         .expect("the sharer verified this account through the link");
-    (peer, runtime, public)
+    Sharer {
+        someone: sharer,
+        peer,
+        runtime,
+        public,
+    }
+}
+
+/// A folder someone else shares with this account to edit, which lies in one of theirs that this
+/// account can't see.
+fn folder_in_one_not_seen(harness: &Harness) -> Uuid {
+    folder_shared_by(&sharer(harness), harness.account)
+}
+
+fn folder_shared_by(sharer: &Sharer, account: Uuid) -> Uuid {
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer;
+    let folder = runtime.block_on(async {
+        let above = be_block_graph::BlockParent::Root;
+        let above = peer
+            .create::<be_type_workspace::WorkspaceContent>(above)
+            .await;
+        let above = be_block_graph::BlockParent::Block(above.expect("the folder above is made"));
+        let folder = peer
+            .create::<be_type_workspace::WorkspaceContent>(above)
+            .await;
+        let folder = folder.expect("the folder is made");
+        let access = be_block_graph::Access::Edit;
+        let shared = peer.share(folder, account, access, public).await;
+        shared.expect("the folder is shared");
+        folder
+    });
+    ask_for(vec![Query::Roots, Query::Shared, Query::Subtree(folder)]);
+    crate::wait_until("heard of the folder and has its key", move |held| {
+        let node = held.graph.get(folder)?;
+        (node.access.can_edit() && !node.locked && held.waiting == 0).then_some(())
+    });
+    folder
 }
 
 /// A workspace `Someone` made and shares with this account to edit, listed here.
@@ -2394,7 +2509,12 @@ impl SharedWorkspace {
     /// With `indexed`, this device makes the workspace an index as it would; without, it makes
     /// none until `search.off` is cleared.
     fn new(harness: &Harness, indexed: bool) -> Self {
-        let (peer, runtime, public) = sharer(harness);
+        let Sharer {
+            peer,
+            runtime,
+            public,
+            ..
+        } = sharer(harness);
         with_shared_mut(|shared| shared.search.off = !indexed);
         let block = runtime.block_on(async {
             let block = peer
@@ -2448,7 +2568,12 @@ fn shared_counter(
     tokio::runtime::Runtime,
     Uuid,
 ) {
-    let (peer, runtime, public) = sharer(harness);
+    let Sharer {
+        peer,
+        runtime,
+        public,
+        ..
+    } = sharer(harness);
     let block = runtime.block_on(async {
         let block = peer
             .create::<CounterContent>(be_block_graph::BlockParent::Root)
@@ -2507,10 +2632,10 @@ fn is_listed(entry: Uuid) {
 /// Waits until the table of names finds these for `text`, each block's name after those of its
 /// folders.
 fn finds(text: &str, paths: &[&str]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     crate::wait_until(&format!("found {paths:?} for {text}"), |shared| {
         let mut found: Vec<String> = crate::names::found(shared, &ask)
@@ -2520,6 +2645,24 @@ fn finds(text: &str, paths: &[&str]) {
             .collect();
         found.sort();
         (found == paths).then_some(())
+    });
+}
+
+/// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
+fn finds_text(text: &str, blocks: &[Uuid]) {
+    let ask = Search {
+        text: text.to_owned(),
+        most: 50,
+        ..Search::default()
+    };
+    want_searches(Owner::Host, vec![ask.clone()]);
+    let mut expected = blocks.to_vec();
+    expected.sort();
+    crate::wait_until(&format!("found {text:?} in what it should"), |shared| {
+        let answer = shared.search.answer(&ask)?;
+        let mut found: Vec<Uuid> = answer.hits.iter().map(|hit| hit.block_id).collect();
+        found.sort();
+        (answer.complete && found == expected).then_some(())
     });
 }
 

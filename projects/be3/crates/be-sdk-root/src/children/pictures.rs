@@ -171,7 +171,7 @@ pub(super) fn shown(placer: u64, child: u64) -> Option<u64> {
 
 /// A kept thumbnail the host offered to `placer`'s app as `image`, `width` by `height` pixels,
 /// as it answered for it.
-pub(super) fn kept(placer: u64, image: u64, width: u32, height: u32) {
+pub(crate) fn kept(placer: u64, image: u64, width: u32, height: u32) {
     PICTURES.with_borrow_mut(|pictures| {
         let size = PictureSize { width, height };
         pictures

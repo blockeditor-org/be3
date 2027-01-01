@@ -8,6 +8,8 @@ fn the_canvas_menu_ticks_its_grid_and_profile_in_submenus() {
     add_to_my_files(&mut host, "Canvas");
     host.wait("#infinite-canvas.canvas");
     host.click("#dock.editors.menu");
+    host.wait("#dock.editors.menu.canvas.view");
+    host.snapshot("the_canvas_menu_holds_what_no_bar_offers");
     host.click("#dock.editors.menu.canvas.view");
     host.click("#dock.editors.menu.canvas.grid-menu");
     host.wait("#dock.editors.menu.canvas.grid-medium");

@@ -32,7 +32,7 @@ fn glass_is_offered_under_bars_and_what_hangs_over_a_page_and_no_other_view() {
                 effects: bar_effects(false),
                 ..bar.clone()
             };
-            let child = child_screen(&place, EditorInstanceId(1), 1.0, 1.0);
+            let child = child_screen(&place, EditorInstanceId(1), 1.0);
             let preview = preview_screen(&place, EditorInstanceId(1), 1.0);
             vec![bar, body, child, preview]
         };

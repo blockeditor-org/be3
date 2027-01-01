@@ -31,16 +31,16 @@ fn turned(editor: &BeuiTest<CanvasRoot>, written: &str) -> (f32, Rect, Rect) {
 #[test]
 fn turned_text_is_drawn_turned_as_it_is_exported() {
     let mut note = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    note.transform = CanvasTransform::new(
+    note.set_transform(CanvasTransform::new(
         CanvasPoint::new(-120.0, 0.0),
         CanvasPoint::new(160.0, 40.0),
         TURN,
-    );
+    ));
     note.text = "Turned note".into();
     let mut card = card();
     card.id = Uuid::from_u128(2);
-    card.transform.center = CanvasPoint::new(140.0, 0.0);
-    card.transform.rotation = TURN;
+    card.center_at(CanvasPoint::new(140.0, 0.0));
+    card.turn_to(TURN);
     card.text = "Turned label".into();
     let mut editor = editor(&[note.clone(), card.clone()]);
 
@@ -57,7 +57,7 @@ fn turned_text_is_drawn_turned_as_it_is_exported() {
     }
     editor.snapshot("turned_text_is_drawn_turned_as_it_is_exported");
 
-    editor.double_click(format!("infinite-canvas.text.{}", note.id));
+    editor.double_click(format!("infinite-canvas.entity.{}", note.id));
     let (angle, ..) = turned(&editor, "Turned note");
     assert_eq!(angle, 0.0, "text being edited is drawn upright");
 

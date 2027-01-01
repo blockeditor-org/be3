@@ -15,7 +15,8 @@ fn a_copy_goes_on_once_the_picker_closes_and_answers_the_pick() {
         let mut fixture = picking(&beside, filter(), BlockParent::Unfiled);
         fixture.settle();
         fixture.test.take_requests();
-        fixture.test.click(format!("picker.new.{template}"));
+        more_kinds(&mut fixture);
+        fixture.test.click(format!("picker.kind.{template}"));
         fixture.settle();
         let asked = fixture.test.take_requests().into_iter();
         let mut asked = asked.filter_map(|call| match call {

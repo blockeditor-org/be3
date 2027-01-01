@@ -1,5 +1,3 @@
-use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockParent};
 use be_type_database::database::RowRef;
 
 use super::*;
@@ -11,15 +9,8 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
         ("Blocked by", DatabaseFieldType::Relation),
     ]);
     let (title, blocked_by) = (fixture.fields[0], fixture.fields[1]);
-    let (database, schema) = (fixture.database, fixture.schema);
+    let database = fixture.database;
     fixture.links(blocked_by, database, true, "Blocking");
-    let mut info = BlockInfo::new(
-        schema,
-        DatabaseSchemaContent::CONTENT_TYPE,
-        BlockParent::Block(database),
-    );
-    info.references = vec![database];
-    fixture.harness.store().add_block(info);
     fixture.set(0, title, DatabaseValue::String("Fix the login".into()));
     fixture.set(
         1,
@@ -38,12 +29,12 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
         row: id(index).as_uuid(),
     };
     for blocker in [0, 1] {
-        fixture.harness.edit::<DatabaseContent>(
-            Some(database),
-            &Database::link(id(2), blocked_by, link(blocker)),
-        );
+        fixture.edit(&Database::link(id(2), blocked_by, link(blocker)));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
 
     fixture
@@ -61,6 +52,7 @@ fn a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking() {
     fixture
         .harness
         .snapshot("a_blocked_row_lists_its_blockers_and_they_list_it_as_blocking");
+    fixture.harness.snapshot_looks("the_page_of_a_row");
 
     fixture.harness.click(format!(
         "database-view.detail.links.{}.{}.remove",

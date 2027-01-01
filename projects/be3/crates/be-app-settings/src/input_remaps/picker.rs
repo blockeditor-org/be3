@@ -320,7 +320,7 @@ fn PressTab(
         .to_owned()
     });
     view! {
-        <Frame border=Border::DEFAULT radius=Radius::Md padding={Padding::all(Space::Xl)}>
+        <Frame border=Border::DEFAULT radius=Radius::Card padding={Padding::all(Space::Xl)}>
             <List spacing=SPACING align=Align::Center>
                 <Show value={listening} fallback={idle}>
                     <List spacing=SPACING align=Align::Center>
@@ -464,7 +464,7 @@ fn TypedKey(
     view! {
         <Disclosure
             title="Not listed? Enter a key name or code"
-            size=TextSize::Base
+            size=TextSize::Body
             open={open}
             @test_id={"input-remaps.picker.typing"}
         >

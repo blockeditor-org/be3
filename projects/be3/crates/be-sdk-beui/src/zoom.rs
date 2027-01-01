@@ -1,17 +1,20 @@
-//! A pan-and-zoom editor's zoom (`capabilities.pan_and_zoom`): the frame registers
-//! `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it, by one
-//! step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" fits what the editor
-//! keeps fitted (`EditorExt::keep_fitted`), or what it says fitting means (`EditorExt::fit_with`).
+//! The zoom of an editor that pans and zooms, by its camera (`EditorExt::camera`): the frame
+//! registers `editor.zoom-in`, `editor.zoom-out`, `editor.zoom-reset` and `editor.zoom-fit` for it,
+//! by one step (`beui::styled::ZOOM_STEP`), and `ZoomBar` shows them. "Fit" follows the camera's fit
+//! again, or does what the editor says fitting means (`EditorExt::fit_with`).
 
-use crate::LiveExt;
 use std::rc::Rc;
 
+use be_block_content::ViewStateKind;
+use be_wasm_schema::Schema;
 use beui::NodeId;
+use beui::canvas::{Camera, PanZoomView};
 use beui::dock::styled::{DockBarGrip, DockBarSurface};
 use beui::icons::{ICON_SCAN, ICON_ZOOM_IN, ICON_ZOOM_OUT};
 use beui::reactive::*;
 use beui::styled::ZOOM_STEP;
 use beui::styled::*;
+use uuid::Uuid;
 
 use crate::chrome::narrow_chrome;
 use crate::editor::state;
@@ -24,8 +27,8 @@ pub struct ZoomActions {
     pub zoom_out: Action,
     pub reset: Action,
     pub fit: Action,
-    /// Whether the editor has a fit (`keep_fitted`, `fit_with`), which `fit` runs.
-    pub fits: Memo<bool>,
+    /// Of 100%.
+    pub scale: Memo<f32>,
 }
 
 impl PartialEq for ZoomActions {
@@ -44,24 +47,32 @@ impl PartialEq for Fitter {
     }
 }
 
-/// Registers the zoom actions for `editor`, a pan-and-zoom one, while `live`.
-pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
+/// Registers the zoom actions of `editor` while `live`, for as long as it has a camera.
+pub(crate) fn register(editor: Editor, live: Memo<bool>) {
+    let own = state(editor).camera;
+    create_effect(move || {
+        if let Some(camera) = own.get() {
+            untrack(|| actions(editor, camera, live));
+        }
+    });
+}
+
+fn actions(editor: Editor, camera: Camera, live: Memo<bool>) {
     let state = state(editor);
-    let (actions, fit) = (state.zoom, state.fit);
-    let fits = create_memo(move || fit.with(Option::is_some));
-    let zoom = ZoomActions {
-        zoom_in: Action::new("editor.zoom-in", "Zoom in", move || editor.zoom(ZOOM_STEP))
+    let fit = state.fit;
+    state.zoom.set(Some(ZoomActions {
+        zoom_in: Action::new("editor.zoom-in", "Zoom in", move || camera.zoom(ZOOM_STEP))
             .glyph(ICON_ZOOM_IN)
             .enabled(live)
             .register(),
         zoom_out: Action::new("editor.zoom-out", "Zoom out", move || {
-            editor.zoom(ZOOM_STEP.recip())
+            camera.zoom(ZOOM_STEP.recip())
         })
         .glyph(ICON_ZOOM_OUT)
         .enabled(live)
         .register(),
         reset: Action::new("editor.zoom-reset", "Zoom to 100%", move || {
-            editor.zoom_to(1.0)
+            camera.zoom_to(1.0)
         })
         .enabled(live)
         .register(),
@@ -71,12 +82,55 @@ pub(crate) fn register(editor: Editor, live: Memo<bool>) -> ZoomActions {
             }
         })
         .glyph(ICON_SCAN)
-        .enabled(create_memo(move || live.get() && fits.get()))
+        .enabled(live)
         .register(),
-        fits,
-    };
-    actions.set(Some(zoom.clone()));
-    zoom
+        scale: camera.zoomed(),
+    }));
+}
+
+/// Where an editor's own camera was moved to, by the view block of the tab it is in and by its block: so
+/// of a person on a device, and no other tab's. None while it follows its fit.
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
+struct Looked {
+    x: f64,
+    y: f64,
+    scale: f32,
+}
+
+impl ViewStateKind for Looked {
+    const ID: Uuid = Uuid::from_u128(0xe94d_2ac9_61c8_4d0f_9ab6_27d6_4b0c_1f35);
+}
+
+/// Has the frame's zoom actions move `camera`, and keeps where it looks with the tab.
+pub(crate) fn camera(editor: Editor, camera: Camera) -> Camera {
+    let state = state(editor);
+    state.camera.set(Some(camera));
+    state.fit.set(Some(Fitter(Rc::new(move || camera.fit()))));
+    on_cleanup(move || {
+        if state.camera.is_alive() {
+            state.camera.set(None);
+        }
+    });
+    let kept = editor.view_state::<Looked>().of(editor.block_id());
+    kept.keep(
+        move |looked| {
+            if let Some(Looked { x, y, scale }) = looked {
+                camera.keep(Some(PanZoomView {
+                    center: [x, y],
+                    scale,
+                }));
+            }
+        },
+        move || {
+            let PanZoomView {
+                center: [x, y],
+                scale,
+            } = camera.kept().get()?;
+            Some(Looked { x, y, scale })
+        },
+    );
+    camera
 }
 
 /// The widest zoom the bar shows, up to 3200%: 4 is the font's widest digit.
@@ -84,18 +138,16 @@ const WIDEST: &str = "2444%";
 /// The widest it keeps room for where there is little.
 const WIDEST_NARROW: &str = "444%";
 
-/// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit
-/// where the editor has one. Empty for an editor that is not pan-and-zoom.
+/// The frame's zoom actions as a bar: out, the zoom (which resets it to 100%), in, and fit.
+/// Empty for an editor that is not pan-and-zoom.
 #[component]
 pub fn ZoomBar(editor: Editor) -> NodeId {
     let actions = editor.zoom_actions();
-    let scale = editor.scale().signal();
     let narrow = narrow_chrome();
     let widest = create_memo(move || match narrow.get() {
         true => WIDEST_NARROW.to_owned(),
         false => WIDEST.to_owned(),
     });
-    let readout = create_memo(move || format!("{:.0}%", scale.get() * 100.0));
     view! {
         <Frame>
             <Show
@@ -106,6 +158,7 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
             >|zoom: ReadSignal<ZoomActions>| {
                 let zoom = zoom.get_untracked();
                 let reset = zoom.reset.clone();
+                let readout = create_memo(move || format!("{:.0}%", zoom.scale.get() * 100.0));
                 view! {
                     <DockBarSurface label="Zoom" @test_id={"editor.zoom_bar"}>||
                         <Frame @test_id={"editor.zoom_bar.grip"}>
@@ -129,13 +182,11 @@ pub fn ZoomBar(editor: Editor) -> NodeId {
                             action={zoom.zoom_in.clone()}
                             @test_id={"editor.zoom_in"}
                         />
-                        <Show value={zoom.fits}>
-                            <Button
-                                icon_only=true
-                                action={zoom.fit.clone()}
-                                @test_id={"editor.zoom_fit"}
-                            />
-                        </Show>
+                        <Button
+                            icon_only=true
+                            action={zoom.fit.clone()}
+                            @test_id={"editor.zoom_fit"}
+                        />
                     </DockBarSurface>
                 }
             }</Show>

@@ -16,12 +16,10 @@ const INSIDE: &str = "600,500";
 const UNDO: &str = "Button \"Undo\"";
 /// Between two presses that are not to be a double click.
 const APART: &[&str] = &["pause", "1000"];
-const FILTER: &str = "SearchInput \"Search files\"";
 /// Where the files are, beside the open block.
 const LIST: &str = "130,400";
 const PALETTE: &str = "Dialog \"Command palette\"";
-/// The search field of the picker of where to go.
-const PICKER: &str = "#picker.search";
+const PICKER: &str = "#picker.page";
 /// The kinds of block opened, as the documents are named, and what shows once one opened.
 pub const KINDS: [(&str, &str); 4] = [
     ("text", "Label value=\"The quick brown"),
@@ -35,10 +33,11 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let phrase = host.signs_in(server)?;
     let author = Author::of(server.account, &phrase)?;
     host.imports("import", settings, FOLDER, &large_and_small(ITEMS, &author))?;
+    host.unfolds(FOLDER)?;
     for size in ["Small", "Large"] {
         for (kind, shows) in KINDS {
             let block = format!("{size} {kind}");
-            let row = format!("TreeItem \"{block}\"");
+            let row = host.row_button(&block, "row")?;
             host.twice(
                 &format!("open {block}"),
                 &["click", &row],
@@ -57,7 +56,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
             host.run(&["click", CLOSE])?;
             host.run(&["wait", "not", shows])?;
         }
-        let row = format!("TreeItem \"{size} folder\"");
+        let row = host.row_button(&format!("{size} folder"), "row")?;
         host.twice(
             &format!("into {size} folder"),
             &["click", &row],
@@ -159,7 +158,7 @@ impl Host {
 
     /// The middle one of the ids shown that start with `prefix`, as a target: a tool bar may cover
     /// the first and the last.
-    fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
+    pub fn shown_id(&mut self, prefix: &str) -> Result<String, String> {
         let ids = self.run(&["ids"])?;
         let shown: Vec<&str> = ids
             .split_whitespace()
@@ -177,7 +176,8 @@ impl Host {
         // The folder gone into last stays expanded once left, and the list scrolled to it.
         self.run(&["scroll", LIST, "-100000"])?;
         for (block, shows) in [("Large text", KINDS[0].1), ("Large canvas", KINDS[1].1)] {
-            self.click(&format!("TreeItem \"{block}\""))?;
+            let row = self.row_button(block, "row")?;
+            self.click(&row)?;
             self.within(LONG, &["wait", shows])?;
         }
         self.twice(
@@ -228,10 +228,6 @@ impl Host {
             &["drag", "260,400", "330,400", "10"],
             None,
             &[&["drag", "330,400", "260,400", "10"]],
-        )?;
-        self.run(&["click", FILTER])?;
-        self.twice("filter the files", &["type", "i"], None, &[])?;
-        self.run(&["--no-settle", "key", "ctrl+a", "Delete"])
-            .map(drop)
+        )
     }
 }

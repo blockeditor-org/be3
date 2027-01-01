@@ -182,6 +182,7 @@ pub fn level_of(access: be_block_graph::Access) -> AccessLevel {
 
 pub fn info_of(
     node: &Node,
+    edits_refused: bool,
     deleted: bool,
     unfiled: Option<Uuid>,
     out_of_reach: bool,
@@ -194,6 +195,7 @@ pub fn info_of(
         parent: node.parent.map(|parent| location_of(parent, unfiled)),
         references: node.contents(),
         access: level_of(node.access),
+        edits_refused,
         metadata: be_sdk_api::BlockMetadata {
             defined: node.metadata.defined.clone(),
             derived: node.metadata.derived.clone(),
@@ -207,12 +209,19 @@ pub fn info_of(
     }
 }
 
-/// The blocks `query` lists for an editor: those the account may know of, but its Unfiled.
+/// The blocks `query` lists for an editor: those the account may know of, but for those its sections
+/// of the files open by (`crate::files_sections`), which are asked for by id.
 fn listed(query: BlockQuery) -> impl Iterator<Item = Node> {
-    let unfiled = crate::unfiled();
+    let kept = match query {
+        BlockQuery::Block(_) => None,
+        _ => crate::files_sections(),
+    };
     crate::query(query_of(query))
         .into_iter()
-        .filter(move |node| node.access.can_know_exists() && Some(node.id) != unfiled)
+        .filter(move |node| {
+            let kept = kept.is_some_and(|kept| kept.contains(&node.id));
+            node.access.can_know_exists() && !kept
+        })
 }
 
 /// What the blocks `query` lists take on the server.
@@ -227,7 +236,16 @@ pub fn sizes(query: BlockQuery) -> Vec<BlockSize> {
 }
 
 pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
-    let nodes: Vec<Node> = listed(query).collect();
+    let mut nodes: Vec<Node> = listed(query).collect();
+    let sections = crate::files_sections();
+    for node in &mut nodes {
+        if sections.is_some_and(|sections| sections.contains(&node.id)) {
+            node.access = node.access.min(be_block_graph::Access::View);
+        }
+        if let Some(simulated) = crate::simulated_access(node.id) {
+            node.access = node.access.min(simulated);
+        }
+    }
     let unfiled = crate::unfiled();
     crate::with_seen(|seen| {
         let mut deletions = seen.graph.deletions();
@@ -248,7 +266,8 @@ pub fn answer(query: BlockQuery) -> Vec<BlockInfo> {
                         Misread::Damaged => Unreadable::PartDamaged,
                     }),
                 };
-                info_of(node, deleted, unfiled, out_of_reach, unreadable)
+                let marked = seen.marked.contains(&node.id);
+                info_of(node, marked, deleted, unfiled, out_of_reach, unreadable)
             })
             .collect()
     })

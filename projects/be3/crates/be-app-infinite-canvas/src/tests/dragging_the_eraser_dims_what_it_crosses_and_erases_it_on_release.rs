@@ -4,8 +4,11 @@ use be_sdk_beui::beui::{Key, Modifiers, Pos2, Vec2};
 fn filled(id: u128, x: f32) -> CanvasEntity {
     let mut entity = card();
     entity.id = Uuid::from_u128(id);
-    entity.transform =
-        CanvasTransform::new(CanvasPoint::new(x, 0.0), CanvasPoint::new(80.0, 60.0), 0.0);
+    entity.set_transform(CanvasTransform::new(
+        CanvasPoint::new(x, 0.0),
+        CanvasPoint::new(80.0, 60.0),
+        0.0,
+    ));
     entity
 }
 

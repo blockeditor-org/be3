@@ -23,4 +23,7 @@ fn filtering_to_open_hides_the_items_that_are_done() {
         "the filtered out item must not leave its test id behind"
     );
     checklist.snapshot("filtering_to_open_hides_the_items_that_are_done");
+    checklist
+        .editor
+        .snapshot_looks("a_checklist_filtered_to_open");
 }

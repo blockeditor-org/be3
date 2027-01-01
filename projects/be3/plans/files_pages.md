@@ -1,19 +1,55 @@
-# Rows of the files out to tabs
+# The files as pages, one design for every width
 
-An app opens pages of its own that lie over one another in a tab, and the files and the settings do
-(projects/be3/guides/apps/host_services.md, Opening blocks and pages;
-projects/be3/decisions/an_app_asks_for_a_page_as_it_opens_a_block.md). What is left is what is carried out of a
-page of the files.
+Depends on: none at the plan level; see each step.
 
-## Design
+## Goal
 
-### A row dragged out
+- The first page of the files lists Recent, Pinned and Places. A folder opens as a page of its own beside it, or over
+  it where there is no room for both.
+- There is one tree of components and one saved state for a phone, a tablet and a desktop. The space the dock has
+  decides the layout, never the device. The main pointer decides how high rows are. A finger's press opens a panel as
+  a sheet from the bottom, a mouse's as a popover or a centred dialog
+  (projects/be3/decisions/beui_anchored_popups_sheet_on_finger_touch.md).
+- Move, Rename and a block's menu are each one component, wherever they open from, as New and Search are
+  (projects/be3/guides/apps/host_services.md, Picking a block).
 
-It opens where the dock would put a tab, a document as well as a container. Today the dock's places take only its own
-tabs and panes.
+Not part of it: moving a local account's files into an account on a server, and the contents of documents.
+
+## Layout
+
+The files are one tab that is never closed, a stack of pages: Home, then the folders gone into. The dock has it
+as two (projects/be3/guides/beui/docking.md, `first_page_of`): Home, and My files, which the folders lie over.
+
+| Dock | Home | The pages above it |
+|---|---|---|
+| Narrow (stacked, as today) | the bottom page of the stack | over it, one at a time |
+| Medium | behind a button at the start of the tab bar, laid over the page | in the files' tab |
+| Wide | beside the tabs, as the sidebar | in the files' tab |
+
+- On a medium or wide dock the files' tab shows "My files" while nothing is above it. On a narrow one that is Home,
+  unless somebody opened My files, which then goes back to what opened it. The switcher lists the two as one.
+- A dock made wider from Home shows the tab its panes showed last.
+
+## Touch and selection
+
+Hold selects, hold and move carries, on every size alike: it is the only way to order by finger. While something is
+selected a bar says how many and has Move, Copy, Delete, More and close. More has Cut, Tags, Select all, and for one
+block its whole menu, which is how a row without a button for its menu is reached by finger.
+
+## Panels
+
+- **Rename** on the page's title too, as in the tree and on a tab. A name too long says so and stays in the field,
+  where today it is told of and the old one is back.
+- **A block's menu** has Pin and Select after Share. The More of its page and a phone's File details have what the
+  menu has under More too, from one description of it: now they have Rename, Move, Share and Delete alone.
+- What the Rename panel did is told with Undo beside it, as what is renamed in place is.
+- E-paper: nothing behind a panel is darkened, and kinds have no colour.
 
 ## Steps
 
-5. **A row dragged out to a tab.** The dock offers its places to a carry its owner says it can open. Done when: a host
-   test drops a folder and a document at a pane's edge and into its row. Crates: beui-dock-host,
-   be-sdk-api, be-sdk-beui-dock, be-sdk-root, be-sdk-shell, be-app-file-tree.
+3. **Update on a row** whose block needs a newer app, where there is an update. An app cannot reach it yet:
+   it is be-root's (`Updating`, `run_update`).
+5. **The selection's bar, and what Panels says.**
+
+The light theme, which kinds' colours were not made for, is looked at with each step: a kind's icon keeps 3:1.
+Each step updates the decisions it changes and guides/blocks/workspaces.md, and has paintings at the three widths, light and e-paper.

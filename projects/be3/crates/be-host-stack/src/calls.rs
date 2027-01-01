@@ -3,6 +3,7 @@
 //! the worker's loop (`Served`), one at a time in the order they were made. What needs the open
 //! replicas, or only the device, is a function of the same shape that runs in the loop (`in_loop`).
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use be_block_client::{ClientError, Peer, ask, contacts};
@@ -112,9 +113,6 @@ pub(crate) struct LoopAsk {
     pub(crate) block: Option<Uuid>,
     /// What a person asked for with it (`Command::asked_for`).
     pub(crate) asked_for: Option<(&'static str, &'static str)>,
-    /// Whether it waits for the server to have ordered what the open replicas submitted
-    /// (`order_pending`).
-    pub(crate) after_order: bool,
 }
 
 impl LoopAsk {
@@ -123,7 +121,6 @@ impl LoopAsk {
             name,
             block: None,
             asked_for: None,
-            after_order: false,
         }
     }
 
@@ -169,6 +166,10 @@ impl Ask {
             tree: false,
             reads: false,
         }
+    }
+
+    pub(crate) fn reads(name: &'static str) -> Self {
+        Self::of(name).reading()
     }
 
     /// Reads all that lies in `block`, from the device where the server does not answer.
@@ -608,6 +609,44 @@ pub fn list_names(
     )
 }
 
+/// How many people besides may view each of `blocks` once they are moved into `place`: those who
+/// may view that and not one of them.
+pub fn count_gaining(blocks: Vec<Uuid>, place: Uuid) -> impl Request<Result<u32, String>> {
+    call(
+        Ask::on("count who gains access", place).reading(),
+        async move |at: At| {
+            if crate::guest() {
+                return Err(Unmade::Refused("A guest is told of nobody.".to_owned()));
+            }
+            let viewers = async |block: Uuid| {
+                let named = at.peer.names(block).await?.into_iter();
+                Ok::<_, ClientError>(named.map(|named| named.account).collect::<BTreeSet<_>>())
+            };
+            let mut gaining = viewers(place).await?;
+            // Those of the folder they are in, for all in it that set no access themselves.
+            let held = {
+                let shared = at.shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let holds = |block: &Uuid| {
+                    let node = shared.graph.get(*block).filter(|node| !node.sets_access);
+                    let parent = node.and_then(|node| node.parent?.block());
+                    parent.unwrap_or(*block)
+                };
+                blocks.iter().map(holds).collect::<BTreeSet<_>>()
+            };
+            let mut keep: Option<BTreeSet<Uuid>> = None;
+            for block in held {
+                let viewers = viewers(block).await?;
+                keep = Some(match keep {
+                    Some(keep) => &keep & &viewers,
+                    None => viewers,
+                });
+            }
+            gaining.retain(|account| !keep.iter().any(|keep| keep.contains(account)));
+            Ok(u32::try_from(gaining.len()).unwrap_or(u32::MAX))
+        },
+    )
+}
+
 pub fn read_head(
     block: Uuid,
     commit: be_block_commit::CommitId,
@@ -744,7 +783,8 @@ impl SharePreview {
     fn of(link: &be_block_protocol::ShareLink, name: String) -> Self {
         Self {
             organization: link.organization,
-            organization_name: link.organization_name.clone(),
+            organization_name: be_block_content::metadata::clip_name(&link.organization_name)
+                .to_owned(),
             block: link.block,
             name,
             access: link.access,
@@ -770,7 +810,7 @@ impl At {
     }
 
     fn link_base(&self) -> String {
-        crate::accounts::link_base(&self.config.server_url)
+        crate::accounts::server_address(&self.config.server_url)
     }
 
     fn share_link(&self, code: &InviteCode) -> String {

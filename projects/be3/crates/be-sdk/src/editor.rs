@@ -8,8 +8,8 @@ use std::sync::atomic::AtomicBool;
 
 use be_block_content::presence::{ChannelKind, PresenceKind};
 use be_block_content::{EditorViewContent, ViewStateKind};
-use be_lib_geometry::{CanvasView, Pos2, Rect, Vec2};
-use be_sdk_api::{ChildContent, HostPanel, HostWindowId, ViewChange, ViewTarget};
+use be_lib_geometry::{Pos2, Rect, Vec2};
+use be_sdk_api::{ChildContent, HostPanel, HostWindowId};
 use uuid::Uuid;
 
 use crate::host::Host;
@@ -22,7 +22,6 @@ mod artifact;
 mod blocks;
 mod children;
 mod creation;
-mod fitting;
 mod framing;
 mod services;
 pub use services::Peer;
@@ -32,9 +31,8 @@ mod tests;
 
 pub use artifact::{Artifact, Regenerate};
 pub use blocks::NewBlock;
-pub use children::{ChildState, Entered, PlacedChild};
+pub use children::{ChildState, PlacedChild};
 pub use creation::Creation;
-pub use fitting::Fit;
 pub(crate) use shown::ShownValue;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -75,8 +73,10 @@ impl ChildTarget {
         self
     }
 
-    pub fn viewed_by(mut self, view_block: Uuid) -> Self {
-        self.view_block = Some(view_block);
+    /// Has the child keep how it shows its block in `view_block`: one of its own, or the placer's
+    /// (`Editor::view_block`), where it keeps it by its block.
+    pub fn viewed_by(mut self, view_block: impl Into<Option<Uuid>>) -> Self {
+        self.view_block = view_block.into();
         self
     }
 }
@@ -464,70 +464,6 @@ impl Editor {
 
     pub fn content_rect(&self) -> Rect {
         self.state().content_rect.get()
-    }
-
-    pub(crate) fn view_rect(&self) -> Option<Rect> {
-        let ratio = self.state().scale.get().ratio;
-        self.host().view().map(|rect| rect.scaled(ratio))
-    }
-
-    pub(crate) fn view_scale(&self) -> f32 {
-        self.host().view_scale().unwrap_or(1.0)
-    }
-
-    /// The camera in the frame's points: where the world's origin shows in the frame, which
-    /// is what the host's view and the room of `fit` are in.
-    pub(crate) fn frame_view(&self) -> Option<CanvasView> {
-        let scale = self.view_scale();
-        self.view_rect()
-            .map(|rect| CanvasView::new(rect.min, scale))
-    }
-
-    /// The camera in the points of the editor's canvas.
-    pub(crate) fn canvas_view(&self) -> Option<CanvasView> {
-        let corner = self.state().shown.canvas_rect.get().min.to_vec2();
-        self.frame_view()
-            .map(|view| CanvasView::new(view.origin - corner, view.scale))
-    }
-
-    pub fn pan(&self, delta: Vec2) {
-        let change = ViewChange::Pan(delta / self.state().scale.get().ratio);
-        self.host().change_view(change);
-    }
-
-    /// Zooms by `factor` from where the camera looks, or goes to: a step of zooming in or out.
-    pub fn zoom(&self, factor: f32) {
-        self.host().change_view(ViewChange::Zoom(factor));
-    }
-
-    /// Zooms to `scale`, what is in the middle of the content staying there.
-    pub fn zoom_to(&self, scale: f32) {
-        let middle = self.state().content_rect.get().center();
-        if let Some(view) = self.frame_view() {
-            self.show_at(middle, view.to_canvas(middle), Some(scale));
-        }
-    }
-
-    /// Has the world's point `world` show at `at`, in the frame's points, at `scale`, or at the
-    /// scale the camera has or goes to.
-    pub(crate) fn show_at(&self, at: Pos2, world: Pos2, scale: Option<f32>) {
-        let ratio = self.state().scale.get().ratio;
-        self.host().change_view(ViewChange::Show(ViewTarget {
-            world: Pos2::new(world.x / ratio, world.y / ratio),
-            at: Pos2::new(at.x / ratio, at.y / ratio),
-            scale,
-        }));
-    }
-
-    pub fn pan_drag(&self) {
-        self.host().change_view(ViewChange::PanDrag);
-    }
-
-    pub fn reveal(&self, target: Rect) {
-        if self.frame_view().is_some() {
-            let middle = self.state().content_rect.get().center();
-            self.show_at(middle, target.center(), None);
-        }
     }
 }
 

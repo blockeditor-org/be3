@@ -1,0 +1,20 @@
+[package]
+name = "be-sdk-database-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+beui = { path = "../beui" }
+be-sdk-beui = { path = "../be-sdk-beui" }
+be-sdk-database = { path = "../be-sdk-database" }
+be-sdk-ui-database = { path = "../be-sdk-ui-database" }
+be-type-database = { path = "../be-type-database" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true, features = ["default", "v4"] }
+
+[dev-dependencies]
+be-sdk-test = { path = "../be-sdk-test" }
+
+[lints]
+workspace = true

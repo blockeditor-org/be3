@@ -14,10 +14,11 @@ use std::{
 
 use be_lib_ui_types::HostDevice;
 use be_lib_ui_types::effect::HostEffects;
-use be_lib_ui_types::{GlassUse, PreferenceLayer, Preferences, ThemeKind};
+use be_lib_ui_types::{CanvasTouch, GlassUse, PreferenceLayer, Preferences, ThemeKind};
 use be_wasm_root_api::host::guest as host;
 use be_wasm_stack_api::SessionSettings;
 
+use crate::changes::changed;
 use crate::stack::{Heard, follow, reached, told};
 
 thread_local! {
@@ -31,6 +32,12 @@ struct Session {
     settings: SessionSettings,
     /// The device, as the host last said it (`preferences`).
     device: HostDevice,
+    /// Whether the theme it draws in is a light one (`light`).
+    light: bool,
+    /// Whether a finger landed where one draws and did nothing, since canvas touch last was on.
+    ignored: bool,
+    /// Whether a pen has been in reach since the root started.
+    pen: bool,
     /// The tasks waiting for `settings` to change (`when_idle`).
     waiting: Vec<Waker>,
 }
@@ -112,11 +119,46 @@ pub fn preferences(device: HostDevice) -> Preferences {
             let _ = telling.await;
         });
     }
-    device
+    let preferences = device
         .developer
         .over(chosen())
         .over(device.system)
-        .resolve()
+        .resolve();
+    if preferences.canvas_touch.reaches() {
+        SESSION.with_borrow_mut(|held| held.ignored = false);
+    }
+    let light = is_light(preferences.theme);
+    if SESSION.with_borrow_mut(|held| std::mem::replace(&mut held.light, light)) != light {
+        // Pictures kept of blocks are of one or the other.
+        changed();
+    }
+    preferences
+}
+
+/// A finger landed where one draws and did nothing, as canvas touch is off.
+pub(crate) fn ignore_touch() {
+    SESSION.with_borrow_mut(|held| held.ignored = true);
+}
+
+/// A pen is in reach, hovering or down.
+pub(crate) fn saw_pen() {
+    SESSION.with_borrow_mut(|held| held.pen = true);
+}
+
+/// Whether to say that touch is ignored: a finger did nothing where one draws, and canvas touch has
+/// not been on since. Never once a pen has been in reach, as a hand resting beside it lands too.
+pub fn touch_ignored() -> bool {
+    SESSION.with_borrow(|held| held.ignored && !held.pen)
+}
+
+/// Whether `theme` is a light one, as a picture with no background must know to be read on it.
+pub(crate) fn is_light(theme: ThemeKind) -> bool {
+    matches!(theme, ThemeKind::Light | ThemeKind::EPaper)
+}
+
+/// Whether the theme the root draws in, as its last frame did, is a light one.
+pub(crate) fn light() -> bool {
+    SESSION.with_borrow(|held| held.light)
 }
 
 /// The effect window frames, bars and menus are drawn as, where the theme has it: glass, if the host
@@ -151,11 +193,7 @@ pub async fn cycle_theme() -> Result<(), String> {
         Some(ThemeKind::Light) => Some(ThemeKind::Dark),
         Some(_) => None,
     };
-    let go_by_theme = |theme| {
-        let mut settings = SESSION.with_borrow(|held| held.settings.clone());
-        settings.preferences.theme = theme;
-        go_by(settings);
-    };
+    let go_by_theme = |theme| go_by_preferences(|preferences| preferences.theme = theme);
     go_by_theme(theme);
     let saved = reached(|stack| stack.set_theme(theme)).await;
     match saved {
@@ -165,6 +203,27 @@ pub async fn cycle_theme() -> Result<(), String> {
         Err(_) => {}
     }
     saved
+}
+
+/// Has fingers draw on canvases on this device, as `cycle_theme` chooses a theme.
+pub async fn turn_touch_on() -> Result<(), String> {
+    let before = chosen().canvas_touch;
+    let on = Some(CanvasTouch::On);
+    let go_by_touch = |touch| go_by_preferences(|preferences| preferences.canvas_touch = touch);
+    go_by_touch(on);
+    let saved = reached(|stack| stack.set_canvas_touch(CanvasTouch::On)).await;
+    match saved {
+        Ok(()) => SESSION.with_borrow(|held| keep(&held.settings)),
+        Err(_) if chosen().canvas_touch == on => go_by_touch(before),
+        Err(_) => {}
+    }
+    saved
+}
+
+fn go_by_preferences(change: impl FnOnce(&mut PreferenceLayer)) {
+    let mut settings = SESSION.with_borrow(|held| held.settings.clone());
+    change(&mut settings.preferences);
+    go_by(settings);
 }
 
 fn go_by(settings: SessionSettings) {

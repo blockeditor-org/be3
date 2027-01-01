@@ -27,6 +27,7 @@ use be_lib_window_system::event::Event;
 use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
 use be_lib_window_system::window::{Appearance, Readiness, WindowReports, WindowState};
 
@@ -34,6 +35,7 @@ use crate::lock::Lock;
 use beui_web_input::ime_mirror::{ImeInput, ImeMirror};
 use beui_web_input::keys::keystroke;
 use beui_web_input::preferences::{MEDIA, preferences};
+use beui_web_input::room::Room;
 use beui_web_input::wheel::{Pinch, wheel};
 
 /// The web page's window system: one window, the element with the id it is given, which it
@@ -76,13 +78,15 @@ thread_local! {
     static TIMEOUT: Cell<Option<i32>> = const { Cell::new(None) };
     static MIRROR: RefCell<ImeMirror> = RefCell::new(ImeMirror::default());
     static ASKED: Cell<Asked> = const { Cell::new(Asked { presses: None, left: false }) };
-    /// How many pixels high the page was as the keyboard was last let up.
-    static UNCOVERED: Cell<f64> = const { Cell::new(0.0) };
+    /// How far the screen's edges are covered (`watch_insets`).
+    static INSETS: Cell<SafeArea> = Cell::new(SafeArea::default());
+    /// Whether the on-screen keyboard lies over the page, which is as high as it leaves (`fit`).
+    static OVER: Cell<bool> = const { Cell::new(false) };
+    static ROOM: Cell<Room> = Cell::new(Room::default());
     /// How many presses and keys came that end a paste asked for before (`AskedPaste`).
     static PRESSES: Cell<u64> = const { Cell::new(0) };
     static AWAY: RefCell<Away> = const { RefCell::new(Away {
         since_blur: false,
-        returned: false,
         waiting: Vec::new(),
     }) };
     static LEAVING: Cell<bool> = const { Cell::new(false) };
@@ -106,11 +110,9 @@ struct Asked {
     left: bool,
 }
 
-/// Whether the page is without the system's focus, and the pastes that wait for it.
+/// Whether the page lost the system's focus and no frame ran with it since, and what waits for it.
 struct Away {
     since_blur: bool,
-    /// Whether it has it again, though no frame ran with it yet.
-    returned: bool,
     waiting: Vec<futures_channel::oneshot::Sender<()>>,
 }
 
@@ -137,10 +139,27 @@ impl AskedPaste {
             })
         });
         if let Some(back) = back {
+            // The browser may have told of no focus.
+            schedule();
             let _ = back.await;
         }
         self.0 == PRESSES.get()
     }
+
+    /// `item`, once the paste of it may land, if it still does.
+    async fn landed(self, item: Option<ClipItem>) -> Option<ClipItem> {
+        let item = item?;
+        self.lands().await.then_some(item)
+    }
+}
+
+/// What `clip` holds of the first of the `wanted` formats it has.
+async fn resolved(clip: &Clip, wanted: &[String]) -> Option<ClipItem> {
+    let (sender, item) = futures_channel::oneshot::channel();
+    clip.resolve(wanted, move |item| {
+        let _ = sender.send(item);
+    });
+    item.await.ok().flatten()
 }
 
 /// What a paste event's `DataTransfer` held, read while the event lasts.
@@ -177,18 +196,13 @@ fn paste_from(data: &web_sys::DataTransfer) {
         let ours = held.wrote(transferred.text.as_deref());
         held.current(ours).cloned()
     });
-    if let Some(clip) = held {
-        return clip.resolve(&wanted, |item| {
-            if let Some(item) = item {
-                push(Input::Paste(item));
-            }
-        });
-    }
     let asked = AskedPaste::now();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Some(item) = transferred_item(&wanted, transferred).await
-            && asked.lands().await
-        {
+        let item = match held {
+            Some(clip) => resolved(&clip, &wanted).await,
+            None => transferred_item(&wanted, transferred).await,
+        };
+        if let Some(item) = asked.landed(item).await {
             push(Input::Paste(item));
         }
     });
@@ -505,6 +519,10 @@ impl PlatformHandle for WebPlatform {
         beui_web_input::share::share(&clip);
     }
 
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        beui_web_input::links::open(url)
+    }
+
     fn has_share_sheet(&self) -> bool {
         beui_web_input::share::has_share_sheet()
     }
@@ -528,20 +546,18 @@ impl PlatformHandle for WebPlatform {
                 let ours = held.wrote(text.as_deref());
                 held.current(ours).cloned()
             });
-            if !asked.lands().await {
-                return answer.send(None);
-            }
-            match held {
-                Some(clip) => clip.resolve(&wanted, move |item| answer.send(item)),
+            let item = match held {
+                Some(clip) => resolved(&clip, &wanted).await,
                 None => {
                     let transferred = Transferred {
                         text,
                         html: None,
                         files: Vec::new(),
                     };
-                    answer.send(transferred_item(&wanted, transferred).await);
+                    transferred_item(&wanted, transferred).await
                 }
-            }
+            };
+            answer.send(asked.landed(item).await);
         });
     }
 
@@ -561,13 +577,13 @@ impl PlatformHandle for WebPlatform {
         crate::file_saver::open(request, answer);
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        CLIPBOARD_KEYS.set(window.requests.clipboard_keys);
-        if window.requests.pastes != shown.requests.pastes {
-            PASTE_FORMATS.with(|pastes| pastes.borrow_mut().clone_from(&window.requests.pastes));
+    fn show_window(&mut self, _window: WindowId, state: &WindowState, shown: &WindowState) {
+        CLIPBOARD_KEYS.set(state.requests.clipboard_keys);
+        if state.requests.pastes != shown.requests.pastes {
+            PASTE_FORMATS.with(|pastes| pastes.borrow_mut().clone_from(&state.requests.pastes));
         }
-        if window.requests.cursor != shown.requests.cursor {
-            let cursor = match window.requests.cursor {
+        if state.requests.cursor != shown.requests.cursor {
+            let cursor = match state.requests.cursor {
                 CursorIcon::Touch => {
                     be_lib_window_system::touch_cursor::css(CursorIcon::Touch.css())
                 }
@@ -575,9 +591,9 @@ impl PlatformHandle for WebPlatform {
             };
             let _ = self.surface.style().set_property("cursor", &cursor);
         }
-        if window.requests.pointer_locked != shown.requests.pointer_locked {
-            LOCK.with(|lock| lock.borrow_mut().want(window.requests.pointer_locked));
-            match window.requests.pointer_locked {
+        if state.requests.pointer_locked != shown.requests.pointer_locked {
+            LOCK.with(|lock| lock.borrow_mut().want(state.requests.pointer_locked));
+            match state.requests.pointer_locked {
                 true => self.surface.request_pointer_lock(),
                 false => {
                     if let Some(document) = web_sys::window().and_then(|window| window.document()) {
@@ -586,15 +602,15 @@ impl PlatformHandle for WebPlatform {
                 }
             }
         }
-        self.mirror(window.requests.ime.as_ref());
-        if window.requests.ime != shown.requests.ime {
-            self.show_ime(window.requests.ime.as_ref());
+        self.mirror(state.requests.ime.as_ref());
+        if state.requests.ime != shown.requests.ime {
+            self.show_ime(state.requests.ime.as_ref());
         }
-        if window.requests.keyboard_toggles != shown.requests.keyboard_toggles {
+        if state.requests.keyboard_toggles != shown.requests.keyboard_toggles {
             self.toggle_keyboard();
         }
-        if window.appearance != shown.appearance {
-            show_appearance(&window.appearance);
+        if state.appearance != shown.appearance {
+            show_appearance(&state.appearance);
         }
     }
 
@@ -615,9 +631,7 @@ impl PlatformHandle for WebPlatform {
 
 impl WebPlatform {
     fn toggle_keyboard(&self) {
-        // Android's Back takes the keyboard down and tells the page nothing but its new height.
-        let down = self.agent.has_attribute(KEYBOARD_KEPT_DOWN) || height() >= UNCOVERED.get();
-        show_keyboard(&self.agent, down);
+        show_keyboard(&self.agent, !keyboard_up(&self.agent));
     }
 
     /// Puts the hidden textarea at the caret, for the input method's window, and brings up the
@@ -679,14 +693,22 @@ impl Runner {
             self.ratio = ratio;
             reports.scaled(ratio);
         }
+        reports.utc_offset(beui_web_input::time_zone::utc_offset());
         for input in INPUT.with(|pending| pending.inputs.take()) {
             self.app.event(input);
         }
-        let returned = AWAY.with_borrow(|away| away.returned);
-        let frame = self.app.frame(&mut self.platform, SafeArea::default());
+        // Asked of the page: a browser may miss telling of the focus it gave back.
+        let returned = AWAY.with_borrow(|away| away.since_blur) && has_focus();
+        let mut insets = INSETS.get();
+        if OVER.get() {
+            // What covered the bottom edge is under the keyboard.
+            insets.bottom = 0.0;
+        }
+        self.app.windows()[0].reports.covered(insets);
+        let frame = self.app.frame(&mut self.platform);
         if returned {
             let waiting = AWAY.with_borrow_mut(|away| {
-                (away.since_blur, away.returned) = (false, false);
+                away.since_blur = false;
                 std::mem::take(&mut away.waiting)
             });
             for paste in waiting {
@@ -819,6 +841,11 @@ fn show_appearance(appearance: &Appearance) {
         let be_lib_window_system::window::Rgba([red, green, blue, alpha]) = appearance.clear_color;
         let color = format!("rgba({red},{green},{blue},{})", f32::from(alpha) / 255.0);
         let _ = body.style().set_property("background", &color);
+        // What the system draws around the page: an installed one's title or status bar.
+        let bars = document.query_selector("meta[name=theme-color]");
+        if let Ok(Some(bars)) = bars {
+            let _ = bars.set_attribute("content", &color);
+        }
     }
 }
 
@@ -922,9 +949,6 @@ const KEYBOARD_KEPT_DOWN: &str = "inputmode";
 /// iOS goes by the attribute alone.
 fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
     if shown {
-        if agent.has_attribute(KEYBOARD_KEPT_DOWN) {
-            UNCOVERED.set(height());
-        }
         let _ = agent.remove_attribute(KEYBOARD_KEPT_DOWN);
         let _ = agent.focus();
     } else {
@@ -932,11 +956,56 @@ fn show_keyboard(agent: &web_sys::HtmlTextAreaElement, shown: bool) {
     }
 }
 
-/// How high the page is, which on Android the keyboard takes its room from
+/// Whether the on-screen keyboard is up for `agent`. Android's Back takes it down and tells the
+/// page nothing but its new height: it covers some of the page's room (`Room`), which it takes from
+/// the visual viewport alone on iOS, and on Android from the page
 /// (`interactive-widget=resizes-content`).
-fn height() -> f64 {
-    let height = web_sys::window().and_then(|window| window.inner_height().ok());
-    height.and_then(|height| height.as_f64()).unwrap_or(0.0)
+fn keyboard_up(agent: &web_sys::HtmlTextAreaElement) -> bool {
+    let Some(seen) = web_sys::window().and_then(|window| window.visual_viewport()) else {
+        return false;
+    };
+    let mut room = ROOM.get();
+    let (width, height) = (seen.width() * seen.scale(), seen.height() * seen.scale());
+    let up = room.covered(width, height, !agent.has_attribute(KEYBOARD_KEPT_DOWN));
+    ROOM.set(room);
+    up
+}
+
+/// By how much a browser's two heights of a page may differ with nothing over it.
+const ROUNDING: f64 = 10.0;
+
+/// Fits the page into what the on-screen keyboard leaves of it, where the browser lays it over the
+/// page rather than taking its room out of it (iOS), which nobody could pan to see the rest of. Such
+/// a browser also moves the page to show the textarea the keyboard types into.
+fn fit(agent: &web_sys::HtmlTextAreaElement) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let page = window.document().and_then(|page| page.document_element());
+    let (Some(page), Some(seen)) = (page, window.visual_viewport()) else {
+        return;
+    };
+    let height = seen.height() * seen.scale();
+    // Learns the room as it changes.
+    keyboard_up(agent);
+    let laid_out = window.inner_height().ok();
+    let laid_out = laid_out.and_then(|laid_out| laid_out.as_f64());
+    let over = laid_out.is_some_and(|laid_out| laid_out - height > ROUNDING);
+    let was = OVER.replace(over);
+    let style = page.unchecked_ref::<web_sys::HtmlElement>().style();
+    if over {
+        let _ = style.set_property("height", &format!("{height}px"));
+    } else {
+        let _ = style.remove_property("height");
+    }
+    if over || was {
+        window.scroll_to_with_x_and_y(0.0, 0.0);
+    }
+}
+
+fn has_focus() -> bool {
+    let document = web_sys::window().and_then(|window| window.document());
+    document.is_some_and(|document| document.has_focus().unwrap_or(true))
 }
 
 fn focused(agent: &web_sys::HtmlTextAreaElement) -> bool {
@@ -1379,12 +1448,19 @@ fn listen(
     })?;
     let window_target: &web_sys::EventTarget = window.as_ref();
     on(window_target, "resize", |_event: web_sys::Event| schedule())?;
+    // The room there is without the keyboard is learnt before it first comes up.
+    fit(&agent);
+    if let Some(seen) = window.visual_viewport() {
+        for moved in ["resize", "scroll"] {
+            let agent = agent.clone();
+            on(&seen, moved, move |_event: web_sys::Event| fit(&agent))?;
+        }
+    }
     on(window_target, "blur", |_event: web_sys::FocusEvent| {
-        AWAY.with_borrow_mut(|away| (away.since_blur, away.returned) = (true, false));
+        AWAY.with_borrow_mut(|away| away.since_blur = true);
         push(Input::PointersCancelled);
     })?;
     on(window_target, "focus", |_event: web_sys::FocusEvent| {
-        AWAY.with_borrow_mut(|away| away.returned = away.since_blur);
         lifecycle(Lifecycle::Focused);
     })?;
     on(window_target, "online", |_event: web_sys::Event| {
@@ -1421,6 +1497,52 @@ fn listen(
     )
     .map_err(|_| "could not watch the element's size")?;
     observer.observe(surface);
+    std::mem::forget(observer);
+    watch_insets(document)
+}
+
+/// Hears how far the screen's edges are covered, which only the page's styles say: two hidden
+/// boxes as large as the insets are.
+fn watch_insets(document: &web_sys::Document) -> Result<(), Box<dyn Error>> {
+    let body = document.body().ok_or("the page has no body")?;
+    let made = |across: &str, down: &str| {
+        let corner = document.create_element("div").ok()?;
+        let style = format!(
+            "position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;\
+             width:env(safe-area-inset-{across},0px);height:env(safe-area-inset-{down},0px)"
+        );
+        corner.set_attribute("style", &style).ok()?;
+        body.append_child(&corner).ok()?;
+        Some(corner)
+    };
+    let corners = made("left", "top").zip(made("right", "bottom"));
+    let (start, end) = corners.ok_or("could not add the insets' boxes to the page")?;
+    let hear = {
+        let (start, end) = (start.clone(), end.clone());
+        move || {
+            let ratio = web_sys::window().map_or(1.0, |window| window.device_pixel_ratio());
+            let [(left, top), (right, bottom)] = [&start, &end].map(|corner| {
+                let bounds = corner.get_bounding_client_rect();
+                let pixels = |points: f64| (points * ratio).round() as f32;
+                (pixels(bounds.width()), pixels(bounds.height()))
+            });
+            INSETS.set(SafeArea {
+                left,
+                top,
+                right,
+                bottom,
+            });
+        }
+    };
+    hear();
+    let changed = Closure::<dyn FnMut()>::new(move || {
+        hear();
+        resized();
+    });
+    let observer = web_sys::ResizeObserver::new(changed.into_js_value().unchecked_ref())
+        .map_err(|_| "could not watch the page's insets")?;
+    observer.observe(&start);
+    observer.observe(&end);
     std::mem::forget(observer);
     Ok(())
 }

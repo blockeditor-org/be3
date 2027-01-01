@@ -1,6 +1,8 @@
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
-use be_type_database::database_schema::{DatabaseSchema, DatabaseSchemaContent};
+use be_type_database::database_schema::{
+    DatabaseField, DatabaseSchema, DatabaseSchemaContent, HoldsFields, SchemaField,
+};
 use uuid::Uuid;
 
 use crate::database_schema::root::DatabaseSchemaRoot;
@@ -23,6 +25,10 @@ fn editor() -> BeuiTest<DatabaseSchemaRoot> {
     harness
 }
 
-fn schema(harness: &BeuiTest<DatabaseSchemaRoot>) -> DatabaseSchema {
-    harness.content::<DatabaseSchemaContent>(None).root()
+fn held(harness: &BeuiTest<DatabaseSchemaRoot>) -> DatabaseSchemaContent {
+    harness.content(None)
+}
+
+fn fields(harness: &BeuiTest<DatabaseSchemaRoot>) -> Vec<DatabaseField> {
+    DatabaseSchema::fields_of(&held(harness))
 }

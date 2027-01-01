@@ -17,6 +17,7 @@ use crate::{MENU_BUTTON, dev_workspace_server};
 mod a_change_to_the_displays_no_stack_takes_is_said_in_a_toast;
 mod a_link_to_a_page_does_not_choose_the_dev_workspaces_server;
 mod a_lock_screen_on_each_display_takes_its_presses_and_keeps_the_keyboard;
+mod a_lock_screens_clock_follows_the_time_zone;
 mod a_long_page_of_the_root_scrolls_under_what_covers_its_windows_edge;
 mod a_question_about_what_failed_closes_as_something_else_fails;
 mod a_root_asks_its_host_to_lock_on_super_l;
@@ -224,7 +225,7 @@ fn fonts() -> Vec<u8> {
     be_wasm_ops::encode(&be_sdk_api::Fonts {
         replace: true,
         faces: vec![
-            face(be_sdk_api::FontRole::Text, beui_fonts::INTER_REGULAR),
+            face(be_sdk_api::FontRole::Text, beui_fonts::INTER_VARIABLE),
             face(be_sdk_api::FontRole::Icons, beui_fonts::ICONS),
         ],
     })

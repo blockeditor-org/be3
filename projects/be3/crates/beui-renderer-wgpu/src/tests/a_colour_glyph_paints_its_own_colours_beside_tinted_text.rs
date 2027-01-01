@@ -1,7 +1,7 @@
 use super::*;
 use beui_core::font::{FontBackend, Shaping};
 use beui_text_layout::{Galley, GalleyLine, Glyph, GlyphId, GlyphImage, GlyphRaster};
-use beui_types::FontFamily;
+use beui_types::{FontFamily, Weight};
 
 const SIDE: u32 = 16;
 
@@ -28,7 +28,7 @@ impl FontBackend for ColorPickerSwatches {
                 glyph,
                 pixel_size,
                 subpixel: 0,
-                bold: false,
+                weight: Weight::Regular,
                 italic: false,
                 raster: GlyphId::LAID_OUT,
             },

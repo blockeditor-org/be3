@@ -162,6 +162,28 @@ pub fn reveal_part(node: NodeId, part: Option<Rect>) {
     crate::frame::request_frame();
 }
 
+/// Reveals `node`, which the keyboard went to, in each scroll around it where something sticks over
+/// its place: the browser, which shows what it focuses, knows only of `scroll-padding`.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn reveal_focused(node: NodeId) {
+    let Some(target) = crate::dom::element(node) else {
+        return;
+    };
+    let around = around(node);
+    if around.is_empty() && web::stuck_in_page(&target) > 0.0 {
+        reveal_in_page(node);
+    }
+    for viewer in around {
+        if let Some(scroller) = find(viewer)
+            && let Some(element) = crate::dom::element(viewer)
+            && web::sticks_over(&target, &element, scroller.direction.get())
+        {
+            scroller.reveal.set(Some((node, None)));
+            crate::frame::request_frame();
+        }
+    }
+}
+
 /// Tells the scrolls and canvases around each node to be revealed, and whether there was one.
 pub(crate) fn tell_wanted() -> bool {
     let wanted = WANTED.with(RefCell::take);
@@ -195,6 +217,7 @@ fn reveal_in_page(node: NodeId) {
     for key in ["block", "inline"] {
         let _ = js_sys::Reflect::set(&options, &key.into(), &"nearest".into());
     }
+    let _clear = web::Clear::of(&element);
     if let Ok(scroll) = js_sys::Reflect::get(&element, &"scrollIntoView".into())
         && let Some(scroll) = scroll.dyn_ref::<js_sys::Function>()
     {
@@ -454,6 +477,92 @@ mod web {
         off
     }
 
+    /// How far in from the start edge what sticks there in the lists around `target`, up to
+    /// `scroller`, lies over it once it is scrolled to, as natively.
+    fn stuck_over(target: &web_sys::Element, scroller: &web_sys::Element, axis: &Axis) -> f32 {
+        let along = if axis.horizontal { "left" } else { "top" };
+        let (mut over, mut at) = (0.0f32, Some(target.clone()));
+        while let Some(element) = at.filter(|at| at != scroller) {
+            let mut before = element.previous_element_sibling();
+            while let Some(sibling) = before {
+                let sticks = styled(&sibling, "position") == "sticky";
+                if sticks && !styled(&sibling, along).is_empty() {
+                    let (start, end) = axis.span(&sibling);
+                    over = over.max(end - start);
+                }
+                before = sibling.previous_element_sibling();
+            }
+            at = element.parent_element();
+            if let Some(above) = at.as_ref().filter(|above| *above != scroller)
+                && scrolls(above, axis.horizontal)
+            {
+                // What sticks in there sticks to its edge, not to this one's.
+                over = 0.0;
+            }
+        }
+        over
+    }
+
+    /// Whether `element` scrolls what is in it, across or down.
+    fn scrolls(element: &web_sys::Element, horizontal: bool) -> bool {
+        let overflow = if horizontal {
+            "overflow-x"
+        } else {
+            "overflow-y"
+        };
+        crate::dom::computed_style(element)
+            .and_then(|style| style.get_property_value(overflow).ok())
+            .is_some_and(|value| matches!(value.as_str(), "auto" | "scroll"))
+    }
+
+    /// How far what sticks there lies over `target` at the top of the browser's own scroll around
+    /// it.
+    pub(super) fn stuck_in_page(target: &web_sys::Element) -> f32 {
+        let mut above = target.parent_element();
+        while let Some(element) = above {
+            if browser_position(&element).is_some() {
+                let axis = Axis::of(&element, Direction::Vertical);
+                return stuck_over(target, &element, &axis);
+            }
+            above = element.parent_element();
+        }
+        0.0
+    }
+
+    /// While held, the browser scrolls an element into view clear of what sticks over its place.
+    pub(super) struct Clear(Option<web_sys::HtmlElement>);
+
+    impl Clear {
+        pub(super) fn of(element: &web_sys::Element) -> Self {
+            use wasm_bindgen::JsCast;
+            let stuck = stuck_in_page(element);
+            let element = element.dyn_ref::<web_sys::HtmlElement>();
+            let element = element.filter(|_| stuck > 0.0).cloned();
+            if let Some(element) = &element {
+                let margin = format!("{stuck}px");
+                let _ = element.style().set_property("scroll-margin-top", &margin);
+            }
+            Self(element)
+        }
+    }
+
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            if let Some(element) = &self.0 {
+                let _ = element.style().remove_property("scroll-margin-top");
+            }
+        }
+    }
+
+    /// Whether anything sticks over `target` in `scroller`.
+    pub(super) fn sticks_over(
+        target: &web_sys::Element,
+        scroller: &web_sys::Element,
+        direction: Direction,
+    ) -> bool {
+        stuck_over(target, scroller, &Axis::of(scroller, direction)) > 0.0
+    }
+
     /// Where `anchor` starts in the content of `scroller`, but for the translations of the
     /// frames it is in, which move what is drawn and not where the reader is, and for their
     /// padding, which a scroll makes up for no more than CSS does.
@@ -539,7 +648,7 @@ mod web {
     pub(super) fn browser_position(element: &web_sys::Element) -> Option<ScrollPosition> {
         let style = crate::dom::computed_style(element)?;
         let read = |property| style.get_property_value(property).unwrap_or_default();
-        if !matches!(read("overflow-y").as_str(), "auto" | "scroll") {
+        if !scrolls(element, false) {
             return None;
         }
         let padding = |property| super::pixels(&read(property));
@@ -615,6 +724,7 @@ mod web {
             let (start, end) = axis.span(&target);
             let (start, end) = axis.part((start - off, end - off), part);
             let (before, after) = scroller.insets.get().along(direction);
+            let before = before + stuck_over(&target, &element, &axis);
             // As natively, what is as near the followed end as counts as it is shown there.
             let revealed =
                 revealed_offset(start - before, end + after, scroller.offset.get(), viewport)

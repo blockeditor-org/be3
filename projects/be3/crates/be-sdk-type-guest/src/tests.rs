@@ -72,6 +72,7 @@ mod a_holder_streaming_faster_than_a_seal_restarts_and_loses_nothing;
 mod a_holder_that_crashes_mid_drag_leaves_no_layer_on_its_peer;
 mod a_holder_whose_merge_cannot_read_its_parts_makes_no_due_seal_that_would_be_rejected;
 mod a_holder_whose_merge_cannot_read_its_parts_owes_no_seal_until_it_can;
+mod a_holder_whose_own_edits_two_replacements_dropped_seals_a_full_journal;
 mod a_holder_whose_seal_a_peer_outpaces_restarts_and_loses_nothing;
 mod a_holder_whose_start_over_was_refused_follows_the_next_holder;
 mod a_holder_with_nothing_to_do_sets_no_timer;
@@ -133,6 +134,7 @@ mod a_peers_paste_too_large_to_relay_lands_once_over_the_holders_unsealed_edits_
 mod a_peers_put_that_failed_is_tried_again;
 mod a_peers_undo_beneath_a_drag_undoes_its_own_edit_alone;
 mod a_range_read_under_a_replica_opened_after_a_release_is_answered_once_and_the_released_ones_to_no_one;
+mod a_reader_outside_the_session_passes_over_a_copy_of_an_edit_the_order_holds;
 mod a_reader_outside_the_session_replays_a_journal_whose_base_and_edit_go_by_parts;
 mod a_readers_held_layer_is_dropped_by_its_peers;
 mod a_refused_stash_sent_again_offline_counts_once;
@@ -147,6 +149,7 @@ mod a_replacement_made_while_the_holder_is_gone_reaches_the_holder_that_takes_th
 mod a_replacement_mid_drag_ends_it;
 mod a_replacement_on_its_way_is_not_counted_as_held_by_the_head;
 mod a_replacement_on_the_peer_drops_the_layer_it_previews;
+mod a_replacement_refused_while_dropped_edits_wait_leaves_undo_alone;
 mod a_replica_opened_again_as_it_joins_keeps_its_undo_steps;
 mod a_replica_opened_beside_another_and_that_one_each_hear_the_other;
 mod a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_lost;
@@ -154,6 +157,7 @@ mod a_replica_released_before_its_edit_is_numbered_says_the_order_lacks_it;
 mod a_replica_that_gains_the_lease_takes_a_head_it_heard_of_before;
 mod a_replica_that_gave_up_on_the_journal_opens_again_once_the_holder_seals;
 mod a_replica_that_loads_only_the_header_reads_the_payload_on_demand;
+mod a_replica_that_waits_for_a_seal_it_cannot_read_closes;
 mod a_replica_whose_content_does_not_decode_tells_its_editors_it_failed;
 mod a_replica_whose_journal_is_not_yet_to_be_had_tells_its_editors_nothing;
 mod a_replica_whose_opening_is_not_yet_to_be_had_runs_nothing_on_default_content;
@@ -170,6 +174,7 @@ mod a_seal_counted_in_another_run_of_the_order_is_merged_not_taken_as_news;
 mod a_seal_mid_drag_leaves_the_drag_out_of_the_commit;
 mod a_seal_rejected_after_edits_journaled_during_it_merges_and_publishes_them_once;
 mod a_seal_that_failed_is_tried_again_on_a_timer_and_owes_nothing_meanwhile;
+mod a_seal_the_server_let_go_of_leaves_its_replica_on_the_next;
 mod a_seal_the_server_refuses_for_good_waits_for_the_next_edit;
 mod a_seal_waiting_behind_a_refused_merge_is_not_made;
 mod a_seal_waiting_on_its_state_part_lets_a_reload_land_first;
@@ -181,6 +186,8 @@ mod a_session_whose_state_outgrows_a_base_still_seals_by_its_part;
 mod a_small_edit_after_a_large_one_lands_in_order_when_the_holder_reads_late;
 mod a_snapshot_counts_an_editors_refused_operation;
 mod a_start_over_the_server_never_took_is_sent_again_with_nothing_else_moving;
+mod a_stash_to_keep_nobody_answers_for_goes_again_on_a_timer;
+mod a_stash_to_keep_that_was_never_answered_goes_again;
 mod a_status_counts_the_local_edits_its_replica_took_since_it_opened;
 mod a_status_says_some_is_unread_as_edits_take_it_and_bring_it_back;
 mod a_submission_stuck_unnumbered_says_what_its_replica_heard;
@@ -191,6 +198,7 @@ mod an_edit_a_full_journal_refused_lands_once_a_merge_trims_it;
 mod an_edit_a_full_journal_refused_lands_though_a_stash_was_refused_after_it;
 mod an_edit_a_full_journal_refused_lands_though_the_refusal_came_after_the_seal;
 mod an_edit_a_peers_replacement_dropped_unsent_stays_dropped_after_a_crash;
+mod an_edit_a_replacement_dropped_unsent_outlives_a_crash_though_more_was_typed;
 mod an_edit_by_its_part_given_again_lands_once_though_its_first_copy_comes_late;
 mod an_edit_carried_over_a_restart_given_again_as_typed_goes_as_it_was_carried;
 mod an_edit_carried_over_a_restart_live_sends_its_editor_no_snapshot;
@@ -199,7 +207,9 @@ mod an_edit_held_behind_one_whose_order_came_during_a_seal_goes_once_the_seal_la
 mod an_edit_is_lacking_until_the_server_holds_it;
 mod an_edit_kept_across_a_stop_lands_where_it_was_made_though_its_editor_was_shown_a_reload;
 mod an_edit_kept_from_before_a_head_was_taken_lands_where_it_was_made;
+mod an_edit_made_after_a_stash_a_full_journal_refused_lands_after_it;
 mod an_edit_made_before_a_restart_its_editor_was_not_shown_lands_where_it_was_made;
+mod an_edit_numbered_before_a_replacement_lands_is_kept_though_its_author_is_gone;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_another_seals_it;
 mod an_edit_numbered_while_its_replica_was_deaf_lands_once_after_it_reopens;
 mod an_edit_refused_with_no_seal_to_follow_goes_again_after_a_while;
@@ -236,6 +246,7 @@ mod child_changes_become_edits_of_the_parent;
 mod closing_right_after_a_replacement_describes_it_first;
 mod closing_seals_and_releases;
 mod concurrent_edits_converge;
+mod edits_a_replacement_drops_unsent_stay_with_the_host_until_their_stash_is_in_the_order;
 mod edits_after_an_own_entry_the_journal_holds_are_sent_again_though_the_base_names_no_longer_their_origin;
 mod edits_are_committed_once_they_rest_for_the_quiet_interval;
 mod edits_given_again_before_the_host_hears_of_a_restart_land_where_they_were_made;
@@ -243,6 +254,7 @@ mod edits_kept_across_a_stop_land_where_they_were_made_though_the_order_restarte
 mod edits_made_before_a_join_land_where_they_were_made;
 mod edits_on_their_way_when_another_head_lands_land_on_it;
 mod edits_peer_ops_and_a_close_during_a_pending_merge_wait_behind_it_and_land_on_its_result;
+mod edits_two_replacements_drop_unsent_are_in_the_order_one_stash_after_another;
 mod edits_waiting_behind_a_merge_undo_as_made_not_as_handled;
 mod frames_a_drag_sends_after_an_undo_cancelled_it_write_nothing;
 mod kept_edits_wait_for_the_commit_they_were_made_on;
@@ -276,6 +288,11 @@ mod undo_mid_drag_cancels_it;
 mod undo_reverts_only_this_devices_edit;
 mod undo_steps_from_before_a_join_change_what_they_changed;
 mod undo_steps_name_no_text_of_a_replica_opened_without_its_session_state;
+mod what_a_replacement_drops_is_kept_once_a_stash_that_failed_goes_through;
+mod what_a_replacement_drops_is_kept_though_whoever_asked_for_it_is_gone;
+mod what_a_replacement_drops_outlives_a_crash_before_its_stash_is_in_the_order;
+mod what_is_typed_right_before_a_replacement_is_kept_once;
+mod what_is_typed_while_a_replacement_is_on_its_way_is_kept;
 mod what_is_typed_while_a_seal_waits_on_the_server_is_journaled_at_once;
 mod what_is_typed_while_a_seal_waits_survives_a_crash_before_the_seal_is_answered;
 
@@ -410,7 +427,6 @@ fn outside(journal: be_sdk_type_api::Journal) -> crate::replica::Replay {
         held: journal.base.sequence,
         journal,
         commits: Vec::new(),
-        organization: uuid::Uuid::nil(),
     }
 }
 
@@ -476,7 +492,6 @@ impl Root for Folder {
 type FolderContent = Document<Folder>;
 
 const BLOCK: Uuid = Uuid::from_u128(0xb10c);
-const ORGANIZATION: Uuid = Uuid::from_u128(0x0e9);
 const TAG: SessionTag = SessionTag([7; 32]);
 
 fn checklist_module() -> Module {
@@ -690,7 +705,6 @@ fn opening(
     Opening {
         block: BLOCK,
         content_type: Uuid::nil(),
-        organization: ORGANIZATION,
         account: Uuid::nil(),
         client,
         tag: TAG,
@@ -780,6 +794,8 @@ struct Sim<C: LiveEdit + Clone + Default> {
     errors: Vec<(usize, String)>,
     quiet: bool,
     stalled: bool,
+    /// Stashes wait until `unstall`.
+    stash_stalled: bool,
     /// Part reads wait (held) until `unstall`, so a merge by parts is pending.
     read_stalled: bool,
     /// Loads wait until `unstall`, as a replica opening on a slow read does.
@@ -915,7 +931,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                         can_undo: false,
                         can_redo: false,
                         restarted_at: None,
-                        lost_edits: false,
+                        lost_edits: None,
                     },
                     described: None,
                     described_at: 0,
@@ -936,6 +952,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             errors: Vec::new(),
             quiet: false,
             stalled: false,
+            stash_stalled: false,
             read_stalled: false,
             load_stalled: false,
             resumed: vec![0; devices],
@@ -1486,6 +1503,15 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         ticket.decode(outcome).expect("a change is answered")
     }
 
+    /// Has the device replace all with `content`, waiting for no answer.
+    fn replace(&mut self, device: usize, content: &C) {
+        let bytes = content.encode();
+        let restores = false;
+        self.with_replica(device, |replica, host| {
+            replica.change(host, Change::Replace { bytes, restores })
+        });
+    }
+
     fn content(&mut self, device: usize) -> C {
         let ticket = self.with_replica(device, |replica, host| replica.content(host));
         let outcome = self.answered(device, ticket.op());
@@ -1870,7 +1896,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
         let theirs = self.ancestors(remote);
         let Some(local) = local.filter(|local| !theirs.contains(local)) else {
             let Some((sealed, run)) = counted else {
-                return Resume::FastForward { to: remote };
+                return Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                };
             };
             let reach = self.reach();
             let from = self.goes_on_from(on);
@@ -1886,7 +1915,10 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                     through,
                     numbered_here: false,
                 },
-                None => Resume::FastForward { to: remote },
+                None => Resume::FastForward {
+                    to: remote,
+                    unanswered: Vec::new(),
+                },
             };
         };
         let ours = self.ancestors(local);
@@ -1912,6 +1944,7 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
             base,
             ours: local,
             theirs: remote,
+            unanswered: Vec::new(),
         }
     }
 
@@ -2100,12 +2133,14 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
                 }
             }
             call @ Call::Publish { .. } => self.held.push((device, call)),
+            call @ Call::Stash { .. } if self.stash_stalled => self.held.push((device, call)),
             Call::Stash {
                 reply,
                 parent,
                 content,
                 sealed_through,
                 run,
+                ..
             } => {
                 let parts = be_lib_parts::written_parts(&content.bytes, &content.parts);
                 let manifest = self.vault.write(SEALING, C::CONTENT_TYPE, parts).unwrap();
@@ -2502,9 +2537,11 @@ impl<C: LiveEdit + Clone + Default> Sim<C> {
 
     fn unstall(&mut self) {
         self.stalled = false;
+        self.stash_stalled = false;
         self.read_stalled = false;
         self.load_stalled = false;
         self.stalled_submits = false;
+        self.stalled_from = None;
         self.stalled_appends = false;
         self.stalled_resumes = false;
         for (device, reply, resume) in std::mem::take(&mut self.held_resumes) {

@@ -15,6 +15,7 @@ pub mod proto;
 pub mod server;
 pub mod slot;
 pub mod store;
+pub mod tunnel;
 
 mod db;
 

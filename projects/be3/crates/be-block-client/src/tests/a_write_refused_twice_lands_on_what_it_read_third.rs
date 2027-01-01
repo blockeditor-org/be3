@@ -13,7 +13,6 @@ async fn a_write_refused_twice_lands_on_what_it_read_third() {
     let block = note(&author).await;
     // Its writes are refused on purpose: on a manual clock its backoff waits for no real time.
     harness.on_manual_clock(&author).await;
-    let organization = author.organization();
 
     let reads: Mutex<Vec<String>> = Mutex::new(Vec::new());
     let saved = author
@@ -46,7 +45,7 @@ async fn a_write_refused_twice_lands_on_what_it_read_third() {
                             .expect("the other device's write lands");
                     }
                     let ours = TextBlock::of(&format!("{held}, then ours"));
-                    Ok::<_, ClientError>(Some(crate::NewContent::of(&ours, organization)))
+                    Ok::<_, ClientError>(Some(crate::NewContent::of(&ours)))
                 }
             },
         )

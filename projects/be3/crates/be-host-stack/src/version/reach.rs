@@ -170,6 +170,20 @@ impl Reach<'_> {
         }
     }
 
+    /// Has every open block seal what it owes, and waits until all have.
+    pub(crate) async fn seal_all(&mut self) {
+        match self {
+            Reach::Here(replicas) => replicas.seal_all().await,
+            Reach::Loop(calls) => {
+                let sealing = calls
+                    .call(move |replicas, _| Box::pin(std::future::ready(replicas.seal_all())));
+                if let Ok(sealed) = sealing.await {
+                    sealed.await;
+                }
+            }
+        }
+    }
+
     /// Waits for what this device made of `block`, its content included, to be sent: in the
     /// lane, through a drain of the outbox; in the loop there is nothing to wait on, as nothing
     /// there writes a block.
@@ -182,22 +196,22 @@ impl Reach<'_> {
     /// Refused while a block open in `checkout` is `Replicas::in_doubt`: a change saved then
     /// would lack that edit.
     pub(crate) async fn answered(&mut self, ctx: Ctx<'_>, checkout: Uuid) -> Result<(), String> {
-        let answered = move |replicas: &Replicas, shared: &Arc<Mutex<Shared>>| {
+        let answered = move |replicas: &Replicas, ctx: Ctx<'_>| {
             let mut doubtful = replicas.open_blocks();
-            doubtful.retain(|block| replicas.in_doubt(*block));
+            doubtful.retain(|block| replicas.in_doubt(ctx.0, *block));
             let within =
-                |block: &Uuid| with_graph(shared, |graph| graph.is_within(*block, checkout));
+                |block: &Uuid| with_graph(ctx.1, |graph| graph.is_within(*block, checkout));
             match doubtful.iter().any(within) {
                 true => Err(UNANSWERED.to_owned()),
                 false => Ok(()),
             }
         };
         match self {
-            Reach::Here(replicas) => answered(replicas, ctx.1),
+            Reach::Here(replicas) => answered(replicas, ctx),
             Reach::Loop(calls) => {
                 calls
                     .call(move |replicas, ctx| {
-                        Box::pin(std::future::ready(answered(replicas, ctx.1)))
+                        Box::pin(std::future::ready(answered(replicas, ctx)))
                     })
                     .await?
             }

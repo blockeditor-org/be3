@@ -12,10 +12,12 @@
 //!   listens on one (a Wayland server, a D-Bus daemon, an OpenXR runtime).
 //! - `--library-path` is the test's LD_LIBRARY_PATH, set for the test alone:
 //!   a sysroot's libc in it would load into the launcher.
-//! - `--time-limit` stops the test, and everything it started, once it has run
-//!   that long (`90s`, `20m`, `1h`). A test that hangs would otherwise hold its
-//!   worker until the build server gives up on it, and every later run of the
-//!   same action would wait on that one.
+//! - `--time-limit` stops the test, and everything it started, once that long
+//!   (`90s`, `20m`, `1h`) went by without a test of it ending, as a libtest
+//!   harness says on its stdout, or since it started, when it says nothing of
+//!   the kind. So a suite may take longer, however slow its machine is, and one
+//!   that hangs does not hold its worker until the build server gives up on it,
+//!   with every later run of the same action waiting on that one.
 //! - `--one-test` fails a libtest harness that passed without running exactly
 //!   one test (its `running 1 test` line): a run_apart part, which names its
 //!   file's test with --exact, so that a file whose test is not named after it
@@ -42,11 +44,15 @@
 
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::Write;
+use std::io::{PipeReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
+
+use progress::Progress;
+
+mod progress;
 
 pub const USAGE: &str = "usage: run-test [--library-path PATHS] [--time-limit 20m] [--one-test] [--snapshots OUT] [--passed OUT] [--record OUT] -- COMMAND...";
 
@@ -54,8 +60,8 @@ pub const USAGE: &str = "usage: run-test [--library-path PATHS] [--time-limit 20
 /// record (projects/monorepo/crates/be-lib-build-record) reads back out of the action's output.
 pub use be_lib_build_record::{USAGE_LINE, cpu_seconds};
 
-/// What libtest prints first when it runs exactly one test.
-const ONE_TEST: &str = "running 1 test";
+/// How long the launcher waits, once the test ended, for what it could not stop.
+const LEFT_BEHIND: Duration = Duration::from_secs(5);
 
 /// The status a test the time limit stopped exits with, as timeout(1)'s.
 pub const TIMED_OUT: i32 = 124;
@@ -141,30 +147,29 @@ pub fn run(options: &Options) -> Result<i32, String> {
         command.env("MADE_SNAPSHOTS", out);
     }
     let mut log = None;
+    // Read here as it comes, for what it says of its tests.
+    let (output, writer) = std::io::pipe().map_err(|error| error.to_string())?;
+    let mut copy: Box<dyn Write + Send> = Box::new(std::io::stdout());
     if let Some(out) = &options.record {
         let made = out.join("made");
         create_dir(&made)?;
         command.env("MADE_SNAPSHOTS", made);
         let file = File::create(out.join("log"))
             .map_err(|error| format!("cannot write {}: {error}", out.join("log").display()))?;
-        let stderr = file.try_clone().map_err(|error| error.to_string())?;
-        command.stdout(file).stderr(stderr);
+        command.stderr(writer.try_clone().map_err(|error| error.to_string())?);
+        copy = Box::new(file);
         log = Some(out.join("log"));
-    } else if options.one_test {
-        command.stdout(Stdio::piped());
     }
-    let mut ran_one = None;
+    command.stdout(writer);
     let before = process::children_usage();
     let started = Instant::now();
-    let mut status = match run_command(command, options.time_limit.as_ref()) {
-        Ok((status, copied)) => {
-            ran_one = copied;
-            status
-        }
+    let limit = options.time_limit.as_ref().map(|(_, limit)| *limit);
+    let (mut status, progress) = match run_command(command, output, copy, limit) {
+        Ok(ran) => ran,
         Err(message) => {
             // As a shell says it, and exits 127.
             report(log.as_deref(), &message);
-            127
+            (127, Progress::default())
         }
     };
     if let (Some(before), Some(after)) = (before, process::children_usage()) {
@@ -176,26 +181,14 @@ pub fn run(options: &Options) -> Result<i32, String> {
     if status == TIMED_OUT
         && let Some((limit, _)) = &options.time_limit
     {
+        report(log.as_deref(), &progress.stopped(limit));
+    }
+    if options.one_test && status == 0 && !progress.ran_one {
         report(
             log.as_deref(),
-            &format!(
-                "the test ran for over {limit} and was stopped: one of its tests hangs, the one said above to have been running for over 60 seconds"
-            ),
+            "the test passed without running exactly one test: a run_apart part runs the test named after its file (projects/monorepo/buck/rust/defs.bzl), so the file needs one test of that name",
         );
-    }
-    if options.one_test && status == 0 {
-        let ran_one = match &log {
-            Some(log) => std::fs::read_to_string(log)
-                .is_ok_and(|text| text.lines().any(|line| line == ONE_TEST)),
-            None => ran_one.unwrap_or(false),
-        };
-        if !ran_one {
-            report(
-                log.as_deref(),
-                "the test passed without running exactly one test: a run_apart part runs the test named after its file (projects/monorepo/buck/rust/defs.bzl), so the file needs one test of that name",
-            );
-            status = 1;
-        }
+        status = 1;
     }
     drop(temporary);
     if let Some(out) = &options.record {
@@ -233,65 +226,93 @@ fn report(log: Option<&Path>, message: &str) {
     }
 }
 
-/// Runs the command to its end or its time limit. Its status, and, when its stdout was piped,
-/// whether that said it ran one test, copied to the launcher's own stdout as it came.
+/// Runs the command, which writes to the pipe `output` reads, to its end, or until no test of it
+/// ended for the time limit, and copies what it writes to `copy` as it comes. Its status, and what
+/// it said of its tests.
 fn run_command(
     mut command: Command,
-    time_limit: Option<&(String, Duration)>,
-) -> Result<(i32, Option<bool>), String> {
+    output: PipeReader,
+    copy: Box<dyn Write + Send>,
+    time_limit: Option<Duration>,
+) -> Result<(i32, Progress), String> {
     command.stdin(Stdio::null());
     process::own_group(&mut command);
     let program = command.get_program().to_string_lossy().into_owned();
-    let mut child = command
+    let child = command
         .spawn()
         .map_err(|error| format!("{program}: {error}"))?;
+    // It holds the pipe open.
+    drop(command);
     let id = child.id();
     process::stop_with_launcher(id);
-    let copier = child.stdout.take().map(|stdout| {
-        std::thread::spawn(move || {
-            use std::io::BufRead;
-            let mut ran_one = false;
-            let mut out = std::io::stdout();
-            for line in std::io::BufReader::new(stdout)
-                .split(b'\n')
-                .map_while(Result::ok)
-            {
-                ran_one |= line == ONE_TEST.as_bytes();
-                let _ = out.write_all(&line);
-                let _ = out.write_all(b"\n");
-                let _ = out.flush();
-            }
-            ran_one
-        })
-    });
-    let status = wait_within(child, id, time_limit)?;
-    process::reap_orphans();
-    let ran_one = copier.map(|copier| copier.join().unwrap_or(false));
-    Ok((status, ran_one))
-}
-
-fn wait_within(
-    child: Child,
-    id: u32,
-    time_limit: Option<&(String, Duration)>,
-) -> Result<i32, String> {
-    let Some((_, limit)) = time_limit else {
-        return wait(child);
-    };
-    let (sender, receiver) = mpsc::channel();
+    let (sender, events) = mpsc::channel();
+    let progress = Arc::new(Mutex::new(Progress::default()));
+    let (read, moved) = (progress.clone(), sender.clone());
+    std::thread::spawn(move || copy_output(output, copy, &read, &moved));
     let waiter = std::thread::spawn(move || {
         let status = wait(child);
-        let _ = sender.send(());
+        let _ = sender.send(Event::Exited);
         status
     });
-    let timed_out = receiver.recv_timeout(*limit).is_err();
+    let timed_out = loop {
+        let event = match time_limit {
+            Some(limit) => events.recv_timeout(limit).ok(),
+            None => events.recv().ok(),
+        };
+        match event {
+            Some(Event::Moved) => {}
+            Some(Event::Exited) => break false,
+            None => break true,
+        }
+    };
     if timed_out {
         process::kill_group(id);
     }
     let status = waiter
         .join()
         .map_err(|_| "the test's waiter panicked".to_owned())??;
-    Ok(if timed_out { TIMED_OUT } else { status })
+    process::reap_orphans();
+    // The output ends once nothing holds it open, which what could not be stopped still does.
+    while events.recv_timeout(LEFT_BEHIND).is_ok() {}
+    let progress = progress
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    Ok((if timed_out { TIMED_OUT } else { status }, progress))
+}
+
+enum Event {
+    /// A test of it ended, or began.
+    Moved,
+    Exited,
+}
+
+fn copy_output(
+    mut output: PipeReader,
+    mut copy: Box<dyn Write + Send>,
+    progress: &Mutex<Progress>,
+    moved: &mpsc::Sender<Event>,
+) {
+    let progress = || progress.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut buffer = vec![0; 64 * 1024];
+    loop {
+        let came = match output.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(length) => &buffer[..length],
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        };
+        let _ = copy.write_all(came);
+        let _ = copy.flush();
+        if progress().read(came) {
+            let _ = moved.send(Event::Moved);
+        }
+    }
+    // The launcher's own lines come next.
+    if progress().mid_line() {
+        let _ = copy.write_all(b"\n");
+        let _ = copy.flush();
+    }
 }
 
 /// Waits for the test to exit, then stops what it left running in its group, so that a server or a browser it
@@ -515,7 +536,7 @@ mod process {
             }
             let _ = sender.send(());
         });
-        let _ = receiver.recv_timeout(std::time::Duration::from_secs(5));
+        let _ = receiver.recv_timeout(super::LEFT_BEHIND);
     }
 
     /// The launcher's own children, from each of its threads' /proc children list.

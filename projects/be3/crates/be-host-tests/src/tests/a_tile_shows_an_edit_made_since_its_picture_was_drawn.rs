@@ -11,10 +11,12 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
     host.wait("#infinite-canvas.canvas");
     draw(&mut host, "Rectangle", (0.2, 0.2), (0.4, 0.5));
     host.run(&["settle"]);
-    host.click("TreeItem \"My files\"");
-    files_arranged(&mut host, "display.large-icons");
+    host.click("#file-tree.files > TreeItem \"My files\"");
+    host.click(AS_TILES);
     host.run(&["settle"]);
 
+    host.click("Tab \"Canvas\"");
+    host.wait("#infinite-canvas.canvas");
     draw(&mut host, "Ellipse", (0.55, 0.4), (0.8, 0.7));
     host.run(&["--no-settle", "click", "Button \"Close tab\""]);
     host.gone("#infinite-canvas.canvas");
@@ -24,14 +26,14 @@ fn a_tile_shows_an_edit_made_since_its_picture_was_drawn() {
 
     let mut other = host.another_device();
     other.wait("TreeItem \"Canvas\"");
-    other.double_click("TreeItem \"Canvas\"");
+    other.double_click("#file-tree.files > TreeItem \"Canvas\"");
     other.wait("#infinite-canvas.canvas");
     draw(&mut other, "Rectangle", (0.1, 0.7), (0.3, 0.9));
     other.click("Button \"Close tab\"");
     // The clock stands still: without this the click is one more of the double click above.
     other.pause(400);
     // Named after the edit, so whoever shows the name has heard of the edit.
-    other.click("TreeItem \"Canvas\"");
+    other.click("#file-tree.files > TreeItem \"Canvas\"");
     other.key("F2");
     other.wait("TextInput \"Name\"");
     other.key("ctrl+a");

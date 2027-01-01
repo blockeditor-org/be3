@@ -18,6 +18,9 @@ use beui_view::types::{
 use crate::Drag;
 use crate::status::Status;
 
+/// How far beneath the item its note is.
+const NOTE_GAP: u16 = 4;
+
 type Preview = Rc<dyn Fn() -> NodeId>;
 
 /// A focused source's own key handling, given the keys the node itself hears.
@@ -307,7 +310,8 @@ struct Face {
     mine: ReadSignal<Option<CarryId>>,
     /// What holds the children.
     held: ReadSignal<Option<NodeId>>,
-    /// Whether the node floats the carry's own `preview`.
+    /// Whether the node floats what the carry builds: its `preview`, or the note beneath the
+    /// source's own face.
     floats: ReadSignal<bool>,
     /// Whether the carry's face is not the source's.
     previewed: ReadSignal<bool>,
@@ -365,7 +369,7 @@ fn carrying(
     let preview = Rc::new(RefCell::new(None::<Preview>));
     // Whether the carry's face is not the source's: then the children are not replicated.
     let previewed = create_signal(false);
-    // Whether this node floats the carry's own preview.
+    // Whether this node floats the carry's own preview, or its note.
     let floats_here = create_signal(false);
     // Takes up what a lifted carry draws: its preview floats here, and the children are not
     // replicated unless the source is its face.
@@ -373,9 +377,9 @@ fn carrying(
         let preview = Rc::clone(&preview);
         Rc::new(move |face: beui_view::drag::CarryFace| {
             use beui_view::drag::CarryFace;
-            previewed.set(!matches!(face, CarryFace::Source));
+            previewed.set(!face.is_source());
             let floats = match face {
-                CarryFace::Preview(preview) => Some(preview),
+                CarryFace::Preview(built) | CarryFace::Noted(built) => Some(built),
                 CarryFace::Source | CarryFace::Site => None,
             };
             floats_here.set(floats.is_some());
@@ -433,7 +437,7 @@ fn carrying(
                 }
                 let face = carry.face().clone();
                 debug_assert!(
-                    lifts_by_keys || !matches!(face, beui_view::drag::CarryFace::Source),
+                    lifts_by_keys || !face.is_source(),
                     "a source that lifts by no keys is not measured: its site or a preview draws it"
                 );
                 if let Some(id) = driver.lift(carry, beui_view::drag::DragPoint::of(press)) {
@@ -824,7 +828,7 @@ fn CarriedFace(face: Face, children: Option<Child>) -> NodeId {
 }
 
 /// The overlay a carry of `shown` floats in, while it shows here: its `preview`, or a `Replica`
-/// of `shown` while the source's own face is carried.
+/// of `shown` while the source's own face is carried, and the note beneath that.
 #[component]
 fn CarriedLayers(face: Face, shown: NodeId) -> Children<Layer> {
     let Face {
@@ -875,13 +879,26 @@ fn CarriedLayers(face: Face, shown: NodeId) -> Children<Layer> {
     let anchor = create_memo(move || {
         OverlayAnchor::Point(frame.get().map_or(Pos2::ZERO, |frame| frame.item.min))
     });
-    let open = create_memo(move || floating.get() && floats.get());
+    let open = create_memo(move || {
+        floats.get()
+            && match previewed.get() {
+                true => floating.get(),
+                false => replicated.get(),
+            }
+    });
+    let hangs = create_memo(move || match (previewed.get(), frame.get()) {
+        (false, Some(frame)) => OverlayAnchor::Rect(frame.item),
+        _ => anchor.get(),
+    });
     let overlay = move || {
         let preview = Rc::clone(&preview);
         view! {
             <Overlay
-                anchor={anchor}
-                placement=Placement::At
+                anchor={hangs}
+                placement={move || match previewed.get() {
+                    true => Placement::At,
+                    false => Placement::BELOW_START.gap(NOTE_GAP),
+                }}
                 takes_input=false
                 inert_below=InertBelow::Nothing
                 level=LayerLevel::Top

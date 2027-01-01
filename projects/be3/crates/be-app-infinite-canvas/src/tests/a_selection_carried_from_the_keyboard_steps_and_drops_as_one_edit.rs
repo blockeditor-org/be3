@@ -9,7 +9,7 @@ fn a_selection_carried_from_the_keyboard_steps_and_drops_as_one_edit() {
     editor.click(&item);
     let resting = editor.rect_of(&item);
     // Where the shape is, in world units: a step is the arrows' nudge, a world unit.
-    let at = |editor: &BeuiTest<CanvasRoot>| entities(editor)[0].transform.center;
+    let at = |editor: &BeuiTest<CanvasRoot>| entities(editor)[0].transform().center;
     editor.store().take_written(None);
     let shift = Modifiers {
         shift: true,

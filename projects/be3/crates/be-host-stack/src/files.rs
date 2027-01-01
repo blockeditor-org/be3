@@ -76,10 +76,12 @@ fn made<T, U>(
 ) -> impl Future<Output = Result<U, String>> {
     let open = same_organization();
     async move {
-        let read = read.await?;
+        // Asked first: one that closed before it was read says only that nothing answered.
+        let read = read.await;
         if !open() {
             return Err("The organization was closed before the import was done.".to_owned());
         }
+        let read = read?;
         if !wanted() {
             return Err(CANCELED.to_owned());
         }
@@ -178,8 +180,7 @@ pub fn import_block_file(
     })
 }
 
-/// Makes a copy of `source`, with everything in it and what goes only whole with it
-/// (`apps::exported_whole`), under `parent`, answered as `import_block_file` is, once all of it is
+/// Makes a copy of `source`, with everything in it, under `parent`, answered as `import_block_file` is, once all of it is
 /// kept on this device. The person is told of one that takes longer than `COPYING_GRACE`.
 pub fn import_copy(
     source: Uuid,
@@ -187,17 +188,16 @@ pub fn import_copy(
     created_by: Option<String>,
     wanted: impl Fn() -> bool + Send + 'static,
 ) -> impl Request<Result<(Uuid, Uuid), String>> {
-    let whole = crate::apps::exported_whole;
     let wanted = move |_: &At| match wanted() {
         true => Ok(()),
         false => Err(CANCELED),
     };
-    copy(source, parent, whole, created_by, wanted)
+    copy(source, parent, created_by, wanted)
 }
 
 /// `block` and everything in it copied into `container`, which is to name it in the place of
-/// `block`: without what `block` goes only whole with, whose place is not there.
-pub fn copy_alone(block: Uuid, container: Uuid) -> Copying {
+/// `block`.
+pub fn copy_into(block: Uuid, container: Uuid) -> Copying {
     // Once the stack stops, nobody is left to name it there.
     let wanted = |at: &At| {
         let shared = at.shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -207,12 +207,12 @@ pub fn copy_alone(block: Uuid, container: Uuid) -> Copying {
         }
     };
     let into = BlockParent::Block(container);
-    let copied = copy(block, into, |_| false, None, wanted);
+    let copied = copy(block, into, None, wanted);
     let copied: Pin<Box<dyn Request<_>>> = Box::pin(copied);
     Copying(copied.shared())
 }
 
-/// What `copy_alone` came to, none while it goes on. Polled on a frame.
+/// What `copy_into` came to, none while it goes on. Polled on a frame.
 #[derive(Clone)]
 pub struct Copying(Shared<Pin<Box<dyn Request<Result<(Uuid, Uuid), String>>>>>);
 
@@ -225,13 +225,12 @@ impl Copying {
 fn copy(
     source: Uuid,
     parent: BlockParent,
-    whole: fn(Uuid) -> bool,
     created_by: Option<String>,
     wanted: impl FnOnce(&At) -> Result<(), &'static str> + Send + 'static,
 ) -> impl Request<Result<(Uuid, Uuid), String>> {
     let told = tell_of_copy(source);
     let copied = call(Ask::tree("copy", source), async move |at: At| {
-        let collected = collected(&at, source, whole, For::Copy).await;
+        let collected = collected(&at, source, For::Copy).await;
         let Collected { blocks, unseen } = collected.map_err(|error| {
             eprintln!("be-host: a block was not copied: {error}");
             Unmade::Refused(not_copied(&error))
@@ -322,8 +321,7 @@ fn not_copied(error: &NotCollected) -> String {
 /// `block` with everything under it, as a block file.
 pub fn export(block: Uuid) -> impl Request<Result<SavedFile, String>> {
     call(Ask::tree("export", block), async move |at: At| {
-        let whole = crate::apps::exported_whole;
-        let collected = collected(&at, block, whole, For::File).await;
+        let collected = collected(&at, block, For::File).await;
         let Collected { blocks, .. } =
             collected.map_err(|error| Unmade::Refused(error.to_string()))?;
         let name = blocks[0].metadata.name().unwrap_or_default();
@@ -338,12 +336,7 @@ pub fn export(block: Uuid) -> impl Request<Result<SavedFile, String>> {
 /// `block` and what is in it (`transfer::collect`), read beside the loop as a version command reads
 /// a tree: the open replicas are sealed first, so one that closes meanwhile is read with all it
 /// held, and what this device made is sent.
-async fn collected(
-    at: &At,
-    block: Uuid,
-    whole: fn(Uuid) -> bool,
-    collected_for: For,
-) -> Result<Collected, NotCollected> {
+async fn collected(at: &At, block: Uuid, collected_for: For) -> Result<Collected, NotCollected> {
     let sealed = at.loops.call(move |replicas, _| {
         // At once, before asking the server for anything: what it holds is not to be had yet.
         let sealed = match replicas.not_yet(block) {
@@ -355,7 +348,7 @@ async fn collected(
     sealed.await.map_err(ClientError::Disconnected)??.await;
     at.tasks.sent(&at.peer, &at.shared, None).await;
     let mut open = Exporting(&at.loops);
-    transfer::collect(&at.peer, block, whole, collected_for, &mut open).await
+    transfer::collect(&at.peer, block, collected_for, &mut open).await
 }
 
 /// `block`'s content as its open replica has it, if one is.
@@ -404,15 +397,10 @@ impl transfer::Open for Exporting<'_> {
         Box::pin(async move { content.await.map_err(ClientError::Disconnected)? })
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         let described = self.0.call(move |replicas, _| {
             Box::pin(async move {
-                let described = (replicas.modules).describe(content_type, &content, organization);
+                let described = (replicas.modules).describe(content_type, &content);
                 described.await.ok()
             })
         });

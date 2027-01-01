@@ -2,7 +2,7 @@ use crate::border::Separator;
 use crate::frame::Frame;
 use crate::list::List;
 use crate::place::Place;
-use crate::text::{Text, TextColor, TextStyle};
+use crate::text::{Text, TextColor, TextStyle, Weight};
 use crate::tokens::{Padding, Space};
 use beui_components_unstyled as unstyled;
 use beui_view::reactive::NodeId;
@@ -15,7 +15,7 @@ const CELL_PADDING_HORIZONTAL: Space = Space::Xl;
 const CELL_PADDING: Padding = Padding::symmetric(CELL_PADDING_HORIZONTAL, Space::Md);
 const CELL_SPACING: Space = Space::Lg;
 const CAPTION_SPACING: Space = Space::Xs2;
-const COLUMN_TITLE: TextStyle = TextStyle::CAPTION.bold();
+const COLUMN_TITLE: TextStyle = TextStyle::CAPTION.weight(Weight::Semibold);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct TableColumn {

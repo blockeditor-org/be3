@@ -5,8 +5,11 @@ fn boxed(id: u128, x: f32, y: f32, width: f32, height: f32) -> CanvasEntity {
     let mut boxed = card();
     boxed.id = Uuid::from_u128(id);
     boxed.style.stroke_width = 0.0;
-    boxed.transform =
-        CanvasTransform::new(CanvasPoint::new(x, y), CanvasPoint::new(width, height), 0.0);
+    boxed.set_transform(CanvasTransform::new(
+        CanvasPoint::new(x, y),
+        CanvasPoint::new(width, height),
+        0.0,
+    ));
     boxed
 }
 
@@ -45,7 +48,7 @@ fn the_lasso_selects_only_what_it_encloses() {
         at(-200.0, -60.0),
     ];
 
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Lasso");
     editor.step(vec![
         Input::PointerMoved(lasso[0]),
         Input::PointerButton {

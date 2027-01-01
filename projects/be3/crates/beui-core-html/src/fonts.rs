@@ -21,9 +21,11 @@ pub fn font_faces(base: &str) -> String {
         .iter()
         .map(|face| {
             format!(
-                "@font-face {{ font-family: {}; src: url(\"{base}/{}\") format(\"truetype\"); font-display: block;{} }}\n",
+                "@font-face {{ font-family: {}; src: url(\"{base}/{}\") format(\"truetype\"); font-weight: {} {}; font-display: block;{} }}\n",
                 face.family,
                 face.file,
+                face.weights.0,
+                face.weights.1,
                 unicode_range(face)
             )
         })

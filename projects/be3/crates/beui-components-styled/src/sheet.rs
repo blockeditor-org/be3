@@ -16,7 +16,7 @@ use beui_components_unstyled::{
 use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::{Align, Direction, vec2};
+use beui_view::types::{Align, Direction, ScrollPosition, vec2};
 
 /// Where a sheet rests as it opens, and whether a person can move it to others.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,10 +129,18 @@ fn SheetFace(
         direction,
         ..
     } = scroll;
-    // The grip sticks at the top, so only the bottom fades.
-    let faded = fade_edges(direction, position);
-    let edges = create_memo(move || faded.get().top(0.0));
     let lowered = unstyled::sheet_lowered();
+    // Lowered past its lowest stop, the panel is as high as there, with no more past its edge.
+    let shown = create_memo(move || {
+        let position = position.get();
+        ScrollPosition {
+            offset: position.offset + lowered.get(),
+            ..position
+        }
+    });
+    let faded = fade_edges(direction, shown);
+    // The grip sticks at the top, so only the bottom fades.
+    let edges = create_memo(move || faded.get().top(0.0));
     view! {
         <unstyled::ScrollOverscroll>|overscroll: ScrollOverscrollHandle| {
             let band = band(overscroll, position);
@@ -141,7 +149,7 @@ fn SheetFace(
                     <unstyled::SheetSurface pulled={band}>
                         <Pane
                             material=Material::Panel
-                            border={Border::DEFAULT}
+                            border=Border::EDGE
                             radius=RADIUS
                             corners=CornerSet::ALL
                             solid
@@ -161,7 +169,7 @@ fn SheetFace(
                     </primitives::Frame>
                     // Over what it holds, whose cover would hide the panel's own.
                     <unstyled::SheetSurface pulled={band}>
-                        <PanelCover solid=false border={Border::DEFAULT} radius=RADIUS />
+                        <PanelCover solid=false border=Border::EDGE radius=RADIUS />
                     </unstyled::SheetSurface>
                 </Layers>
             }
@@ -202,7 +210,7 @@ fn SheetGripFace(focused: ReadSignal<bool>) -> NodeId {
                     <Frame
                         width=GRIP_WIDTH
                         height=GRIP_HEIGHT
-                        radius=Radius::Xs
+                        radius=Radius::Full
                         fill={ColorRole::custom(move || ink(TextColor::Muted))}
                     />
                 </FocusRing>

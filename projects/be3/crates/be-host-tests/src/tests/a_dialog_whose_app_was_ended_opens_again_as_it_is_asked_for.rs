@@ -28,7 +28,8 @@ fn a_dialog_whose_app_was_ended_opens_again_as_it_is_asked_for() {
 
 fn export(host: &mut HostTest) {
     host.run(&["settle"]);
-    host.run(&["click", "TreeItem \"Canvas\"", "right"]);
+    host.run(&["click", "#file-tree.files > TreeItem \"Canvas\"", "right"]);
+    host.click("#file-tree.more");
     host.click("#file-tree.export");
     host.click("#file-tree.export.png");
     host.wait("#export.workspace");

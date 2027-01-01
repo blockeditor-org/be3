@@ -26,7 +26,9 @@ fn opening_a_document_again_takes_few_passes_of_the_root() {
     host.run(&["clock", "stop"]);
     host.run(&["step", "on"]);
     for kind in KINDS {
-        let row = format!("TreeItem \"{kind}\"");
+        // Where the row is, so that looking it up is not counted: the page lists it too.
+        let (x, y, width, height) = host.place(&format!("#file-tree.files > TreeItem \"{kind}\""));
+        let row = format!("{:.0},{:.0}", x + width / 2.0, y + height / 2.0);
         // The row's hover is drawn before the press, not counted with it.
         host.run(&["move", &row]);
         let (frames, passes, _) = frames_until_settled(&mut host, |host| host.click(&row));

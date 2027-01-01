@@ -3,14 +3,12 @@ use be_block_content::{ChildChange, SEARCH_INDEX, be_block_model::BlockRef};
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// What a search for `text` answers once every queued edit is indexed.
 fn found(text: &str) -> Vec<Uuid> {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("answered a search for {text:?}"), |shared| {
@@ -23,10 +21,10 @@ fn found(text: &str) -> Vec<Uuid> {
 
 /// Waits until a search for `text` answers exactly `blocks`, as one written elsewhere arrives.
 fn finds(text: &str, blocks: &[Uuid]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {

@@ -2,6 +2,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use super::*;
 
+/// The number of the next post: one counter does for every session, as only the order matters.
+pub(super) fn next_post() -> u64 {
+    static POSTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    POSTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 pub(super) async fn post(
     stream: &mut tokio::net::TcpStream,
     session: Option<&str>,
@@ -10,12 +16,24 @@ pub(super) async fn post(
     post_authorized(stream, session, frames, None).await
 }
 
-async fn post_authorized(
+pub(super) async fn post_authorized(
     stream: &mut tokio::net::TcpStream,
     session: Option<&str>,
     frames: &[&[u8]],
     authorization: Option<&str>,
 ) -> (u16, Option<String>, Vec<Vec<u8>>) {
+    send(stream, session, next_post(), frames, authorization).await;
+    answer(stream).await
+}
+
+/// Sends the post `number` of `session`, whose answer `answer` reads.
+pub(super) async fn send(
+    stream: &mut tokio::net::TcpStream,
+    session: Option<&str>,
+    number: u64,
+    frames: &[&[u8]],
+    authorization: Option<&str>,
+) {
     let mut body = Vec::new();
     for frame in frames {
         body.extend_from_slice(&(frame.len() as u32).to_be_bytes());
@@ -26,7 +44,7 @@ async fn post_authorized(
         body.len()
     );
     if let Some(session) = session {
-        head.push_str(&format!("Be3-Session: {session}\r\n"));
+        head.push_str(&format!("Be3-Session: {session}\r\nBe3-Post: {number}\r\n"));
     }
     if let Some(authorization) = authorization {
         head.push_str(&format!("Authorization: {authorization}\r\n"));
@@ -34,7 +52,20 @@ async fn post_authorized(
     head.push_str("\r\n");
     stream.write_all(head.as_bytes()).await.unwrap();
     stream.write_all(&body).await.unwrap();
+}
 
+/// Sends the empty post `number` of `session`, and returns once the server holds it.
+pub(super) async fn hold(stream: &mut tokio::net::TcpStream, session: &str, number: u64) {
+    let (place, key) = (crate::http::HELD_PAUSE, number.into());
+    be_lib_test_pause::hold(place, key);
+    send(stream, Some(session), number, &[], None).await;
+    be_lib_test_pause::reached(place, key, 1).await;
+    be_lib_test_pause::release(place, key);
+}
+
+pub(super) async fn answer(
+    stream: &mut tokio::net::TcpStream,
+) -> (u16, Option<String>, Vec<Vec<u8>>) {
     let mut received = Vec::new();
     let mut chunk = [0u8; 4096];
     let end = loop {
@@ -77,6 +108,18 @@ pub(super) struct Posted {
 }
 
 impl Posted {
+    /// A session of `token`'s account, and the connection that opened it.
+    pub(super) async fn open(
+        harness: &Harness,
+        token: &str,
+    ) -> (Self, tokio::net::TcpStream, String) {
+        let mut stream = tokio::net::TcpStream::connect(harness.address)
+            .await
+            .unwrap();
+        let (_, session, _) = post(&mut stream, None, &[&token_hello(token)]).await;
+        (Self::new(), stream, session.unwrap())
+    }
+
     pub(super) fn new() -> Self {
         let (sending, outbound) = tokio::sync::mpsc::unbounded_channel();
         let peer = Peer::new(be_wasm_ops::Side::Guest, move |frame| {
@@ -102,7 +145,7 @@ impl Posted {
     }
 }
 
-fn refs(frames: &[Vec<u8>]) -> Vec<&[u8]> {
+pub(super) fn refs(frames: &[Vec<u8>]) -> Vec<&[u8]> {
     frames.iter().map(Vec::as_slice).collect()
 }
 

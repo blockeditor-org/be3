@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Factory</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#23282d);--ink:light-dark(#0d0f11,#f1f4f6);--soft:light-dark(#4b545c,#a4afb8);--line:light-dark(#aeb8c0,#3b434a);--deep:light-dark(#0d0f11,#050607);--on:#f6f8f9;--red:light-dark(#c9190c,#ff6a5c);--belt:light-dark(#bcc5cc,#2d3339)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding:0 clamp(16px,3vw,40px)}
+header{padding-top:28px;padding-bottom:20px;display:flex;flex-wrap:wrap;gap:8px 32px;align-items:end;justify-content:space-between}
+h1,h2,.big{font-family:Inter,system-ui,sans-serif;font-weight:600;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4.4vw,44px);max-width:22ch}
+h2{font-size:24px;margin:44px 0 14px}
+p{margin:0}a{color:inherit;text-underline-offset:3px}
+.soft{color:var(--soft)}.small{font-size:14px}.red{color:var(--red);font-weight:600}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+#floor{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 44px;position:relative}
+.lanes{display:grid;gap:8px;align-content:start}
+.lane{display:grid;grid-template-columns:92px minmax(0,1fr);background:var(--panel);position:relative;min-height:72px}
+.lane::after{content:"";position:absolute;inset-inline-start:100%;top:calc(50% - 5px);width:44px;height:10px;background:var(--belt)}
+.lane.on::after{background:repeating-linear-gradient(90deg,var(--ink) 0 8px,var(--belt) 8px 16px);background-size:16px 100%;animation:run 1.2s linear infinite}
+@keyframes run{to{background-position:16px 0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+.lane>a{background:var(--belt);display:grid;place-content:center start;padding:8px 12px;font-weight:600;text-decoration:none;font-size:15px}
+.lane>a:hover{text-decoration:underline}
+.lane.on>a{background:var(--deep);color:var(--on)}
+.lane>button,.lane>p{padding:10px 14px;align-self:center;width:100%}
+.lane b,.row b{font-weight:600;display:block;line-height:1.3}
+.press{background:var(--deep);color:var(--on);padding:22px;display:flex;flex-direction:column;gap:14px;min-height:280px;position:relative}
+.press .soft{color:#a9b4bd}.press .big{font-size:clamp(44px,7vw,76px);letter-spacing:-.02em}
+.press ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.press li button{background:#262c31;padding:9px 12px;width:100%;line-height:1.3}
+.press li button:hover{background:#353d44}
+.bar{height:12px;background:#262c31;overflow:hidden}.bar i{display:block;height:100%;background:var(--on)}
+.right{display:flex;flex-direction:column}.press{flex:1}.ship{background:var(--panel);margin-top:8px;padding:16px 22px;display:grid;gap:4px}
+.ship .big{font-size:30px}
+#alerts{display:grid;gap:8px}#alerts:not(:empty){margin-bottom:12px}
+#alerts button{background:#c9190c;color:#fff;padding:12px 16px;width:100%}
+.time{background:var(--panel);padding:16px}
+.tl{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:6px 14px;align-items:center}
+.tl .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px;min-height:28px;width:100%}
+.tl .name:hover{text-decoration:underline}
+.track{position:relative;height:20px;background:var(--bg)}
+.track i{position:absolute;top:0;bottom:0;min-width:2px}
+.axis{position:relative;height:20px;font-size:13px;color:var(--soft)}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.working{background:var(--ink)}.submitted{background:repeating-linear-gradient(135deg,var(--ink) 0 3px,transparent 3px 7px)}.ci{background:#7c8a95}.returned{background:var(--red)}.landedat{background:var(--ink);width:10px!important;height:10px;border-radius:50%;top:5px!important;margin-left:-5px}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;margin-bottom:12px}.key span{display:flex;gap:7px;align-items:center}.key i:not(.mark){width:20px;height:12px;display:inline-block;position:static}.key .landedat{margin:0;height:10px}
+.plans{background:var(--panel);padding:16px;position:relative}
+.plans h3{font-size:16px;margin:22px 0 4px calc(var(--gutter) + 26px)}.plans h3:first-child{margin-top:0}
+.plans svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke:var(--soft);stroke-width:1.5}.plans marker{fill:var(--soft);stroke:none}
+.step{display:grid;grid-template-columns:14px minmax(0,1fr) fit-content(40%);gap:0 12px;align-items:center;min-height:34px;width:100%;padding:4px 0 4px var(--gutter)}
+.step:hover b{text-decoration:underline}.step b{font-weight:500;line-height:1.3}.step.free .small{color:var(--ink);font-weight:600}
+.mark{width:14px;height:14px;border:1px solid var(--soft)}.mark.working,.mark.submitted{border-color:var(--ink)}.mark.free{border:4px solid var(--ink)}.mark.ci,.mark.returned{border:0}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 44px}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr);width:100%;padding:11px 0;border-top:1px solid var(--line);align-items:baseline}
+.row:hover b{text-decoration:underline}.row .n{font-variant-numeric:tabular-nums;color:var(--soft)}
+.ev{display:grid;grid-template-columns:78px minmax(0,1fr);padding:6px 0;font-size:15px;width:100%}
+.ev time{white-space:nowrap;color:var(--soft);font-variant-numeric:tabular-nums}
+dialog{width:min(760px,calc(100vw - 24px));max-height:86vh;border:0;padding:0;background:var(--panel);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.55)}
+dialog header{padding:22px 24px 12px;align-items:start;flex-wrap:nowrap}dialog h2{margin:0}
+dialog section{padding:0 24px 20px}dialog h3{font-size:16px;margin:14px 0 4px}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+#close{min-width:72px;min-height:44px;text-align:center;background:var(--bg);font-weight:600}
+footer{padding:40px 0 60px}
+@media(max-width:640px){#floor,.cols{grid-template-columns:minmax(0,1fr)}.lane::after{display:none}.press{margin-top:20px;min-height:0}.press::before{content:"";position:absolute;bottom:100%;left:40px;width:10px;height:20px;background:repeating-linear-gradient(var(--ink) 0 8px,var(--belt) 8px 16px)}.lane{grid-template-columns:82px minmax(0,1fr)}.tl{grid-template-columns:minmax(0,1fr);gap:2px}.tl .name{margin-top:8px;min-height:24px}.step{min-height:48px;padding-block:8px;grid-template-columns:14px minmax(0,1fr)}.step .small{grid-column:2}.plans{padding:16px 12px}}
+</style></head><body>
+<header><h1 id="title">Reading the factory’s state</h1><p class="small soft" id="age"></p></header>
+<main>
+<div id="alerts"></div>
+<div id="floor"><div class="lanes" id="lanes"></div><div class="right"><div class="press" id="press"></div><div class="ship" id="ship"></div></div></div>
+<h2>Every task over time</h2>
+<div class="time"><div class="key"><span><i class="working"></i>being built and reviewed</span><span><i class="submitted"></i>ready</span><span><i class="ci"></i>in CI</span><span><i class="returned"></i>sent back</span><span><i class="landedat"></i>on main</span></div><div class="tl" id="tl"></div></div>
+<h2>What waits for what</h2>
+<div class="key"><span><i class="mark free"></i>ready to be taken</span><span><i class="mark"></i>waits</span><span><i class="mark working"></i>being built and reviewed</span><span><i class="mark submitted"></i>ready to land</span><span><i class="mark ci"></i>in CI</span><span><i class="mark returned"></i>sent back</span><span>A line leads from a task to those that wait for it</span></div>
+<div class="plans" id="plans"></div>
+<div class="cols"><section><h2 id="qh">Waiting, in order</h2><div id="queue"></div></section><section><h2>On main</h2><div id="landed"></div></section></div>
+<h2>What happened</h2><div class="cols" id="log"></div>
+<footer class="small soft">Data: the <a href="https://github.com/blockeditor-org/be3/commits/factory/state">factory/state</a> branch and CI.</footer>
+</main>
+<dialog id="dlg" aria-labelledby="dt"><header><h2 id="dt"></h2><button id="close">Close</button></header><section id="db"></section></dialog>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const url=u=>/^https:\/\//.test(u||'')?esc(u):'#';
+const ago=s=>{s=Math.max(0,Date.now()/1e3-s);return s<60?'under a minute':s<5400?Math.round(s/60)+' min':s<172800?(s/3600).toFixed(s<36000?1:0).replace('.0','')+' h':Math.round(s/86400)+' days'};
+const clock=s=>new Date(s*1e3).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const day=s=>new Date(s*1e3).toLocaleDateString([],{weekday:'short',day:'numeric',month:'short'});
+const num=(n,one,many)=>n+' '+(n===1?one:many||one+'s');
+const plural=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten'][n]||n;
+let d;
+const SKIP=/tracker|comment the|wake the|bootstrap|autofix/;
+const jobs=l=>Object.values((l||[]).filter(c=>!SKIP.test(c.name)).reduce((o,c)=>(o[c.name]??=c,o),{}));
+const bad=c=>c.conclusion&&!['success','neutral','skipped','cancelled'].includes(c.conclusion);
+const title=i=>(d.spans.find(s=>s.id===i)||{}).title||'Task '+i;
+const put=(i,h)=>{const e=$(i);if(e.last!==h){e.last=h;e.innerHTML=h}};
+function draw(){
+ const now=Date.now()/1e3,build=d.tasks.filter(t=>t.stage==='working'),q=d.tasks.filter(t=>['queued','returned','submitted'].includes(t.stage));
+ const names=Object.keys(d.members).filter(n=>n!=='orchestrator').sort();
+ $('title').textContent=plural(build.length)+(build.length===1?' builder':' builders')+' at work, '+(d.batch?num(d.batch.tasks.length,'task')+' in CI':'nothing in CI');
+ const al=[];
+ for(const t of d.tasks){
+  if(t.stage==='returned')al.push([t.id,'Sent back: '+t.title]);
+  if(t.stage==='working'&&now-Math.max(t.since,t.push?.at||0)>10800)al.push([t.id,'No upload for '+ago(Math.max(t.since,t.push?.at||0))+': '+t.title]);
+ }
+ if(d.search)al.push([d.search.suspects[0],'A batch failed. Looking for the task that broke it among '+num(d.search.suspects.length,'task')]);
+ put('alerts',al.map(([i,s])=>`<button data-t="${+i}">${esc(s)}</button>`).join(''));
+ put('lanes',names.map(n=>{const t=build.find(t=>t.builder===n),m=d.members[n],s=[m,d.members.orchestrator].map(m=>String(m?.session)).find(s=>s.startsWith('session_'))||'';
+  const next=d.tasks.find(t=>t.builder===n&&t.stage==='returned')||d.tasks.find(t=>t.builder===n&&t.stage==='queued');
+  return `<div class="lane ${t?'on':''}"><a href="https://claude.ai/code/${esc(s)}">${esc(n)}</a>`+(t?`<button data-t="${+t.id}"><b>${esc(t.title)}</b><span class="small soft">${ago(t.since)}${t.push?', '+num(t.push.commits,'commit')+', last '+ago(t.push.at)+' ago':', nothing uploaded yet'}${t.review&&!t.review.passed?', review asked for changes':''}</span></button>`
+   :`<p class="soft">${next?'Next: '+esc(next.title):m.waiting?'Idle, woken when there is a task':'Between tasks'}</p>`)+'</div>'}).join(''));
+ const past=d.spans.flatMap(s=>s.steps.map((x,i)=>x.stage==='ci'&&s.steps[i+1]?.stage==='landed'?s.steps[i+1].at-x.at:0)).filter(Boolean),most=Math.max(1200,...past);
+ if(d.batch){const b=d.batch,c=(d.ci||[]).find(c=>c.name==='ci'),el=now-b.since;
+  put('press',`<p>Batch ${+b.number}, tested as one</p><p class="big">${Math.round(el/60)} min</p><div class="bar"><i style="width:${Math.min(96,el/most*100)}%"></i></div><p class="small soft">${c?bad(c)?'CI failed':c.status==='completed'?'CI passed, about to land':c.status==='queued'?'CI has not begun':'CI is running':'CI has not begun'}. The longest so far took ${Math.round(most/60)} min.</p><ul>${b.tasks.map(i=>`<li><button data-t="${+i}">${esc(title(i))}</button></li>`).join('')}</ul><p class="small"><a href="https://github.com/blockeditor-org/be3/pull/${+b.pull}">Pull request ${+b.pull}</a></p>`);
+ }else{const r=q.filter(t=>t.stage==='submitted'&&!t.hold).length;put('press',`<p>The test press</p><p class="big">Empty</p><p class="soft">${r?num(r,'task')+' ready for the next batch.':'The next batch begins when a builder hands something in.'}</p>`)}
+ const mj=jobs(d.main.ci),f=mj.filter(bad),r=mj.filter(c=>c.status!=='completed');
+ const today=d.landed.filter(l=>now-l.at<86400).length;
+ put('ship',`<p class="big">${num(today,'task')} on main today</p><p class="small soft">main is <a href="https://github.com/blockeditor-org/be3/commit/${esc(d.main.commit)}">${esc(d.main.commit.slice(0,10))}</a>${f.length?'':r.length?', checks still running':', all checks pass'}</p>${f.map(c=>`<p class="small red"><a href="${url(c.url)}">Failed: ${esc(c.name)}</a></p>`).join('')}${d.live?`<p class="small soft">The live site is <a href="https://github.com/blockeditor-org/be3/releases/tag/${esc(d.live.tag)}">${esc(d.live.tag)}</a>, ${num(+d.live.behind,'commit')} behind</p>`:''}`);
+ time(now);
+ $('qh').textContent=q.length?'Waiting, in order':'Nothing waiting';
+ plans(now);
+ put('queue',q.map(t=>`<button class="row" data-t="${+t.id}"><span class="n">${+t.id}</span><span><b>${esc(t.title)}</b><span class="small soft">${esc(why(t))}${t.builder?', '+esc(t.builder):''}</span></span></button>`).join(''));
+ put('landed',d.landed.slice(0,12).map(l=>`<button class="row" data-t="${+l.id}"><span class="n">${+l.id}</span><span><b>${esc(l.title)}</b><span class="small soft">batch ${+l.batch}, ${ago(l.at)} ago</span></span></button>`).join('')||'<p class="soft">Nothing yet.</p>');
+ const says={working:'began',submitted:'handed in',ci:'went into CI',landed:'landed on main',returned:'was sent back',passed:'passed its review',failed:'got changes asked for in review',queued:'went back to the queue'};
+ const ev=d.events.slice(0,24),half=Math.ceil(ev.length/2);
+ put('log',[ev.slice(0,half),ev.slice(half)].map(l=>'<div>'+l.map(e=>`<button class="ev" data-t="${+e.task}"><time>${clock(e.at)}</time><span>${e.who&&(e.stage==='working'||e.stage==='submitted')?esc(e.who)+' '+says[e.stage]+' ':''}<b style="font-weight:500">${esc(title(e.task))}</b>${e.who&&(e.stage==='working'||e.stage==='submitted')?'':' '+(says[e.stage]||'')}</span></button>`).join('')+'</div>').join(''));
+}
+const waits=t=>t.after.filter(i=>d.tasks.some(x=>x.id===i));
+const why=t=>t.hold?'Held: '+t.hold:t.stage==='submitted'?'Ready, in the next batch':t.stage==='returned'?'Sent back':waits(t).length?'After '+waits(t).map(i=>'#'+i).join(' and '):'Free to start';
+// The open tasks by plan, each below those of its plan it waits for, and a line from each to those that wait for it.
+function plans(now){
+ const linked=new Set(d.tasks.flatMap(t=>waits(t).length?[t.id,...waits(t)]:[])),rows=[];
+ const names=[...new Set(d.tasks.map(t=>t.plan).filter(Boolean)),null];
+ let html='';
+ for(const name of names){
+  let rest=d.tasks.filter(t=>t.plan===name);if(!rest.length)continue;
+  if(!name)rest=[...rest.filter(t=>linked.has(t.id)),...rest.filter(t=>!linked.has(t.id))];
+  html+=`<h3>${name?esc(name):names.length>1?'Of no plan':'Every task'}</h3>`;
+  for(let last;rest.length;){
+   const can=rest.filter(t=>!waits(t).some(i=>rest.some(r=>r.id===i)));
+   last=can.find(t=>last&&waits(t).includes(last.id))||can[0];
+   rest=rest.filter(t=>t!==last);rows.push(last);
+   const free=last.stage==='queued'&&!last.hold&&!waits(last).length,who=last.builder?esc(last.builder):'';
+   const says=last.stage==='working'?who+', '+ago(last.since):last.stage==='ci'?'In CI':free?'Ready to be taken'+(who&&' by '+who):esc(why(last));
+   html+=`<button class="step ${free?'free':''}" data-t="${+last.id}"><i class="mark ${free?'free':last.stage==='queued'?'':esc(last.stage)}"></i><b>${+last.id} ${esc(last.title)}</b><span class="small soft">${says}</span></button>`;
+  }
+ }
+ // Lines from one task, or to one, share a lane: whichever takes the most of them at a time. Short ones run nearest to
+ // the tasks, and no others share a lane where both pass.
+ const at=new Map(rows.map((t,i)=>[t.id,i])),lanes=[];
+ const lines=[];
+ for(let left=rows.flatMap((t,j)=>waits(t).map(i=>[at.get(i),j]));left.length;){
+  const all=left.flatMap(([i,j])=>[left.filter(l=>l[0]===i),left.filter(l=>l[1]===j)]).reduce((a,b)=>b.length>a.length?b:a);
+  lines.push({all,from:Math.min(...all.flat()),end:Math.max(...all.flat())});left=left.filter(l=>!all.includes(l));
+ }
+ lines.sort((a,b)=>a.end-a.from-b.end+b.from);
+ for(const l of lines){l.lane=lanes.findIndex(o=>o.every(x=>x.end<l.from||x.from>l.end));if(l.lane<0)l.lane=lanes.push([])-1;lanes[l.lane].push(l)}
+ const e=$('plans');
+ if(e.last!==html){e.last=html;e.innerHTML=html+'<svg aria-hidden="true"></svg>'}
+ e.style.setProperty('--gutter',(lanes.length?lanes.length*10+12:0)+'px');
+ const box=e.getBoundingClientRect(),marks=[...e.querySelectorAll('.mark')].map(m=>{const r=m.getBoundingClientRect();return{x:r.left-box.left,y:r.top-box.top+7}});
+ // It leaves a task's mark at its lower half and comes to one's upper half, so that the two are told apart.
+ e.lastChild.innerHTML='<marker id="tip" viewBox="0 0 6 8" refX="6" refY="4" markerWidth="6" markerHeight="8" markerUnits="userSpaceOnUse"><path d="M0 0 6 4 0 8z"/></marker>'+lines.flatMap(l=>l.all.map(([i,j])=>{const a=marks[i],b=marks[j],x=a.x-14-l.lane*10,r=j>i?5:-5;return `<path marker-end="url(#tip)" d="M${a.x} ${a.y+4}H${x+5}Q${x} ${a.y+4} ${x} ${a.y+4+r}V${b.y-4-r}Q${x} ${b.y-4} ${x+5} ${b.y-4}H${b.x-1}"/>`})).join('');
+}
+function time(now){
+ const span=d.spans.map(s=>({...s,steps:s.steps.slice(s.steps[0].stage==='queued'?1:0)})).filter(s=>s.steps.length&&s.steps.at(-1).stage!=='dropped');
+ const from=Math.max(now-86400,Math.min(now-3600,...span.map(s=>s.steps[0].at))),w=now-from,x=s=>Math.max(0,(s-from)/w*100);
+ const rows=span.filter(s=>s.steps.at(-1).stage!=='landed'||s.steps.at(-1).at>from).sort((a,b)=>b.steps[0].at-a.steps[0].at);
+ const step=[900,1800,3600,7200,10800,14400,21600].find(s=>w/s<=(innerWidth<640?4:7))||21600,off=new Date().getTimezoneOffset()*60;
+ let ticks='';for(let t=Math.ceil((from-off)/step)*step+off;t<now;t+=step)if(x(t)>3&&x(t)<97)ticks+=`<span style="left:${x(t)}%">${clock(t)}</span>`;
+ put('tl',rows.map(s=>`<button class="name" data-t="${+s.id}" title="${esc(s.title)}">${esc(s.title)}</button><div class="track">${s.steps.map((p,i)=>{const e=s.steps[i+1]?.at??now;if(e<from)return'';return p.stage==='landed'?`<i class="landedat" style="left:${x(p.at)}%"></i>`:`<i class="${esc(p.stage)}" style="left:${x(p.at)}%;width:${x(e)-x(p.at)}%"></i>`}).join('')}</div>`).join('')+`<span class="small soft">${day(from)===day(now)?day(now):day(from)+' to '+day(now)}</span><div class="axis">${ticks}</div>`);
+}
+function show(i){
+ const t=d.tasks.find(t=>t.id===i),l=d.landed.find(l=>l.id===i),s=d.spans.find(s=>s.id===i);if(!t&&!l)return;
+ $('dt').textContent=(t||l).title;
+ const names={queued:'queued',working:'begun',submitted:'handed in',ci:'into CI',landed:'on main',returned:'sent back'};
+ const part=(h,b)=>b?`<h3>${h}</h3><p class="text small">${esc(b)}</p>`:'';
+ $('db').innerHTML=`<p class="small soft">Task ${i}${t?.builder?', '+esc(t.builder):''}${t?.no_review?', no review':''}${s?'. '+s.steps.map(x=>(names[x.stage]||esc(x.stage))+' '+clock(x.at)).join(', '):''}</p>`+
+ (t?`<p class="small"><a href="https://github.com/blockeditor-org/be3/compare/main...${encodeURI(t.branch)}">Changes on ${esc(t.branch)}</a>${t.push?'. Last: '+esc(t.push.what):''}</p>`+part('Sent back because',t.returned)+part(t.review?.passed?'Review: passed':'Review: changes asked for',t.review?.notes)+part('The builder’s report',t.report)+part('The task',t.body)+part('What the tasks of the plan '+esc(t.plan)+' share',d.plans[t.plan])
+ :`<p class="small"><a href="https://github.com/blockeditor-org/be3/commit/${esc(l.commit)}">What landed, in batch ${+l.batch}</a></p>`);
+ if(!$('dlg').open)$('dlg').showModal();
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(b)show(+b.dataset.t);if(e.target===$('dlg')||e.target===$('close'))$('dlg').close()});
+addEventListener('resize',()=>d&&draw());
+const start=k=>fetch('data.json').then(r=>{if(!r.ok)throw r.status;return r.json()}).then(j=>{d=j;draw();setInterval(draw,15000);if(k.open)show(k.open);if(k.y)scrollTo(0,k.y);live()}).catch(e=>{console.error(e);$('title').textContent='The factory’s state could not be read'});
+// Asked again while the page is in view, and at once when it comes back to it.
+let again;
+async function read(){
+ clearTimeout(again);if(document.hidden)return;
+ try{const r=await fetch('/factory/data.json');if(!r.ok)throw Error(r.status);d=await r.json();$('age').textContent='';draw()}
+ catch(e){console.error(e);if(d)$('age').textContent='Out of date: the server does not answer';else $('title').textContent='The factory’s state could not be read'}
+ again=setTimeout(read,20000);
+}
+document.addEventListener('visibilitychange',read);
+read();
+}
+</script></body></html>

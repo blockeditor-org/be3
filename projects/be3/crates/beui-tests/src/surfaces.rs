@@ -1,4 +1,4 @@
-use beui::canvas::{Interactive, PanZoom, PanZoomHandle, PanZoomView};
+use beui::canvas::{Camera, Interactive, PanZoom};
 use beui::datetime::Time;
 use beui::reactive::*;
 use beui::styled::theme::NARROW_WIDTH;
@@ -13,29 +13,25 @@ fn placed(node: NodeId) -> Memo<Option<Rect>> {
 
 #[component]
 pub fn PanZoomFixture() -> NodeId {
-    let view = create_signal(PanZoomView::IDENTITY);
+    let camera = Camera::new(None);
+    let focused = camera.focused();
+    let state = create_memo(move || match focused.get() {
+        true => "Stage focused".to_owned(),
+        false => "Stage idle".to_owned(),
+    });
     let report = create_memo(move || {
-        let view = view.get();
-        format!(
-            "Center {:.0},{:.0} scale {:.2}",
-            view.center.x, view.center.y, view.scale
-        )
+        let center = camera.clear().get().center();
+        let scale = camera.scale().get();
+        format!("Center {:.0},{:.0} scale {scale:.2}", center.x, center.y)
     });
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(300.0) height=Size::Custom(200.0) fill=ColorRole::Surface>
-                <PanZoom view @test_id="pan_zoom.stage">|handle: PanZoomHandle| {
-                    let focused = handle.focused;
-                    let state = create_memo(move || match focused.get() {
-                        true => "Stage focused".to_owned(),
-                        false => "Stage idle".to_owned(),
-                    });
-                    view! {
-                        <Frame width=Size::Custom(300.0) height=Size::Custom(200.0)>
-                            <Text>{state}</Text>
-                        </Frame>
-                    }
-                }</PanZoom>
+                <PanZoom camera @test_id="pan_zoom.stage">
+                    <Frame width=Size::Custom(300.0) height=Size::Custom(200.0)>
+                        <Text>{state}</Text>
+                    </Frame>
+                </PanZoom>
             </Frame>
             <Text>{report}</Text>
         </List>

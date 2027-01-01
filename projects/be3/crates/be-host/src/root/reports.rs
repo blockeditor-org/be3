@@ -11,6 +11,7 @@
 
 use std::{
     cell::RefCell,
+    collections::VecDeque,
     mem::take,
     rc::Rc,
     sync::{
@@ -83,7 +84,16 @@ pub(super) struct Reports {
     pasted: Rc<RefCell<Vec<(u64, Option<ClipItem>)>>>,
     tree: be_sdk_app_host::accessibility::Graft,
     pub(super) painting: bool,
+    /// When the frame made last was, until it is presented, and when those presented last were made
+    /// and then presented.
+    made: Option<Instant>,
+    presented: VecDeque<(Instant, Instant)>,
+    /// When the display last showed one (`Pacing::last_shown`).
+    shown: Option<Instant>,
 }
+
+/// How many frames may be presented and not shown yet.
+const UNDER_WAY: usize = 4;
 
 /// What is left for the frame thread, which it is woken for.
 #[derive(Default)]
@@ -175,6 +185,9 @@ impl Reports {
                 beui::native::accessibility::next_document_id(),
             ),
             painting: false,
+            made: None,
+            presented: VecDeque::new(),
+            shown: None,
         }
     }
 
@@ -186,6 +199,28 @@ impl Reports {
 
     pub(super) fn recorder(&self) -> Option<Arc<dyn be_wasm_host::tape::Recorder>> {
         self.keeper.recorder()
+    }
+
+    /// The frame made last was presented.
+    pub(super) fn presented(&mut self) {
+        if let Some(made) = self.made.take() {
+            self.presented.push_back((made, Instant::now()));
+            if self.presented.len() > UNDER_WAY {
+                self.presented.pop_front();
+            }
+        }
+    }
+
+    /// The display showed one presented before `at`, if it did since this was last called.
+    fn shows(&mut self, at: Option<Instant>) {
+        let Some(shown) = at.filter(|_| at != self.shown) else {
+            return;
+        };
+        self.shown = at;
+        let mut before = self.presented.iter().rev();
+        if let Some((made, _)) = before.find(|(_, presented)| *presented <= shown) {
+            self.keeper.shown(*made, shown);
+        }
     }
 
     /// Has `root` hear how the host records.
@@ -517,6 +552,23 @@ impl Reports {
 }
 
 impl RootShell {
+    /// Has the keeper hear what the windows show in this frame, which is seen.
+    pub(super) fn record_frame(&mut self, context: &beui::native::Context) {
+        let (Some(reports), Some(root)) = (&mut self.reports, &self.root) else {
+            return;
+        };
+        // In space the root's windows are pictures in those of another.
+        if !reports.keeper.recording().now || self.over.is_some() || !context.pacing().seen() {
+            return;
+        }
+        let pacing = context.pacing();
+        reports.shows(pacing.last_shown());
+        let made = Instant::now();
+        reports.made = Some(made);
+        let windows = self.surfaces.framed(root);
+        reports.keeper.framed(made, pacing.next_present(), windows);
+    }
+
     /// The part of the window, all of it `rect`, that the root has: under the strip.
     pub(super) fn area_under(
         &mut self,
@@ -655,7 +707,7 @@ impl RootShell {
             fault,
             performance: self.report.text(
                 Instant::now(),
-                &(self.threads.line() + &reports.keeper.cost()),
+                &(crate::report::threads_line(&self.threads) + &reports.keeper.cost()),
             ),
             device: self.device(),
         });

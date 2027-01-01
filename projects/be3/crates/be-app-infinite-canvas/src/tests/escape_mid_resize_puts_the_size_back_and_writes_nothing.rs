@@ -18,14 +18,14 @@ fn escape_mid_resize_puts_the_size_back_and_writes_nothing() {
     editor.hover(from + Vec2::new(15.0, 10.0));
     editor.hover(from + Vec2::new(30.0, 20.0));
     assert_ne!(
-        entities(&editor)[0].transform.size,
-        rectangle.transform.size,
+        entities(&editor)[0].transform().size,
+        rectangle.transform().size,
         "the resize previews"
     );
 
     editor.key(Key::Escape, Modifiers::NONE);
     editor.up(from + Vec2::new(30.0, 20.0), PointerButton::Primary);
-    assert_eq!(entities(&editor)[0].transform, rectangle.transform);
+    assert_eq!(entities(&editor)[0].transform(), rectangle.transform());
     assert!(
         editor.store().take_written(None).is_empty(),
         "a resize called off leaves no trace"

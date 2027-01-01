@@ -32,7 +32,7 @@ pub const TITLE_PADDING: f32 = 0.006;
 pub const REFERENCE: f32 = 0.6;
 pub const KEPT: f32 = 1.05;
 const NEAREST: f32 = 0.05;
-const TITLE: TextSize = TextSize::Base;
+const TITLE: TextSize = TextSize::Body;
 /// The points of its sheet a metre of chrome is laid out in at a scale of 1, at which the theme's
 /// text and icons fit it.
 pub const DENSITY: f32 = 1750.0;

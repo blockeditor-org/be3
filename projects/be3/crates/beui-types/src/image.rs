@@ -12,6 +12,13 @@ const THUMBHASH_SIDE: u32 = 100;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct ImageId(u64);
 
+impl ImageId {
+    /// One that nothing else has.
+    pub fn fresh() -> Self {
+        Self(NEXT_ID.fetch_add(1, Ordering::Relaxed))
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum ImageFit {
     #[default]
@@ -68,7 +75,7 @@ impl Image {
             "an rgba image carries four bytes per pixel"
         );
         Self(Arc::new(ImageData {
-            id: ImageId(NEXT_ID.fetch_add(1, Ordering::Relaxed)),
+            id: ImageId::fresh(),
             width,
             height,
             pixels,

@@ -20,6 +20,7 @@ use beui_view::reactive::*;
 #[component]
 pub fn CollectionGroups<K>(
     keys: Prop<Vec<K>>,
+    #[prop(default = Func::new(|_| 0))] depth: Func<K, usize>,
     item_size: f32,
     entry_test_id: Option<Func<K, String>>,
     on_expand: Callback<(K, bool)>,
@@ -33,7 +34,11 @@ where
     let size = RowSize::here();
     let about = RowSize::about(size, item_size);
     view! {
-        <unstyled::CollectionTree keys on_expand={on_expand}>|rows: CollectionEntriesHandle<K>| {
+        <unstyled::CollectionTree
+            keys
+            depth
+            on_expand={on_expand}
+        >|rows: CollectionEntriesHandle<K>| {
             let row = RenderFn::new(move |key: Prop<K>| view! {
                 <Row key entry_test_id size={size} header={Some(header)} content={Some(content)} />
             });

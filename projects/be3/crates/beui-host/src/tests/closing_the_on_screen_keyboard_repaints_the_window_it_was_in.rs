@@ -15,7 +15,7 @@ fn closing_the_on_screen_keyboard_repaints_the_window_it_was_in() {
                 size={vec2(500.0, 400.0)}
                 placement={WindowPlacement::Host(HostPlacement("a display".to_owned()))}
             >|_handle: WindowHandle|
-                <styled::Frame padding={Padding::all(Space::Xl3)}>
+                <styled::Frame padding={Padding::all(Space::Xl2)}>
                     <TextInput @test_id="field" value={typed} />
                 </styled::Frame>
             </Window>

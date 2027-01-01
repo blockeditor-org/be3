@@ -7,7 +7,8 @@ are (projects/be3/guides/frozen_formats.md, which says what is frozen and how a 
 
 Freezing a root freezes all it holds, so they are more than their names say:
 
-- database: `Database`, `DatabaseSchema` and `DatabaseView`, three block types;
+- database: `Database`, a table with its fields and its own view; `DatabaseView`, another view of one; and
+  `DatabaseSchema`, the fields of a canvas's components;
 - canvas: the canvas's document, with rich text, `Grid` and `DatabaseValue`, which its components hold.
 
 ## What the history shows
@@ -23,9 +24,9 @@ Freezing a root freezes all it holds, so they are more than their names say:
 ## Steps
 
 4. **The database types, tidied and then frozen**, with a new snapshot whose scene has a tracker
-   database in it (be-tool-frozen).
-   Depends on: step 0 of projects/be3/plans/sheets_in_the_canvas.md, which settles how many blocks a table
-   is and how a formula is stored.
+   database in it (be-tool-frozen), and in that each kind of field and value, and a column of each setting.
+   Formulas and styles come after, as additions: a formula is frozen once step 2 of
+   projects/be3/plans/sheets_in_the_canvas.md has settled what its text means.
 
    Done: a row says when it was made and by whom (`DatabaseRow::made`); no column shows it yet.
 
@@ -38,28 +39,11 @@ Freezing a root freezes all it holds, so they are more than their names say:
    Depends on: step 4 (components hold `DatabaseValue`) and step 3 of
    projects/be3/plans/sheets_in_the_canvas.md (a table on a canvas).
 
-   Before it, each a change of its own:
-   - A frame, and a group, holds what lies in it. The design is with the coordinator.
-   - A path's points are in units of their own, in one form, and the box is worked out from them. Two
-     people who move a line and bend it at once both keep what they did.
-   - A component whose schema is replaced gets the id of the new one (`Component`'s id is made from it).
-   - Pixels are kept in tiles of 64×64, empty ones not at all: now a vertical line on a layer of 2048×2048
-     writes all of its 16 MiB again.
-   - `text_style` is a field for each part, as the rest of the style is, and the raster palette a list:
-     of two parts or colours set at once one is lost now.
-   - A card is written with its child's size after an edit, not as it is shown, if two devices with other
-     text sizes are seen to rewrite it in turns.
-   - A pen's stroke takes about 15 bytes a sample. Measured after compression against 16-bit steps before
-     anything changes.
-
    What an edit writes back whole keeps the fields it does not know, though it is then no longer `Copy`:
-   `CanvasPoint`, `CanvasPathPoint`, `CanvasBinding`, `CanvasTextStyle`, `CanvasGrid`, `CanvasPixel` and
-   `CanvasPointsFrame`, those of them that are left. `CanvasStyle` and `CanvasTransform` are not saved.
+   `CanvasPoint`, `CanvasArea`, `CanvasStretch`, `CanvasBinding`, `CanvasGrid` and `CanvasPixel`, those of
+   them that are left. `CanvasStyle`, `CanvasTextStyle`, `CanvasTransform` and `CanvasPathPoint` are not saved.
 
-   A test holds what changes old drawings with the same bytes: the text sizes behind S, M, L and XL, the
-   text inset, `BINDING_GAP`, dashes and arrowheads, the outline a stroke gets from its pressures, and the
-   hand-drawn lines a `seed` makes. The colours of the palette may improve, so no test holds them. The
-   units are written at the fields: a point is one at 100 % zoom, rotation is in radians, pressure 0 to 1
+   The units are written at the fields: a point is one at 100 % zoom, rotation is in radians, pressure 0 to 1
    with 0.5 for a mouse, and a pixel is sRGB with its alpha not multiplied in.
 
    These wait, as a frozen type takes them later: positions as `f64` (a field may widen), new shapes, fills

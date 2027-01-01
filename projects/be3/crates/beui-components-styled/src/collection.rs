@@ -6,22 +6,21 @@ use std::hash::Hash;
 use crate::context_menu::MenuFace;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::name_field::NameField;
 use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_text_style};
-use crate::text_area::{FieldText, text_area_geometry};
-use crate::text_input::FieldFace;
-use crate::theme::{use_tap_room, use_theme};
-use crate::tokens::{Movement, Padding, Size, Space, Stroke};
+use crate::theme::use_tap_room;
+use crate::tokens::{Movement, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntryHandle, CollectionItem, CollectionSelectionHandle, ItemMenu,
-    PopupHandle, TextInputHandle, TextRowHandle,
+    ButtonHandle, CollectionEntryHandle, CollectionItem, CollectionRenameHandle,
+    CollectionSelectionHandle, ItemMenu, PopupHandle,
 };
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
+use beui_view::types::TextAlign;
 use beui_view::types::icons::ICON_ELLIPSIS;
-use beui_view::types::{Align, Direction, TextAlign};
 
 mod grid;
 mod groups;
@@ -50,7 +49,6 @@ pub fn Collection<K>(
     #[prop(default = String::new())] label: Prop<String>,
     item: Func<K, CollectionItem>,
     #[prop(default = None)] current: Prop<Option<K>>,
-    #[prop(default = None)] highlighted: Prop<Option<K>>,
     #[prop(default = None)] editing: Prop<Option<K>>,
     menu: Option<Func<K, Option<ItemMenu>>>,
     drag: Option<unstyled::RowDrag<K>>,
@@ -58,7 +56,9 @@ pub fn Collection<K>(
     pastes: Option<Func<K, Vec<String>>>,
     on_paste: Callback<(K, ClipItem)>,
     on_open: Callback<unstyled::CollectionOpen<K>>,
+    selected: Option<Memo<Vec<K>>>,
     on_select: Callback<Vec<K>>,
+    #[prop(default = create_signal(false))] selecting: Signal<bool>,
     on_edit: Callback<K>,
     on_rename: Callback<(K, String)>,
     on_cancel_edit: Callback<K>,
@@ -75,7 +75,6 @@ where
             label
             item
             current
-            highlighted
             editing
             menu={menu.map(|menu| unstyled::ItemMenus::new(
                 RenderFn::new(|popup: PopupHandle| view! {
@@ -88,7 +87,9 @@ where
             pastes
             on_paste={on_paste}
             on_open={on_open}
+            selected
             on_select={on_select}
+            selecting
             on_edit={on_edit}
             on_rename={on_rename}
             on_cancel_edit={on_cancel_edit}
@@ -112,30 +113,16 @@ where
 #[component]
 fn RenameField(height: Prop<Size>, padding: Space) -> NodeId {
     view! {
-        <unstyled::CollectionEntryRename
-            geometry={text_area_geometry(TextSize::Base, Padding::horizontal(padding))}
-            text={|row: TextRowHandle| view! {
-                <FieldText row />
-            }}
-            face={move |handle: TextInputHandle| view! {
-                <FieldFace handle>
-                    <Frame
-                        height={height}
-                        fill=ColorRole::Control
-                        border={Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)}
-                        radius=Radius::Sm
-                    >
-                        <List
-                            direction=Direction::Horizontal
-                            align=Align::Center
-                            spacing=Space::None
-                        >
-                            <ListItem grow=1.0>{handle.field}</ListItem>
-                        </List>
-                    </Frame>
-                </FieldFace>
-            }}
-        />
+        <unstyled::CollectionEntryRename>|handle: CollectionRenameHandle| {
+            let CollectionRenameHandle {
+                name,
+                on_focus,
+                on_end,
+            } = handle;
+            view! {
+                <NameField name height padding on_focus on_end />
+            }
+        }</unstyled::CollectionEntryRename>
     }
 }
 
@@ -177,11 +164,9 @@ fn highlight<K>(handle: &CollectionEntryHandle<K>) -> (Memo<ColorRole>, Memo<Opt
             (false, false, _) => ColorRole::None,
         }
     });
-    let theme = use_theme();
-    let border = create_memo(move || match (landing.get(), current.get()) {
-        (true, _) => Some(Border::new(ColorRole::Accent).width(OUTLINE_WIDTH)),
-        (false, true) if theme.lined.get() => Some(Border::new(ColorRole::Border)),
-        (false, _) => None,
+    let border = create_memo(move || {
+        let taking = landing.get();
+        taking.then(|| Border::new(ColorRole::Accent).width(OUTLINE_WIDTH))
     });
     (fill, border)
 }
@@ -222,12 +207,12 @@ fn MenuButtonFace(handle: ButtonHandle) -> NodeId {
         (extent, extent)
     });
     let glyph = create_memo(move || match size.get() {
-        TreeSize::Compact => TextSize::Xs,
-        TreeSize::Comfortable => TextSize::Lg,
+        TreeSize::Compact => TextSize::Small,
+        TreeSize::Comfortable | TreeSize::Pictured => TextSize::Name,
     });
     view! {
         <Tooltip label={tooltip}>
-            <Frame width={width} height={height} fill={fill} focus={focused} radius=Radius::Sm>
+            <Frame width={width} height={height} fill={fill} focus={focused} radius=Radius::Inner>
                 <Text size={glyph} color={color} align=TextAlign::Center>
                     <Icon glyph=ICON_ELLIPSIS />
                 </Text>

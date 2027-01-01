@@ -11,6 +11,7 @@ use be_block_protocol::{ClientId, Journal, SessionState};
 use be_block_session::Membership;
 use be_block_session::{OpId, Payload, Positions, Resume, SessionMessage, SessionOp, Submission};
 use be_lib_parts::{Hash, PartRef};
+use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::{
     CarriedEdit, Change, EditorId, Endpoint, FileChange, JournalStart, LoadError, Merging,
     Recipients, ReplicaId, SessionTag, Status, UndoState, Unjournaled, Written,
@@ -156,6 +157,8 @@ const CARRIED_CLIENTS: u64 = 0b11 << 62;
 /// (`Replica::shown_before`).
 const SHOWN_BEFORE_KEPT: usize = 4;
 
+const DROPPED_UNKEPT: &str =
+    "What was typed before couldn't be saved to the history yet. Try again.";
 const DIVERGED: &str = "the session runs a different version of this block's type";
 pub(crate) const UNCERTAIN_EDIT: &str = "an edit kept while this device was away may have \
      been sent already and was not sent again: the session no longer records whether it landed";
@@ -165,7 +168,6 @@ pub(crate) const STALE_EDIT: &str = "an edit was not sent, or only in part: it c
 pub(crate) struct Opened {
     pub(crate) replica: ReplicaId,
     pub(crate) content_type: Uuid,
-    pub(crate) organization: Uuid,
     pub(crate) client: ClientId,
     pub(crate) tag: SessionTag,
     pub(crate) origin: u64,
@@ -180,7 +182,7 @@ pub(crate) struct Opened {
     pub(crate) starts_over: bool,
     pub(crate) first_run: Run,
     pub(crate) sealed_head: Option<be_sdk_type_api::SealedHead>,
-    pub(crate) lost_edits: bool,
+    pub(crate) lost_edits: Option<LostEdits>,
     pub(crate) journal_kept: bool,
     pub(crate) commits_kept: be_sdk_type_api::KeptCommits,
     pub(crate) refused_commits: Vec<CommitId>,
@@ -387,6 +389,8 @@ enum Job<C> {
     Reconcile,
     Replace {
         content: C,
+        /// `Change::Replace::restores`.
+        restores: bool,
         reply: Option<RequestId>,
     },
     /// A part this replica put for one of its operations was answered: what waited behind it
@@ -533,11 +537,14 @@ enum Slot<C> {
 /// (`Replica::submit_reloads`).
 struct PendingReload {
     commit: CommitId,
-    restart: bool,
+    /// `Entry::Reload::replaced`.
+    replaced: Option<CommitId>,
     /// Its `BaseState`, encoded.
     state: Vec<u8>,
     reply: Option<RequestId>,
     through: u64,
+    /// `Submitted::first`.
+    first: u64,
 }
 
 /// What this replica submitted that has not come back numbered.
@@ -601,8 +608,22 @@ pub(crate) struct HeardSeal {
 struct Logged<Op> {
     sequence: u64,
     operation: Op,
-    /// This replica made it.
-    mine: bool,
+    /// Who made it, and the last of that replica's local edits it holds.
+    origin: u64,
+    through: u64,
+}
+
+/// What a replacement dropped that no commit holds, until it is kept in history.
+struct Dropped<C> {
+    /// The replacement's number.
+    by: u64,
+    content: C,
+    /// The last of this replica's local edits it holds, when the order never had it: this replica
+    /// keeps it then, and the host those edits until the order says so by the `Entry::Keep`
+    /// (`report`). Otherwise the holder keeps it, whoever that is by then.
+    own: Option<u64>,
+    /// The `Entry::Keep` on its way for it.
+    keep: Option<OpId>,
 }
 
 enum Then {
@@ -617,8 +638,10 @@ enum Then {
     Reload {
         op: SessionOp,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
+        /// `Submitted::first`.
+        first: u64,
     },
     /// The content of a seal this replica takes whole (`take_heard_seal`).
     Sealed(HeardSeal),
@@ -698,19 +721,28 @@ enum AfterStash<C> {
     /// The server's order, before a merge (`Ordered`): it then asks how the head relates to
     /// that.
     Ordered { through: u64 },
-    /// What this replica had not seen sealed, kept before its replacement: the replacement is
-    /// stashed on top of it.
+    /// What this replica held, its order through `through`, kept before its replacement as
+    /// "before restoring" when it `restores`: the replacement is stashed on top of it.
     Unsaved {
         content: C,
+        restores: bool,
+        through: u64,
+        /// The first local edit it lacks.
+        first: u64,
         reply: Option<RequestId>,
     },
     /// The replacement, stashed: the order takes it as a barrier.
     Replacement {
+        replaced: CommitId,
+        /// The order `replaced` holds.
+        through: u64,
+        /// The first local edit it lacks.
+        first: u64,
         state: Vec<u8>,
         reply: Option<RequestId>,
     },
-    /// What a replacement of another replica would drop here, kept in history.
-    Keep,
+    /// What the replacement `by` dropped (`Replica::dropped`).
+    Dropped { by: u64 },
 }
 
 /// A type's merge by parts, over the three contents, reading what it needs with the reader.
@@ -861,7 +893,6 @@ struct Given<C> {
 pub(crate) struct Replica<C: LiveEdit, H> {
     id: ReplicaId,
     content_type: Uuid,
-    organization: Uuid,
     client: ClientId,
     tag: SessionTag,
     /// What this replica's submissions name it, kept across its reopenings.
@@ -950,6 +981,10 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// Each origin's highest `through` in an entry the order passed over (below a barrier):
     /// a peer's layer committing as those edits leaves, as one the order holds does.
     passed_origins: BTreeMap<u64, u64>,
+    /// How far the heads being merged hold edits the server never answered, by their origin
+    /// (`Resume::Merge`): once merged the order holds them as if it had numbered them, and passes
+    /// over a copy that comes.
+    merging_unanswered: Vec<(u64, u64)>,
     /// The seals heard and not taken yet, in the order they came: past what this replica
     /// applied, or while the state's part or the content of the first is read.
     heard_seals: VecDeque<HeardSeal>,
@@ -965,8 +1000,8 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     rejoining: bool,
     /// The head this replica last published, whose content it holds.
     published: Option<CommitId>,
-    /// A head moved while a restart was on its way: reconciled once that settled.
-    reconcile_after_restart: bool,
+    /// A head moved while something held back taking it (`reconcile_held_back`).
+    reconcile_after: bool,
     /// The last entry applied that the server numbered; entries only this device numbered
     /// come after it, never before.
     server_through: u64,
@@ -995,6 +1030,9 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     stored_form: Option<(be_block_content::Stored, u64)>,
     /// The last barrier applied.
     replaced_at: u64,
+    dropped: Vec<Dropped<C>>,
+    /// When keeping what was dropped is tried again, once that failed.
+    dropped_retry: Retry,
     /// The counter of this replica's last submission, from a random start: ids never repeat.
     counter: u64,
     /// What earlier openings carried over a restart of the local edits this one is given again,
@@ -1107,7 +1145,7 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The bytes of the order since the last seal.
     ordered_bytes: usize,
     restarted_at: Option<CommitId>,
-    lost_edits: bool,
+    lost_edits: Option<LostEdits>,
     /// The order a holder it follows started over, without entries this replica had applied
     /// (`Carried::lost_edits`).
     order_dropped: bool,
@@ -1173,10 +1211,6 @@ pub(crate) struct Replica<C: LiveEdit, H> {
     /// The first local edit that replaces the content and has not landed yet: none taken since
     /// counts as in the order until it lands or fails.
     replacing_from: Option<u64>,
-    /// The last local edit a replacement from elsewhere dropped unsent: a stash or reload counts
-    /// it in the order (`entry_through`), so a replica opened again never sends it onto the
-    /// content that replaced it.
-    replaced_through: u64,
     /// Which opening this is (`Opened::epoch`), said with every status.
     epoch: u64,
     sealing: bool,
@@ -1373,6 +1407,7 @@ where
                 self.jobs.push_back(Job::Reconcile);
             }
         }
+        self.dropped_retry.take_due(self.now);
         let due = self.commit_at().is_some_and(|at| self.now >= at);
         if due && !self.sealing {
             self.sealing = true;
@@ -1409,6 +1444,7 @@ where
             .chain(self.start_over_retry.at)
             .chain(self.merge_retry.at)
             .chain(self.seal_read_retry.at)
+            .chain(self.dropped_retry.at)
             .chain(self.pending.iter().filter_map(|sent| sent.not_taken.at))
             .chain(self.rejoin_retry.at)
             .chain(self.closing.map(|since| since + CLOSING_PATIENCE))
@@ -1536,7 +1572,12 @@ where
 
     fn adopt(&mut self, mut carried: Carried) {
         self.snapshots_shown = std::mem::take(&mut carried.snapshots_shown);
-        self.lost_edits |= carried.lost_edits;
+        if carried.lost_edits && self.lost_edits.is_none() {
+            let journal = self.opened_journal.as_ref();
+            self.lost_edits = Some(LostEdits {
+                since: journal.map_or(self.base, |journal| journal.base.commit),
+            });
+        }
         self.before = carried
             .before
             .take()
@@ -1567,7 +1608,6 @@ where
         Self {
             id: opened.replica,
             content_type: opened.content_type,
-            organization: opened.organization,
             client: opened.client,
             tag: opened.tag,
             origin: opened.origin,
@@ -1597,6 +1637,7 @@ where
             origins: BTreeMap::new(),
             origins_before: Vec::new(),
             passed_origins: BTreeMap::new(),
+            merging_unanswered: Vec::new(),
             visible: empty.clone(),
             confirmed: empty,
             pending: VecDeque::new(),
@@ -1625,7 +1666,7 @@ where
             rejoin_retry: Retry::default(),
             rejoining: false,
             published: None,
-            reconcile_after_restart: false,
+            reconcile_after: false,
             server_through: 0,
             ordered: None,
             boundary: None,
@@ -1636,6 +1677,8 @@ where
             opened_content: None,
             stored_form: None,
             replaced_at: 0,
+            dropped: Vec::new(),
+            dropped_retry: Retry::default(),
             // Leaves room for 2^48 submissions after it.
             counter: Uuid::new_v4().as_u64_pair().0 >> 16,
             carried: opened.carried.into(),
@@ -1720,7 +1763,6 @@ where
             aged_out: false,
             own_in_journal: false,
             replacing_from: None,
-            replaced_through: 0,
             epoch: opened.epoch,
             sealing: false,
             unheld_head: None,
@@ -1773,6 +1815,7 @@ where
             }
             if self.loaded {
                 self.take_heard_seal();
+                self.keep_dropped();
             }
             if self.closing.is_some() && self.waiting.is_none() && self.settled_to_close() {
                 self.closing = None;
@@ -1792,6 +1835,11 @@ where
             // after it.
             if let Job::Ordered(op) = job {
                 if self.awaits_heard_seal() {
+                    // Asked to close behind it, it waits no longer than for its own edits.
+                    let mut waiting = self.jobs.iter();
+                    if waiting.any(|job| matches!(job, Job::Input(Input::Close))) {
+                        self.closing.get_or_insert(self.now);
+                    }
                     break;
                 }
                 let missing = self.missing_parts(op);
@@ -1826,8 +1874,10 @@ where
         let settled = self.unreadable.is_some()
             || !self.loaded
             || self.diverged
-            || (self.pending.is_empty()
+            || (self.jobs.is_empty()
+                && self.pending.is_empty()
                 && self.unsent.is_empty()
+                && !self.owes_dropped()
                 && self.reloading.is_empty()
                 && self.reloads_putting.is_empty());
         settled
@@ -1850,6 +1900,8 @@ where
         vec![part]
     }
 
+    /// Whether it waits for a seal, or a stash of what a replacement replaces, which the order and
+    /// the editors go on beside (`passes_a_seal`).
     fn sealing_out(&self) -> bool {
         matches!(
             self.waiting,
@@ -1859,6 +1911,11 @@ where
                     ..
                 } | Wait::StatePut {
                     then: AfterPublish::Seal { .. },
+                    ..
+                } | Wait::Stash {
+                    then: AfterStash::Unsaved { .. }
+                        | AfterStash::Replacement { .. }
+                        | AfterStash::Dropped { .. },
                     ..
                 }
             )
@@ -2001,6 +2058,7 @@ where
         // and be rejected at each tick until the merge's timer fires. The work stays in the
         // journal. Nor one the server refused as it stands (`refused`).
         if self.merge_retry.failures > 0
+            || self.owes_dropped()
             || self.rejoins()
             || self.seal_refused_at == Some(self.applied)
         {
@@ -2054,20 +2112,9 @@ where
         origins
     }
 
-    /// Whether every replica passes over `entry` of `origin`, for holding local edits from
-    /// `first` that the order holds already, some at least: a copy its replica sent before its
-    /// device stopped came late, or came before what the replica sent since. Known of the
-    /// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
-    /// one passes over the same.
+    /// Whether every replica passes over `entry` of `origin` (`held_by`).
     fn holds_already(&self, origin: u64, first: u64, entry: &Entry) -> bool {
-        let Some((through, at)) = self.origins.get(&origin) else {
-            return false;
-        };
-        let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
-        matches!(entry, Entry::Operation(_))
-            && first <= *through
-            && self.origins.iter().filter(|noted| later(*noted)).count()
-                < crate::wire::BaseState::KEPT_ORIGINS
+        held_by(&self.origins, origin, first, entry)
     }
 
     /// Whether some local edit through `through` waits here to be sent or numbered.
@@ -2137,10 +2184,20 @@ where
     }
 
     /// `content`, the type's session state, with how far the order holds each origin as of
-    /// `sequence`: the most recently numbered `BaseState::KEPT_ORIGINS` of them.
-    fn base_state(&self, content: Vec<u8>, part: Option<PartRef>, sequence: u64) -> Vec<u8> {
-        let mut origins: Vec<(u64, u64, u64)> = self
-            .origins_at(sequence)
+    /// `sequence`, and `unanswered`: the most recently numbered `BaseState::KEPT_ORIGINS` of them.
+    fn base_state(
+        &self,
+        content: Vec<u8>,
+        part: Option<PartRef>,
+        sequence: u64,
+        unanswered: &[(u64, u64)],
+    ) -> Vec<u8> {
+        let mut origins = self.origins_at(sequence);
+        for (origin, held) in unanswered {
+            let noted = origins.entry(*origin).or_default();
+            *noted = (*noted).max((*held, sequence));
+        }
+        let mut origins: Vec<(u64, u64, u64)> = origins
             .into_iter()
             .map(|(origin, (through, at))| (origin, through, at))
             .collect();
@@ -2202,16 +2259,20 @@ where
         &mut self,
         state: Vec<u8>,
         sequence: u64,
+        unanswered: &[(u64, u64)],
     ) -> Result<(Vec<u8>, Vec<PartRef>), Hash> {
         if state.len() <= largest_inline() {
-            return Ok((self.base_state(state, None, sequence), Vec::new()));
+            return Ok((
+                self.base_state(state, None, sequence, unanswered),
+                Vec::new(),
+            ));
         }
         let hash = Hash::of(&state);
         match self.state_parts.get(&hash) {
             Some(Upload::Put(part)) => {
                 let part = *part;
                 Ok((
-                    self.base_state(Vec::new(), Some(part), sequence),
+                    self.base_state(Vec::new(), Some(part), sequence, unanswered),
                     vec![part],
                 ))
             }
@@ -2287,7 +2348,7 @@ where
     /// Starts the journal from this holder's base: its last commit, the sequence it holds, and
     /// the session state as of it.
     fn rebase_journal(&mut self) {
-        let (state, parts) = match self.journal_state(self.sealed_state.clone(), self.sealed) {
+        let (state, parts) = match self.journal_state(self.sealed_state.clone(), self.sealed, &[]) {
             Ok(base) => base,
             Err(hash) => {
                 self.rebase_putting = Some(hash);
@@ -2696,7 +2757,11 @@ where
             Job::Ordered(op) => self.ordered(op),
             Job::Seal { sealing, reply } => self.seal(sealing, reply),
             Job::Reconcile => self.reconcile(),
-            Job::Replace { content, reply } => self.replace(content, reply),
+            Job::Replace {
+                content,
+                restores,
+                reply,
+            } => self.replace(content, restores, reply),
             Job::Unblocked => self.flush(),
             Job::Release => self.release(),
         }
@@ -2726,7 +2791,7 @@ where
     }
 
     /// A local edit the order may hold already: it is dropped, its editor told, and a change
-    /// answered as not made.
+    /// answered so.
     fn job_uncertain(&mut self, job: Job<C>) {
         match job {
             Job::Input(Input::Message {
@@ -2739,11 +2804,10 @@ where
                     self.lacking.add_dropped(operation);
                     self.error(UNCERTAIN_EDIT);
                 }
-                Some(FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_))
-                | None => {}
+                Some(FromEditor::Gesture { .. } | FromEditor::Break) | None => {}
                 Some(message) => self.handle_editor(editor, message, at),
             },
-            Job::Input(Input::Change { id, .. }) => self.reply(id, Answer::Changed(false)),
+            Job::Input(Input::Change { id, .. }) => self.reply(id, Answer::Unsure),
             _ => {}
         }
     }
@@ -2760,8 +2824,7 @@ where
                 Some(FromEditor::Operate { .. }) => {
                     *self.acknowledged.entry(editor).or_default() += 1;
                 }
-                Some(FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_))
-                | None => {}
+                Some(FromEditor::Gesture { .. } | FromEditor::Break) | None => {}
                 Some(message) => self.handle_editor(editor, message, at),
             },
             Job::Input(Input::Change { id, .. }) => self.reply(id, Answer::Changed(true)),
@@ -2804,7 +2867,7 @@ where
             // commit afresh and the order starts over.
             // It counts as a restart, and keeps how far the order holds each origin's edits.
             self.restarted();
-            let state = self.base_state(Vec::new(), None, self.sealed);
+            let state = self.base_state(Vec::new(), None, self.sealed, &[]);
             self.out.push(Effect::Rebase {
                 replica: self.id,
                 epoch: self.epoch,
@@ -2822,7 +2885,7 @@ where
         self.released = true;
         for sent in std::mem::take(&mut self.pending) {
             if let Some(id) = sent.reply {
-                self.reply(id, Answer::Changed(false));
+                self.reply(id, Answer::Unsure);
             }
         }
         for job in std::mem::take(&mut self.jobs) {
@@ -2899,6 +2962,7 @@ where
                 // may have gone to a session this device has left, and what it brings in would be
                 // missing from what is shown until its timer.
                 self.seal_retry.settled();
+                self.dropped_retry.at = None;
                 if self.merge_retry.at.take().is_some() {
                     self.jobs.push_back(Job::Reconcile);
                 }
@@ -3119,9 +3183,15 @@ where
     }
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
-    /// from it.
+    /// from it. Once another was heard, the server let go of this one as that replaced it: the
+    /// replica opens again on its journal, which starts from the newest.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
+        // One may wait behind an entry that waits for this.
+        let behind = |job: &Job<C>| matches!(job, Job::Input(Input::Sealed(_)));
+        if !self.heard_seals.is_empty() || self.jobs.iter().any(behind) {
+            return self.rejoin();
+        }
         self.heard_seals.push_front(seal);
         self.seal_read_retry.failed(self.now);
     }
@@ -3135,10 +3205,24 @@ where
     }
 
     /// The content becomes `content`, `head`'s, which holds the order through `through`, with
-    /// what was numbered after that applied again on top.
-    fn take_sealed(&mut self, head: CommitId, through: u64, state: Vec<u8>, content: C) {
+    /// what was numbered after that applied again on top, but for what `content` holds of it: the
+    /// edits of the origins `held` through the number there, one of which the order may number as
+    /// a merge that holds it unanswered is on its way.
+    fn take_sealed(
+        &mut self,
+        head: CommitId,
+        through: u64,
+        held: &[(u64, u64)],
+        state: Vec<u8>,
+        content: C,
+    ) {
         let shown = self.leave_shown(false);
         let mut content = content;
+        self.log.retain(|logged| {
+            let holds =
+                |(origin, held): &(u64, u64)| *origin == logged.origin && logged.through <= *held;
+            logged.sequence <= through || !held.iter().any(holds)
+        });
         for logged in self.log.iter().filter(|logged| logged.sequence > through) {
             content.apply(&logged.operation);
         }
@@ -3217,6 +3301,9 @@ where
             self.sealed_state = self.confirmed.session_state();
         }
         self.sealed = sequence;
+        // The holder that sealed this keeps what a replacement before it dropped (`keep_dropped`).
+        let holder = self.is_holder();
+        (self.dropped).retain(|dropped| dropped.own.is_some() || holder || dropped.by > sequence);
     }
 
     /// The head holds the order through `sequence` (`sealed_at`): forgets what it kept to apply
@@ -3254,7 +3341,7 @@ where
     }
 
     fn written(&self, content: &C) -> Written {
-        crate::written(content, self.organization)
+        crate::written(content)
     }
 
     fn read(&mut self, commits: Vec<Option<CommitId>>, then: Then) {
@@ -3414,14 +3501,18 @@ where
             Then::Reload {
                 op,
                 commit,
-                restart,
+                replaced,
                 state,
-            } => self.reloaded(op, commit, restart, state, next()),
+                first,
+            } => self.reloaded(op, commit, replaced, state, first, next()),
             Then::Sealed(seal) => {
                 let mut content = next();
                 self.seal_read_retry.settled();
                 self.run = seal.run;
                 let state = seal.state.as_deref();
+                let origins = state.and_then(crate::wire::BaseState::decode);
+                let origins = origins.map(|state| state.origins).unwrap_or_default();
+                let held: Vec<_> = origins.iter().map(|(of, held, _)| (*of, *held)).collect();
                 match state.map(|state| self.adopt_base_state(state, seal.through, Some(seal.head)))
                 {
                     Some(Some(state)) if !state.is_empty() => {
@@ -3433,7 +3524,7 @@ where
                     Some(Some(_)) | None => {}
                 }
                 let state = content.session_state();
-                self.take_sealed(seal.head, seal.through, state, content);
+                self.take_sealed(seal.head, seal.through, &held, state, content);
             }
             Then::FastForwardMerge { from, to } => {
                 let ancestor = next();
@@ -3762,7 +3853,7 @@ where
         };
         let numbered = numbered
             .map(|numbered| {
-                let (state, parts) = self.journal_state(numbered.state, numbered.through)?;
+                let (state, parts) = self.journal_state(numbered.state, numbered.through, &[])?;
                 Ok(JournalStart {
                     commit: Some(numbered.commit),
                     sequence: numbered.through,
@@ -3777,8 +3868,12 @@ where
             number: self.run.number + u64::from(merges),
             ..self.run
         };
+        let unanswered = match merges {
+            true => self.merging_unanswered.clone(),
+            false => Vec::new(),
+        };
         let journal = self
-            .journal_state(state, through)
+            .journal_state(state, through, &unanswered)
             .map(|(state, parts)| JournalStart {
                 commit: None,
                 sequence: through,
@@ -3886,11 +3981,13 @@ where
         then: AfterStash<C>,
     ) {
         let token = self.token();
+        let before_restoring = matches!(&then, AfterStash::Unsaved { restores: true, .. });
         self.out.push(Effect::Stash {
             replica: self.id,
             token,
             parent,
             content,
+            before_restoring,
             sealed_through,
             run: self.run,
         });
@@ -3927,7 +4024,7 @@ where
                 self.uncombined = true;
             }
             // Asked for again as the head was heard of: refused for good, it would be the same.
-            Resume::FastForward { to: onto } | Resume::Merge { theirs: onto, .. }
+            Resume::FastForward { to: onto, .. } | Resume::Merge { theirs: onto, .. }
                 if self.seal_refused_at == Some(self.applied)
                     && self.merge_refused_onto == Some(onto) => {}
             // Answered as the session ended, a seal past the server's entries it holds says
@@ -3964,11 +4061,18 @@ where
             // The head is made into what the order holds by a merge into it, unsealed work or
             // none: loaded as it is, everything in it would be new, and what the order numbers
             // after it (edits on their way here, and peers') would name nothing in it.
-            Resume::FastForward { to } => {
+            Resume::FastForward { to, unanswered } => {
+                self.merging_unanswered = unanswered;
                 let from = self.ordered.map(|ordered| ordered.commit).or(self.base);
                 self.read(vec![from, Some(to)], Then::FastForwardMerge { from, to });
             }
-            Resume::Merge { base, ours, theirs } => {
+            Resume::Merge {
+                base,
+                ours,
+                theirs,
+                unanswered,
+            } => {
+                self.merging_unanswered = unanswered;
                 let commits = match unsealed {
                     true => vec![base, Some(theirs)],
                     false => vec![base, Some(ours), Some(theirs)],
@@ -4057,6 +4161,16 @@ where
                             AfterStash::Unsaved { reply, .. } | AfterStash::Replacement { reply, .. },
                         ..
                     }) => reply.map(|id| (id, Answer::Changed(false))),
+                    Some(Wait::Stash {
+                        then: AfterStash::Dropped { .. },
+                        ..
+                    }) => {
+                        self.dropped_retry.failed(self.now);
+                        if self.dropped_retry.failures() > 1 {
+                            return;
+                        }
+                        None
+                    }
                     _ => None,
                 };
                 if let Some((id, reply)) = reply {
@@ -4122,7 +4236,8 @@ where
                 // so it goes on whatever seal it came due on.
                 if rest.is_none() && self.restart_due() {
                     let state = self.sealed_state.clone();
-                    self.submit_reload(head, true, state, None, through);
+                    let first = self.entry_through() + 1;
+                    self.submit_reload(head, None, state, None, through, first);
                 }
             }
             // The order waited for it (`sealing_out`), so it holds all this replica applied.
@@ -4132,8 +4247,15 @@ where
                 self.uncombined = false;
                 let state = value.session_state();
                 self.run.number += 1;
+                let unanswered = std::mem::take(&mut self.merging_unanswered);
+                for (origin, held) in &unanswered {
+                    self.note_origin(*origin, *held, through, through);
+                    if *origin == self.origin {
+                        self.own_through = self.own_through.max(*held);
+                    }
+                }
                 self.merge_kept = (!held).then_some(head);
-                self.take_sealed(head, through, state, value);
+                self.take_sealed(head, through, &unanswered, state, value);
                 self.lacking.sealed(through, held, head);
                 self.prune_state_parts();
                 self.owes_since = None;
@@ -4254,21 +4376,37 @@ where
                 self.ordered = Some(Ordered { commit, through });
                 self.jobs.push_front(Job::Reconcile);
             }
-            AfterStash::Unsaved { content, reply } => {
+            AfterStash::Unsaved {
+                content,
+                through,
+                first,
+                reply,
+                ..
+            } => {
                 let state = content.session_state();
                 let written = self.written(&content);
                 self.stash(
                     Some(commit),
                     written,
-                    AfterStash::Replacement { state, reply },
+                    AfterStash::Replacement {
+                        replaced: commit,
+                        through,
+                        first,
+                        state,
+                        reply,
+                    },
                 );
             }
-            AfterStash::Replacement { state, reply } => {
-                let applied = self.applied;
-                self.submit_reload(commit, false, state, reply, applied);
-            }
-            AfterStash::Keep => {
-                self.submit_entry(Entry::Keep { commit }, false, None);
+            AfterStash::Replacement {
+                replaced,
+                through,
+                first,
+                state,
+                reply,
+            } => self.submit_reload(commit, Some(replaced), state, reply, through, first),
+            AfterStash::Dropped { by } => {
+                self.dropped_retry.settled();
+                self.submit_keep(commit, by);
             }
         }
     }
@@ -4356,8 +4494,8 @@ where
             .filter_map(
                 |(sealed, entry)| match Submitted::decode(&entry.payload)?.entry {
                     Entry::Reload {
-                        restart, commit, ..
-                    } if !restart || sealed < entry.base => Some(commit),
+                        replaced, commit, ..
+                    } if replaced.is_some() || sealed < entry.base => Some(commit),
                     _ => None,
                 },
             )
@@ -4436,7 +4574,7 @@ where
                 self.starts_over = Some(self.run.order);
                 self.applied = last;
                 self.sealed = last;
-                self.lost_edits = true;
+                self.lost_edits = Some(LostEdits { since: self.base });
                 None
             }
             journal => journal,
@@ -4637,7 +4775,7 @@ where
                                 );
                             }
                             self.confirmed.apply(&operation);
-                            self.log_operation(sequence, operation, mine);
+                            self.log_operation(sequence, operation, op.id.origin, through);
                         } else if payload
                             .part()
                             .is_none_or(|part| part.length() <= LARGEST_PART)
@@ -4646,15 +4784,31 @@ where
                         }
                     }
                     Entry::Reload {
-                        restart: true,
                         commit,
+                        replaced: None,
                         state,
-                        ..
                     } => self.replay_restart(commit, state, op.base, sequence),
-                    Entry::Reload { commit, state, .. } => {
-                        self.replay_replacement(commit, state, sequence);
+                    Entry::Reload {
+                        commit,
+                        replaced: Some(replaced),
+                        state,
+                    } => {
+                        let lacks = self.replaced_lacks(op.id.origin, first, op.base);
+                        let before = lacks.then(|| self.confirmed.clone());
+                        self.replay_replacement(commit, replaced, state, sequence);
+                        if let Some(content) = before {
+                            self.dropped.push(Dropped {
+                                by: sequence,
+                                content,
+                                own: None,
+                                keep: None,
+                            });
+                        }
                     }
-                    Entry::Keep { commit } => self.keep_stash(commit),
+                    Entry::Keep { commit, dropped_by } => {
+                        self.dropped_kept(dropped_by, mine);
+                        self.keep_stash(commit);
+                    }
                 }
             }
             None => self.incompatible = true,
@@ -4695,7 +4849,13 @@ where
     }
 
     /// Replays a replacement as applying it does (`reloaded`).
-    fn replay_replacement(&mut self, commit: CommitId, state: Payload, sequence: u64) {
+    fn replay_replacement(
+        &mut self,
+        commit: CommitId,
+        replaced: CommitId,
+        state: Payload,
+        sequence: u64,
+    ) {
         if let Some((_, content)) = self.replayed_reload(commit, state, sequence) {
             self.confirmed = content;
         }
@@ -4704,7 +4864,7 @@ where
         self.replaced_at = sequence;
         self.history.clear();
         self.lacking.replaced();
-        self.keep_stash(commit);
+        self.keep_stash(replaced);
     }
 
     /// The content of the commit a reload in the journal names, afresh and under the session
@@ -4737,6 +4897,66 @@ where
         Some((fresh, content))
     }
 
+    /// The order keeps what the replacement `by` dropped, `mine` with this replica's own edits.
+    fn dropped_kept(&mut self, by: u64, mine: bool) {
+        (self.dropped).retain(|dropped| dropped.by != by || (dropped.own.is_some() && !mine));
+        self.reconcile_held_back();
+    }
+
+    /// Whether the order numbered something past `base`, what a replacement of `origin`'s says its
+    /// stash holds, that neither that stash nor a seal does. The stash holds the edits `origin`
+    /// made before its `first` too, numbered since or not.
+    fn replaced_lacks(&self, origin: u64, first: u64, base: u64) -> bool {
+        let held = base.max(self.sealed);
+        self.replaced_at > held
+            || (self.log.iter()).any(|logged| {
+                logged.sequence > held && (logged.origin != origin || logged.through >= first)
+            })
+    }
+
+    /// Whether edits of this replica's that a replacement dropped are yet to be in the order by the
+    /// stash that keeps them.
+    fn keeps_own(&self) -> bool {
+        self.dropped.iter().any(|dropped| dropped.own.is_some())
+    }
+
+    /// Whether something dropped is this replica's to keep.
+    ///
+    /// The journal alone holds it until the `Entry::Keep` for it is numbered, so nothing trims that
+    /// before. Refused, as by a full journal, that one waits for a seal, which goes first then.
+    fn owes_dropped(&self) -> bool {
+        let refused = |keep: OpId| {
+            let mut sent = self.pending.iter();
+            sent.any(|sent| sent.id == keep && sent.not_taken.failures() > 0)
+        };
+        self.dropped_now()
+            .any(|dropped| !dropped.keep.is_some_and(refused))
+    }
+
+    /// What was dropped that is this replica's to keep now. Of those with own edits only the first:
+    /// the others go one after another behind it, as each counts what came before it.
+    fn dropped_now(&self) -> impl Iterator<Item = &Dropped<C>> {
+        let holder = self.is_holder();
+        let own = (self.dropped.iter()).find(|dropped| dropped.own.is_some());
+        let own = own.map(|dropped| dropped.by);
+        (self.dropped.iter()).filter(move |dropped| match dropped.own {
+            Some(_) => own == Some(dropped.by),
+            None => holder,
+        })
+    }
+
+    /// Stashes the first of what was dropped that is this replica's to keep and has no stash.
+    fn keep_dropped(&mut self) {
+        if self.waiting.is_some() || self.dropped_retry.at.is_some() {
+            return;
+        }
+        let Some(dropped) = self.dropped_now().find(|dropped| dropped.keep.is_none()) else {
+            return;
+        };
+        let (by, content) = (dropped.by, self.written(&dropped.content));
+        self.stash(self.base, content, AfterStash::Dropped { by });
+    }
+
     /// The next seal keeps `commit` in history.
     fn keep_stash(&mut self, commit: CommitId) {
         if !self.keep.contains(&commit) {
@@ -4744,14 +4964,15 @@ where
         }
     }
 
-    fn log_operation(&mut self, sequence: u64, operation: C::Op, mine: bool) {
+    fn log_operation(&mut self, sequence: u64, operation: C::Op, origin: u64, through: u64) {
         if self.log.len() >= LOG_LIMIT {
             self.log.pop_front();
         }
         self.log.push_back(Logged {
             sequence,
             operation,
-            mine,
+            origin,
+            through,
         });
     }
 
@@ -4853,16 +5074,16 @@ where
         }
         match entry {
             Entry::Operation(payload) => {
-                self.apply_operation(op, mine, payload, passed);
+                self.apply_operation(op, mine, payload, (!passed).then_some(through));
                 // The edit may have brought what does not read, or taken away the last of it.
                 self.misread = self.confirmed.misread();
             }
             Entry::Reload {
                 commit,
-                restart,
+                replaced,
                 state,
             } => {
-                if restart && self.sealed_past(commit, op.base) {
+                if replaced.is_none() && self.sealed_past(commit, op.base) {
                     return self.restart_superseded(&op);
                 }
                 // Read before the entry was let through (`missing_parts`). One longer than
@@ -4878,15 +5099,17 @@ where
                     Then::Reload {
                         op,
                         commit,
-                        restart,
+                        replaced,
                         state,
+                        first,
                     },
                 );
             }
-            Entry::Keep { commit } => {
+            Entry::Keep { commit, dropped_by } => {
                 if mine {
                     self.forget_sent(op.id);
                 }
+                self.dropped_kept(dropped_by, mine);
                 self.keep_stash(commit);
                 self.applied = op.sequence;
                 self.drop_reached_layers();
@@ -4953,24 +5176,30 @@ where
         self.diverged = true;
     }
 
-    fn apply_operation(&mut self, op: SessionOp, mine: bool, payload: Payload, passed: bool) {
+    /// `through` is the last of its maker's local edits it holds, or none when it is passed over.
+    fn apply_operation(
+        &mut self,
+        op: SessionOp,
+        mine: bool,
+        payload: Payload,
+        through: Option<u64>,
+    ) {
         let id = op.id;
         let sequence = op.sequence;
         let readable = payload
             .part()
             .is_none_or(|part| part.length() <= LARGEST_PART);
-        let operation = match !passed && readable {
-            true => self.operation(&payload),
-            false => None,
-        };
-        let Some(operation) = operation else {
-            if !passed && readable {
+        let operation = through
+            .filter(|_| readable)
+            .and_then(|through| Some((self.operation(&payload)?, through)));
+        let Some((operation, through)) = operation else {
+            if through.is_some() && readable {
                 self.lock_unknown();
             }
             return self.passed(&op, mine);
         };
         self.applied = sequence;
-        self.log_operation(sequence, operation.clone(), mine);
+        self.log_operation(sequence, operation.clone(), id.origin, through);
         if mine && let Some(sent) = self.forget_sent(id) {
             let unchanged = sent.operation.as_ref().is_some_and(|submitted| {
                 C::encode_operation(submitted) == C::encode_operation(&operation)
@@ -5045,11 +5274,13 @@ where
         &mut self,
         op: SessionOp,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
+        first: u64,
         content: C,
     ) {
         let mut content = content;
+        let restart = replaced.is_none();
         let mine = op.id.origin == self.origin;
         let shown = self.leave_shown(!restart);
         // A restart's state is its seal's, which the content it loads afresh does not take: it
@@ -5088,6 +5319,7 @@ where
         self.applied = op.sequence;
         self.confirmed = content;
         self.misread = self.confirmed.misread();
+        let lacks = !restart && self.replaced_lacks(op.id.origin, first, op.base);
         self.replaced_at = op.sequence;
         if restart {
             let positions = self.positions;
@@ -5113,32 +5345,36 @@ where
             }
             self.restart_settled(op.id);
         } else {
-            // What this replica had not had numbered, or had numbered after the replacement's
-            // base, is dropped with what the replacement replaced: kept in history as a stash,
-            // unless it is the replacement's own.
-            let after_base = self
-                .log
-                .iter()
-                .any(|logged| logged.mine && logged.sequence > op.base);
-            let unsaved =
-                !mine && (!self.pending.is_empty() || !self.unsent.is_empty() || after_base);
-            // The tentative layer was never written, so is not kept.
-            let lost = unsaved.then(|| self.unheld().clone());
-            self.clear_history();
-            if !mine {
-                self.replaced_through = self.edit_number();
+            // What the stash of what was replaced lacks is dropped with that, and kept in history
+            // (`dropped`). The tentative layer was never written, so is not kept.
+            let own = (self.pending.iter())
+                .filter(|sent| sent.operation.is_some())
+                .map(|sent| sent.through)
+                .chain(self.unsent.iter().map(|unsent| unsent.through))
+                .any(|through| !mine || through >= first);
+            if own || lacks {
+                let content = match own {
+                    true => self.unheld().clone(),
+                    false => before,
+                };
+                self.dropped.push(Dropped {
+                    by: op.sequence,
+                    content,
+                    own: own.then(|| self.edit_number()),
+                    keep: None,
+                });
             }
+            self.clear_history();
             self.drop_unconfirmed();
             self.lacking.replaced();
             self.resnapshot = true;
-            if let Some(lost) = lost {
-                let written = self.written(&lost);
-                self.stash(self.base, written, AfterStash::Keep);
-            }
             // It drops what was made on the content it replaced.
             self.shown_before.clear();
-            self.keep_stash(commit);
+            if let Some(replaced) = replaced {
+                self.keep_stash(replaced);
+            }
         }
+        self.replace_settled();
         // A barrier landed: what was refused for being beneath it goes now.
         if self.merge_retry.at.take().is_some() && self.is_holder() {
             self.jobs.push_back(Job::Reconcile);
@@ -5149,19 +5385,25 @@ where
         self.landed_anew(shown, restart);
     }
 
-    /// A restart of this holder's landed, or never will: a head that moved meanwhile is
-    /// reconciled.
+    /// A restart of this holder's landed, or never will.
     fn restart_settled(&mut self, id: OpId) {
         self.reloading.retain(|restart| *restart != id);
-        self.reconcile_once_restarted();
+        self.reconcile_held_back();
     }
 
     fn restarting(&self) -> bool {
-        !self.reloading.is_empty() || self.reloads_putting.iter().any(|reload| reload.restart)
+        !self.reloading.is_empty()
+            || self
+                .reloads_putting
+                .iter()
+                .any(|reload| reload.replaced.is_none())
     }
 
-    fn reconcile_once_restarted(&mut self) {
-        if !self.restarting() && std::mem::take(&mut self.reconcile_after_restart) {
+    /// Reconciles with a head that moved while a restart or what a replacement dropped held that
+    /// back (`reconcile`), once neither does.
+    fn reconcile_held_back(&mut self) {
+        if self.reconcile_after && !self.restarting() && !self.owes_dropped() {
+            self.reconcile_after = false;
             self.jobs.push_back(Job::Reconcile);
         }
     }
@@ -5173,10 +5415,11 @@ where
     /// too, it could be sealed and land twice.
     fn drop_restarts(&mut self) {
         self.pending
-            .retain(|sent| !matches!(sent.entry, Entry::Reload { restart: true, .. }));
-        self.reloads_putting.retain(|reload| !reload.restart);
+            .retain(|sent| !matches!(sent.entry, Entry::Reload { replaced: None, .. }));
+        self.reloads_putting
+            .retain(|reload| reload.replaced.is_some());
         self.reloading.clear();
-        self.reconcile_once_restarted();
+        self.reconcile_held_back();
     }
 
     /// `carried_from_seal`, of what this replica applied after the seal (`through`) and before
@@ -5233,6 +5476,7 @@ where
             && self.unsent.is_empty()
             && self.doubtful.is_empty()
             && self.replacing_from.is_none()
+            && !self.owes_dropped()
             && !self.owes()
     }
 
@@ -5247,6 +5491,7 @@ where
     fn seal_would_settle(&self) -> bool {
         self.owes()
             && !self.diverged
+            && !self.owes_dropped()
             && self.merge_retry.failures == 0
             && self.reloading.is_empty()
             && self.reloads_putting.is_empty()
@@ -5475,6 +5720,8 @@ where
             || self.diverged
             || self.putting()
             || self.pending.iter().any(|sent| sent.operation.is_some())
+            // Numbered, it would count those before it as held (`Submitted::through`).
+            || self.keeps_own()
         {
             return;
         }
@@ -5501,7 +5748,7 @@ where
         let counted = self.pending.iter().map(|sent| sent.through).max();
         let held = self.own_through.max(self.numbering.number(0));
         let first = held.max(counted.unwrap_or_default()) + 1;
-        let submission = self.submission(first, through, entry.clone(), false);
+        let submission = self.submission(first, through, entry.clone());
         self.lacking.submitted(submission.id.counter, weight);
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5525,7 +5772,7 @@ where
 
     /// A submission of `entry`, holding the local edits `first` through `through`, based on what
     /// this replica applied.
-    fn submission(&mut self, first: u64, through: u64, entry: Entry, barrier: bool) -> Submission {
+    fn submission(&mut self, first: u64, through: u64, entry: Entry) -> Submission {
         self.counter += 1;
         Submission {
             id: OpId {
@@ -5533,7 +5780,7 @@ where
                 counter: self.counter,
             },
             base: self.applied,
-            barrier,
+            barrier: false,
             payload: Submitted {
                 first,
                 through,
@@ -5543,25 +5790,29 @@ where
         }
     }
 
-    /// The local edits a reload or a stash submitted now holds (`Submitted::through`): those
-    /// a replacement on its way counts as in the order, otherwise those the order holds
-    /// already. Never edits still unsent: a replica opened again after a crash would take them
-    /// as ordered and not send them. Edits a replacement from elsewhere dropped count, as they
-    /// are gone.
+    /// The local edits a reload submitted now holds (`Submitted::through`): those a replacement on
+    /// its way counts as in the order, otherwise those the order holds already. Never edits still
+    /// unsent: a replica opened again after a crash would take them as ordered and not send them.
     fn entry_through(&self) -> u64 {
         match self.replacing_from {
             Some(from) => self.numbering.number(from),
-            None => self
-                .own_through
-                .max(self.numbering.number(0))
-                .max(self.replaced_through),
+            None => self.own_through.max(self.numbering.number(0)),
         }
     }
 
-    /// Submits a reload or a stash to keep.
-    fn submit_entry(&mut self, entry: Entry, barrier: bool, reply: Option<RequestId>) -> OpId {
-        let through = self.entry_through();
-        let submission = self.submission(through + 1, through, entry.clone(), barrier);
+    /// Submits the stash `commit` of what the replacement `by` dropped, unless another's came first.
+    fn submit_keep(&mut self, commit: CommitId, by: u64) {
+        let Some(at) = self.dropped.iter().position(|dropped| dropped.by == by) else {
+            return;
+        };
+        // Those of this replica's dropped before it are in the order: they are kept in turn.
+        let own = self.dropped[at].own;
+        let through = own.unwrap_or(self.own_through.max(self.numbering.number(0)));
+        let entry = Entry::Keep {
+            commit,
+            dropped_by: by,
+        };
+        let submission = self.submission(through + 1, through, entry.clone());
         let id = submission.id;
         self.pending.push_back(Sent {
             submitted_at: self.now,
@@ -5573,7 +5824,7 @@ where
             through,
             payload: Payload::Inline(Vec::new()),
             entry,
-            reply,
+            reply: None,
         });
         self.note_submitted();
         self.out.push(Effect::Submit {
@@ -5581,7 +5832,7 @@ where
             epoch: self.epoch,
             submission,
         });
-        id
+        self.dropped[at].keep = Some(id);
     }
 
     /// Submits a reload to `commit`: a restart from the seal that holds the order through
@@ -5589,17 +5840,19 @@ where
     fn submit_reload(
         &mut self,
         commit: CommitId,
-        restart: bool,
+        replaced: Option<CommitId>,
         state: Vec<u8>,
         reply: Option<RequestId>,
         through: u64,
+        first: u64,
     ) {
         let reload = PendingReload {
             commit,
-            restart,
-            state: self.base_state(state, None, self.applied),
+            replaced,
+            state: self.base_state(state, None, self.applied, &[]),
             reply,
             through,
+            first,
         };
         self.reloads_putting.push_back(reload);
         self.submit_reloads();
@@ -5626,14 +5879,15 @@ where
     fn submit_reload_entry(&mut self, reload: PendingReload, state: Payload) {
         let PendingReload {
             commit,
-            restart,
+            replaced,
             reply,
             through,
+            first,
             ..
         } = reload;
         let entry = Entry::Reload {
             commit,
-            restart,
+            replaced,
             state: state.clone(),
         };
         let local = self.entry_through();
@@ -5646,14 +5900,14 @@ where
             base: through,
             barrier: true,
             payload: Submitted {
-                first: local + 1,
+                first,
                 through: local,
                 entry: entry.clone(),
             }
             .encode(),
         };
         let id = submission.id;
-        if restart {
+        if replaced.is_none() {
             self.reloading.push(id);
         }
         self.pending.push_back(Sent {
@@ -5662,7 +5916,7 @@ where
             not_taken: Retry::default(),
             id,
             operation: None,
-            first: local + 1,
+            first,
             through: local,
             // The part its state went by, kept until it lands (`prune_payloads`).
             payload: state,
@@ -5722,8 +5976,12 @@ where
             .find(|sent| sent.id.counter == counter)
             .and_then(|sent| sent.reply.take());
         if let Some(id) = reply {
-            let made = matches!(outcome, Outcome::Held | Outcome::Kept);
-            self.reply(id, Answer::Changed(made));
+            let answer = match outcome {
+                Outcome::Held | Outcome::Kept => Answer::Changed(true),
+                Outcome::NotTaken(_) => Answer::Changed(false),
+                Outcome::Unanswered(_) => Answer::Unsure,
+            };
+            self.reply(id, answer);
         }
         // A restart that never reached the order would hold seals back for good (`reloading`):
         // it is let go, as a replacement is, which its asker was told. Should the server have
@@ -5739,6 +5997,7 @@ where
                 return;
             };
             self.restart_settled(sent.id);
+            self.replace_settled();
             self.error(format!("a reload did not reach the session: {error}"));
             self.jobs.push_back(Job::Unblocked);
             return;
@@ -5756,12 +6015,21 @@ where
                 }
                 self.error(format!("an edit did not reach the session: {error}"));
                 self.submit_not_taken(false);
+                self.reconcile_held_back();
             }
             // The order may hold it: the host opens the replica again once it is back in the
             // session, giving it again what this one had not had numbered. (One refused for a
             // key not on the device yet is held by the host, which submits it again once the
             // key arrives.)
             Outcome::Unanswered(error) => {
+                // A stash to keep goes again after a while, as the order may hold it twice, or it
+                // would hold back every seal. That is no failure, which would let a seal go first
+                // (`owes_dropped`).
+                if let Some(sent) = self.pending.iter_mut().find(|sent| {
+                    sent.id.counter == counter && matches!(sent.entry, Entry::Keep { .. })
+                }) {
+                    sent.not_taken.at = Some(self.now + RETRY_INTERVAL);
+                }
                 self.error(format!("an edit did not reach the session: {error}"));
             }
         }
@@ -5953,16 +6221,6 @@ where
                     self.history.split(Some(editor));
                 }
             }
-            FromEditor::Replace(bytes) if editable => {
-                if let Ok(content) = C::decode(&bytes) {
-                    self.clear_history();
-                    self.replacing_from.get_or_insert(self.taken);
-                    self.jobs.push_front(Job::Replace {
-                        content,
-                        reply: None,
-                    });
-                }
-            }
             FromEditor::ShowPresence { kind, value } => self.set_presence(kind, value),
             FromEditor::SendToPeers {
                 to,
@@ -6042,7 +6300,7 @@ where
                     result: Err("the editor is attached read-only".to_owned()),
                 },
             ),
-            FromEditor::Gesture { .. } | FromEditor::Break | FromEditor::Replace(_) => {}
+            FromEditor::Gesture { .. } | FromEditor::Break => {}
         }
     }
 
@@ -6338,11 +6596,11 @@ where
                     .from_file
                     .and_then(|from_file| from_file(Some(&current), &name, bytes, self.client))
                     .and_then(|bytes| C::decode(&bytes).ok());
-                self.replace_with(id, content);
+                self.replace_with(id, content, false);
             }
-            Change::Replace(bytes) => {
+            Change::Replace { bytes, restores } => {
                 let content = C::decode(&bytes).ok();
-                self.replace_with(id, content);
+                self.replace_with(id, content, restores);
             }
             // The undo cancelled the tentative layer as it was taken (`follow`).
             Change::Undo if self.undo_spent => self.reply(id, Answer::Changed(true)),
@@ -6374,14 +6632,14 @@ where
         );
     }
 
-    fn replace_with(&mut self, id: RequestId, content: Option<C>) {
+    fn replace_with(&mut self, id: RequestId, content: Option<C>, restores: bool) {
         let Some(content) = content else {
             return self.reply(id, Answer::Changed(false));
         };
-        self.clear_history();
         self.replacing_from.get_or_insert(self.taken);
         self.jobs.push_front(Job::Replace {
             content,
+            restores,
             reply: Some(id),
         });
     }
@@ -6399,10 +6657,15 @@ where
                 ..
             })
         );
-        let landing = self
-            .pending
-            .iter()
-            .any(|sent| matches!(sent.entry, Entry::Reload { restart: false, .. }));
+        let landing = self.pending.iter().any(|sent| {
+            matches!(
+                sent.entry,
+                Entry::Reload {
+                    replaced: Some(_),
+                    ..
+                }
+            )
+        });
         if !queued && !waiting && !landing {
             self.replacing_from = None;
         }
@@ -6685,6 +6948,7 @@ where
         let unconfirmed = !self.pending.is_empty()
             || !self.unsent.is_empty()
             || !self.doubtful.is_empty()
+            || self.keeps_own()
             || (!self.loaded && self.taken > 0);
         // Nothing from the first doubtful edit on is held anywhere but by the host.
         let doubtful_cap = self
@@ -6706,6 +6970,8 @@ where
         self.stepped = self.stepped.split_off(&kept_from);
         let sealed_taken = match clean {
             true => ordered,
+            // All the order holds is in the last seal, whichever replica learned of that.
+            false if !self.has_unsealed_work() => journaled_taken,
             false => self.numbering.taken(self.sealed_taken).min(journaled_taken),
         };
         let undo = (self.loaded && !self.released).then(|| UndoState {
@@ -6767,7 +7033,6 @@ where
         }
         let changed = std::mem::take(&mut self.described);
         self.log_grew = false;
-        let organization = self.organization;
         let description = match self.fold {
             // What the content shows with its log folded onto it, in the log's order: the
             // run of entries from its start this replica holds, up to the first it lacks
@@ -6791,9 +7056,9 @@ where
                 if !changed && *through == from {
                     return;
                 }
-                crate::describe(folded, organization)
+                crate::describe(folded)
             }
-            None => crate::describe(self.unheld(), organization),
+            None => crate::describe(self.unheld()),
         };
         self.out.push(Effect::Described {
             replica: self.id,
@@ -6935,7 +7200,7 @@ where
             // A merge that was failing is the new holder's to do.
             self.merge_retry.settled();
             self.reloading.clear();
-            self.reconcile_after_restart = false;
+            self.reconcile_after = false;
         }
     }
 
@@ -6964,9 +7229,9 @@ where
             return;
         }
         // A restart on its way starts over from the commit it was made on: what is merged in
-        // before it lands would be left out of it.
-        if self.restarting() {
-            self.reconcile_after_restart = true;
+        // before it lands would be left out of it. And a merge trims the journal as a seal does.
+        if self.restarting() || self.owes_dropped() {
+            self.reconcile_after = true;
             return;
         }
         // What was stashed of the server's order stands while no more of it came.
@@ -7003,9 +7268,15 @@ where
                     || self.seal_refused_at == Some(self.applied)
             }
         };
+        // What a replacement dropped is kept first (`keep_dropped`): the journal holds it no longer
+        // once this lands.
         // A restart or a replacement of its own on its way: the seal waits for it, as it would
         // publish on the head that replaces. One waiting to be opened again seals nothing.
-        if skip || self.rejoins() || !self.reloading.is_empty() || !self.reloads_putting.is_empty()
+        if skip
+            || self.owes_dropped()
+            || self.rejoins()
+            || !self.reloading.is_empty()
+            || !self.reloads_putting.is_empty()
         {
             self.sealing = false;
             if let Some(id) = reply {
@@ -7061,22 +7332,41 @@ where
         );
     }
 
-    /// Replaces the content outright: what this replica has not seen sealed is stashed, the
+    /// Replaces the content outright: what this replica holds, sealed or not, is stashed, the
     /// replacement is stashed on top of it, and the order takes it as a barrier, so it wins over
     /// whatever was based before it. Every replica then shows it.
-    fn replace(&mut self, content: C, reply: Option<RequestId>) {
-        if self.diverged {
-            self.error(DIVERGED);
+    fn replace(&mut self, content: C, restores: bool, reply: Option<RequestId>) {
+        // A replacement counts all made here before it as in the order.
+        let refused = match (self.diverged, self.keeps_own()) {
+            (true, _) => Some(DIVERGED),
+            (false, true) => Some(DROPPED_UNKEPT),
+            (false, false) => None,
+        };
+        if let Some(refused) = refused {
+            self.error(refused);
             if let Some(id) = reply {
                 self.reply(id, Answer::Changed(false));
             }
             return self.replace_settled();
         }
-        // What it replaces stays in history: its unsaved work, and the head, which only a
-        // holder's seal would otherwise keep (`Replicas::bookmark`).
+        self.clear_history();
+        // What it replaces stays in history, its unsaved work with it: the next seal keeps it, and
+        // the head it was made on.
         let kept = self.unheld().clone();
         let kept = self.written(&kept);
-        self.stash(self.base, kept, AfterStash::Unsaved { content, reply });
+        let through = self.applied;
+        let first = self.edit_number() + 1;
+        self.stash(
+            self.base,
+            kept,
+            AfterStash::Unsaved {
+                content,
+                restores,
+                through,
+                first,
+                reply,
+            },
+        );
     }
 
     fn restart_due(&self) -> bool {
@@ -7477,13 +7767,28 @@ fn replayed_part(entry: &be_sdk_type_api::JournalEntry) -> Option<PartRef> {
     needed_part(entry.base, entry.floor, &submitted.entry)
 }
 
+/// Whether every replica passes over `entry` of `origin`, for holding local edits from
+/// `first` that the order holds already by `origins`, some at least: a copy its replica sent before
+/// its device stopped came late, or came before what the replica sent since. Known of the
+/// origins a base would name alone (`BaseState::KEPT_ORIGINS`), so a replica that opened on
+/// one passes over the same.
+fn held_by(origins: &BTreeMap<u64, (u64, u64)>, origin: u64, first: u64, entry: &Entry) -> bool {
+    let Some((through, at)) = origins.get(&origin) else {
+        return false;
+    };
+    let later = |(other, (_, noted)): (&u64, &(u64, u64))| (*noted, *other) > (*at, origin);
+    matches!(entry, Entry::Operation(_))
+        && first <= *through
+        && origins.iter().filter(|noted| later(*noted)).count()
+            < crate::wire::BaseState::KEPT_ORIGINS
+}
+
 /// What `replay` replays: `journal` past `held`, the last of its numbers the content holds
 /// already, with the commits it needs.
 pub(crate) struct Replay {
     pub(crate) journal: Journal,
     pub(crate) held: u64,
     pub(crate) commits: Vec<be_sdk_type_api::LoadedCommit>,
-    pub(crate) organization: Uuid,
 }
 
 /// `content` (the type's default for none) with a journal replayed on top, as the order applies
@@ -7500,7 +7805,6 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
             journal,
             held,
             commits,
-            organization,
         } = replay;
         let content = crate::loaded_or_blank::<C>(content)?;
         let commits = commits
@@ -7520,15 +7824,31 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
                 parts: &parts,
                 log: Vec::new(),
             };
+            let state = crate::wire::BaseState::decode(&base.state);
+            let mut origins: BTreeMap<u64, (u64, u64)> = state
+                .into_iter()
+                .flat_map(|state| state.origins)
+                .map(|(origin, through, at)| (origin, (through, at)))
+                .collect();
             let mut entries = Vec::new();
             for entry in &journal.entries {
-                let Some(Submitted { entry: ordered, .. }) = Submitted::decode(&entry.payload)
+                let Some(Submitted {
+                    first,
+                    through,
+                    entry: ordered,
+                }) = Submitted::decode(&entry.payload)
                 else {
                     return Err("a journal entry this build cannot read".into());
                 };
-                if entry.sequence <= base.sequence || below_floor(entry.base, entry.floor, &ordered)
+                if entry.sequence <= base.sequence
+                    || below_floor(entry.base, entry.floor, &ordered)
+                    || held_by(&origins, entry.origin, first, &ordered)
                 {
                     continue;
+                }
+                let noted = origins.entry(entry.origin).or_default();
+                if through >= noted.0 {
+                    *noted = (through, entry.sequence);
                 }
                 if let Some(commit) = replaying.reloads(entry, &ordered)
                     && !commits.contains_key(&commit)
@@ -7564,7 +7884,7 @@ pub(crate) fn replay<C: LiveEdit + Clone + Default>(
         }
         .await;
         let replayed = replayed.map_err(crate::Failure::Malformed)?;
-        Ok(crate::written(&replayed, organization))
+        Ok(crate::written(&replayed))
     })
 }
 
@@ -7584,8 +7904,11 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
     fn reloads(&self, entry: &be_sdk_type_api::JournalEntry, ordered: &Entry) -> Option<CommitId> {
         match ordered {
             Entry::Reload {
-                commit, restart, ..
-            } if !restart || self.origin.0 == Some(*commit) || self.origin.1 < entry.base => {
+                commit, replaced, ..
+            } if replaced.is_some()
+                || self.origin.0 == Some(*commit)
+                || self.origin.1 < entry.base =>
+            {
                 Some(*commit)
             }
             _ => None,
@@ -7637,7 +7960,9 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                     content.apply(&operation);
                     self.log.push((entry.sequence, operation));
                 }
-                Entry::Reload { restart, state, .. } => {
+                Entry::Reload {
+                    replaced, state, ..
+                } => {
                     let Some(commit) = reloads else {
                         continue;
                     };
@@ -7645,6 +7970,7 @@ impl<C: LiveEdit + Clone> Replaying<'_, C> {
                     let mut at_seal = fresh.clone();
                     let state = self.read(state).await?.unwrap_or_default();
                     self.adopt(&mut at_seal, &state).await?;
+                    let restart = replaced.is_none();
                     *content = match restart {
                         true => {
                             let numbered = self

@@ -33,6 +33,7 @@ fn a_row_named_in_the_place_of_a_focused_one_keeps_its_field() {
                     on_cancel_edit={move |_: usize| editing.set(None)}
                 >||
                     <CollectionTree
+                        depth={|_| 0}
                         keys={rows}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|

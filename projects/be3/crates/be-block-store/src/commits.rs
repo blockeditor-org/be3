@@ -1,7 +1,7 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use be_block_commit::{Commit, CommitId, CommitKind, Ordered, Run, SealedThrough};
+use be_block_commit::{Commit, CommitId, CommitKind, Ordered, Run, SealedThrough, Unanswered};
 use be_lib_parts::Part;
 use uuid::Uuid;
 
@@ -53,6 +53,7 @@ fn held(commit: &Commit) -> usize {
         change: _,
         sealed_through: _,
         ordered: _,
+        unanswered,
         log_through,
         rest,
     } = commit;
@@ -67,6 +68,7 @@ fn held(commit: &Commit) -> usize {
         + size_of::<Commit>()
         + size_of_val(parents.as_slice())
         + size_of_val(references.as_slice())
+        + size_of_val(unanswered.as_slice())
         + metadata.len()
         + named
         + signed
@@ -122,10 +124,13 @@ impl<S: ObjectStore> CommitStore<S> {
         &self.vault
     }
 
-    /// Stores `commit`, noting what it holds of its session's order (`Commit::ordered`).
+    /// Stores `commit`, noting what it holds of its session's order (`Commit::ordered`), and of
+    /// the edits that order may hold besides (`Commit::unanswered`).
     pub fn put(&self, key: Uuid, commit: &Commit) -> Result<CommitId, StoreError> {
+        let ordered = self.ordered_by(commit)?;
         let commit = Commit {
-            ordered: self.ordered_by(commit)?,
+            ordered,
+            unanswered: self.unanswered_by(commit, ordered)?,
             ..commit.clone()
         };
         Ok(CommitId::from_hash(self.vault.put_value(key, &commit)?))
@@ -156,6 +161,38 @@ impl<S: ObjectStore> CommitStore<S> {
             }
         }
         Ok(held)
+    }
+
+    /// The unanswered edits `commit`, which counts `ordered`, holds: its own and its parents'. A
+    /// merge starts a run of the order, which passes over what it holds of them, so a seal of a
+    /// later run than theirs says no more of them.
+    fn unanswered_by(
+        &self,
+        commit: &Commit,
+        ordered: Option<Ordered>,
+    ) -> Result<Vec<Unanswered>, StoreError> {
+        let mut held = commit.unanswered.clone();
+        for parent in &commit.parents {
+            held.extend(
+                self.known(*parent)?
+                    .into_iter()
+                    .flat_map(|parent| parent.unanswered),
+            );
+        }
+        let seals = commit.sealed_through.is_some_and(|sealed| !sealed.offline);
+        let passed = |edits: &Unanswered| {
+            seals
+                && ordered.is_some_and(|ordered| {
+                    ordered.run.order == edits.run.order && ordered.run.number > edits.run.number
+                })
+        };
+        let mut last: BTreeMap<(u64, u64), Unanswered> = BTreeMap::new();
+        for edits in held.into_iter().filter(|edits| !passed(edits)) {
+            let kept = last.entry((edits.run.order, edits.origin)).or_insert(edits);
+            kept.run.number = kept.run.number.max(edits.run.number);
+            kept.through = kept.through.max(edits.through);
+        }
+        Ok(last.into_values().collect())
     }
 
     /// Commit `id`, unless the store lacks it or the key it is sealed under.
@@ -353,6 +390,75 @@ impl<S: ObjectStore> CommitStore<S> {
         Ok(found)
     }
 
+    /// The unanswered edits (`Commit::unanswered`) `head` holds.
+    pub fn unanswered(&self, head: CommitId) -> Result<Vec<Unanswered>, StoreError> {
+        let commit = self.known(head)?;
+        Ok(commit.map(|commit| commit.unanswered).unwrap_or_default())
+    }
+
+    /// The commit in `head`'s history that holds what `on` does and, of the edits the server never
+    /// answered, those `taken` names by their origins and how far, and nothing else: each is sealed
+    /// by itself, and a session's merge holds what it merged. None where no commit holds just that.
+    pub fn holding_unanswered(
+        &self,
+        head: CommitId,
+        on: CommitId,
+        taken: &[(u64, u64)],
+    ) -> Result<Option<CommitId>, StoreError> {
+        let below = self.history(on)?.commits;
+        let above = self.history(head)?;
+        if above.cut || !above.commits.contains_key(&on) {
+            return Ok(None);
+        }
+        let mut counted = HashSet::new();
+        for (origin, through) in taken {
+            let last = |id: CommitId| -> Result<u64, StoreError> {
+                let mut held = self.unanswered(id)?.into_iter();
+                let held = held.find(|held| held.origin == *origin);
+                Ok(held.map_or(0, |held| held.through))
+            };
+            // The last edit each commit past `on` adds, for one that adds any.
+            let mut added = BTreeMap::new();
+            for (id, reached) in &above.commits {
+                let mut before = 0;
+                for parent in &reached.parents {
+                    before = before.max(last(*parent)?);
+                }
+                let held = last(*id)?;
+                if !below.contains_key(id) && held > before {
+                    added.insert(held, *id);
+                }
+            }
+            let of_origin: Vec<_> = added.range(..=through).collect();
+            // What the order numbered of the origin since is past them all.
+            if let Some((newest, _)) = of_origin.last()
+                && *newest != through
+                && of_origin.len() < added.len()
+            {
+                return Ok(None);
+            }
+            counted.extend(of_origin.into_iter().map(|(_, adds)| *adds));
+        }
+        if counted.is_empty() {
+            return Ok(Some(on));
+        }
+        for id in above.commits.keys().filter(|id| !below.contains_key(id)) {
+            let held = self.history(*id)?.commits;
+            let alone = |id: &CommitId, reached: &Reached| {
+                let adds_one = reached.marked && reached.parents.len() == 1;
+                reached.merge || adds_one && counted.contains(id)
+            };
+            let mut past = held.iter().filter(|(id, _)| !below.contains_key(id));
+            if held.contains_key(&on)
+                && counted.iter().all(|adds| held.contains_key(adds))
+                && past.all(|(id, reached)| alone(id, reached))
+            {
+                return Ok(Some(*id));
+            }
+        }
+        Ok(None)
+    }
+
     /// The commit a merge of `ours` and `theirs` starts from, which holds what both do: `Behind`
     /// when `theirs` is in `ours`'s history, and `Unreached` rather than `Unrelated` when there is
     /// none and a side passed a commit the store lacks.
@@ -403,7 +509,17 @@ impl<S: ObjectStore> CommitStore<S> {
                     && on.is_none_or(|on| held.holds(on))
             };
             return Ok(match most {
-                Some(most) if holds_all(&self.history(most)?) => MergeBase::Base(most),
+                Some(most) if holds_all(&self.history(most)?) => match shared.unanswered.is_empty()
+                {
+                    true => MergeBase::Base(most),
+                    false => MergeBase::Replayed {
+                        on: Some(most),
+                        shared: SharedEntries {
+                            after: Some(shared.through),
+                            ..shared
+                        },
+                    },
+                },
                 _ => MergeBase::Replayed { on, shared },
             });
         }
@@ -414,7 +530,35 @@ impl<S: ObjectStore> CommitStore<S> {
         })
     }
 
-    /// What `ours` and `theirs` both hold of the order `ours`'s head counts, past what `on` does.
+    /// `seal`, the base of a merge, said without its content, which may be gone: the commit it goes
+    /// on from with the entries it sealed replayed on that. None for any other commit, and for a
+    /// seal that holds edits unanswered, which no entry says.
+    pub fn resealed(&self, seal: CommitId) -> Result<Option<MergeBase>, StoreError> {
+        let Some(commit) = self.try_get(seal)? else {
+            return Ok(None);
+        };
+        let Some(sealed) = commit.sealed().filter(|_| commit.unanswered.is_empty()) else {
+            return Ok(None);
+        };
+        let order = sealed.run.order;
+        let after = match sealed.from {
+            Some(from) => self.history(from)?.orders.get(&order).copied(),
+            None => None,
+        };
+        Ok(Some(MergeBase::Replayed {
+            on: sealed.from,
+            shared: SharedEntries {
+                order,
+                after,
+                through: sealed.count(),
+                unanswered: Vec::new(),
+                to: sealed.count(),
+            },
+        }))
+    }
+
+    /// What `ours` and `theirs` both hold of the order `ours`'s head counts, past what `on` does,
+    /// and what one that counts less of it may hold besides (`SharedEntries::unanswered`).
     fn shared_past(
         &self,
         on: Option<CommitId>,
@@ -422,29 +566,54 @@ impl<S: ObjectStore> CommitStore<S> {
         theirs: &History,
     ) -> Result<Option<SharedEntries>, StoreError> {
         let counted = |history: &History, order| history.orders.get(&order).copied();
-        let Some(order) = ours.order else {
+        let Some(order) = ours.order.or(theirs.order) else {
             return Ok(None);
         };
-        let after = match on {
-            Some(on) => counted(&self.history(on)?, order),
-            None => None,
+        let on = on.map(|on| self.history(on)).transpose()?;
+        let after = on.as_ref().and_then(|on| counted(on, order));
+        let counts = [ours, theirs].map(|side| counted(side, order));
+        let (less, to) = match counts[0] <= counts[1] {
+            true => (ours, counts[1]),
+            false => (theirs, counts[0]),
         };
-        let through = counted(ours, order).min(counted(theirs, order));
-        Ok(through
-            .filter(|_| through > after)
-            .map(|through| SharedEntries {
+        let through = counts[0].min(counts[1]);
+        let Some(to) = to else {
+            return Ok(None);
+        };
+        let unanswered: Vec<Unanswered> = less
+            .unanswered
+            .iter()
+            .filter(|edits| edits.run.order == order && through < Some(to))
+            .filter(|edits| {
+                on.as_ref().is_none_or(|on| {
+                    !on.unanswered.iter().any(|held| {
+                        held.origin == edits.origin
+                            && held.run.order == order
+                            && held.through >= edits.through
+                    })
+                })
+            })
+            .copied()
+            .collect();
+        Ok(
+            (through > after || !unanswered.is_empty()).then(|| SharedEntries {
                 order,
                 after,
-                through,
-            }))
+                through: through.unwrap_or_default(),
+                unanswered,
+                to,
+            }),
+        )
     }
 
     fn history(&self, head: CommitId) -> Result<History, StoreError> {
+        let commit = self.try_get(head)?;
         let mut history = History {
-            order: self
-                .try_get(head)?
+            order: commit
+                .as_ref()
                 .and_then(|commit| commit.ordered)
                 .map(|ordered| ordered.run.order),
+            unanswered: commit.map(|commit| commit.unanswered).unwrap_or_default(),
             ..History::default()
         };
         let mut queue = VecDeque::from([(head, 0usize)]);
@@ -503,6 +672,8 @@ struct History {
     orders: HashMap<u64, (u64, u64)>,
     /// The order its head counts.
     order: Option<u64>,
+    /// The unanswered edits its head holds (`Commit::unanswered`).
+    unanswered: Vec<Unanswered>,
     /// More that it goes on from, thinned away or not: what its commits' orders do
     /// (`Ordered::from`).
     below: HashSet<CommitId>,
@@ -726,7 +897,7 @@ impl DescentWalk {
 }
 
 /// Where two heads' histories meet, as far as a `MergeBaseWalk` looked.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum MergeBase {
     /// `theirs` is in `ours`'s history: everything it holds, `ours` holds too.
     Behind,
@@ -748,12 +919,15 @@ pub enum MergeBase {
 
 /// The entries of the server's order `order` (`Run::order`) two histories both hold past a commit:
 /// those after what it counts (`Ordered::count`), none if it counts none, through the lower of
-/// the two sides' counts.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+/// the two sides' counts. And of those from there through the higher one, `to`, the edits the
+/// other side holds without counting them, as the server never answered them.
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SharedEntries {
     pub order: u64,
     pub after: Option<(u64, u64)>,
     pub through: (u64, u64),
+    pub unanswered: Vec<Unanswered>,
+    pub to: (u64, u64),
 }
 
 /// A walk from two heads back to their common ancestor, a level of parents on each side at a

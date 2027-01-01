@@ -12,7 +12,7 @@ fn corner(editor: &BeuiTest<CanvasRoot>) -> CanvasPoint {
 fn snapping_to_whole_pixels_is_on_in_raster_and_off_elsewhere() {
     let mut shape = placed(1, CanvasShape::Rectangle, CanvasPoint::new(0.25, 0.25));
     shape.style.fill = CanvasFill::Solid;
-    let mut editor = vector_editor(std::slice::from_ref(&shape)).with_top_bar(false);
+    let mut editor = vector_editor(std::slice::from_ref(&shape)).with_top_bar();
     assert!(
         !snaps(&editor),
         "the vector profile starts without snapping"

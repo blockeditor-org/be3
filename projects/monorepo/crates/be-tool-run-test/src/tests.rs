@@ -3,6 +3,8 @@ use std::path::PathBuf;
 
 use crate::{Options, parse, run};
 
+mod a_suite_may_take_longer_than_the_limit_while_its_tests_end;
+mod a_suite_that_hangs_is_stopped_and_what_was_running_named;
 mod durations_are_seconds_minutes_or_hours;
 mod flags_come_before_the_command;
 mod library_path_reaches_the_test;
@@ -11,8 +13,10 @@ mod passed_is_written_only_when_the_test_passes;
 mod record_keeps_the_output_and_status_and_exits_zero;
 mod snapshots_names_the_made_directory;
 mod the_cpu_a_test_used_is_reported;
+mod the_output_is_not_waited_for_once_the_test_ended;
 mod the_test_gets_a_short_tmpdir_removed_after;
 mod the_time_limit_stops_the_test;
+mod what_a_harness_says_of_its_tests_is_followed;
 mod what_a_test_leaves_running_is_stopped;
 
 /// An empty directory of the test's own.

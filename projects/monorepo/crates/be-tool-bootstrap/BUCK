@@ -11,7 +11,16 @@ cargo_library()
 
 cargo_test()
 
-cargo_binary()
+cargo_binary(
+    # Everybody downloads it, and a quarter of it would be symbols. Only Linux's linker leaves them out itself.
+    rustc_flags = select({
+        "DEFAULT": [],
+        "root//projects/monorepo/buck/constraints:release": select({
+            "DEFAULT": [],
+            "prelude//os:linux": ["-Cstrip=symbols"],
+        }),
+    }),
+)
 
 bootstrap_dist(
     name = "dist",

@@ -38,7 +38,7 @@ fn a_pdf_brought_in_from_a_file_shows_its_page_as_its_apps_worker_renders_it() {
     let path = file.to_string_lossy().into_owned();
     let mut host = HostTest::start(Options::default());
     open_add_to_my_files(&mut host);
-    host.run(&["upload", &path, "\"Import a file…\""]);
+    host.run(&["upload", &path, "#picker.new.import"]);
     host.wait("TreeItem \"Red.pdf\"");
     host.wait("#pdf.tile.0");
     assert!(!host.shown("#pdf.error"), "{}", host.tree());

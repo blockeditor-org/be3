@@ -15,11 +15,7 @@ fn a_short_finger_stroke_keeps_every_point() {
     let entities = entities(&editor);
     assert_eq!(entities.len(), 1, "the stroke adds one entity");
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
-    let drawn: Vec<CanvasPoint> = entities[0]
-        .world_points()
-        .iter()
-        .map(|point| point.at())
-        .collect();
+    let drawn = entities[0].world_stroke();
     let start = drawn[0];
     let end = drawn[drawn.len() - 1];
     assert_eq!(

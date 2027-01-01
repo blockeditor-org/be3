@@ -13,7 +13,12 @@ use super::*;
 use crate::log::{Entry, Given, Reader};
 use crate::logs::{Ours, Tidied, found, larges, tidy};
 use crate::recorder::nanos;
+use crate::tests::a_copy_of_a_guests_memory_takes_the_place_of_what_came_before::COUNTS;
 use crate::tests::reports_are_read_back_as_they_were_kept::moment;
+use be_host_root::keeper::WindowFrame;
+use be_lib_geometry::{Pos2, Rect, pos2, vec2};
+use be_lib_layers::{Affine, LayerId, Surface};
+use be_lib_ui_types::effect::EffectSlab;
 use std::collections::BTreeSet;
 use std::fs::File;
 use std::time::SystemTime;
@@ -42,6 +47,7 @@ mod a_secret_sent_once_recording_is_off_takes_what_reports_hold_of_its_guest;
 mod a_zip_leaves_out_only_the_recordings_that_do_not_fit;
 mod an_entry_reads_back_as_it_was_written;
 mod an_interrupted_step_replays_into_its_hang;
+mod another_asked_aside_leaves_the_replay_as_it_was;
 mod guests_that_run_hold_no_more_than_all_may;
 mod past_what_all_may_hold_the_recordings_that_ended_first_go;
 mod reports_are_read_back_as_they_were_kept;
@@ -50,6 +56,8 @@ mod the_apps_in_a_reports_picture_are_pictured_apart_until_one_is_given_a_secret
 mod turned_off_it_keeps_what_reports_name_and_records_no_more;
 mod what_a_guest_given_a_secret_said_as_it_stopped_is_left_out;
 mod what_a_run_left_waits_for_its_report;
+mod what_a_window_showed_reads_back_frame_by_frame;
+mod what_a_window_showed_reads_back_from_a_copy_on;
 mod what_came_before_the_first_copy_a_recording_needs_goes;
 mod what_came_since_a_guest_last_sent_anything_goes_as_it_says_a_secret_may_follow;
 
@@ -217,6 +225,28 @@ fn steps(replay: &mut Replay) -> Vec<Step> {
     steps
 }
 
+/// Steps `app` until every file of `run` goes on from a copy of a guest's memory, with so long
+/// between two steps, and answers how many it took.
+fn steps_until_copied(run: &Run, app: &mut App, apart: Duration) -> usize {
+    let logs = run.data.0.join("reports/logs");
+    let copied = || {
+        let files = found(&logs);
+        !files.is_empty() && files.iter().all(|file| file.name.part > 0)
+    };
+    let patience = Instant::now() + Duration::from_secs(60);
+    let (mut ran, mut stepped) = (0, Instant::now());
+    while !copied() {
+        assert!(Instant::now() < patience, "it was never copied");
+        if stepped.elapsed() < apart {
+            std::thread::yield_now();
+            continue;
+        }
+        app.step().unwrap();
+        (stepped, ran) = (Instant::now(), ran + 1);
+    }
+    ran
+}
+
 /// An empty directory of its own, which goes with it.
 struct Directory(std::path::PathBuf);
 
@@ -272,5 +302,53 @@ fn ours(runs: bool, larges: &[&str]) -> Ours {
         runs,
         first: 0,
         larges: larges.iter().map(|large| (*large).to_owned()).collect(),
+    }
+}
+
+fn placed(id: u64, left: f32, present: Option<u64>) -> Placed {
+    Placed {
+        id: LayerId(id),
+        surface: match present {
+            Some(_) => Surface::Screen {
+                instance: 1 << 63,
+                surface: 3,
+            },
+            None => Surface::Fill,
+        },
+        present,
+        size: (300, 200),
+        transform: Affine::from_axes(vec2(0.5, 0.0), vec2(0.0, 0.5), pos2(left, 20.0)),
+        clip: Rect::from_min_max(Pos2::ZERO, pos2(300.0, 200.0)),
+        corner_radii: [4.0, 4.0, 0.0, 0.0],
+        opacity: 1.0,
+        fill: present.is_none().then_some([1, 2, 3, 255]),
+        effect: present.is_none().then(|| EffectSlab {
+            effect: "glass".to_owned(),
+            panes: Vec::new(),
+        }),
+        held: false,
+    }
+}
+fn window(window: Option<u64>, layers: Vec<Placed>) -> WindowFrame {
+    WindowFrame {
+        window,
+        size: [400.0, 300.0],
+        pixels_per_point: 2.0,
+        background: [9, 8, 7, 255],
+        layers,
+    }
+}
+/// What `frame` was made of.
+fn made(frame: &Frame) -> WindowFrame {
+    WindowFrame {
+        window: frame.window,
+        size: frame.size,
+        pixels_per_point: frame.pixels_per_point,
+        background: frame.background,
+        layers: frame
+            .layers
+            .iter()
+            .map(|layer| Placed::clone(layer))
+            .collect(),
     }
 }

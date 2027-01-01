@@ -35,8 +35,8 @@ fn an_editor_closed_while_its_menu_is_open_takes_the_menu_with_it() {
         "a press where it was reaches what is under it:\n{under}"
     );
     host.run(&["click", "TreeItem \"My files\"", "right"]);
-    host.wait("#file-tree.zoom-in");
+    host.wait("#file-tree.more");
     host.key("Escape");
-    host.gone("#file-tree.zoom-in");
+    host.gone("#file-tree.more");
     host.close();
 }

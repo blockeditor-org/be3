@@ -18,25 +18,23 @@ fn quads(paths: impl IntoIterator<Item = Path>) -> Vec<[u32; 4]> {
 
 #[test]
 fn a_stroke_drawn_in_pieces_has_the_outline_of_the_whole_stroke() {
-    let points: Vec<Pos2> = (0..600)
+    let samples: Vec<(Pos2, f32)> = (0..600)
         .map(|step| {
             let along = step as f32 / 599.0;
-            pos2(
+            let at = pos2(
                 400.0 * along,
                 150.0 * (along * 40.0).sin() + 30.0 * (along * 7.0).cos(),
-            )
+            );
+            (at, 0.3 + 0.5 * (step as f32 * 0.05).sin().abs())
         })
-        .collect();
-    let pressures: Vec<f32> = (0..600)
-        .map(|step| 0.3 + 0.5 * (step as f32 * 0.05).sin().abs())
         .collect();
     let size = 4.0;
     let mut live = LiveStroke::new(size);
     let mut pieces = 0;
-    for count in 1..=points.len() {
-        let drawn = live.draw(&points[..count], &pressures[..count]);
+    for count in 1..=samples.len() {
+        let drawn = live.draw(samples[..count].to_vec());
         pieces = pieces.max(drawn.len());
-        let whole = stroke(&points[..count], &pressures[..count], size, false);
+        let whole = stroke(&samples[..count], size, false);
         assert_eq!(
             quads(drawn.iter().map(|piece| piece.path().clone())),
             quads([whole]),

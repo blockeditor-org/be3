@@ -40,9 +40,15 @@ where
     // Read where it is asked for: an editor shows its own content, so a `Loaded` it is asked for
     // under holds until the content arrives, however the editor reads it later (in an effect, a
     // callback, a painting).
-    if block == editor.block_id() && untrack(|| projection.ready()) == Err(Pending::Loading) {
-        crate::loading::hold_picture_while(move || projection.ready().is_err());
+    if block == editor.block_id() {
+        let _ = untrack(|| projection.ready());
     }
+    // A preview holds until any block's does. It only looks: another's would hold the `Loaded` too.
+    crate::loading::hold_picture_until(move || {
+        let held = projection.inner();
+        held.arrived.track();
+        arrival(&held.live, held.found.as_ref())
+    });
     projection
 }
 
@@ -454,10 +460,12 @@ impl<K: be_block_content::BlobKind> ContentProjection<be_block_content::Blob<K>>
     /// reads its visible content: a header edited since the snapshot (the size and thumbhash an
     /// image records) moves where the payload starts.
     ///
-    /// A preview it is asked for in waits for it (`hold_picture_while`).
+    /// A preview it is asked for in waits for it (`hold_picture_until`).
     pub fn payload(&self) -> AsyncMemo<Payload> {
         let payload = self.read_payload();
-        crate::loading::hold_picture_while(move || payload.with(Result::is_err));
+        crate::loading::hold_picture_until(move || {
+            payload.with(|payload| payload.as_ref().map(drop).map_err(Clone::clone))
+        });
         payload
     }
 
@@ -599,18 +607,19 @@ where
         });
     }
 
+    /// One object as it changes, without what it holds of its own kind (`Document::read_alone`).
     pub fn object<T>(&self, id: ObjectId) -> Memo<Option<T>>
     where
         T: Model + Clone + PartialEq + 'static,
     {
         let live = self.live();
-        let read = create_signal(live.visible(|content| content.read::<T>(id)));
+        let read = create_signal(live.visible(|content| content.read_alone::<T>(id)));
         keep(live.on_touched(
             Touched::Subtree(id),
             move |content: &Document<R>, _: &[Touched]| {
                 let next = match read.get_untracked() {
-                    Some(held) => content.reread(id, held),
-                    None => content.read(id),
+                    Some(held) => content.reread_alone(id, held),
+                    None => content.read_alone(id),
                 };
                 read.set(next);
             },

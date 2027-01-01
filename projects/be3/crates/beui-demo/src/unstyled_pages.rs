@@ -111,7 +111,7 @@ fn PressCounter() -> NodeId {
                 view! {
                     <Frame
                         fill={fill}
-                        radius=Radius::Md
+                        radius=Radius::Control
                         padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
                     >
                         <Text>{label}</Text>
@@ -174,7 +174,12 @@ fn DragMeter() -> NodeId {
                 on_pointer={drag.on_pointer()}
                 cursor=beui::CursorIcon::Grab
             >
-                <Frame fill=ColorRole::Control radius=Radius::Md width=Size::Lg height=Size::Lg />
+                <Frame
+                    fill=ColorRole::Control
+                    radius=Radius::Control
+                    width=Size::Lg
+                    height=Size::Lg
+                />
             </Interactive>
             <Text color=TextColor::Muted>{said}</Text>
         </List>
@@ -209,9 +214,9 @@ fn PillFace(handle: ButtonHandle, label: &'static str) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (active.get(), hovered.get()) {
-        (true, _) => ColorRole::State(StateShade::AccentActive),
-        (false, true) => ColorRole::State(StateShade::AccentHover),
-        (false, false) => ColorRole::Accent,
+        (true, _) => ColorRole::State(StateShade::AccentFillActive),
+        (false, true) => ColorRole::State(StateShade::AccentFillHover),
+        (false, false) => ColorRole::AccentFill,
     });
     view! {
         <Frame
@@ -221,7 +226,7 @@ fn PillFace(handle: ButtonHandle, label: &'static str) -> NodeId {
             focus_offset=Stroke::Focus
             padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
         >
-            <Text color=TextColor::OnAccent weight=Weight::Bold>{label.to_owned()}</Text>
+            <Text color=TextColor::OnAccent weight=Weight::Semibold>{label.to_owned()}</Text>
         </Frame>
     }
 }
@@ -248,7 +253,7 @@ fn SquareCheckboxFace(handle: ToggleHandle, label: &'static str) -> NodeId {
         ..
     } = handle;
     view! {
-        <Frame focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
+        <Frame focus={focused} focus_offset=Stroke::Focus radius=Radius::Control>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Frame
                     width=BOX_SIZE
@@ -346,13 +351,13 @@ fn MeterFace(handle: SliderHandle) -> NodeId {
         <Frame
             height=METER_HEIGHT
             fill=ColorRole::Track
-            radius=Radius::Md
+            radius=Radius::Control
             focus={focused}
             focus_offset=Stroke::Focus
         >
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=fraction>
-                    <Frame height=METER_HEIGHT fill=ColorRole::Accent radius=Radius::Md />
+                    <Frame height=METER_HEIGHT fill=ColorRole::Accent radius=Radius::Control />
                 </ListItem>
                 <Spacer grow=rest />
             </List>
@@ -369,7 +374,7 @@ fn UnderlinedInput() -> NodeId {
             <unstyled::TextInput
                 value=String::new()
                 placeholder="Search the docs"
-                geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                geometry={text_area_geometry(TextSize::Name, Padding::ZERO)}
                 text={|row: TextRowHandle| view! {
                     <PlainText row />
                 }}
@@ -393,13 +398,13 @@ fn ProseNote() -> NodeId {
         <Frame
             height={Size::Custom(120.0)}
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Control
         >
             <unstyled::TextArea
                 state
                 geometry={text_area_geometry(TextSize::Custom(20.0), Padding::horizontal(Space::Md))}
                 prose={Some(Prose {
-                    bold: true,
+                    weight: Weight::Bold,
                     align: TextAlign::Center,
                     vertical_align: TextAlign::Center,
                     line_padding: (4.0, 4.0),
@@ -572,7 +577,7 @@ fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
         ..
     } = handle;
     let fill = create_memo(move || match (selected.get(), hovered.get()) {
-        (true, _) => ColorRole::Accent,
+        (true, _) => ColorRole::AccentFill,
         (false, true) => ColorRole::State(StateShade::Hover),
         (false, false) => ColorRole::None,
     });
@@ -635,12 +640,12 @@ fn RadioFace(handle: ChoiceOptionHandle) -> NodeId {
         ..
     } = handle;
     view! {
-        <Frame focus={focused} radius=Radius::Md padding=Space::Xs>
+        <Frame focus={focused} radius=Radius::Control padding=Space::Xs>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Frame
                     width=BOX_SIZE
                     height=BOX_SIZE
-                    radius=Radius::Lg
+                    radius=Radius::Card
                     border={Border::new(ColorRole::TextMuted).width(Stroke::Focus)}
                     align=Align::Center
                 >
@@ -653,7 +658,7 @@ fn RadioFace(handle: ChoiceOptionHandle) -> NodeId {
                         <Frame
                             width=MARK_SIZE
                             height=MARK_SIZE
-                            radius=Radius::Sm
+                            radius=Radius::Inner
                             fill=ColorRole::Accent
                         />
                     </Show>
@@ -726,7 +731,7 @@ fn LetterFace(handle: CompositeEntryHandle, selected: Memo<bool>, letter: char) 
     } = handle;
     let fill = create_memo(
         move || match (selected.get(), hovered.get(), disabled.get()) {
-            (true, _, _) => ColorRole::Accent,
+            (true, _, _) => ColorRole::AccentFill,
             (false, _, true) => ColorRole::None,
             (false, true, false) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::Control,
@@ -742,7 +747,7 @@ fn LetterFace(handle: CompositeEntryHandle, selected: Memo<bool>, letter: char) 
             width=CELL_SIZE
             height=CELL_SIZE
             fill={fill}
-            radius=Radius::Md
+            radius=Radius::Control
             focus={focused}
             align=Align::Center
         >
@@ -871,7 +876,7 @@ fn PopupPanel(children: Child) -> NodeId {
             width=PANEL_WIDTH
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Lg
         >
             {children}
@@ -932,7 +937,7 @@ fn HintTooltip() -> NodeId {
             >
                 <Frame
                     fill=ColorRole::Control
-                    radius=Radius::Md
+                    radius=Radius::Control
                     padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
                 >
                     <Text>"Hover me"</Text>
@@ -1043,17 +1048,18 @@ fn MenuCard() -> NodeId {
 #[component]
 fn MenuRow(handle: MenuRowHandle) -> NodeId {
     let MenuRowHandle {
-        label,
-        pointed,
-        focused,
-        ..
+        label, highlighted, ..
     } = handle;
-    let fill = create_memo(move || match pointed.get() || focused.get() {
+    let fill = create_memo(move || match highlighted.get() {
         true => ColorRole::State(StateShade::Hover),
         false => ColorRole::None,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Sm)}>
+        <Frame
+            fill={fill}
+            radius=Radius::Control
+            padding={Padding::symmetric(Space::Md, Space::Sm)}
+        >
             <Text>{label}</Text>
         </Frame>
     }
@@ -1148,7 +1154,7 @@ fn FruitBin(bin: usize, bins: Signal<Vec<usize>>) -> NodeId {
             @node_ref=&area
             height=BIN_HEIGHT
             border={move || Some(Border::new(edge.get()).width(Stroke::Focus))}
-            radius=Radius::Lg
+            radius=Radius::Card
         >
             <Scroll>
                 <Frame padding=Space::Lg>
@@ -1296,7 +1302,7 @@ fn SnapArea() -> NodeId {
             height=Size::Custom(180.0)
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Lg
+            radius=Radius::Card
         >
             <Layers>
                 <SnapSlot at={SNAP_SLOTS[0]} />
@@ -1322,7 +1328,7 @@ fn SnapArea() -> NodeId {
                                         true => ColorRole::AccentSoft,
                                         false => ColorRole::Control,
                                     }}
-                                    radius=Radius::Md
+                                    radius=Radius::Control
                                 />
                             </beui::styled::CarryFace>
                         </Interactive>
@@ -1344,7 +1350,7 @@ fn SnapSlot(at: Pos2) -> NodeId {
                 width=Size::Custom(SNAP_CHIP.x)
                 height=Size::Custom(SNAP_CHIP.y)
                 border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-                radius=Radius::Md
+                radius=Radius::Control
             />
         </List>
     }
@@ -1444,7 +1450,7 @@ fn PressedThumb(thumb: usize) -> NodeId {
         Some(
             drag::Carry::new(CarriedThumb(thumb))
                 .drawn_by_site()
-                .scrolls_nothing(),
+                .scrolls(drag::CarryScrolls::Nothing),
         )
     }))
     .drag(beui::styled::Drag::new())
@@ -1490,7 +1496,11 @@ fn FruitChip(fruit: usize, lifted: Prop<bool>) -> NodeId {
         false => ColorRole::Control,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Sm)}>
+        <Frame
+            fill={fill}
+            radius=Radius::Control
+            padding={Padding::symmetric(Space::Md, Space::Sm)}
+        >
             <Text>{PRODUCE[fruit].to_owned()}</Text>
         </Frame>
     }
@@ -1529,7 +1539,7 @@ pub(crate) fn PlainScroll(#[prop(default = 0.0)] offset: Prop<f32>, children: Ch
 #[component]
 fn ThinScroll() -> NodeId {
     view! {
-        <Frame border={Border::new(ColorRole::Border).width(Stroke::Hairline)} radius=Radius::Lg>
+        <Frame border={Border::new(ColorRole::Border).width(Stroke::Hairline)} radius=Radius::Card>
             <List spacing=Space::None>
                 <ListItem length=SCROLL_HEIGHT>
                     <unstyled::Scroll>|scroll: ScrollHandle|
@@ -1648,7 +1658,7 @@ fn PlainLinkFace(handle: LinkHandle) -> NodeId {
     } = handle;
     let underlined = create_memo(move || hovered.get() || focused.get());
     view! {
-        <Frame focus={focused} radius=Radius::Xs>
+        <Frame focus={focused} radius=Radius::Mark>
             <Text color=TextColor::Accent underline={underlined}>{label}</Text>
         </Frame>
     }
@@ -1696,7 +1706,7 @@ fn NumberFace(handle: NumberInputScrubberHandle) -> NodeId {
     view! {
         <Frame
             fill={fill}
-            radius=Radius::Md
+            radius=Radius::Control
             focus={focused}
             padding={Padding::symmetric(FACE_PADDING_HORIZONTAL, FACE_PADDING_VERTICAL)}
         >
@@ -1721,7 +1731,7 @@ fn NumberField(handle: NumberInputFieldHandle) -> NodeId {
             placeholder=""
             focused={editing}
             select_on_focus=true
-            geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+            geometry={text_area_geometry(TextSize::Name, Padding::ZERO)}
             text={|row: TextRowHandle| view! {
                 <PlainText row />
             }}
@@ -1764,14 +1774,14 @@ fn HueAndHex() -> NodeId {
                 <Frame
                     width=SWATCH_SIZE
                     height=SWATCH_SIZE
-                    radius=Radius::Md
+                    radius=Radius::Control
                     fill={ColorRole::custom(shown)}
                 />
                 <ListItem grow=1.0>
                     <unstyled::TextInput
                         value={hex.text()}
                         placeholder={hex.placeholder()}
-                        geometry={text_area_geometry(TextSize::Lg, Padding::ZERO)}
+                        geometry={text_area_geometry(TextSize::Name, Padding::ZERO)}
                         text={|row: TextRowHandle| view! {
                             <PlainText row />
                         }}
@@ -1798,7 +1808,12 @@ fn PadFace(handle: ColorAreaHandle) -> NodeId {
         )
     });
     view! {
-        <Frame height=PAD_HEIGHT fill={ColorRole::custom(fill)} radius=Radius::Md padding=Space::Md>
+        <Frame
+            height=PAD_HEIGHT
+            fill={ColorRole::custom(fill)}
+            radius=Radius::Control
+            padding=Space::Md
+        >
             <Text color={TextColor::Custom(Color32::WHITE.into())}>{place}</Text>
         </Frame>
     }
@@ -1852,10 +1867,9 @@ fn FolderTree() -> NodeId {
             .collect::<Vec<usize>>()
     });
     let item = Func::new(move |key: usize| {
-        let (label, depth, parent) = OUTLINE[key];
+        let (label, _, parent) = OUTLINE[key];
         CollectionItem {
             label: label.to_owned(),
-            depth,
             expandable: parent.is_none(),
             expanded: expanded.get().contains(&key),
             ..CollectionItem::default()
@@ -1874,6 +1888,7 @@ fn FolderTree() -> NodeId {
                         <PlainScroll @node_ref={&viewport}>
                             <unstyled::CollectionTree
                                 keys
+                                depth={|key: usize| OUTLINE[key].1}
                                 ancestors={|key: usize| OUTLINE[key].2.into_iter().collect::<Vec<usize>>()}
                                 on_expand={move |(key, open): (usize, bool)| {
                                     expanded.update(|expanded| match open {
@@ -1917,13 +1932,14 @@ fn FolderTree() -> NodeId {
 fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
     let CollectionEntryHandle {
         item,
+        depth,
         selected,
         buries_current,
         focused,
         hovered,
         ..
     } = handle;
-    let indent = create_memo(move || item.get().depth as f32 * 16.0);
+    let indent = create_memo(move || depth.get() as f32 * 16.0);
     let label = create_memo(move || item.get().label);
     let fill = create_memo(
         move || match (selected.get(), buries_current.get(), hovered.get()) {
@@ -1956,7 +1972,7 @@ fn FolderRow(handle: CollectionEntryHandle<usize>) -> NodeId {
             <ListItem grow=1.0>
                 <Frame
                     fill={fill}
-                    radius=Radius::Md
+                    radius=Radius::Control
                     focus={focused}
                     padding={Padding::symmetric(Space::Sm, Space::Xs2)}
                 >
@@ -1984,7 +2000,11 @@ fn ToolbarKey(handle: ButtonHandle) -> NodeId {
         (false, false) => ColorRole::None,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Sm)}>
+        <Frame
+            fill={fill}
+            radius=Radius::Control
+            padding={Padding::symmetric(Space::Md, Space::Sm)}
+        >
             <Text>{label}</Text>
         </Frame>
     }
@@ -1997,7 +2017,7 @@ fn ToolbarStrip(children: Child) -> NodeId {
         <Frame
             fill=ColorRole::Surface
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Control
             padding=Space::Xs
         >
             {children}
@@ -2016,15 +2036,15 @@ fn PlainNote() -> NodeId {
         <Frame
             height=NOTE_HEIGHT
             border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            radius=Radius::Control
         >
-            <unstyled::TextContextMenu state>|open_menu: Callback<Option<Rect>>|
+            <unstyled::TextContextMenu state>||
                 <List spacing=Space::None>
                     <ListItem grow=1.0>
                         <unstyled::TextArea
                             state
                             geometry={text_area_geometry(
-                                TextSize::Base,
+                                TextSize::Body,
                                 Padding::symmetric(Space::Lg, Space::Md),
                             )}
                             document={use_document_geometry()}
@@ -2048,7 +2068,6 @@ fn PlainNote() -> NodeId {
                                     <PopupPanel>{rows}</PopupPanel>
                                 },
                             )}
-                            on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
                         />
                     </ListItem>
                     <unstyled::MenuPopup sheet=SheetWhen::Never>|_: PopupHandle|
@@ -2056,13 +2075,18 @@ fn PlainNote() -> NodeId {
                     </unstyled::MenuPopup>
                     <unstyled::MenuToolbar>||
                         <ToolbarStrip>
-                            <List direction=Direction::Horizontal spacing=Space::None>
-                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
-                                    <ToolbarKey handle />
-                                </unstyled::MenuToolbarItems>
-                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
-                                    <ToolbarKey handle />
-                                </unstyled::MenuToolbarMore>
+                            <List spacing=Space::None>
+                                <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
+                                    <Text color=TextColor::Muted>{note.label}</Text>
+                                </unstyled::MenuToolbarNotes>
+                                <List direction=Direction::Horizontal spacing=Space::None>
+                                    <unstyled::MenuToolbarItems>|handle: ButtonHandle|
+                                        <ToolbarKey handle />
+                                    </unstyled::MenuToolbarItems>
+                                    <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                        <ToolbarKey handle />
+                                    </unstyled::MenuToolbarMore>
+                                </List>
                             </List>
                         </ToolbarStrip>
                     </unstyled::MenuToolbar>
@@ -2086,7 +2110,11 @@ fn CompletionRow(handle: CompletionRowHandle) -> NodeId {
         false => ColorRole::None,
     });
     view! {
-        <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Xs)}>
+        <Frame
+            fill={fill}
+            radius=Radius::Control
+            padding={Padding::symmetric(Space::Md, Space::Xs)}
+        >
             <Text>{label}</Text>
         </Frame>
     }
@@ -2124,7 +2152,7 @@ fn RaisedSheet(handle: ModalSheetHandle, children: Child) -> NodeId {
         <Backdrop color={move || Color::from(SHEET_SCRIM.scale_alpha(presence.get()))}>
             <unstyled::ModalSheetContent>|_: ScrollHandle|
                 <unstyled::SheetPanel>
-                    <Frame fill=ColorRole::Surface radius=Radius::Lg>
+                    <Frame fill=ColorRole::Surface radius=Radius::Card>
                         <List spacing=Space::None>
                             <unstyled::SheetGrip>|_: SheetGripHandle|
                                 <GripLine />
@@ -2168,7 +2196,7 @@ fn DeleteAlert() -> NodeId {
                 match dialog.sheet {
                     false => view! {
                         <Backdrop color=SHEET_SCRIM>
-                            <Frame width=PANEL_WIDTH fill=ColorRole::Surface radius=Radius::Lg>
+                            <Frame width=PANEL_WIDTH fill=ColorRole::Surface radius=Radius::Card>
                                 {dialog.body.call()}
                             </Frame>
                         </Backdrop>
@@ -2206,7 +2234,7 @@ fn AlertPanel(on_delete: Callback<()>, on_dismiss: Callback<()>) -> NodeId {
             <Frame padding=PAGE_PADDING>
                 <List spacing=SECTION_SPACING>
                     <unstyled::DialogTitle text="Delete drafts?">|title: Memo<Phrase>|
-                        <Text weight=Weight::Bold>{title}</Text>
+                        <Text weight=Weight::Semibold>{title}</Text>
                     </unstyled::DialogTitle>
                     <unstyled::DialogDescription
                         text="They are gone from every device, and cannot be brought back."
@@ -2340,7 +2368,7 @@ fn GripLine() -> NodeId {
             <Frame
                 width={Size::Custom(36.0)}
                 height={Size::Custom(4.0)}
-                radius=Radius::Xs
+                radius=Radius::Mark
                 fill=ColorRole::TextMuted
             />
         </Frame>
@@ -2408,7 +2436,7 @@ fn DateSegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             <Text color=TextColor::Muted>{separator}</Text>
-            <Frame fill={fill} radius=Radius::Xs padding={Padding::horizontal(Space::Xs2)}>
+            <Frame fill={fill} radius=Radius::Mark padding={Padding::horizontal(Space::Xs2)}>
                 <Text color={ink}>{text}</Text>
             </Frame>
         </List>
@@ -2436,7 +2464,7 @@ fn DateBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeId
     view! {
         <Frame
             border={move || Some(Border::new(line.get()).width(Stroke::Hairline))}
-            radius=Radius::Md
+            radius=Radius::Control
             padding={Padding::vertical(Space::Xs).right(Space::Xs)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>

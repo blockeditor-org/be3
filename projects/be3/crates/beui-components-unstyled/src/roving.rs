@@ -33,6 +33,9 @@ pub struct Roving<K: 'static> {
     /// Where the focused item is among `keys`, for an item taken away to hand the focus to
     /// the one now in its place.
     at: StoredCell<usize>,
+    /// Where across the walk up and down that is at an item began, which a row it went through
+    /// with nothing there does not change.
+    column: Stored<RefCell<Option<(K, f32)>>>,
     typeahead: Stored<RefCell<Typeahead>>,
     nodes: Stored<RefCell<HashMap<K, NodeRef>>>,
     /// Notified as `nodes` changes: a row handed on is another item's.
@@ -121,12 +124,13 @@ pub enum RovingLayout {
     Row,
     /// A line either pair of arrows walks (a radio group).
     Line,
-    /// A grid of this many columns, filled a row at a time: Left and Right move an item, Up
-    /// and Down a row.
+    /// A grid of this many columns, filled a row at a time: Left and Right move an item within
+    /// its row, Up and Down a row.
     Columns(usize),
-    /// Items that wrap into rows wherever the width runs out (a grid of tiles): Left and Right
-    /// move an item, Up and Down to the nearest in the row above or below as laid out, PageUp
-    /// and PageDown a scroll's height of rows.
+    /// Items in rows as they are laid out, whatever goes beside what (tiles that wrap where the
+    /// width runs out, sections of one column and of two): Left and Right move an item within its
+    /// row, Up and Down to the nearest in the row above or below, by where the walk up and down
+    /// began, and PageUp and PageDown a scroll's height of rows.
     Wrapped,
 }
 
@@ -185,6 +189,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             focused: create_selector(move || focus.get()),
             tab_stops: create_selector(move || tab_stop.get()),
             at: StoredCell::new(0),
+            column: store(RefCell::default()),
             typeahead: store(RefCell::default()),
             nodes: store(RefCell::default()),
             renoded: create_trigger(),
@@ -197,9 +202,18 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             window: use_viewport_size(),
         };
         create_effect(move || {
-            if focus.with(Option::is_none) {
-                roving.typeahead.value().borrow_mut().clear();
-            }
+            focus.with(|focus| {
+                if focus.is_none() {
+                    roving.typeahead.value().borrow_mut().clear();
+                }
+                // Only a walk up and down goes on from the column it began in.
+                roving.column.with(|column| {
+                    let mut column = column.borrow_mut();
+                    if column.as_ref().map(|(at, _)| at) != focus.as_ref() {
+                        *column = None;
+                    }
+                });
+            });
         });
         // An active descendant's items never hold the keyboard, so none hands it on.
         if !active_descendant {
@@ -318,8 +332,19 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         };
         let pages = !wrap && matches!(layout, RovingLayout::Column | RovingLayout::Wrapped);
         let moved = match key {
-            key if key == along.0 => self.step(&keys, index, false, wrap),
-            key if key == along.1 => self.step(&keys, index, true, wrap),
+            key if key == along.0 || key == along.1 => {
+                let forward = key == along.1;
+                match layout {
+                    RovingLayout::Columns(columns) => {
+                        let columns = columns.max(1);
+                        let row = index / columns * columns;
+                        let row = row..keys.len().min(row + columns);
+                        row.start + self.step(&keys[row.clone()], index - row.start, forward, false)
+                    }
+                    RovingLayout::Wrapped => self.aside(&keys, index, forward).unwrap_or(index),
+                    _ => self.step(&keys, index, forward, wrap),
+                }
+            }
             key if across.is_some_and(|across| key == across.0 || key == across.1) => {
                 let forward = across.is_some_and(|across| key == across.1);
                 match layout {
@@ -408,14 +433,63 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         at
     }
 
-    /// The enabled item in the row above (or below) the item at `index` whose middle is
-    /// nearest its own, as laid out: items wrap at whatever width the composite has.
-    fn beside(&self, keys: &[K], index: usize, forward: bool) -> Option<usize> {
-        let rect = |key: &K| -> Option<Rect> {
-            let node = self.node_of(key)?;
-            window_rect(node)
+    /// Where the item `key` names is, while it is laid out.
+    fn rect_of(&self, key: &K) -> Option<Rect> {
+        self.node_of(key).and_then(window_rect)
+    }
+
+    /// The enabled item nearest the one at `index` on one side of it in its row, as laid out.
+    fn aside(&self, keys: &[K], index: usize, forward: bool) -> Option<usize> {
+        let from = self.rect_of(&keys[index])?;
+        let along = |(_, other): &(usize, Rect)| match forward {
+            true => other.center().x - from.center().x,
+            false => from.center().x - other.center().x,
         };
-        let from = rect(&keys[index])?;
+        let mut row: Vec<(usize, Rect)> = keys
+            .iter()
+            .enumerate()
+            .filter_map(|(at, key)| Some((at, self.rect_of(key)?)))
+            .filter(|(at, other)| *at != index && one_row(from, *other))
+            .filter(|other| along(other) > 0.0)
+            .collect();
+        row.sort_by(|left, right| along(left).total_cmp(&along(right)));
+        row.iter()
+            .map(|(at, _)| *at)
+            .find(|at| self.enabled(&keys[*at]))
+    }
+
+    /// Whether the item of `key` is one of a grid as laid out: one with others beside it, or a
+    /// last one that is alone in its row under one of its width that has.
+    pub(crate) fn is_gridded(&self, key: &K) -> bool {
+        let keys = self.keys.get_untracked();
+        let Some(index) = keys.iter().position(|candidate| candidate == key) else {
+            return false;
+        };
+        let around = keys[index.saturating_sub(2)..keys.len().min(index + 2)].iter();
+        let around: Vec<Rect> = around.filter_map(|key| self.rect_of(key)).collect();
+        let Some(own) = self.rect_of(key) else {
+            return false;
+        };
+        let alike = around
+            .iter()
+            .filter(|other| (other.width() - own.width()).abs() < 2.0);
+        let alike: Vec<Rect> = alike.copied().collect();
+        alike.windows(2).any(|pair| one_row(pair[0], pair[1]))
+    }
+
+    /// The enabled item in the row above (or below) the item at `index` nearest across to it, or
+    /// to where the walk that came there began. Where one is not laid out, the next in order.
+    fn beside(&self, keys: &[K], index: usize, forward: bool) -> Option<usize> {
+        let rect = |key: &K| self.rect_of(key);
+        let next = Some(self.step(keys, index, forward, false)).filter(|next| *next != index);
+        let (Some(from), Some(_)) = (rect(&keys[index]), rect(&keys[next?])) else {
+            return next;
+        };
+        let column = self.column.with(|column| {
+            let column = column.borrow();
+            let began = column.as_ref().filter(|(at, _)| *at == keys[index]);
+            began.map_or(from.center().x, |(_, column)| *column)
+        });
         let rows = |other: Rect| match forward {
             false => other.bottom() <= from.top() + 0.5,
             true => other.top() >= from.bottom() - 0.5,
@@ -427,7 +501,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
             .filter(|(_, other)| rows(*other))
             .collect();
         let away = |other: &Rect| (other.center().y - from.center().y).abs();
-        let across = |other: &Rect| (other.center().x - from.center().x).abs();
+        let across = |other: &Rect| (other.center().x - column).abs();
         // The nearest row that way with one enabled, and the item in it nearest across. Whether
         // one is enabled is asked of as few as say so: a grid may have thousands.
         while !further.is_empty() {
@@ -440,6 +514,7 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
                 .partition(|(_, other)| away(other) - nearest < 0.5);
             row.sort_by(|(_, left), (_, right)| across(left).total_cmp(&across(right)));
             if let Some((at, _)) = row.iter().find(|(at, _)| self.enabled(&keys[*at])) {
+                *self.column.value().borrow_mut() = Some((keys[*at].clone(), column));
                 return Some(*at);
             }
             further = rest;
@@ -515,6 +590,11 @@ impl<K: Clone + Eq + Hash + 'static> Roving<K> {
         self.nodes
             .with(|nodes| nodes.borrow().get(key).and_then(NodeRef::try_get))
     }
+}
+
+/// Whether `other` lies in the row of `of`.
+fn one_row(of: Rect, other: Rect) -> bool {
+    (other.top()..other.bottom()).contains(&of.center().y)
 }
 
 /// Keeps `roving`'s `at` where the focused item is, however the focus got there (an item
@@ -628,10 +708,14 @@ pub fn CompositeEntry<K>(
     press_clicks: bool,
     on_click: Callback<()>,
     on_activate: Callback<()>,
+    /// Hears the second press of a double click, after its click. What the item holds can't hear
+    /// it for itself: on the HTML core the click would end there (`Press`).
+    on_double_click: Callback<()>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
-    /// Hears the pointer move over the item, as a menu's submenu delay does.
-    on_hover_move: Callback<PointerPress>,
+    /// Hears a mouse or a pen move over the item, not the item come under one that rests: what
+    /// moves a highlight, and a menu's submenu delay.
+    on_point: Callback<PointerPress>,
     #[prop(children)] face: Option<Render<CompositeEntryHandle, NodeId>>,
 ) -> NodeId
 where
@@ -692,6 +776,14 @@ where
         active: active.read_only(),
         focused: has_focus.read_only(),
     });
+    let on_hover_move = match on_point.is_empty() {
+        true => Callback::empty(),
+        false => Callback::new(move |press: PointerPress| {
+            if !press.touch && pointed.get_untracked() {
+                on_point.call(press);
+            }
+        }),
+    };
     let built = NodeRef::new();
     create_binding(move || roving.hold_node(key.get(), built));
     let click = move || {
@@ -739,6 +831,9 @@ where
             (false, _) => {}
             (true, true) => activate(),
             (true, false) => click(),
+        }
+        if press.clicks == 2 && !disabled.get_untracked() {
+            on_double_click.call(());
         }
     });
     let gesture = press.on_pressed_change(active);

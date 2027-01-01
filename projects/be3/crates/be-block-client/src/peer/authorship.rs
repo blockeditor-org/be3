@@ -20,15 +20,26 @@ use crate::{ClientError, Connection};
 pub(super) struct Forged {
     connection: Weak<Connection>,
     records: HashSet<[u8; 32]>,
+    /// The accounts the server told of no key of.
+    strangers: HashSet<Uuid>,
 }
 
 impl Forged {
-    fn holds(&mut self, connection: &Arc<Connection>, record: &[u8; 32]) -> bool {
+    /// Keeps only what the server said over `connection`.
+    fn over(&mut self, connection: &Arc<Connection>) -> &mut Self {
         if !std::ptr::eq(self.connection.as_ptr(), Arc::as_ptr(connection)) {
             self.connection = Arc::downgrade(connection);
-            self.records.clear();
+            self.clear();
         }
-        self.records.contains(record)
+        self
+    }
+
+    fn holds(&mut self, connection: &Arc<Connection>, record: &[u8; 32]) -> bool {
+        self.over(connection).records.contains(record)
+    }
+
+    fn stranger(&mut self, connection: &Arc<Connection>, account: Uuid) -> bool {
+        self.over(connection).strangers.contains(&account)
     }
 
     fn insert(&mut self, connection: &Arc<Connection>, record: [u8; 32]) {
@@ -45,6 +56,7 @@ impl Forged {
     /// Forgets every record: a key this device learned since may have made one.
     fn clear(&mut self) {
         self.records.clear();
+        self.strangers.clear();
     }
 }
 
@@ -161,6 +173,29 @@ impl<S: ObjectStore> Peer<S> {
         Ok(found)
     }
 
+    /// `verify_authored` of what an export or an import says `account` signed elsewhere. One this
+    /// device and the server know no key of, such as one of another server or one kept on another's
+    /// device alone, is `Unverified` rather than `Bad`, and asked about once a connection.
+    pub(crate) async fn verify_history(
+        &self,
+        account: Uuid,
+        statement: &Statement,
+        signature: &[u8],
+    ) -> Result<Signer, ClientError> {
+        let unknown = || {
+            let mut forged = self.forged.lock().unwrap();
+            forged.stranger(&self.connection(), account) && self.refs.signers(account).is_empty()
+        };
+        if unknown() {
+            return Ok(Signer::Unverified);
+        }
+        let signer = (self.verify_authored(account, statement, signature, None)).await?;
+        Ok(match signer {
+            Signer::Bad if unknown() => Signer::Unverified,
+            signer => signer,
+        })
+    }
+
     /// `verify_authored` once no key this device holds made the signature: asks the server,
     /// or refreshes the contacts for a contact's new key.
     async fn ask_about(
@@ -189,6 +224,9 @@ impl<S: ObjectStore> Peer<S> {
         .into_iter()
         .find(|served| served.account == account)
         .map(|served| served.key);
+        if served.is_none() {
+            self.forged.lock().unwrap().strangers.insert(account);
+        }
         let Some(served) = served.filter(|served| !known.iter().any(|known| known.key == *served))
         else {
             return Ok(Signer::Bad);

@@ -51,7 +51,10 @@ fn a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would() {
         (seed >> 33) as usize % below
     };
     let style = SpanStyle::new(FontId::proportional(14.0), Color32::WHITE);
-    let bold = SpanStyle::new(FontId::proportional(14.0).bold(true), Color32::WHITE);
+    let bold = SpanStyle::new(
+        FontId::proportional(14.0).weight(Weight::Bold),
+        Color32::WHITE,
+    );
     let mut texts: Vec<String> = (0..40)
         .map(|_| WORDS[next(WORDS.len())].to_owned())
         .collect();
@@ -75,12 +78,16 @@ fn a_reused_or_resumed_rich_layout_breaks_lines_as_a_fresh_one_would() {
         let laid = RichLayout::new(&pieces, options(wrap, anywhere), &mut shaper);
         for _ in 0..20 {
             let other = 20.0 + next(500) as f32;
-            if laid.fits(other) {
+            if laid.wraps().contains(other) {
                 let fresh = RichLayout::new(&pieces, options(other, anywhere), &mut shaper);
                 assert_eq!(
                     breaks(&laid),
                     breaks(&fresh),
                     "round {round}: a layout at {wrap} said it fits {other}"
+                );
+                assert!(
+                    (laid.size.x - fresh.size.x).abs() < 0.01,
+                    "round {round}: a layout at {wrap} is not as wide as one at {other}, which it said it fits"
                 );
             }
         }

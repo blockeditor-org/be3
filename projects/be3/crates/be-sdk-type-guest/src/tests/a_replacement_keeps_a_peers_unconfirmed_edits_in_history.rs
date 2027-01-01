@@ -12,7 +12,7 @@ fn a_replacement_keeps_a_peers_unconfirmed_edits_in_history() {
     sim.operate(1, 1, add("follower's"));
     let mut replacement = ChecklistContent::default();
     replacement.apply(&add("replacement"));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     assert!(sim.devices[0].status.holder);
     assert_eq!(texts(&sim.head_content()), ["replacement"]);

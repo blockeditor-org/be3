@@ -50,7 +50,6 @@ fn a_stateless_request_reads_only_parts_of_the_commits_it_was_handed() {
                 .await
                 .expect("the probe loads"),
         );
-        let organization = peer.organization();
         let module = replicas
             .modules
             .module_of(Probe::CONTENT_TYPE)
@@ -62,7 +61,6 @@ fn a_stateless_request_reads_only_parts_of_the_commits_it_was_handed() {
                 None,
                 Some(loaded.clone()),
                 None,
-                organization,
             )
         };
 

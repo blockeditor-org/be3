@@ -2,7 +2,9 @@ use be_sdk_api::BlockCommand;
 use be_sdk_api::BlockIdRole;
 use be_sdk_api::ReplicaFrame;
 use be_sdk_api::blocks::embed::Call;
-use be_sdk_api::blocks::{BlockHistory, BlockSubject, BlockValue, OpenRequest, ShowRequest};
+use be_sdk_api::blocks::{
+    BlockHistory, BlockSubject, BlockValue, LostEdits, OpenRequest, ShowRequest,
+};
 use be_sdk_api::ops::OpError;
 use be_sdk_api::ops::OpId;
 use be_sdk_app_host::blocks::{
@@ -43,7 +45,10 @@ impl InstanceBlocks {
             can_undo: history.can_undo,
             can_redo: history.can_redo,
             restarted_at: history.restarted_at.map(|commit| *commit.hash().as_bytes()),
-            lost_edits: history.lost_edits,
+            lost_edits: history.lost_edits.map(|lost| LostEdits {
+                since: lost.since.map(|commit| *commit.hash().as_bytes()),
+            }),
+            versions_read: be_host_stack::versions_read(block),
         }
     }
 }
@@ -162,7 +167,7 @@ impl Serving {
     pub fn show_block(
         &mut self,
         instance: EditorInstanceId,
-        request: be_sdk_api::blocks::ShowBlock,
+        request: be_sdk_api::blocks::OpenRequest,
     ) {
         let request = ShowRequest::Block(request);
         match self.blocks.get_mut(&instance) {
@@ -309,13 +314,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             let scope = self.serving.scope(instance);
             Serving::translated(scope, true, |visit| call.visit_block_ids(visit));
         }
-        let preview = self
-            .serving
-            .blocks
-            .get(&instance)
-            .and_then(|entry| entry.role.block())
-            .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-        if preview && call.changes() {
+        if self.serving.previewing(instance) && call.changes() {
             return Err(OpError::Denied);
         }
         if let Some(own) = self.serving.hosting(instance) {
@@ -341,7 +340,7 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
 
     fn may_place_in(&self, _: EditorInstanceId, parent: be_sdk_api::BlockParent) -> bool {
         be_host_stack::app_graph::parent_of(parent)
-            .is_some_and(|parent| parent.block().is_none_or(editable))
+            .is_some_and(|parent| parent.block().is_none_or(be_host_stack::may_fill))
     }
 
     fn lists(&self, block: Uuid) -> bool {
@@ -465,7 +464,11 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return false;
         };
         self.serving.owners.insert(op, instance);
-        if entry.role.block().is_some_and(|own| own.id == block) || !allowed {
+        let own = entry.role.block().is_some_and(|own| own.id == block);
+        if !own && let Some(given) = &mut entry.given {
+            given.content(block);
+        }
+        if own || !allowed {
             return true;
         }
         let kept = entry
@@ -546,6 +549,19 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             return false;
         };
         self.serving.owners.insert(op, instance);
+        // What it lists is counted as it is offered (`offer_blocks`).
+        let mut other = false;
+        if let Some(given) = &mut entry.given {
+            match subject {
+                Subject::Block(BlockSubject::Blocks(_)) | Subject::Shows => {}
+                Subject::Block(BlockSubject::Head(block)) => {
+                    if entry.role.block().is_none_or(|own| own.id != block) {
+                        given.content(block);
+                    }
+                }
+                _ => other = true,
+            }
+        }
         match subject {
             Subject::Block(BlockSubject::Blocks(_) | BlockSubject::Sizes(_)) => {
                 entry.blocks_due = true
@@ -561,6 +577,9 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
             Subject::Block(BlockSubject::History(_) | BlockSubject::Members) | Subject::Shows => {}
         }
         entry.stale = true;
+        if other {
+            self.serving.given_other(instance);
+        }
         true
     }
 
@@ -568,17 +587,10 @@ impl<H: ServingHost> BlockStore for Store<'_, H> {
         &mut self,
         instance: EditorInstanceId,
         op: OpId,
-        (text, within, types): (String, Option<Uuid>, Vec<Uuid>),
+        asked: be_sdk_api::Search,
     ) -> bool {
         if let Some(entry) = self.serving.blocks.get_mut(&instance) {
-            entry.searches.insert(
-                op,
-                be_host_stack::SearchAsk {
-                    text,
-                    within,
-                    types,
-                },
-            );
+            entry.searches.insert(op, asked);
         }
         self.watch_opened(instance, op, Subject::Search(op))
     }

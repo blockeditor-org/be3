@@ -4,8 +4,11 @@ use be_sdk_beui::beui::Vec2;
 #[test]
 fn dragging_the_opacity_slider_previews_and_is_written_once_released() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(120.0, 80.0), 0.0);
+    rectangle.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(120.0, 80.0),
+        0.0,
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     let mut editor = vector_editor(std::slice::from_ref(&rectangle));
     editor.click(format!("infinite-canvas.entity.{}", rectangle.id));

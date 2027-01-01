@@ -16,13 +16,12 @@ fn on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it() {
         .extend((0..30).map(|index| be_sdk_beui::TemplateDescriptor {
             template: format!("note-{index}"),
             name: format!("Note {index}"),
-            category: be_sdk_beui::TemplateCategory::Regular,
+            common: None,
             ..note.clone()
         }));
     fixture.test.catalog(types);
     let mut fixture = picking_with(&fixture, filter(), BlockParent::Root, Some(0));
-    fixture.test.click("picker.new.every");
-    fixture.test.settle();
+    more_kinds(&mut fixture);
     let list = pos2(200.0, 300.0);
     let swipe = |fixture: &mut Fixture<PickerRoot>, by: f32| {
         fixture.test.fingers(TouchPhase::Start, &[(1, list)]);

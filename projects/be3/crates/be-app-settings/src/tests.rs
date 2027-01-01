@@ -33,6 +33,7 @@ mod settings_another_block_holds_are_not_taken_as_its_own;
 mod settings_only_their_owner_reads_are_lost_with_the_recovery_phrase;
 mod settings_whose_owner_cannot_be_read_say_why;
 mod storage_shows_the_quota_used_and_goes_into_the_blocks_that_use_it;
+mod the_browser_is_asked_to_keep_a_servers_account_only_when_the_person_asks;
 mod the_switch_for_pushes_shows_only_where_the_host_can_receive_them_and_asks_the_host;
 mod this_device_can_pick_a_new_settings_profile;
 mod using_my_usual_settings_removes_what_the_kind_kept_here;
@@ -178,7 +179,7 @@ impl SetUp {
             .position(|known| *known == class)
             .expect("every class is offered");
         self.editor.click("setup.kind");
-        self.editor.key(Key::Home, Modifiers::NONE);
+        self.editor.key(Key::PageUp, Modifiers::NONE);
         for _ in 0..index {
             self.editor.key(Key::ArrowDown, Modifiers::NONE);
         }

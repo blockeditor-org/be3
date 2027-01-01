@@ -15,13 +15,17 @@ fn a_filter_hides_the_rows_it_rejects() {
     fixture.set(0, status, DatabaseValue::Enum(done));
     fixture.set(1, title, DatabaseValue::String("Ship the tracker".into()));
     fixture.set(1, status, DatabaseValue::Enum(todo));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     let (_, filter) = DatabaseView::add_filter(
+        Database::VIEW_ID,
         status.into(),
         FilterCondition::NoneOf,
         [Wanted::Value(DatabaseValue::Enum(done))],
     );
-    fixture.edit_view(filter);
+    fixture.edit(&filter);
     fixture.settle();
 
     let rows = fixture.database();

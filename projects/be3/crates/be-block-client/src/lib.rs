@@ -25,6 +25,7 @@ pub use keys::{EscrowWarning, KeyBook};
 pub use peer::account_block::AccountRecords;
 pub use peer::entry_statement;
 pub use peer::forks::{HeadVia, LogAgreement, Relayed, SignedLogHead};
+pub use peer::former::FormerAccount;
 pub use peer::hosted::{Admitted, Admitting, Joining};
 pub use peer::journal::SharedJournal;
 pub use peer::log::{Appended, ExportedEntry, LOG_SALT_BYTES, LogRead, LoggedEntry, Said};
@@ -40,6 +41,26 @@ pub use refs::{
     Unsendable, UnsentBlock,
 };
 pub use share_links::ScopeOffer;
+
+/// A server's address in the one form it is kept, compared and linked to in, however it was
+/// written: `http` or `https`, its scheme and host in lower case, with no port that goes without
+/// saying and no slash at its end. One written with no scheme is at `https`.
+pub fn server_address(written: &str) -> String {
+    let written = written.trim();
+    if written.is_empty() {
+        return String::new();
+    }
+    let (scheme, rest) = written.split_once("://").unwrap_or(("https", written));
+    let (scheme, port) = match scheme.to_ascii_lowercase().as_str() {
+        "http" | "ws" => ("http".to_owned(), ":80"),
+        "https" | "wss" => ("https".to_owned(), ":443"),
+        _ => return written.trim_end_matches('/').to_owned(),
+    };
+    let (host, path) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix(port).unwrap_or(&host);
+    format!("{scheme}://{host}{}", path.trim_end_matches('/'))
+}
 
 pub fn socket_url(server_url: &str) -> String {
     let base = match server_url.split_once("://") {
@@ -106,10 +127,7 @@ where
     let theirs = greeting
         .as_deref()
         .and_then(be_block_protocol::read_hello)
-        .ok_or_else(|| ClientError::Incompatible {
-            ours: ours.to_owned(),
-            theirs: "a build that does not greet".to_owned(),
-        })?
+        .ok_or_else(|| ClientError::Disconnected("what answered is no server's greeting".into()))?
         .build;
     if !be_lib_build_id::compatible(ours, &theirs) {
         return Err(ClientError::Incompatible {
@@ -154,14 +172,13 @@ fn gateway_token(token: &str) -> (String, String) {
     ("be3-gateway-authorization".to_owned(), token.to_owned())
 }
 
-/// The server a `url` is of, however its scheme and the case of its host are written: what a
-/// gateway's token is held by.
-pub fn origin(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
-    rest.split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
+/// The origin a `url` is of, `ws` being `http` as `wss` is `https`: what a gateway's token goes
+/// to, so never in the clear to a server reached over `https`.
+fn origin(url: &str) -> String {
+    let address = server_address(url);
+    let host = address.find("://").map_or(0, |scheme| scheme + 3);
+    let end = (address[host..].find(['/', '?', '#'])).map_or(address.len(), |end| host + end);
+    address[..end].to_owned()
 }
 
 #[derive(Debug)]
@@ -276,7 +293,7 @@ impl fmt::Display for ClientError {
             Self::Unexpected => formatter.write_str("the server answered with the wrong message"),
             Self::Incompatible { ours, theirs } => write!(
                 formatter,
-                "the server runs another version of the app ({theirs}, this is {ours}): update the app"
+                "the server runs another version of the app ({theirs}, this is {ours})"
             ),
             Self::NoBuild(why) => write!(formatter, "this program does not know its build: {why}"),
         }
@@ -286,10 +303,15 @@ impl fmt::Display for ClientError {
 impl Error for ClientError {}
 
 impl ClientError {
+    /// Whether nothing was asked of the server, so this device goes on as when offline: a server
+    /// of another build is as far away as one that cannot be reached.
     pub fn is_unreachable(&self) -> bool {
         matches!(
             self,
-            Self::Disconnected(_) | Self::Gateway { .. } | Self::TimedOut(_)
+            Self::Disconnected(_)
+                | Self::Gateway { .. }
+                | Self::Incompatible { .. }
+                | Self::TimedOut(_)
         )
     }
 

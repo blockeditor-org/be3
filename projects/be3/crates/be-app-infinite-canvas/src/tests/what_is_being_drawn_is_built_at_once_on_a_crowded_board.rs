@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{PenPhase, PointerButton, Rect, pos2};
+use be_sdk_beui::beui::{PenPhase, PointerButton, pos2};
 
 /// More shapes of one size in view than are built.
 #[test]
@@ -17,7 +17,7 @@ fn what_is_being_drawn_is_built_at_once_on_a_crowded_board() {
     let whole = |editor: &mut BeuiTest<CanvasRoot>| {
         let size = editor.rect().size();
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * 0.1), 0.1);
+        look(editor, center, 0.1);
         editor.run();
         editor.settle();
     };

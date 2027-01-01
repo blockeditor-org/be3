@@ -1,8 +1,6 @@
 use be_sdk::be_block_content::BlockContent;
 use be_sdk::testing::{GraphCommand, Host, open};
-use be_sdk::{
-    App, Creation, EditorInstanceId, FrameSpec, Module, Opening, Rect, ShownView, View, pos2, vec2,
-};
+use be_sdk::{App, Creation, EditorInstanceId, Module, Opening, Rect, ShownView, View, pos2, vec2};
 use be_type_example_triangle::TriangleContent;
 
 use crate::root::Triangle;
@@ -24,7 +22,7 @@ fn region() -> ShownView {
         scale_factor: 1.0,
         raster: 1.0,
         pixels: [400, 300],
-        spec: FrameSpec::default(),
+        frame: None,
         describe: None,
         hidden: false,
         windows: false,

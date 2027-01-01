@@ -5,15 +5,14 @@ use be_block_content::{BlockContent, BlockMetadata};
 use be_block_keys::{RecoveryPhrase, RecoverySecret};
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_database::{
-    Database, DatabaseContent, DatabaseSchema, DatabaseSchemaContent, DatabaseView,
-    DatabaseViewContent,
+    Database, DatabaseContent,
     database::{DatabaseValue, Made},
-    database_schema::DatabaseFieldType,
+    database_schema::{DatabaseFieldType, HoldsFields},
 };
 use be_type_deterministic_game::{DeterministicGame, DeterministicGameContent, GameModuleFile};
 use be_type_image::{ImageContent, ImageHeader};
 use be_type_infinite_canvas::{
-    Canvas, CanvasContent, CanvasEntity, CanvasPathPoint, CanvasPoint, CanvasShape, CanvasTransform,
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasSample, CanvasShape, CanvasTransform,
 };
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::FolderContent;
@@ -138,17 +137,12 @@ impl File {
         self.add(Some(folder), name, Some(content));
     }
 
-    fn add_database(&mut self, folder: usize, name: &str, rows: usize) {
-        let view = self.add::<DatabaseViewContent>(Some(folder), name, None);
-        let database = self.add::<DatabaseContent>(Some(view), name, None);
-        let mut columns = DatabaseSchemaContent::default();
-        let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
-        let (count, add_count) = DatabaseSchema::add_field("Count", DatabaseFieldType::Number);
-        columns.apply(&add_title);
-        columns.apply(&add_count);
-        let schema = self.add(Some(database), "", Some(columns));
-
-        let mut held = DatabaseContent::new(&Database::with_schema(self.0[schema].id));
+    fn add_database(&mut self, folder: usize, name: &str, rows: usize) -> usize {
+        let (title, add_title) = Database::add_field("Title", DatabaseFieldType::String);
+        let (count, add_count) = Database::add_field("Count", DatabaseFieldType::Number);
+        let mut held = DatabaseContent::default();
+        held.apply(&add_title);
+        held.apply(&add_count);
         for row in 0..rows {
             let values = [
                 (title, DatabaseValue::String(format!("Row {row}"))),
@@ -156,9 +150,7 @@ impl File {
             ];
             held.apply(&Database::add_row(Made::default(), values).1);
         }
-        let shown = DatabaseViewContent::new(&DatabaseView::of(self.0[database].id));
-        self.fill(view, &shown);
-        self.fill(database, &held);
+        self.add(Some(folder), name, Some(held))
     }
 
     /// Has each folder list what was put in it.
@@ -208,10 +200,7 @@ pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
             _ => None,
         };
         if let Some(block) = block {
-            entity.shape = match index % 100 {
-                30 | 70 => CanvasShape::Image,
-                _ => CanvasShape::Editor,
-            };
+            entity.shape = CanvasShape::Block;
             entity.block = Some(file.0[block].id);
         }
         entities.push(entity);
@@ -219,6 +208,67 @@ pub fn board(count: usize, rules: &[u8]) -> Result<Vec<u8>, String> {
     file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
     file.fill_folders();
     Ok(encode(file.0))
+}
+
+/// How many embeds the canvas of `embeds` shows.
+pub const EMBEDS: usize = 50;
+
+/// What the embeds of a canvas are.
+#[derive(Clone, Copy)]
+pub enum Embeds {
+    Texts,
+    Databases,
+    Canvases,
+}
+
+impl Embeds {
+    pub const ALL: [Self; 3] = [Self::Texts, Self::Databases, Self::Canvases];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Texts => "texts",
+            Self::Databases => "databases",
+            Self::Canvases => "canvases",
+        }
+    }
+}
+
+/// A folder with one canvas of `EMBEDS` blocks of their own, in `columns` about its middle, each
+/// `size` large and `apart` from the next.
+pub fn embeds(kind: Embeds, columns: usize, apart: (f32, f32), size: (f32, f32)) -> Vec<u8> {
+    let mut file = File::default();
+    let folder = file.add::<FolderContent>(None, FOLDER, None);
+    let board = file.add::<CanvasContent>(Some(folder), "Board", None);
+    let rows = EMBEDS.div_ceil(columns);
+    let from_middle = |place: usize, of: usize| place as f32 - (of - 1) as f32 / 2.0;
+    let entities: Vec<CanvasEntity> = (0..EMBEDS)
+        .map(|index| {
+            let name = format!("Embed {index}");
+            let block = match kind {
+                Embeds::Texts => {
+                    let text = TextBlock::of(&PARAGRAPH.repeat(10)).root();
+                    file.add(Some(board), &name, Some(TextContent::new(&text)))
+                }
+                Embeds::Databases => file.add_database(board, &name, 50),
+                Embeds::Canvases => {
+                    let canvas = Canvas::with_entities((0..100).map(thing));
+                    file.add(Some(board), &name, Some(CanvasContent::new(&canvas)))
+                }
+            };
+            let center = CanvasPoint::new(
+                from_middle(index % columns, columns) * apart.0,
+                from_middle(index / columns, rows) * apart.1,
+            );
+            let transform = CanvasTransform::new(center, CanvasPoint::new(size.0, size.1), 0.0);
+            let mut entity = CanvasEntity::new(CanvasShape::Block, transform);
+            entity.id = Uuid::from_u128(index as u128 + 1);
+            entity.block = Some(file.0[block].id);
+            entity
+        })
+        .collect();
+    file.fill(board, &CanvasContent::new(&Canvas::with_entities(entities)));
+    file.fill_folders();
+    encode(file.0)
 }
 
 /// Which of every thousand things of a board is a game.
@@ -244,17 +294,13 @@ fn thing(index: usize) -> CanvasEntity {
             let points = (0..40)
                 .map(|step| {
                     let along = step as f32 / 39.0;
-                    world(along - 0.5, (along * 9.0).sin() * 0.5)
+                    CanvasSample::new(world(along - 0.5, (along * 9.0).sin() * 0.5), 0.5)
                 })
-                .map(CanvasPathPoint::new)
                 .collect::<Vec<_>>();
-            let mut stroke = CanvasEntity::new(CanvasShape::Freehand, transform);
-            stroke.pressures = vec![0.5; points.len()];
-            stroke.set_world_points(points);
-            stroke
+            CanvasEntity::pen(&points, 1.0)
         }
     };
-    entity.id = Uuid::from_u128(index as u128 + 1);
+    entity = entity.with_id(Uuid::from_u128(index as u128 + 1));
     entity.style.seed = index as u32;
     entity
 }

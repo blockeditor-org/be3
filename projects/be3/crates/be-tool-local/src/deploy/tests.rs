@@ -1,6 +1,5 @@
 use super::*;
 
-mod a_server_that_does_not_answer_gives_way_to_the_last_build;
 mod a_versioned_artifact_cannot_be_replaced_with_different_bytes;
 mod be_release_moves_only_with_the_server;
 mod download_pages_discourage_crawlers;

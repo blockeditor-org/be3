@@ -67,12 +67,14 @@ use be_lib_ui_types::{
     ScrollDelta, TouchId, TouchPhase,
 };
 use be_lib_ui_types::{DroppedFile, FileSource};
-use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, SafeArea, Setup, Waker};
+use be_lib_window_services::stopping::Stopping;
+use be_lib_window_system::app::{AccessibilityRequest, App, Lifecycle, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::event::{Event, FileDrag};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::NativeWindow;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
 use be_lib_window_system::window::{Readiness, WindowState};
@@ -127,6 +129,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
     #[cfg(all(unix, not(target_os = "macos")))]
     let program_id = app.app_id();
     let outcome = Outcome::default();
+    let proxy = event_loop.create_proxy();
+    let waker = proxy.clone();
     let runner = Runner {
         app,
         size,
@@ -146,7 +150,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
         presents: presents::Presents::default(),
         clipboard: Clipboard::new(),
         preferences: SystemPreferences::default(),
-        proxy: event_loop.create_proxy(),
+        proxy,
+        stopping: Stopping::listen(Waker::new(move || waker.wake_up())),
         outcome: outcome.clone(),
         #[cfg(all(
             unix,
@@ -193,6 +198,7 @@ struct Runner {
     clipboard: Clipboard,
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
+    stopping: Stopping,
     outcome: Outcome,
     #[cfg(all(
         unix,
@@ -227,6 +233,10 @@ impl PlatformHandle for WinitPlatform<'_> {
         self.clipboard.paste(formats, answer);
     }
 
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        be_lib_window_services::links::open(url)
+    }
+
     fn pick_file(&mut self, request: FilePickRequest, answer: FilePickAnswer) {
         file_picker::open(request, answer);
     }
@@ -235,9 +245,14 @@ impl PlatformHandle for WinitPlatform<'_> {
         file_saver::open(request, answer);
     }
 
-    fn show_window(&mut self, window: &WindowState, shown: &WindowState) {
-        if window.cursor_image != shown.cursor_image {
-            self.surface.image_cursor = window.cursor_image.as_ref().and_then(|image| {
+    fn show_window(
+        &mut self,
+        _window: be_lib_ui_types::WindowId,
+        state: &WindowState,
+        shown: &WindowState,
+    ) {
+        if state.cursor_image != shown.cursor_image {
+            self.surface.image_cursor = state.cursor_image.as_ref().and_then(|image| {
                 let (x, y) = image.hotspot;
                 let source = CustomCursorSource::from_rgba(
                     image.rgba.to_vec(),
@@ -252,28 +267,28 @@ impl PlatformHandle for WinitPlatform<'_> {
             });
         }
         let surface = &*self.surface;
-        if window.requests.pointer_locked != shown.requests.pointer_locked {
+        if state.requests.pointer_locked != shown.requests.pointer_locked {
             self.event_loop
-                .listen_device_events(match window.requests.pointer_locked {
+                .listen_device_events(match state.requests.pointer_locked {
                     true => DeviceEvents::WhenFocused,
                     false => DeviceEvents::Never,
                 });
             lock_pointer(
                 &*surface.window,
-                window.requests.pointer_locked && surface.focused,
+                state.requests.pointer_locked && surface.focused,
             );
         }
-        if (window.requests.cursor, window.requests.pointer_locked)
+        if (state.requests.cursor, state.requests.pointer_locked)
             != (shown.requests.cursor, shown.requests.pointer_locked)
-            || window.cursor_image != shown.cursor_image
+            || state.cursor_image != shown.cursor_image
         {
-            show_cursor(surface, window);
+            show_cursor(surface, state);
         }
-        if let Some(request) = ime_request(window, shown) {
+        if let Some(request) = ime_request(state, shown) {
             let _ = surface.window.request_ime_update(request);
         }
-        if let Some(title) = &window.appearance.title
-            && window.appearance.title != shown.appearance.title
+        if let Some(title) = &state.appearance.title
+            && state.appearance.title != shown.appearance.title
         {
             surface.window.set_title(title);
         }
@@ -281,8 +296,8 @@ impl PlatformHandle for WinitPlatform<'_> {
             unix,
             not(any(target_os = "android", target_os = "macos", target_os = "ios"))
         ))]
-        if window.appearance.clear_color != shown.appearance.clear_color {
-            backdrop::set(&*surface.window, window.appearance.clear_color);
+        if state.appearance.clear_color != shown.appearance.clear_color {
+            backdrop::set(&*surface.window, state.appearance.clear_color);
         }
     }
 
@@ -292,12 +307,16 @@ impl PlatformHandle for WinitPlatform<'_> {
             .set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
     }
 
-    fn raise_window(&mut self) {
+    fn raise_window(&mut self, _window: be_lib_ui_types::WindowId) {
         self.surface.window.set_minimized(false);
         self.surface.window.focus_window();
     }
 
-    fn publish_accessibility(&mut self, tree: &mut dyn FnMut() -> TreeUpdate) {
+    fn publish_accessibility(
+        &mut self,
+        _window: be_lib_ui_types::WindowId,
+        tree: &mut dyn FnMut() -> TreeUpdate,
+    ) {
         self.surface.accessibility.update_if_active(tree);
     }
 
@@ -446,7 +465,10 @@ impl Runner {
         };
         let began = Instant::now();
         self.presents.started(began);
-        let Some(frame) = self.app.frame(&mut platform, SafeArea::default()) else {
+        self.app.windows()[0]
+            .reports
+            .utc_offset(be_lib_window_services::time_zone::utc_offset());
+        let Some(frame) = self.app.frame(&mut platform) else {
             self.next_update = None;
             if self.app.exited() {
                 event_loop.exit();
@@ -807,10 +829,16 @@ impl ApplicationHandler for Runner {
     }
 
     fn destroy_surfaces(&mut self, _event_loop: &dyn ActiveEventLoop) {
-        self.app.suspended();
+        self.app.suspended(be_lib_ui_types::WindowId::MAIN);
     }
 
-    fn proxy_wake_up(&mut self, _event_loop: &dyn ActiveEventLoop) {
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if let Some(left) = self.stopping.take() {
+            self.app.stopped(left);
+            if self.app.exited() {
+                return event_loop.exit();
+            }
+        }
         self.app.windows()[0]
             .reports
             .system_preferences(self.preferences.layer());
@@ -820,13 +848,13 @@ impl ApplicationHandler for Runner {
             return;
         };
         for request in surface.accessibility.take_requests() {
-            match request {
-                Request::InitialTree => self.app.accessibility(AccessibilityRequest::InitialTree),
-                Request::Action(request) => self
-                    .app
-                    .accessibility(AccessibilityRequest::Action(request)),
-                Request::Deactivated => self.app.accessibility(AccessibilityRequest::Deactivated),
-            }
+            let request = match request {
+                Request::InitialTree => AccessibilityRequest::InitialTree,
+                Request::Action(request) => AccessibilityRequest::Action(request),
+                Request::Deactivated => AccessibilityRequest::Deactivated,
+            };
+            self.app
+                .accessibility(be_lib_ui_types::WindowId::MAIN, request);
         }
     }
 

@@ -6,12 +6,10 @@ use be_sdk_beui::beui::clipboard::{Blocks, CanvasItems};
 #[test]
 fn a_card_dragged_out_of_a_canvas_is_its_block_elsewhere() {
     let block = Uuid::from_u128(77);
-    let shown = CanvasEntity {
-        block: Some(block),
-        ..card()
-    };
+    let mut shown = card();
+    shown.block = Some(block);
     let mut source = editor(std::slice::from_ref(&shown));
-    source.click("infinite-canvas.dock.tool.Select");
+    source.click("infinite-canvas.dock.tool.Cursor");
     let home = source.rect_of(&format!("infinite-canvas.entity.{}", shown.id));
     source.down(home.center(), PointerButton::Primary);
     source.hover(home.center() + Vec2::new(40.0, 0.0));

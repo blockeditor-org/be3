@@ -36,7 +36,7 @@ fn arrow_keys_move_a_visible_highlight_through_an_open_context_menu() {
             .iter()
             .filter(|shape| {
                 matches!(shape, crate::native::Shape::Rect { color, stroke_width, .. }
-                    if *color == styled::Theme::DARK.picked && *stroke_width == 0.0)
+                    if *color == styled::Theme::DARK.on_panel_hover && *stroke_width == 0.0)
             })
             .count()
     };

@@ -6,8 +6,8 @@
 //!
 //! A row's value is a struct, so that it can say more later. Not that of a table which is not frozen
 //! (projects/be3/guides/frozen_formats.md), and not where the row says all there is by its key
-//! (`Table::Dropped`, `Table::Objects`) or names a commit (`Table::Head`, `Table::Remote`,
-//! `Table::Held`): what more is to be said of a head is a table of its own.
+//! (`Table::Dropped`, `Table::Objects`, `Table::ForGood`, `Table::Older`) or names a commit
+//! (`Table::Head`, `Table::Remote`, `Table::Held`): what more is to be said of a head is a table of its own.
 
 use std::collections::BTreeSet;
 
@@ -24,6 +24,7 @@ use uuid::Uuid;
 use super::kept_ops::KeptWrap;
 use super::{KnownSigner, ListedBlock, SentLowering};
 use crate::contacts::OwnContact;
+use crate::peer::former::FormerAccount;
 
 #[derive(Clone, Copy, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(frozen, grows, mirrors = OrganizationRole)]
@@ -162,6 +163,8 @@ pub(super) struct KeptUnsure {
 #[schema(frozen)]
 pub(super) struct KeptContacts {
     pub(super) contacts: Vec<(Uuid, OwnContact)>,
+    /// The accounts whose files came to this one, as the account's block names them.
+    pub(super) former: Vec<(Uuid, FormerAccount)>,
     #[schema(unknown)]
     pub(super) rest: Unknown,
 }

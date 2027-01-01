@@ -4,7 +4,7 @@ use std::hash::Hash;
 use super::groups::Header;
 use super::{RenameField, highlight, mute, part_id};
 use crate::Length;
-use crate::frame::{Frame, Radius};
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::row::{RowLabel, RowSize};
 use crate::text::{TextColor, use_text_room};
@@ -22,13 +22,15 @@ use beui_view::types::{Align, Direction};
 /// large as a row's icon, and its `content`, or without one its item's label over its description.
 /// It has no `Scroll` of its own: it goes among other things in one. Given an `item_size`, about how
 /// long a row is along `direction` with a mouse and text of the usual size, it builds only the rows
-/// in view, for a list too long to build whole.
+/// in view, for a list too long to build whole. As `cards` each row lies on a fill of its own, and the
+/// current one is filled as a selected one is.
 #[component]
 pub fn CollectionList<K>(
     keys: Prop<Vec<K>>,
     #[prop(default = Direction::Vertical)] direction: Prop<Direction>,
     #[prop(default = Space::None)] spacing: Prop<Space>,
     item_size: Option<f32>,
+    #[prop(default = false)] cards: bool,
     entry_test_id: Option<Func<K, String>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     #[prop(children)] content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
@@ -57,7 +59,7 @@ where
     view! {
         <unstyled::CollectionList keys direction={direction}>|rows: CollectionEntriesHandle<K>| {
             let row = RenderFn::new(move |key: Prop<K>| view! {
-                <Row key entry_test_id size={size} margin leading content />
+                <Row key entry_test_id size={size} margin cards leading content />
             });
             view! {
                 <Rows
@@ -144,6 +146,7 @@ pub(super) fn Row<K>(
     /// The space after the row that is its own, if any.
     #[prop(default = None)]
     margin: Option<Memo<Padding>>,
+    #[prop(default = false)] cards: bool,
     /// What a heading is drawn as.
     header: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
@@ -168,7 +171,7 @@ where
             let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
             let renaming = part_id(named, "rename");
             let face = view! {
-                <EntryFace handle renaming size leading content />
+                <EntryFace handle renaming size cards leading content />
             };
             match margin {
                 None => face,
@@ -185,6 +188,7 @@ fn EntryFace<K>(
     handle: CollectionEntryHandle<K>,
     renaming: Memo<String>,
     size: Prop<RowSize>,
+    cards: bool,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: Option<RenderFn<CollectionEntryHandle<K>, NodeId>>,
 ) -> NodeId
@@ -195,6 +199,11 @@ where
     mute(&handle);
     let (focused, editing) = (handle.focused, handle.editing);
     let (fill, border) = highlight(&handle);
+    let fill = create_memo(move || match (cards, fill.get()) {
+        (true, ColorRole::None) => ColorRole::Control,
+        (true, ColorRole::Control) => ColorRole::Picked,
+        (_, fill) => fill,
+    });
     let size = size.memo();
     let leads = RowSize::leading(size);
     let leading = leading.map(|leading| leading.call(handle).into_run());
@@ -203,7 +212,7 @@ where
             <Frame
                 height={move || size.get().height()}
                 padding={move || size.get().padding()}
-                radius=Radius::Md
+                radius=Radius::Row
                 fill={fill}
                 border={border}
                 focus={focused}

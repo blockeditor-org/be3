@@ -3,6 +3,8 @@ use crate::state_shade::StateShade;
 use accesskit::Role;
 
 use crate::focus_ring::FocusRing;
+use crate::material::unavailable;
+use crate::text::TextColor;
 use crate::theme::{control_border, use_tap_height, use_theme};
 use crate::tokens::{Size, Space, Stroke};
 use beui_components_unstyled::{Toggle, ToggleHandle};
@@ -51,6 +53,7 @@ fn SwitchTrack(handle: ToggleHandle) -> NodeId {
         ..
     } = handle;
     let theme = use_theme();
+    let (_, strength) = unavailable(disabled, || TextColor::Default);
     let knob_align =
         create_memo(move || Align2::new(knob_align(checked.get(), mixed.get()), Align::Center));
     let track_color = create_memo(move || {
@@ -58,7 +61,11 @@ fn SwitchTrack(handle: ToggleHandle) -> NodeId {
     });
 
     view! {
-        <Frame height={use_tap_height()} align={Align2::new(Align::Start, Align::Center)}>
+        <Frame
+            height={use_tap_height()}
+            align={Align2::new(Align::Start, Align::Center)}
+            opacity={strength}
+        >
             <FocusRing focused radius=Radius::Full offset=Stroke::Focus>
                 <Frame
                     width=WIDTH

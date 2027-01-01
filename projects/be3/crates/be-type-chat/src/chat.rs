@@ -194,10 +194,6 @@ impl BlockContent for ChatContent {
         self.header.references()
     }
 
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        self.header.references_in(organization)
-    }
-
     fn name(&self) -> Option<String> {
         BlockContent::name(&self.header)
     }

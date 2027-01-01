@@ -1,8 +1,9 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 
 use crate::list::List;
+use crate::search_list::highlight;
 use crate::text::{Text, TextColor, TextSize};
-use crate::tokens::{Padding, Size, Space, Stroke};
+use crate::tokens::{Padding, Size, Space};
 use beui_components_unstyled::{CompletionMenu, CompletionRowHandle};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
@@ -33,8 +34,8 @@ fn EmojiPanel(children: Child) -> NodeId {
         <Frame
             width=MENU_WIDTH
             fill=ColorRole::Surface
-            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
-            radius=Radius::Md
+            border=Border::EDGE
+            radius=Radius::Card
             padding=Space::Xs
         >
             {children}
@@ -49,17 +50,14 @@ fn EmojiRow(handle: CompletionRowHandle) -> NodeId {
         highlighted,
         ..
     } = handle;
-    let fill = create_memo(move || match highlighted.get() {
-        true => ColorRole::Picked,
-        false => ColorRole::None,
-    });
+    let fill = create_memo(move || highlight(highlighted.get()));
     view! {
-        <Frame fill={fill} radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Xs2)}>
+        <Frame fill={fill} radius=Radius::Row padding={Padding::symmetric(Space::Md, Space::Xs2)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <Frame width=EMOJI_COLUMN>
-                    <Text size=TextSize::Lg align=TextAlign::Center>{completion.insert}</Text>
+                    <Text size=TextSize::Name align=TextAlign::Center>{completion.insert}</Text>
                 </Frame>
-                <Text size=TextSize::Sm color=TextColor::Muted>{completion.label}</Text>
+                <Text size=TextSize::Detail color=TextColor::Muted>{completion.label}</Text>
             </List>
         </Frame>
     }

@@ -258,7 +258,14 @@ impl FrameNode {
             self.height.offered(available.y),
         ));
         match self.aspect_ratio {
-            Some(ratio) if ratio > 0.0 => grid.snap_vec(contain(size, ratio)),
+            Some(ratio) if ratio > 0.0 => {
+                let least = vec2(
+                    self.width.min.unwrap_or(0.0),
+                    self.height.min.unwrap_or(0.0),
+                );
+                let least = cover(least, ratio);
+                grid.snap_vec(contain(size, ratio).max(least))
+            }
             _ => size,
         }
     }

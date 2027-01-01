@@ -14,7 +14,7 @@ cargo_test()
         src = "src/assets/" + path,
     )
     for path in [
-        "fonts/Inter-Regular.ttf",
+        "fonts/Inter-Variable.ttf",
         "fonts/Hack-Regular.ttf",
         "fonts/NotoEmoji-Regular.ttf",
         "icons/lucide.ttf",

@@ -2,7 +2,8 @@ use super::*;
 
 /// A block whose local edits were discarded stays marked across a restart: before any replica of
 /// it opens, the mark the refs database kept caps its access at `View`, so graph commands
-/// (`Instances::editable`) answer as they did before the restart.
+/// (`Instances::editable`) answer as they did before the restart. Apps are told that its edits are
+/// refused, and still the access it may be shared by.
 #[test]
 fn a_block_discarded_before_a_restart_is_not_editable_before_a_replica_opens() {
     let harness = Harness::relayed();
@@ -110,6 +111,9 @@ fn a_block_discarded_before_a_restart_is_not_editable_before_a_replica_opens() {
         !crate::access(block).can_edit(),
         "a block discarded before the restart is not editable before a replica opens"
     );
+    let told = crate::app_graph::answer(be_sdk_api::BlockQuery::Block(block)).remove(0);
+    assert!(told.edits_refused);
+    assert_eq!(told.access, be_sdk_api::AccessLevel::Edit);
 }
 
 fn held_blocks_contain(block: Uuid) -> bool {

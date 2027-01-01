@@ -46,7 +46,8 @@ fn a_finger_held_on_an_item_of_a_collection_selects_it_and_taps_put_in_others() 
     rows.tap(4);
     rows.harness.frame(vec![Input::Back(BackGesture::Invoked)]);
     rows.harness.settle();
-    assert!(picked(&rows).is_empty(), "back lets go of them");
+    assert_eq!(picked(&rows), [4, 5], "back leaves them selected");
     rows.tap(1);
     assert_eq!(rows.opened(), [(1, false)], "and a tap opens again");
+    assert_eq!(picked(&rows), [1]);
 }

@@ -8,7 +8,7 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
     host.run(&["tap", &kind]);
@@ -24,7 +24,7 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["touch", "cancel", "1"]);
     host.run(&["back", "cancel"]);
     host.pause(1000);
-    host.gone("#file-tree.filter");
+    host.gone("#file-tree.search");
     assert_eq!(host.place("Pane \"Text\"").0, 0.0, "the text is back whole");
 
     host.run(&["back", "left"]);
@@ -34,6 +34,7 @@ fn on_a_phone_a_second_back_gesture_begun_on_the_page_beneath_does_not_show_it()
     host.run(&["foreground"]);
     host.run(&["tap", "#dock.back"]);
     host.pause(600);
+    goes_into(&mut host, "My files");
     let row = file_row(&mut host, "Text");
     host.run(&["tap", &row]);
     host.pause(1000);

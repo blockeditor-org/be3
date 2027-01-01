@@ -31,7 +31,7 @@ fn the_text_tool_drafts_its_box_while_it_is_dragged() {
     editor.type_text("Hi");
     let drawn = entities(&editor);
     assert_eq!(drawn.len(), 1, "the first keystroke writes the box");
-    assert_eq!(drawn[0].transform.size, CanvasPoint::new(200.0, 60.0));
+    assert_eq!(drawn[0].transform().size, CanvasPoint::new(200.0, 60.0));
     assert_eq!(drawn[0].text.to_str_lossy(), "Hi");
 
     undo(&mut editor);

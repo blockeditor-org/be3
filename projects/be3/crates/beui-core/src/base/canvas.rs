@@ -210,13 +210,15 @@ impl CanvasNode {
     }
 
     /// The view's origin is in the canvas's own points, so its items move with the canvas as
-    /// any node's children do.
-    fn shift(&self, doc: &Document, rect: Rect) -> Vec2 {
-        match self.view {
-            Some(view) => doc
-                .pixel_grid()
-                .snap_vec(view.origin.to_vec2() + rect.min.to_vec2()),
-            None => Vec2::ZERO,
+    /// any node's children do. In an item that `scales` a canvas's points are no pixels.
+    fn shift(&self, doc: &Document, painter: &Painter, rect: Rect) -> Vec2 {
+        let Some(view) = self.view else {
+            return Vec2::ZERO;
+        };
+        let shift = view.origin.to_vec2() + rect.min.to_vec2();
+        match painter.state().scroll.map(SpaceId::slot) {
+            Some(SCALED) => shift,
+            _ => doc.pixel_grid().snap_vec(shift),
         }
     }
 
@@ -431,7 +433,7 @@ impl Element for CanvasNode {
     fn layout(&mut self, doc: &mut Document, painter: &Painter, rect: Rect, out: &Rects) {
         let host = doc.laying_out().expect("a canvas is laid out as itself");
         self.arrange(doc, rect.size());
-        let shift = self.shift(doc, rect);
+        let shift = self.shift(doc, painter, rect);
         let zoom = self.zoom();
         let painted = (self.host, self.shift, self.zoom);
         let was_laid = std::mem::take(&mut self.laid);
@@ -486,7 +488,11 @@ impl Element for CanvasNode {
                 _ => (&unclipped, scaled_rect(world, zoom.scale), visible),
             };
             if placed.intersects(shown) || focused == Some(*item) {
-                crate::layout::layout(doc, painter, *item, placed, out);
+                match slot {
+                    // Its points are no pixels, so its place is rounded to none.
+                    SCALED => crate::layout::lay_out_at(doc, painter, *item, placed, out),
+                    _ => crate::layout::layout(doc, painter, *item, placed, out),
+                }
                 self.laid.push((*item, slot));
             }
         }
@@ -653,17 +659,6 @@ impl Element for CanvasItemNode {
 }
 
 impl Document {
-    pub fn panned_by_canvas(&self, id: NodeId) -> bool {
-        let mut at = self.arena.parent(id);
-        while let Some(node) = at {
-            if let Some(canvas) = self.arena.kind_of::<CanvasNode>(node) {
-                return self.arena.get_as(canvas).pans();
-            }
-            at = self.arena.parent(node);
-        }
-        false
-    }
-
     pub fn create_canvas(&mut self) -> NodeOf<CanvasNode> {
         self.arena.insert(CanvasNode {
             view: None,

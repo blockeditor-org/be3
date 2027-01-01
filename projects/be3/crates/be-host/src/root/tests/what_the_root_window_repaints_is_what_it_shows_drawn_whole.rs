@@ -29,7 +29,7 @@ impl Random {
 }
 
 /// A surface an app or the root presents, on two textures in turn, with the pixels it shows.
-struct Presents {
+pub(super) struct Presents {
     size: (u32, u32),
     textures: [wgpu::Texture; 2],
     pixels: Vec<u8>,
@@ -38,7 +38,7 @@ struct Presents {
 }
 
 impl Presents {
-    fn new(gpu: &GpuSetup, size: (u32, u32)) -> Self {
+    pub(super) fn new(gpu: &GpuSetup, size: (u32, u32)) -> Self {
         let textures = std::array::from_fn(|_| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("a surface presented"),
@@ -64,7 +64,7 @@ impl Presents {
     }
 
     /// Presents it with `rect` in `color`, premultiplied, striped so that a pixel off shows.
-    fn present(&mut self, gpu: &GpuSetup, rect: [u32; 4], color: [u8; 4]) {
+    pub(super) fn present(&mut self, gpu: &GpuSetup, rect: [u32; 4], color: [u8; 4]) {
         let [left, top, width, height] = rect;
         for y in top..top + height {
             for x in left..left + width {
@@ -110,7 +110,7 @@ impl Presents {
         self.present(gpu, [left, top, width, height], color);
     }
 
-    fn shown(&self) -> Shown {
+    pub(super) fn shown(&self) -> Shown {
         Shown::Texture(PresentedTexture {
             surface: 0,
             texture: self.textures[0].clone(),
@@ -139,7 +139,7 @@ fn extent((width, height): (u32, u32)) -> wgpu::Extent3d {
 }
 
 /// The layer showing the surface `index` with its top left at `at`, in the window's points.
-fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
+pub(super) fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
     Layer {
         id: LayerId(u64::from(index)),
         surface: Surface::Root(index),
@@ -160,6 +160,7 @@ fn layer(index: u32, surface: &Presents, at: Pos2, scale: f32) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }
@@ -287,7 +288,12 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
                     _ => (random.below(17), random.below(11), 3, 3),
                 };
                 let left = (on.x as u32 + left).min(pixels.0 - width);
-                let row = [left, (on.y as u32 + top).min(pixels.1 - height), width, height];
+                let row = [
+                    left,
+                    (on.y as u32 + top).min(pixels.1 - height),
+                    width,
+                    height,
+                ];
                 presented[3].present(&gpu, row, [40, 40, 90, 130]);
             }
             done.push("scrolled".to_owned());
@@ -452,7 +458,8 @@ fn repaints(pixels: (u32, u32), scale: f32, glass: bool) {
         ]
         .map(|renderer| renderer.capture().expect("it is read back").rgba);
         // What frost adds from furthest away is rounded twice.
-        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > 2;
+        let near = if glass { 2 } else { 1 };
+        let apart = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]) > near;
         let differs: Vec<usize> = (0..drawn[0].len()).filter(apart).collect();
         if let (Some(first), Some(last)) = (differs.first(), differs.last()) {
             let by = |at: &usize| drawn[0][*at].abs_diff(drawn[1][*at]);

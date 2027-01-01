@@ -27,15 +27,16 @@ fn the_pickers_rows_show_what_is_unread_in_each_block() {
     read.set_intrinsic_name("Notes".to_owned());
     fixture.test.store().add_block(read);
 
-    let mut fixture = picking(&fixture, filter(), BlockParent::Block(space));
+    let going = going_from(BlockParent::Block(space), vec![lunch, notes]);
+    let mut fixture = picking(&fixture, going, BlockParent::Unfiled);
     fixture.settle();
 
     assert!(
-        fixture.test.shown(&format!("picker.folder.{lunch}.unread")),
+        fixture.test.shown(&format!("picker.blocks.{lunch}.unread")),
         "the unread block's row carries a badge"
     );
     assert!(
-        !fixture.test.shown(&format!("picker.folder.{notes}.unread")),
+        !fixture.test.shown(&format!("picker.blocks.{notes}.unread")),
         "a block with nothing unread carries none"
     );
     fixture

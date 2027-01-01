@@ -252,14 +252,19 @@ impl<K: Clone + Eq + Hash + 'static> DropRows<K> {
     }
 
     /// How far apart the rows that are built (`Parting::laid`) rest, in the window: between the
-    /// first two that are beside each other, or in a grid one tile wide, beneath each other.
+    /// first two that are beside each other, or in a grid one tile wide, beneath each other. What
+    /// is open of a gap between them is none of it.
     fn spacing(self, built: &[(usize, Rect, f32, f32)]) -> f32 {
         [self.along(), self.along().across()]
             .into_iter()
             .find_map(|way| {
                 built.windows(2).find_map(|pair| {
-                    let ((at, row, ..), (next_at, next, ..)) = (&pair[0], &pair[1]);
-                    let apart = way.main(next.min - row.max);
+                    let ((at, row, _, after), (next_at, next, before, _)) = (&pair[0], &pair[1]);
+                    let open = match way == self.along() {
+                        true => after + before,
+                        false => 0.0,
+                    };
+                    let apart = way.main(next.min - row.max) - open;
                     (at + 1 == *next_at && apart >= 0.0).then_some(apart)
                 })
             })

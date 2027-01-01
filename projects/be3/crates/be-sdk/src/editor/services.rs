@@ -1,14 +1,14 @@
 use std::any::TypeId;
 use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use be_block_content::presence::PresenceKind;
-use be_lib_geometry::Vec2;
 use be_sdk_api::blocks::{BlockCommand, HostingHere};
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::network::guest as network;
 use be_sdk_api::ops::OpError;
-use be_sdk_api::shell_types::ShellMessage;
+use be_sdk_api::shell_types::{EditorNotice, NoticeOffer, ShellMessage};
 use be_sdk_api::{
     AccountRole, BlockParent, Failure, FileFilter, FileSave, Focus, ImportedBlock, SavedFile,
     StandingWatch, Watched,
@@ -44,6 +44,18 @@ impl Editor {
     pub fn link_base(&self) -> Live<String> {
         self.watched::<StandingWatch>()
             .map(|standing| standing.unwrap_or_default().link_base)
+    }
+
+    /// The name of the organization open, where the account is in several.
+    pub fn organization_among(&self) -> Live<Option<String>> {
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.and_then(|standing| standing.among))
+    }
+
+    /// Whether the account's syncing is held up, or some of its changes were refused.
+    pub fn held_up(&self) -> Live<bool> {
+        self.watched::<StandingWatch>()
+            .map(|standing| standing.is_some_and(|standing| standing.held_up))
     }
 
     pub fn client_id(&self) -> Uuid {
@@ -82,12 +94,6 @@ impl Editor {
     /// before it: of these the last.
     pub fn on_reveal(&self, run: impl Fn(be_sdk_api::SearchLocation) + 'static) -> Subscription {
         self.host().happened.reveals.on(run)
-    }
-
-    /// Runs `run` with the size a person gave the editor where it is embedded: only the last
-    /// between two turns.
-    pub fn on_resized(&self, run: impl Fn(Vec2) + 'static) -> Subscription {
-        self.host().happened.resizes.on(run)
     }
 
     /// For a host component (`BeuiRoot::host`): runs `run` with each member of the block's host
@@ -342,12 +348,55 @@ impl Editor {
         self.host().tell_latest(ShellMessage::Paste);
     }
 
+    /// Tells the host that a finger landed where one draws and did nothing, as canvas touch is off:
+    /// it offers to turn it on.
+    pub fn touch_ignored(&self) {
+        self.host().tell_latest(ShellMessage::TouchIgnored);
+        self.host().changed();
+    }
+
     /// Tells the person that something they asked for failed: `message` says what and why,
     /// for them to read. The host shows it as it shows its own failures, so the editor draws
     /// nothing and keeps no error of its own.
     pub fn report_failure(&self, message: impl Into<String>) {
-        self.host()
-            .tell(ShellMessage::ReportFailure(message.into()));
+        self.fail_over(message.into(), None);
+    }
+
+    /// Tells of a failure as `report_failure` does, unless an editor told of `what` before: for
+    /// one that every editor of a block meets, each time it opens.
+    pub fn report_failure_once(&self, what: impl Into<String>, message: impl Into<String>) {
+        self.fail_over(message.into(), Some(what.into()));
+    }
+
+    fn fail_over(&self, message: String, once: Option<String>) {
+        self.host().tell(ShellMessage::Notify(EditorNotice {
+            message,
+            failure: true,
+            once,
+            offer: None,
+        }));
+        self.host().changed();
+    }
+
+    /// Tells the person `message`, with a button that says `label` and does `run`. The host shows
+    /// it as `report_failure`'s, but it goes by itself.
+    pub fn offer(
+        &self,
+        message: impl Into<String>,
+        label: impl Into<String>,
+        run: impl Fn() + 'static,
+    ) {
+        let message = message.into();
+        let offer = NoticeOffer {
+            id: self.host().offered(&message, Rc::new(run)),
+            label: label.into(),
+        };
+        self.host().tell(ShellMessage::Notify(EditorNotice {
+            message,
+            failure: false,
+            once: None,
+            offer: Some(offer),
+        }));
         self.host().changed();
     }
 
@@ -365,6 +414,13 @@ impl Editor {
     /// Asks the host to open its command palette (`shell-message.open-palette`).
     pub fn open_palette(&self) {
         self.host().tell(ShellMessage::OpenPalette);
+        self.host().changed();
+    }
+
+    /// Asks the host to attach the account, which has no server to share through
+    /// (`Editor::offers_share`), to one that has.
+    pub fn attach_account(&self) {
+        self.host().tell(ShellMessage::AttachAccount);
         self.host().changed();
     }
 

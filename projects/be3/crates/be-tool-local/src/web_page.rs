@@ -38,7 +38,10 @@ html[data-theme=light] {
     --accent: #2563eb;
     --track: #c4cbd7;
 }
+/* No zooming, by a pinch or a double tap, nor pulling the page to reload it. */
 html, body {
+    touch-action: none;
+    overscroll-behavior: none;
     margin: 0;
     height: 100%;
     overflow: hidden;
@@ -187,6 +190,17 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
                 </html::Div>
             }
         };
+        // Added to an iPhone's home screen it opens without the browser's bars, as an app, by the
+        // manifest. Its status bar is left as it is, above the page, where it follows light and dark.
+        let installs: Children<Node> = if kind == Page::Host {
+            view! {
+                <html::Link rel="manifest" href="manifest.webmanifest" />
+                <html::Link rel="icon" href="icon-192.png" />
+                <html::Link rel="apple-touch-icon" href="icon-180.png" />
+            }
+        } else {
+            view! {}
+        };
         view! {
             <html::Html lang="en">
                 <html::Head>
@@ -194,9 +208,11 @@ pub(crate) fn page(kind: Page, base: Option<String>) -> String {
                     <html::Meta charset="utf-8" />
                     <html::Meta
                         name="viewport"
-                        content="width=device-width, initial-scale=1, user-scalable=no, interactive-widget=resizes-content"
+                        content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content"
                     />
                     <html::Title>{title}</html::Title>
+                    {installs}
+                    <html::Meta name="theme-color" content="#0e1117" />
                     <Stylesheet css={STYLES.to_string()} />
                     <Script
                         kind="text/javascript"

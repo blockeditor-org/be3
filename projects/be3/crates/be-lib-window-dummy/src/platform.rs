@@ -3,7 +3,9 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use be_lib_geometry::{Pos2, Vec2};
-use be_lib_window_system::app::{App, SafeArea, Waker};
+#[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+use be_lib_window_services::stopping::Stopping;
+use be_lib_window_system::app::{App, Waker};
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::platform::{Platform, Running};
 use be_lib_window_system::window::WindowSize;
@@ -21,6 +23,9 @@ pub struct Dummy {
     pub window: WindowSize,
     pub screen: Option<Vec2>,
     pub displays: Vec<Display>,
+    /// Whether it opens top-level windows on request, each offscreen at the main window's size
+    /// (`TopLevels`), as a phone does.
+    pub top_levels: bool,
     /// Whether it stands in for an e-paper tablet: a touchscreen with no keyboard, whose app is
     /// handed an `Epaper`.
     pub epaper: bool,
@@ -61,18 +66,26 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
     if !dummy.displays.is_empty() {
         window.show_displays(Displays::new(dummy.displays));
     }
+    if dummy.top_levels {
+        window.open_top_levels();
+    }
     if dummy.epaper {
         window.be_epaper();
     }
     app.windows()[0].reports.refreshes_every(FRAME_INTERVAL);
     let (sender, receiver) = mpsc::channel();
-    window.wake_with(Waker::new(move || {
+    let waker = Waker::new(move || {
         let _ = sender.send(());
-    }));
+    });
+    #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+    let stopping = Stopping::listen(waker.clone());
+    window.wake_with(waker);
     app.resumed(&mut window)?;
     loop {
         let started = Instant::now();
-        let (next, held) = match app.frame(&mut window, SafeArea::default()) {
+        #[cfg(not(target_arch = "wasm32"))]
+        window.set_utc_offset(be_lib_window_services::time_zone::utc_offset());
+        let (next, held) = match app.frame(&mut window) {
             Some(frame) => {
                 let presenting = app.present();
                 let next = frame.next(presenting);
@@ -87,7 +100,7 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
         };
         // A window the app placed on a display in that frame opens there at once, and the
         // next frame takes in what it reported.
-        let next = match window.place(app.windows()) {
+        let next = match window.place(&mut *app) {
             true => Some(started),
             false => next,
         };
@@ -105,6 +118,10 @@ fn run(dummy: Dummy, mut app: Box<dyn App>) -> Result<(), Box<dyn Error>> {
             break;
         }
         while receiver.try_recv().is_ok() {}
+        #[cfg(not(any(target_os = "android", target_arch = "wasm32")))]
+        if let Some(left) = stopping.take() {
+            app.stopped(left);
+        }
     }
     Ok(app.outcome()?)
 }

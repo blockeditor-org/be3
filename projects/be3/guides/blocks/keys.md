@@ -141,7 +141,10 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   not finished yet, opened by `Peer::refresh_contacts`), the organization's
   administrators learned, or an escrow wrap taken (`settle_escrowed`). Each
   opening goes through `KeyBook::on_opened`, which does what `keys_changed` does
-  and tells `Event::KeysChanged` on the connection. The worker then reads its locked nodes again with one `learn`, and
+  and tells `Event::KeysChanged` on the connection. So does the end of what holds
+  back every seal under a log that is behind a lowering this device made
+  (`KeyBook::awaiting`): the write answered or lost, a read that answers for it, or
+  a log that holds it noted. The worker then reads its locked nodes again with one `learn`, and
   `Replicas::unlock` opens again each replica found locked that loses nothing by
   it (one with unsealed edits reads again on its next read); a read that keys
   arrived during (`Peer::arrivals`) reads again rather than lock. A submission
@@ -188,6 +191,19 @@ Design records: `projects/be3/decisions/deterministic_seal_nonce.md`,
   kept summary names, marked `Creation::unchecked`, and goes up only through
   the outbox, which checks it first; one that does not check, or whose root
   this device never pinned, is set aside (`refs::Aside::Misplaced`).
+- **Carried between a device's accounts** (`Peer::carry`): a block keeps its id,
+  data keys, objects and commits, as a seal names its key and its block alone. One the
+  account's server does not have gets a log and wraps made anew. One that is there gets the
+  data keys the server lacks, and only where the signed logs, never a summary, place it in the
+  scope they are wrapped under, give this account Edit and still name the owner the person was
+  shown (`Brings::owner`): someone who knows the id of a local file can make a block of it on the
+  server and let this account edit it. A kept key takes the next epoch and names the
+  root of its scope's log as its head, as nothing says who else holds it: any lowering
+  outdates it, and what waits under it is then sealed again. A key made after them seals what is written from
+  then on (`KeyBook::keep_data`). A creation refused lets the kept keys go whole
+  (`KeyBook::let_go`), as the block may come from the server with them. The server's row for a kept
+  key is refused where it names another block or kind, as its wrap would open for that block's
+  readers. An owner-only block gets an owner-only scope key again and stays unescrowed.
 
 ### Access logs
 
@@ -1572,7 +1588,8 @@ keys the granter verified that way, which every device then seals to.
   `MAX_KEPT_LINKS` the oldest), the head of each block's signed log one of its
   devices verified, signed, by organization and block, for its other devices to compare
   (`log_heads`, `Peer::trade_account_heads`: moved forward only over a head that agreed,
-  and past `KEPT_HEADS`, 512, the ones shared longest ago go), and what it pins per
+  and past `KEPT_HEADS`, 512, the ones shared longest ago go), the accounts kept on a device alone whose files came to it (`former`; client.md, "Attaching a local
+  account"), and what it pins per
   organization: an owner-only block (projects/be3/guides/settings.md,
   Owner only) at the top of the personal organization, at an id derived from
   the account, made by its first device that has a record to keep
@@ -1664,7 +1681,8 @@ keys the granter verified that way, which every device then seals to.
   contact link and a share link on the block that admits one (`Admits::One`), with one code,
   so the person is sent one link, the contact link. be-host opens it as each opens alone:
   once the contact link is accepted it reads the share link with the same code and offers it
-  as a pasted one, and a contact link that carries none shows nothing. The share dialog
+  in the place of Contacts, also if that was closed meanwhile, and a contact link that carries none
+  shows nothing. The share dialog
   says on such a link's row who used it, or that no one has yet.
 - **In the host**: the Contacts dialog, the share dialog, and the worker's
   `Shared::contacts`, the only keys a share is sealed to.

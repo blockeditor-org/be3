@@ -10,7 +10,7 @@ async fn a_reset_gives_way_to_what_another_device_saved_meanwhile() {
     let harness = Harness::start().await;
     let owner = harness.owner("resetter@example.com").await;
     let other = harness.second(&owner).await;
-    let blank = NewContent::of(&TextContent::default(), owner.organization());
+    let blank = NewContent::of(&TextContent::default());
     let text = |bytes: &'static [u8]| NewContent {
         parts: be_lib_parts::Part::from(bytes),
         ..blank.clone()

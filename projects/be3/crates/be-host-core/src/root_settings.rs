@@ -8,8 +8,8 @@ use std::collections::{BTreeSet, HashMap};
 use be_block::root_settings::{SettingsGraph, Unopened};
 use be_block::settings::{Settings, SettingsProfile};
 use be_block::{
-    DeviceClass, DisplaySettingsContent, OfflineSettings, OfflineSettingsContent, Resolution,
-    ResolutionLayers, SettingsContent, SettingsProfileContent, UNFILED_TYPE, WORKSPACE_TYPE,
+    DeviceClass, DisplaySettingsContent, FilesSection, OfflineSettings, OfflineSettingsContent,
+    Resolution, ResolutionLayers, SettingsContent, SettingsProfileContent, WORKSPACE_TYPE,
     organization_settings,
 };
 use be_block_content::{
@@ -214,6 +214,7 @@ pub struct RootSettings {
     root: be_block::root_settings::RootSettings,
     created_files: Option<Uuid>,
     created_unfiled: Option<Uuid>,
+    created_pages: Vec<Uuid>,
     created_session: Option<Uuid>,
     chosen_session: Option<Uuid>,
     created_profile: Option<Uuid>,
@@ -234,6 +235,7 @@ impl RootSettings {
             root: be_block::root_settings::RootSettings::default(),
             created_files: None,
             created_unfiled: None,
+            created_pages: Vec::new(),
             created_session: None,
             chosen_session: None,
             created_profile: None,
@@ -346,19 +348,55 @@ impl RootSettings {
             && be_host_stack::ready(be_host_stack::Query::Block(block))
             && be_host_stack::node(block).is_none()
         {
-            let mut metadata = BlockMetadata::default();
-            metadata.insert(&NAME, &"Unfiled".to_owned());
+            let unfiled = FilesSection::Unfiled;
             be_host_stack::create(
                 block,
-                UNFILED_TYPE,
+                unfiled.block_type(),
                 BlockParent::Root,
-                metadata,
+                unfiled.metadata(),
                 None,
                 false,
             );
             self.created_unfiled = Some(block);
         }
         self.unfiled()
+    }
+
+    /// Makes the pages of the account's other sections of the files (`FilesSection`), once it is
+    /// known which it has.
+    pub fn ensure_pages(&mut self) {
+        let Some((settings, held)) = self.find().zip(self.settings()) else {
+            return;
+        };
+        let Some((account, organization)) = be_host_stack::identity() else {
+            return;
+        };
+        // A guest's files are what is shared with it alone.
+        let sections = match be_host_stack::guest() {
+            true => &[FilesSection::Shared][..],
+            false => &[FilesSection::Shared, FilesSection::Deleted],
+        };
+        for section in sections {
+            let block = section.block(organization, account);
+            if held.lists_page(block)
+                || self.created_pages.contains(&block)
+                || !be_host_stack::ready(be_host_stack::Query::Block(block))
+            {
+                continue;
+            }
+            if be_host_stack::node(block).is_none() {
+                be_host_stack::create(
+                    block,
+                    section.block_type(),
+                    BlockParent::Block(settings),
+                    section.metadata(),
+                    None,
+                    false,
+                );
+            }
+            self.edit(&Settings::list_page(block));
+            self.created_pages.push(block);
+        }
     }
 
     pub fn settings(&self) -> Option<Settings> {

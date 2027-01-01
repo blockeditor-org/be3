@@ -8,7 +8,7 @@ use std::{rc::Rc, sync::Arc};
 use be_host_base::host;
 use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_api::blocks::{BlockSubject, BlockValue};
-use be_sdk_api::{EditorInstanceId, ReplicaFrame};
+use be_sdk_api::{EditorInstanceId, KeptStorage, ReplicaFrame};
 use be_sdk_type_guest::editor::{FromEditor, Gesture, ToEditor};
 use uuid::Uuid;
 
@@ -156,10 +156,12 @@ pub struct InstanceBlocks {
     /// Whether the answers to its block queries may have changed since they were offered.
     blocks_due: bool,
     /// What each search watch asks (`Subject::Search`).
-    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_host_stack::SearchAsk>,
+    searches: std::collections::BTreeMap<be_sdk_api::ops::OpId, be_sdk_api::Search>,
     /// Whether the answers to its searches may have changed since they were offered.
     searches_due: bool,
     version_sent: Option<u64>,
+    /// What it was given of other blocks, for an editor that draws a picture.
+    given: Option<be_host_stack::given::Counted>,
     pub stale: bool,
 }
 
@@ -217,8 +219,6 @@ pub trait ServingHost {
     fn copying(&self, instance: EditorInstanceId, copy: u64);
     /// What a copy of its holds (`shell-message.copy`).
     fn copy(&self, instance: EditorInstanceId, copied: be_sdk_api::shell_types::CopiedItems);
-    /// It reported a failure for the person to see.
-    fn report_failure(&self, message: String);
     /// Asks the person to pick a file, for the editor `instance`, until `withdrawn` says that what
     /// asked no longer waits for it.
     fn pick_file(
@@ -240,6 +240,14 @@ pub trait ServingHost {
         instance: EditorInstanceId,
         on: bool,
         deliver: Box<dyn FnOnce(Result<(), String>)>,
+    );
+    /// Whether what this device holds stays kept, for the editor `instance`, asking a browser that
+    /// may delete it not to first if `ask`.
+    fn keep_storage(
+        &self,
+        instance: EditorInstanceId,
+        ask: bool,
+        deliver: Box<dyn FnOnce(Result<KeptStorage, String>)>,
     );
     /// Reads the staged data of `app_id`, the editor `instance`'s app (be-host-staged's
     /// `read_data`): its listing for no `path`, else the file `path` among its files,
@@ -398,6 +406,11 @@ impl ContentLink {
 }
 
 impl InstanceBlocks {
+    /// Whether it shows a revision preview, which may read but change nothing.
+    pub(crate) fn previews_revision(&self) -> bool {
+        (self.role.block()).is_some_and(|own| be_host_stack::revisions::source(own.id).is_some())
+    }
+
     /// Forgets what a run of the app had of it once the app no longer has it open (it
     /// restarted, or it was closed there to open as another kind), so it is sent its content
     /// and blocks afresh.
@@ -466,6 +479,7 @@ impl InstanceBlocks {
             searches: std::collections::BTreeMap::new(),
             searches_due: true,
             version_sent: None,
+            given: None,
             stale: true,
             content: match &role {
                 // A host component is attached to its block's replica as an editor is.
@@ -493,6 +507,8 @@ impl InstanceBlocks {
             return;
         }
         let watched: Vec<_> = self.held.watching().collect();
+        // It only reads the blocks around it too (`replica_frame`).
+        let reads = self.previews_revision();
         for subject in watched {
             let (BlockSubject::Blocks(query) | BlockSubject::Sizes(query)) = subject else {
                 continue;
@@ -520,15 +536,23 @@ impl InstanceBlocks {
                     });
                     sizes
                 })),
-                _ => BlockValue::Blocks(listed.map(|()| {
-                    let mut blocks = be_host_stack::app_graph::answer(query);
+                _ => {
+                    let mut blocks = listed.map(|()| be_host_stack::app_graph::answer(query));
+                    if let (Some(given), Some(own)) = (&mut self.given, self.role.block()) {
+                        given.listed(own.id, query, &blocks);
+                    }
+                    if reads {
+                        for block in blocks.iter_mut().flatten() {
+                            block.access = block.access.min(be_sdk_api::AccessLevel::View);
+                        }
+                    }
                     Serving::translated(scope, false, |visit| {
-                        for block in &mut blocks {
+                        for block in blocks.iter_mut().flatten() {
                             block.visit_block_ids(visit);
                         }
                     });
-                    blocks
-                })),
+                    BlockValue::Blocks(blocks)
+                }
             };
             self.held.offer(subject, &value);
         }
@@ -552,7 +576,7 @@ impl InstanceBlocks {
         }
     }
 
-    pub fn search_asks(&self) -> Vec<be_host_stack::SearchAsk> {
+    pub fn search_asks(&self) -> Vec<be_sdk_api::Search> {
         let mut asks: Vec<_> = self.searches.values().cloned().collect();
         asks.sort();
         asks.dedup();
@@ -650,8 +674,8 @@ impl InstanceBlocks {
 
     pub fn reattach(&mut self, instance: EditorInstanceId, app_id: &str) {
         let own = self.role.block().map(|block| block.id);
-        // An editor of a revision preview only reads the blocks it names (`replica_frame`).
-        let reads = own.is_some_and(|own| be_host_stack::revisions::source(own).is_some());
+        // It only reads the blocks it names (`replica_frame`).
+        let reads = self.previews_revision();
         for (block, link) in self
             .content
             .iter_mut()
@@ -726,10 +750,15 @@ impl InstanceBlocks {
         let Some(replica) = self.held.replica(block) else {
             return true;
         };
+        let draws_picture = self.given.is_some();
         let Some(link) = self.link_mut(block) else {
             return true;
         };
         let message = ToEditor::decode(frame);
+        // Who is there is not in a picture, which would be drawn as they move.
+        if draws_picture && matches!(message, Some(ToEditor::Presence { .. })) {
+            return true;
+        }
         let snapshot = matches!(message, Some(ToEditor::Snapshot(_)));
         if link.resuming && !snapshot {
             return true;
@@ -787,11 +816,7 @@ impl InstanceBlocks {
     }
 
     pub fn name_content(&mut self) {
-        if self
-            .role
-            .block()
-            .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some())
-        {
+        if self.previews_revision() {
             return;
         }
         if let (Some(block), Some(link)) = (self.role.block(), self.content.as_mut()) {

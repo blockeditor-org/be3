@@ -3,6 +3,23 @@ use beui::reactive::*;
 use beui::styled::*;
 use beui::{Align, Direction, Justify, NodeId, TextAlign};
 
+mod attach;
+mod detach;
+mod keys;
+mod open_link;
+mod sign_in;
+mod step;
+mod welcome;
+
+pub use attach::{AttachPage, AttachToPage};
+use be_wasm_stack_api::AttachedTo;
+pub use detach::DetachPage;
+pub use keys::{RecoveryCheck, RecoveryWords, UnlockPage};
+pub use open_link::LinkPage;
+pub use sign_in::{GatewayPage, ServerPage, SignInAt, SignInCode, SignInFailedPage, SignInPage};
+pub use step::StepPage;
+pub use welcome::{AddAccount, Ways, Welcome};
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AccountRow {
     pub key: String,
@@ -13,6 +30,8 @@ pub struct AccountRow {
     pub has_last_organization: bool,
     pub current: bool,
     pub companies: Vec<String>,
+    /// The account its files were added to.
+    pub attached_to: Option<AttachedTo>,
 }
 
 #[component]
@@ -29,6 +48,8 @@ pub fn ErrorText(text: Memo<Option<String>>) -> NodeId {
 #[component]
 pub fn AccountsScreen(
     accounts: Memo<Vec<AccountRow>>,
+    /// What waits for an account, in words: a link that was opened.
+    waits: Memo<Option<String>>,
     error: Memo<Option<String>>,
     on_add: Callback<()>,
     on_open: Callback<String>,
@@ -42,15 +63,14 @@ pub fn AccountsScreen(
             .map(|account| account.key)
             .collect::<Vec<_>>()
     });
+    let asks = create_memo(move || {
+        let waits = waits.get();
+        waits.unwrap_or_else(|| "Choose an account to continue.".to_owned())
+    });
     view! {
-        <Page narrow=true title="be-host" description="Choose an account to continue.">
+        <Page narrow=true title="BE3" description={asks}>
             <List spacing=Space::Lg>
-                <ForEach
-                    value={keys}
-                    fallback={|| view! {
-                        <EmptyState title="No accounts yet" message="Add one to get started." />
-                    }}
-                >|key: String| {
+                <ForEach value={keys}>|key: String| {
                     let account = create_memo(move || {
                         accounts
                             .get()
@@ -62,7 +82,12 @@ pub fn AccountsScreen(
                         <AccountCard account on_open on_choose_organization on_log_out />
                     }
                 }</ForEach>
-                <Button label="Add account" glyph=ICON_PLUS on_click={move || on_add.call(())} />
+                <Button
+                    label="Add account"
+                    glyph=ICON_PLUS
+                    @test_id="account.add"
+                    on_click={move || on_add.call(())}
+                />
                 <ErrorText text={error} />
             </List>
         </Page>
@@ -83,7 +108,7 @@ fn AccountCard(
             <List spacing=Space::Sm>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <ListItem grow=1.0>
-                        <Text size=TextSize::Lg>{name}</Text>
+                        <Text size=TextSize::Name>{name}</Text>
                     </ListItem>
                     <Button
                         label="Account options"
@@ -140,19 +165,32 @@ pub fn AccountDetails(account: Memo<AccountRow>) -> NodeId {
         false => ICON_CLOUD,
     });
     let seen_by = create_memo(move || administrators_note(&account.get().companies));
+    let attached = create_memo(move || {
+        let to = account.get().attached_to?;
+        let name = to.name;
+        Some(match to.stays {
+            true => format!("Its files were added to {name}. Some stayed here, or were not taken."),
+            false => format!(
+                "Its files are being added to {name}. It goes from this device once all are there."
+            ),
+        })
+    });
     view! {
         <List spacing=Space::Xs2>
             <Show value={move || !email.get().is_empty()}>
                 <Text style=TextStyle::CAPTION>{email}</Text>
             </Show>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <Text size=TextSize::Sm align=TextAlign::Center>
+                <Text size=TextSize::Detail align=TextAlign::Center>
                     <Icon glyph={glyph} />
                 </Text>
                 <Text style=TextStyle::CAPTION>{server}</Text>
             </List>
             <Show value={move || !seen_by.get().is_empty()}>
                 <Text style=TextStyle::CAPTION>{seen_by}</Text>
+            </Show>
+            <Show value={attached}>|attached: ReadSignal<String>|
+                <Text style=TextStyle::CAPTION>{attached}</Text>
             </Show>
         </List>
     }

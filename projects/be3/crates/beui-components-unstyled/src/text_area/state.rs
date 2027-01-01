@@ -21,6 +21,7 @@ use beui_view::types::{Pos2, Rect, Vec2};
 
 use super::geometry::DocumentGeometry;
 use super::rows::{Prose, RowInputs, RowOptions, build_row};
+use crate::secrets::Copies;
 
 /// Where a text area is scrolled to, as a place in the text: the line at the top of the view,
 /// by the byte it starts at, and how far into that line the view begins. A width or font change
@@ -59,6 +60,26 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    fn of(core: &mut Core) -> Self {
+        let highlight = core.highlight();
+        let bytes = highlight.bytes().unwrap_or_else(|| read_bytes(core).into());
+        let language = core.language();
+        let read = core.document().read();
+        let formats = (read.as_ref())
+            .filter(|_| language == TextLanguage::RichText)
+            .and_then(|read| read.formats());
+        Self {
+            loaded: read.is_some(),
+            revision: core.document().revision(),
+            lines: core.lines(),
+            bytes,
+            language,
+            folds: core.folds(),
+            highlight: Some(highlight),
+            formats,
+        }
+    }
+
     pub fn highlight(&self) -> &SyntaxHighlight {
         self.highlight
             .as_ref()
@@ -68,7 +89,7 @@ impl Snapshot {
     /// Whether lines are hidden under `line`.
     pub fn collapsed(&self, line: usize) -> bool {
         let mut folds = self.folds.iter();
-        folds.any(|fold| fold.line == line && !fold.revealed)
+        folds.any(|fold| fold.line == line)
     }
 }
 
@@ -80,6 +101,8 @@ pub trait AreaGeometry: VisualRows {
     /// `byte` where a caret there is in view, else the start of the first row all of which is.
     fn in_view(&self, byte: usize) -> Option<usize>;
     fn index_at(&self, pos: Pos2) -> Option<usize>;
+    /// Asks for the toolbar over what a finger selected, or at the caret it set.
+    fn show_toolbar(&self);
 }
 
 #[derive(Clone, Default)]
@@ -105,6 +128,12 @@ impl TextAreaLayout {
 
     pub fn index_at(&self, pos: Pos2) -> Option<usize> {
         self.geometry.as_ref()?.index_at(pos)
+    }
+
+    pub(crate) fn show_toolbar(&self) {
+        if let Some(geometry) = &self.geometry {
+            geometry.show_toolbar();
+        }
     }
 }
 
@@ -180,14 +209,35 @@ pub(super) enum Reveal {
     Middle(Position),
 }
 
+/// A toolbar asked for: where it shows, unless it is away for now, and the cursors it was asked at,
+/// which stay the same as others edit around them.
+#[derive(PartialEq)]
+struct AskedToolbar {
+    at: Option<Rect>,
+    cursors: Vec<CursorPosition>,
+}
+
+/// How a line is selected whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LineSelection {
+    /// It is all that is selected, with its newline or without.
+    Alone,
+    /// In a selection of more, or beside others.
+    Among,
+}
+
 struct Inner {
     core: RefCell<Core>,
     snapshot: RefCell<Snapshot>,
     find: Find,
     canvas: NodeRef,
     selecting: Cell<bool>,
+    copies: Cell<Copies>,
     touch_mode: Signal<bool>,
     caret_handle: Signal<bool>,
+    toolbar: Signal<Option<AskedToolbar>>,
+    /// Where the keys last moved a line to, for a screen reader.
+    said: Signal<String>,
     grab: Cell<Option<Grab>>,
     grab_offset: Cell<Vec2>,
     tab_released: Cell<bool>,
@@ -202,6 +252,8 @@ struct Inner {
     language: Signal<TextLanguage>,
     indentation: Signal<TextIndentation>,
     cursors: Signal<Cursors>,
+    /// Whether somebody put the caret where it is, or changed the text with it.
+    placed: Signal<bool>,
     selected: Signal<Option<Selected>>,
     rows_built: Cell<u64>,
     layout: Signal<TextAreaLayout>,
@@ -216,7 +268,66 @@ fn from_the_start(mut core: Core) -> Core {
     core
 }
 
-#[derive(Clone, Copy)]
+/// The lines of `document`, which has loaded, as a text area shows them in `prose`, for one that paints
+/// them without an area. Each is laid out by `lay_out`, up to the first it gives none for.
+pub fn lay_out_prose<L>(
+    document: Arc<dyn beui_text_editor_core::Document>,
+    schema: Arc<dyn Schema>,
+    font_size: f32,
+    prose: Prose,
+    wrap_width: f32,
+    color: Color,
+    geometry: DocumentGeometry,
+    pixels_per_point: f32,
+    square: f32,
+    mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
+) -> Vec<ProseLine<L>> {
+    let mut core = Core::new(document);
+    core.set_schema(schema);
+    let snapshot = Snapshot::of(&mut core);
+    let options = RowOptions {
+        body_size: font_size,
+        pixels_per_point,
+        mask: false,
+        single_line: false,
+        prose: Some(prose),
+        geometry,
+        code_padding: 0.0,
+    };
+    let font = FontId::proportional(font_size).weight(prose.weight);
+    let wrap = match prose.wrap {
+        true => wrap_width.max(1.0),
+        false => f32::INFINITY,
+    };
+    let mut lines = Vec::new();
+    for (line, range) in snapshot.lines.ranges().enumerate() {
+        let inputs = RowInputs {
+            snapshot: &snapshot,
+            widgets: &[],
+            composition: None,
+            options,
+            placeholder: None,
+            columns: None,
+            collapsed: snapshot.collapsed(line),
+        };
+        let row = build_row(&inputs, range);
+        let quote = row.look.quote;
+        let options = RichOptions {
+            wrap_width: (wrap - quote as f32 * square).max(1.0),
+            padding: options.padding(),
+            style: SpanStyle::new(font, color),
+            hang: row.hang,
+            anywhere: false,
+        };
+        let Some(layout) = lay_out(&row.pieces(Vec2::splat(square), color), options) else {
+            break;
+        };
+        lines.push(ProseLine { layout, quote });
+    }
+    lines
+}
+
+#[derive(Clone, Copy, PartialEq)]
 pub struct TextAreaState(Stored<Inner>);
 
 impl TextAreaState {
@@ -246,6 +357,7 @@ impl TextAreaState {
         let typing_on = create_signal(false);
         let touch_mode = create_signal(false);
         let caret_handle = create_signal(false);
+        let toolbar = create_signal(None);
         let selected = create_signal(None);
         let state = Self(store(Inner {
             core: RefCell::new(core),
@@ -253,10 +365,13 @@ impl TextAreaState {
             find: Find::new(),
             canvas: NodeRef::new(),
             selecting: Cell::new(false),
+            copies: Cell::default(),
             touch_mode,
             caret_handle,
+            toolbar,
             grab: Cell::new(None),
             grab_offset: Cell::new(Vec2::ZERO),
+            said: create_signal(String::new()),
             tab_released: Cell::new(false),
             reveal: Cell::new(None),
             scroll_to: Cell::new(None),
@@ -268,6 +383,7 @@ impl TextAreaState {
             language,
             indentation,
             cursors,
+            placed: create_signal(false),
             selected,
             rows_built: Cell::new(0),
             layout,
@@ -289,6 +405,7 @@ impl TextAreaState {
         inner.core.replace(from_the_start(core));
         inner.snapshot.replace(Snapshot::default());
         inner.find.open.set(false);
+        inner.placed.set(false);
         self.sync();
     }
 
@@ -302,8 +419,34 @@ impl TextAreaState {
 
     pub fn execute(&self, command: EditorCommand<'_>) {
         let inner = self.0.value();
+        let revision = || inner.core.borrow().document().revision();
+        let before = revision();
+        let cursors = || {
+            inner
+                .cursors
+                .with_untracked(|cursors| cursors.positions.clone())
+        };
+        let stood = cursors();
         inner.core.borrow_mut().execute_command(command);
         self.sync();
+        let edited = revision() != before;
+        if edited || cursors() != stood {
+            inner.placed.set(true);
+        }
+        if edited {
+            self.hide_toolbar();
+        }
+    }
+
+    /// Whether somebody put the caret where it is: one in a text just opened stands where nobody chose.
+    pub fn placed(&self) -> ReadSignal<bool> {
+        self.0.value().placed.read_only()
+    }
+
+    /// Puts the caret at `byte` for a text nobody placed it in yet, which counts as nobody still.
+    pub fn start_at(&self, byte: usize) {
+        self.select(byte..byte);
+        self.0.value().placed.set(false);
     }
 
     /// Moves every caret a row up or down through the rows the area shows, so a
@@ -317,6 +460,10 @@ impl TextAreaState {
             metric: CursorHorizontalPositionMetric::Screen(&layout),
             stop: CursorLeftRightStop::UnicodeGraphemeCluster,
         });
+    }
+
+    pub(super) fn set_copies(&self, copies: Copies) {
+        self.0.value().copies.set(copies);
     }
 
     /// The selection as a text fragment; a cut also removes it.
@@ -339,7 +486,8 @@ impl TextAreaState {
                 .as_ref()
                 .and(schema.html())
                 .and_then(|html| html.to_html(&fragment));
-            copy(Clip::items(fragment.items(html)));
+            let copies = self.0.value().copies.get();
+            copies.copy(Clip::items(fragment.items(html)));
         }
     }
 
@@ -467,6 +615,30 @@ impl TextAreaState {
         let (anchor, focus) =
             self.with_core(|core| (core.position(range.start), core.position(range.end)));
         self.execute(EditorCommand::SetSelection { anchor, focus });
+    }
+
+    /// How the line that `byte` is in is selected, if a selection holds the whole of it.
+    pub fn line_selection(&self, byte: usize) -> Option<LineSelection> {
+        self.cursors().track();
+        self.content().track();
+        let line = self.line_at(byte);
+        let ranges = self.selection_ranges();
+        let holds = |range: &Range<usize>| {
+            !range.is_empty() && range.start <= line.start && range.end >= line.end
+        };
+        let held = ranges.iter().find(|range| holds(range))?;
+        let alone = ranges.len() == 1 && held.start == line.start && held.end <= line.end + 1;
+        Some(match alone {
+            true => LineSelection::Alone,
+            false => LineSelection::Among,
+        })
+    }
+
+    pub(super) fn line_at(&self, byte: usize) -> Range<usize> {
+        self.with_snapshot(|snapshot| {
+            let line = snapshot.lines.range(snapshot.lines.line_of(byte));
+            line.start..line.end
+        })
     }
 
     pub fn selection_contains(&self, byte: usize) -> bool {
@@ -651,6 +823,68 @@ impl TextAreaState {
         inner.caret_handle.set(shown);
     }
 
+    /// Whether the text's toolbar is asked for, over what a finger selected or at its caret,
+    /// shown now or not. A request lapses as the cursors move or the area's own text changes.
+    pub(crate) fn toolbar_asked(&self) -> bool {
+        let inner = self.0.value();
+        inner.toolbar.with(|asked| {
+            let made_at = asked.as_ref().map(|asked| &asked.cursors);
+            made_at.is_some_and(|made_at| inner.cursors.with(|now| now.positions == *made_at))
+        })
+    }
+
+    /// Where the toolbar shows.
+    pub(crate) fn toolbar(&self) -> Option<Rect> {
+        let inner = self.0.value();
+        let at = inner.toolbar.with(|asked| asked.as_ref()?.at)?;
+        self.toolbar_asked().then_some(at)
+    }
+
+    /// Asks for the toolbar `at` a place, or with `None` for one that is to show later.
+    pub(crate) fn ask_toolbar(&self, at: Option<Rect>) {
+        let inner = self.0.value();
+        let cursors = inner
+            .cursors
+            .with_untracked(|cursors| cursors.positions.clone());
+        inner.toolbar.set(Some(AskedToolbar { at, cursors }));
+    }
+
+    pub(crate) fn hide_toolbar(&self) {
+        self.0.value().toolbar.set(None);
+    }
+
+    pub(super) fn said(&self) -> ReadSignal<String> {
+        self.0.value().said.read_only()
+    }
+
+    /// Runs `command`, which moves lines, and says where the first cursor's is then.
+    pub(super) fn move_by_keys(&self, command: EditorCommand<'_>) {
+        let place = || {
+            self.with_core_mut(|core| {
+                let caret = core.cursor_positions().first()?.pos.focus;
+                let line = core.lines().line_of(core.position_index(caret)?);
+                Some((line, core.list_item(line).map(|item| item.depth)))
+            })
+        };
+        let before = place();
+        self.execute(command);
+        let Some((line, depth)) = place().filter(|after| Some(*after) != before) else {
+            return;
+        };
+        let level = depth.map_or_else(String::new, |depth| format!(", level {}", depth + 1));
+        let mut place = format!("Moved to line {}{level}", line + 1);
+        let said = self.0.value().said;
+        // Said again where it is the same place twice: only what changes is read.
+        if said.with_untracked(|said| *said == place) {
+            place.push('\u{a0}');
+        }
+        said.set(place);
+    }
+
+    pub(super) fn say_no_more(&self) {
+        self.0.value().said.set(String::new());
+    }
+
     pub fn grab(&self) -> Option<Grab> {
         let inner = self.0.value();
         inner.grab.get()
@@ -677,67 +911,6 @@ impl TextAreaState {
     pub fn byte_at(&self, pos: Pos2) -> Option<usize> {
         let inner = self.0.value();
         inner.layout.get_untracked().index_at(pos)
-    }
-
-    pub fn lay_out_prose<L>(
-        &self,
-        font_size: f32,
-        prose: Prose,
-        placeholder: &str,
-        wrap_width: f32,
-        color: Color,
-        geometry: DocumentGeometry,
-        pixels_per_point: f32,
-        square: f32,
-        mut lay_out: impl FnMut(&[Piece], RichOptions) -> Option<L>,
-    ) -> Option<Vec<ProseLine<L>>> {
-        let inner = self.0.value();
-        let snapshot = inner.snapshot.borrow();
-        if !snapshot.loaded {
-            return None;
-        }
-        let options = RowOptions {
-            body_size: font_size,
-            pixels_per_point,
-            mask: false,
-            single_line: false,
-            prose: Some(prose),
-            geometry,
-            code_padding: 0.0,
-        };
-        let font = FontId::proportional(font_size).bold(prose.bold);
-        let wrap = match prose.wrap {
-            true => wrap_width.max(1.0),
-            false => f32::INFINITY,
-        };
-        let mut lines = Vec::with_capacity(snapshot.lines.count());
-        for (line, range) in snapshot.lines.ranges().enumerate() {
-            let shown = (snapshot.bytes.is_empty() && !placeholder.is_empty() && line == 0)
-                .then_some(placeholder);
-            let inputs = RowInputs {
-                snapshot: &snapshot,
-                widgets: &[],
-                composition: None,
-                options,
-                placeholder: shown,
-                columns: None,
-                collapsed: snapshot.collapsed(line),
-            };
-            let row = build_row(&inputs, range);
-            let quote = row.look.quote;
-            let options = RichOptions {
-                wrap_width: (wrap - quote as f32 * square).max(1.0),
-                padding: options.padding(),
-                style: SpanStyle::new(font, color),
-                hang: row.hang,
-                anywhere: false,
-            };
-            lines.push(ProseLine {
-                layout: lay_out(&row.pieces(Vec2::splat(square), color), options)?,
-                quote,
-            });
-        }
-        Some(lines)
     }
 
     pub fn find_open(&self) -> ReadSignal<bool> {
@@ -928,27 +1101,8 @@ impl TextAreaState {
                 return;
             }
         }
-        let highlight = inner.core.borrow_mut().highlight();
-        let bytes = highlight
-            .bytes()
-            .unwrap_or_else(|| read_bytes(&inner.core.borrow()).into());
-        let lines = inner.core.borrow().lines();
-        let formats = (language == TextLanguage::RichText)
-            .then(|| {
-                let core = inner.core.borrow();
-                core.document().read().and_then(|read| read.formats())
-            })
-            .flatten();
-        *inner.snapshot.borrow_mut() = Snapshot {
-            loaded,
-            revision,
-            lines,
-            bytes,
-            language,
-            folds,
-            highlight: Some(highlight),
-            formats,
-        };
+        let snapshot = Snapshot::of(&mut inner.core.borrow_mut());
+        *inner.snapshot.borrow_mut() = snapshot;
         inner.content.notify();
     }
 

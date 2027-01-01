@@ -172,6 +172,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             }
             if press.pressed {
                 doc.input.acted = Acted::Keys;
+                doc.input.paste_for = None;
                 doc.input.pressed_in = Some(doc.now());
                 if !press.key.is_media() {
                     doc.set_touched(false);
@@ -194,6 +195,11 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         Event::Text(text) if !forward::takes_keys(doc) => {
             doc.text_focused(text);
             doc.reveal_focus();
+            return Ok(false);
+        }
+        // Nothing came of what the document asked for.
+        Event::Paste(pasted) if !forward::takes_keys(doc) && pasted.data.is_empty() => {
+            doc.input.paste_for = None;
             return Ok(false);
         }
         Event::Paste(pasted) if !forward::takes_keys(doc) => {

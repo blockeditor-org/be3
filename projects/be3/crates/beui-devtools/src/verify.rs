@@ -183,8 +183,11 @@ impl Walk {
 }
 
 fn opaque_cover(shape: &Shape, area: Rect) -> bool {
-    matches!(shape, Shape::Rect { color, .. } if color.alpha() == u8::MAX)
-        && paint::covers(shape, area)
+    let hides = match shape {
+        Shape::Rect { color, .. } => color.alpha() == u8::MAX,
+        _ => true,
+    };
+    hides && paint::covers(shape, area)
 }
 
 pub struct Changes {
@@ -462,6 +465,7 @@ fn footprint(shape: &Shape) -> Vec<Rect> {
 /// pixels exactly, so places within `PLACED` of each other are the same.
 fn moved_same(old: &Shape, new: &Shape, landed: Rect) -> bool {
     let uniform = |shape: &Shape| paint::covers(shape, landed);
+    // A hole has none.
     let fill = |shape: &Shape| match shape {
         Shape::Rect { color, .. } => Some(*color),
         _ => None,

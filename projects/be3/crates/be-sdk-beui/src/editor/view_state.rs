@@ -106,13 +106,15 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
 
     /// Puts back what is kept and then keeps what is shown: calls `restore` once, with what is
     /// kept the first time it is read (nothing when it cannot be read), and from then on writes
-    /// `current()` whenever what it reads changes.
+    /// `current()` whenever what it reads changes (nothing removes what is kept).
+    /// A `Loaded` it is called in waits until that is read, so what is put back is what shows first.
     pub fn keep(
         &self,
         restore: impl FnOnce(Option<K>) + 'static,
-        current: impl Fn() -> K + 'static,
+        current: impl Fn() -> Option<K> + 'static,
     ) {
         let handle = *self;
+        let _ = handle.get_untracked();
         let restored = create_signal(false);
         let restore = Cell::new(Some(restore));
         create_binding(move || {
@@ -134,7 +136,7 @@ impl<K: ViewStateKind> ViewStateHandle<K> {
                 return;
             }
             let value = current();
-            untrack(|| handle.set(Some(value)));
+            untrack(|| handle.set(value));
         });
     }
 }

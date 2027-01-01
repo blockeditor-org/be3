@@ -44,6 +44,16 @@ write_package_value("rust.crate", {
             "test_deps": [],
             "test_features": [],
         },
+        "linux-x86_64-html": {
+            "binaries": {},
+            "deps": [
+                "//third-party/rust:qrcodegen-1.8.0",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
         "macos-arm64": {
             "binaries": {},
             "deps": [
@@ -65,6 +75,16 @@ write_package_value("rust.crate", {
             "test_features": [],
         },
         "wasi-guest": {
+            "binaries": {},
+            "deps": [
+                "//third-party/rust:qrcodegen-1.8.0",
+            ],
+            "examples": {},
+            "features": [],
+            "test_deps": [],
+            "test_features": [],
+        },
+        "wasi-html": {
             "binaries": {},
             "deps": [
                 "//third-party/rust:qrcodegen-1.8.0",

@@ -201,10 +201,6 @@ impl HitTest for Hits {
         matches!(target, Target::Window(_)).then_some(Target::Shell)
     }
 
-    fn grants_gestures(&self, _target: Target, _at: Pos2) -> bool {
-        false
-    }
-
     fn takes_focus(&self, _target: Target, _at: Pos2, _focused: Option<Target>) -> bool {
         true
     }

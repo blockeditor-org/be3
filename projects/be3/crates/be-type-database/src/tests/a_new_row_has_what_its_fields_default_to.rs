@@ -4,21 +4,21 @@ use super::*;
 /// an option removed since, goes into no row.
 #[test]
 fn a_new_row_has_what_its_fields_default_to() {
-    let (hours, add_hours) = DatabaseSchema::add_field("Hours", DatabaseFieldType::Number);
-    let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let (open, add_open) = DatabaseSchema::add_enum_option(status, "Open");
+    let (hours, add_hours) = Database::add_field("Hours", DatabaseFieldType::Number);
+    let (status, add_status) = Database::add_field("Status", DatabaseFieldType::Enum);
+    let (open, add_open) = SchemaField::add_option(status, "Open");
     let (number, choice) = (DatabaseValue::Number(8.0), DatabaseValue::Enum(open));
     let schema = edited(
-        &DatabaseSchemaContent::default(),
+        &DatabaseContent::default(),
         [
             add_hours,
             add_status,
             add_open,
-            DatabaseSchema::set_default(hours, Some(number.clone())),
-            DatabaseSchema::set_default(status, Some(choice.clone())),
+            SchemaField::set_default(hours, Some(number.clone())),
+            SchemaField::set_default(status, Some(choice.clone())),
         ],
     );
-    let defaults = |schema: &DatabaseSchemaContent| schema.root().defaults();
+    let defaults = |table: &DatabaseContent| defaults(&Database::fields_of(table));
     assert_eq!(
         defaults(&schema),
         [(hours, number.clone()), (status, choice)]
@@ -28,8 +28,8 @@ fn a_new_row_has_what_its_fields_default_to() {
     let retyped = edited(
         &schema,
         [
-            DatabaseSchema::set_field_type(&schema, hours, text),
-            DatabaseSchema::remove_enum_option(open),
+            Database::set_field_type(&schema, hours, text),
+            EnumOption::remove(open),
         ],
     );
     assert_eq!(defaults(&retyped), []);

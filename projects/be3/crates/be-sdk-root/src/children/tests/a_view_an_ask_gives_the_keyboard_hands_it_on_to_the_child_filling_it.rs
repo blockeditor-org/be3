@@ -1,7 +1,7 @@
 use super::*;
 
-/// A view an ask gave the keyboard hands it on to the one child placed live with a frame of its
-/// own that fills it, as be-host does (a workspace's Files tab, whose view is Files alone): once
+/// A view an ask gave the keyboard hands it on to the one block placed live
+/// that fills it, as be-host does (a workspace's Files tab, whose view is Files alone): once
 /// that child is placed, while the view still holds the keyboard.
 #[test]
 fn a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it() {
@@ -31,17 +31,16 @@ fn a_view_an_ask_gives_the_keyboard_hands_it_on_to_the_child_filling_it() {
         "nothing fills the view yet"
     );
 
-    // A child over all of it without a frame of its own (a card on a canvas) takes nothing.
-    let mut card = up(6, ChildMode::Live);
+    // A preview over all of it (a block on a canvas) takes nothing.
+    let mut card = up(6, ChildMode::Preview);
     card.placer = EditorInstanceId(4);
     nested.nested.borrow_mut().shown = vec![card];
     assert_eq!(keyboard(&mut children, Some(LayerId(201)), &[]), None);
     assert_eq!(keyboard(&mut children, Some(LayerId(201)), &[]), None);
 
-    // Editor 4 places child 7 over all of its view, live with a frame of its own.
+    // Editor 4 places child 7 over all of its view, live.
     let mut filling = up(7, ChildMode::Live);
     filling.placer = EditorInstanceId(4);
-    filling.placement.own_frame = true;
     nested.nested.borrow_mut().shown = vec![filling];
     assert_eq!(
         keyboard(&mut children, Some(LayerId(201)), &[]),

@@ -63,6 +63,7 @@ impl AppCatalog {
                     name: template.name.clone(),
                     icon_codepoint: template.icon.clone(),
                     category: template.category,
+                    common: template.common,
                     file: template.file.as_ref().map(filter),
                 });
             }
@@ -123,7 +124,6 @@ pub fn to_spawn(
     editor: Uuid,
     hosts_windows: bool,
 ) -> be_wasm_stack_api::EditorApp {
-    use be_wasm_stack_api::PanMode;
     let manifest = app.editor(editor);
     be_wasm_stack_api::EditorApp {
         app: app.identity.id.clone(),
@@ -132,12 +132,6 @@ pub fn to_spawn(
         name: app.identity.name.clone(),
         preview: manifest
             .is_some_and(|editor| editor.views.contains(&be_sdk_api::ParentView::Preview)),
-        pan_and_zoom: manifest.is_some_and(|editor| editor.capabilities.pan_and_zoom),
-        pan: match manifest.map(|editor| editor.capabilities.pan) {
-            Some(be_sdk_api::PanMode::None) => PanMode::None,
-            Some(be_sdk_api::PanMode::OneFinger) => PanMode::OneFinger,
-            Some(be_sdk_api::PanMode::TwoFinger) | None => PanMode::TwoFinger,
-        },
         hosts_windows,
         extensions: app.extensions.clone(),
     }

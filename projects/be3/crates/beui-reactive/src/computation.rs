@@ -388,9 +388,12 @@ impl Computation {
 
     fn detach(&self) {
         self.tracking.set(next_tracking());
-        for (source, _, slot) in self.dependencies.take() {
+        let mut dependencies = self.dependencies.take();
+        for (source, _, slot) in dependencies.drain(..) {
             source.source().subscribers.borrow_mut().remove(slot, self);
         }
+        // Its room is kept for what the next run reads.
+        self.dependencies.replace(dependencies);
     }
 
     pub(crate) fn dispose(&self) {
@@ -398,6 +401,7 @@ impl Computation {
             return;
         }
         self.detach();
+        self.dependencies.take();
         if let Ok(mut slot) = self.callback.try_borrow_mut() {
             slot.release();
         }

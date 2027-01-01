@@ -15,6 +15,8 @@ use be_lib_parts::Hash;
 use be_wasm_schema::{Decode, Encode, ErrorKind, Unknown, Via, Wire, Writer};
 use uuid::Uuid;
 
+use crate::peer::former::FormerAccount;
+
 mod announcements;
 pub(crate) mod batch;
 mod kept_logs;
@@ -137,10 +139,16 @@ pub(crate) enum Table {
     /// The sequence through which this device keeps every summary of a tree, by its entry point
     /// (`Refs::listed_through`).
     ListedThrough,
+    /// Those of the objects a local account's block holds that it holds for good
+    /// (`Refs::hold_for_good`), whatever it is written with: none of its commits says which.
+    ForGood,
+    /// The commits of a local account's block that its history lists though no commit it has names
+    /// them: the server it came from let go of those between (`Refs::keep_older`).
+    Older,
 }
 
 impl Table {
-    pub const ALL: [Self; 40] = [
+    pub const ALL: [Self; 42] = [
         Self::Session,
         Self::Head,
         Self::Remote,
@@ -181,6 +189,8 @@ impl Table {
         Self::LocalThumbnailPicture,
         Self::OpenEdit,
         Self::ListedThrough,
+        Self::ForGood,
+        Self::Older,
     ];
 
     pub fn code(self) -> u8 {
@@ -225,6 +235,8 @@ impl Table {
             Self::LocalThumbnailPicture => 38,
             Self::OpenEdit => 39,
             Self::ListedThrough => 40,
+            Self::ForGood => 41,
+            Self::Older => 42,
         }
     }
 
@@ -292,7 +304,9 @@ impl Table {
             | Self::Signers
             | Self::Outbox
             | Self::Dropped
-            | Self::Objects => Unreads::Scope,
+            | Self::Objects
+            | Self::ForGood
+            | Self::Older => Unreads::Scope,
             Self::JournalBase | Self::JournalEntry | Self::OpenEdits | Self::OpenEdit => {
                 Unreads::Edits
             }
@@ -900,6 +914,18 @@ pub struct Defining {
     pub block: Uuid,
     pub metadata: Vec<u8>,
     pub references: Vec<Uuid>,
+    /// The local account it was carried from, which has it as new until the server takes it.
+    #[schema(critical)]
+    pub from: Option<DefinedIn>,
+}
+
+/// What a local account says was defined of a block, as of a version of it (`Peer::brings`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(frozen, gains_critical)]
+pub struct DefinedIn {
+    pub account: Uuid,
+    pub organization: Uuid,
+    pub version: u64,
 }
 
 /// Objects held for a block (`Peer::hold`) made offline, uploaded and held once the drain sends
@@ -989,6 +1015,19 @@ pub enum Op {
     /// One this build can not read, as a newer one wrote it or it is damaged: it stays as it is,
     /// and all that was made of its block since waits behind it.
     Unread(kept_ops::Waits),
+}
+
+impl Creation {
+    /// The data keys that came with the block from another account of this device
+    /// (`KeyBook::keep_data`), beside the one made with it.
+    pub fn kept(&self) -> Vec<Uuid> {
+        self.data_keys().filter(|key| *key != self.key).collect()
+    }
+
+    fn data_keys(&self) -> impl Iterator<Item = Uuid> + '_ {
+        let data = |row: &&KeyRow| row.kind == be_block_protocol::KeyKind::Data;
+        self.keys.keys.iter().filter(data).map(|row| row.id)
+    }
 }
 
 impl Op {
@@ -1091,8 +1130,17 @@ enum Until {
     LetGo,
 }
 
-/// A block no server took, the root its log was made to start at and the keys made with it.
-pub(crate) type Unmade = (Uuid, Option<[u8; 32]>, Vec<Uuid>);
+/// A block no server took.
+pub(crate) struct Unmade {
+    pub block: Uuid,
+    /// The root its log was made to start at.
+    pub root: Option<[u8; 32]>,
+    /// The keys made with it.
+    pub minted: Vec<Uuid>,
+    /// Those another account's block was carried with (`Creation::kept`): let go of whole, as the
+    /// block they are of may come from the server with them.
+    pub kept: Vec<Uuid>,
+}
 
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
 #[schema(frozen, gains_critical)]
@@ -1409,6 +1457,10 @@ struct State {
     /// The distinct objects each of a local account's blocks holds, which its `size` counts
     /// (`grow`).
     objects: HashMap<Uuid, HashSet<Hash>>,
+    /// Those it holds for good (`hold_for_good`).
+    for_good: HashMap<Uuid, HashSet<Hash>>,
+    /// The commits its history lists beside what its head reaches (`keep_older`).
+    older: HashMap<Uuid, HashSet<CommitId>>,
     open_edits: HashMap<Uuid, OpenEdits>,
     set_aside: HashMap<Uuid, BTreeMap<u64, SetAside>>,
     /// Blocks whose local edits were discarded with their unsent edits (`discard`):
@@ -1428,6 +1480,10 @@ struct State {
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
+    /// The commits taken out of the outbox as the server's head was another (`withdraw`). Unlike
+    /// those refused for good (`withdrawn`), what goes on one or brings it in may still be taken,
+    /// and the server has it then (`settle`).
+    rejected: HashSet<CommitId>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -1677,7 +1733,10 @@ pub enum KeptChange {
         name: String,
         bytes: Vec<u8>,
     },
-    Replace(Vec<u8>),
+    Replace {
+        bytes: Vec<u8>,
+        restores: bool,
+    },
     Undo,
     Redo,
 }
@@ -1825,6 +1884,11 @@ impl State {
             _ => None,
         });
         self.waiting_below(block, brings.unwrap_or_default())
+    }
+
+    /// `Refs::taken_back`.
+    fn taken_back(&self, commit: CommitId) -> bool {
+        self.withdrawn.contains_key(&commit) || self.rejected.contains(&commit)
     }
 
     /// Whether the server's journal holds every edit in the waiting `commits`
@@ -2199,6 +2263,15 @@ impl State {
                 let ObjectKey { block, object } = row.key()?;
                 self.objects.entry(block).or_default().insert(object);
             }
+            Table::ForGood => {
+                let ObjectKey { block, object } = row.key()?;
+                self.for_good.entry(block).or_default().insert(object);
+            }
+            Table::Older => {
+                let ObjectKey { block, object } = row.key()?;
+                let commit = CommitId::from_hash(object);
+                self.older.entry(block).or_default().insert(commit);
+            }
             Table::Listing => {
                 let listing = row.key()?;
                 self.listed_at.insert(listing, decode(value)?);
@@ -2487,18 +2560,6 @@ impl Refs {
         batch.write()
     }
 
-    pub fn set_head_to(&self, block: Uuid, head: Option<CommitId>) -> Result<(), StoreError> {
-        match head {
-            Some(head) => self.set_head(block, head),
-            None => {
-                if self.state.lock().unwrap().heads.remove(&block).is_none() {
-                    return Ok(());
-                }
-                self.write(vec![gone_row(Table::Head, &block)])
-            }
-        }
-    }
-
     /// Moves the remote head to `head`, unless it is `behind` the one known
     /// (`behind(head, known)`): the server's head only moves on, so an older one was heard of
     /// late.
@@ -2557,7 +2618,13 @@ impl Refs {
         }
     }
 
-    /// The server holds `head` of `block`: drops `settled` from the outbox and moves the remote
+    /// Whether `commit` was rejected (`withdraw`), and nothing that holds it was taken since.
+    pub fn rejected(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().rejected.contains(&commit)
+    }
+
+    /// The server holds `head` of `block`: drops `settled` from the outbox, none of the commits
+    /// `taken` with them counting as `rejected` any more, and moves the remote
     /// head to it unless it is `behind` (`set_remote`), and the local head too when it
     /// `follows` the local head, all in one step. A reader never sees the outbox emptied while
     /// the heads still name what was there before.
@@ -2565,6 +2632,7 @@ impl Refs {
         &self,
         block: Uuid,
         settled: &[u64],
+        taken: &HashSet<CommitId>,
         head: CommitId,
         behind: impl Fn(CommitId, CommitId) -> bool,
         follows: impl FnOnce(Option<CommitId>) -> bool,
@@ -2577,6 +2645,7 @@ impl Refs {
                     rows.push(gone_row(Table::Outbox, &sequence));
                 }
             }
+            state.rejected.retain(|commit| !taken.contains(commit));
             if news.contains(&block) {
                 state.remotes.insert(block, head);
                 rows.push(row!(Table::Remote, &block, &head));
@@ -2839,7 +2908,6 @@ impl Refs {
     /// whatever it answered), and moves it between the listings of its old and new parent.
     pub fn revise(&self, mut summary: BlockSummary) -> Result<(), StoreError> {
         let block = summary.id;
-        let parent = summary.parent;
         let mut rows = Vec::new();
         {
             let mut state = self.state.lock().unwrap();
@@ -2847,24 +2915,64 @@ impl Refs {
             Self::put(&mut state, &summary, &mut rows);
             let listings: Vec<Listing> = state.listings.keys().copied().collect();
             for listing in listings {
-                let leaves = match listing {
-                    Listing::Children(under) => Some(under) != parent,
-                    Listing::Deleted => parent != Some(BlockParent::Detached),
-                    _ => false,
-                };
-                let joins = match listing {
-                    Listing::Children(under) => Some(under) == parent,
-                    Listing::Deleted => parent == Some(BlockParent::Detached),
-                    _ => false,
-                };
-                if leaves {
-                    Self::leave_listing(&mut state, listing, block, &mut rows);
-                } else if joins {
-                    Self::join_listing(&mut state, listing, block, &mut rows);
+                match lies_in(listing, &summary) {
+                    Some(true) => Self::join_listing(&mut state, listing, block, &mut rows),
+                    Some(false) => Self::leave_listing(&mut state, listing, block, &mut rows),
+                    None => {}
                 }
             }
         }
         self.write(rows)
+    }
+
+    /// What `summary` says was defined of its block here is in the block another account makes of
+    /// it: only what is defined after it counts as new.
+    pub fn defined_elsewhere(&self, summary: &BlockSummary) -> Result<(), StoreError> {
+        let Some(version) = summary.version else {
+            return Ok(());
+        };
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let now = state.summaries.get(&summary.id);
+            if let Some(now) = now.and_then(|now| all_sent(now, version)) {
+                Self::put(&mut state, &now, &mut rows);
+            }
+        }
+        self.write(rows)
+    }
+
+    /// The server took what was defined of `block` in `from`, a local account of this device, which
+    /// counts only what is defined after it as new.
+    pub fn defined_from(&self, from: DefinedIn, block: Uuid) -> Result<(), StoreError> {
+        let scope = Scope {
+            server: String::new(),
+            account: from.account,
+            organization: from.organization,
+        };
+        let kept = (self.backend).get(&scope, Table::Summary, &row_key(&block))?;
+        // One that does not read, or is gone, says nothing of what is new.
+        let now = kept.and_then(|kept| decode_as::<kept_rows::KeptSummary, _>(&kept).ok());
+        let Some(now) = now.and_then(|now| all_sent(&now, from.version)) else {
+            return Ok(());
+        };
+        let row = row!(
+            Table::Summary,
+            &block,
+            &kept_as::<kept_rows::KeptSummary, _>(&now)
+        );
+        self.backend.write(&scope, vec![row])
+    }
+
+    /// The ids of the entries that wait to go into `block`'s log.
+    pub fn waiting_entries(&self, block: Uuid) -> HashSet<Uuid> {
+        self.pending_for(block, |ops| {
+            ops.filter_map(|(_, op)| match op {
+                Op::Append(appending) => Some(appending.id),
+                _ => None,
+            })
+            .collect()
+        })
     }
 
     pub fn lose_access(&self, block: Uuid) -> Result<(), StoreError> {
@@ -2901,42 +3009,43 @@ impl Refs {
     /// `Peer::listing`, as no summary names it).
     pub fn cached_listing(&self, listing: Listing) -> Option<Vec<BlockSummary>> {
         match listing {
-            Listing::Children(parent) => self.placed_in(listing, parent),
-            Listing::Deleted => self.placed_in(listing, BlockParent::Detached),
+            Listing::Children(_) | Listing::Deleted => self.placed_in(listing),
             _ => self.listing(&listing),
         }
     }
 
     /// A `Children` or `Deleted` listing this device fetched before, as summaries now place its
-    /// blocks: those it listed that are still under `parent`, then those whose summary is newer
+    /// blocks (`lies_in`): those it listed that are still there, then those whose summary is newer
     /// than the listing and puts them there (made or moved since, by this device online or
     /// pushed from the server, so in no listing it fetched). A block this device may no longer
     /// know of is left out.
-    fn placed_in(&self, listing: Listing, parent: BlockParent) -> Option<Vec<BlockSummary>> {
+    fn placed_in(&self, listing: Listing) -> Option<Vec<BlockSummary>> {
         let state = self.state.lock().unwrap();
         let listed = state.listings.get(&listing)?;
         let at = state.listed_at.get(&listing).copied().unwrap_or_default();
-        let empty = HashSet::new();
-        let there = state.placed.get(&parent).unwrap_or(&empty);
         // A block the server refused to make is kept only for its unsent row, not listed.
         let shown = |summary: &&BlockSummary| {
-            summary.access.can_know_exists()
+            lies_in(listing, summary) == Some(true)
+                && summary.access.can_know_exists()
                 && !state.unsent.get(&summary.id).is_some_and(|unsent| {
                     unsent.refused.is_some() && unsent.holds_creation_of(summary.id)
                 })
         };
         let mut placed: Vec<BlockSummary> = listed
             .iter()
-            .filter(|id| there.contains(id))
             .filter_map(|id| state.summaries.get(id))
             .filter(shown)
             .cloned()
             .collect();
+        let there: Box<dyn Iterator<Item = &BlockSummary>> = match listing {
+            Listing::Children(parent) => Box::new(
+                (state.placed.get(&parent).into_iter().flatten())
+                    .filter_map(|id| state.summaries.get(id)),
+            ),
+            _ => Box::new(state.summaries.values()),
+        };
         let mut since: Vec<BlockSummary> = there
-            .iter()
-            .filter(|id| !listed.contains(id))
-            .filter_map(|id| state.summaries.get(id))
-            .filter(|summary| summary.changed > at)
+            .filter(|summary| summary.changed > at && !listed.contains(&summary.id))
             .filter(shown)
             .cloned()
             .collect();
@@ -2947,24 +3056,14 @@ impl Refs {
 
     /// A local account's answer to `listing` (`Peer::local`), from every summary it holds, in
     /// the order of block ids as a server's is: with no other member, it may see every block,
-    /// and no settings are hidden from it to open.
+    /// and no settings are hidden from it to open. What blocks reference, and which the content
+    /// of their parents left out, is in that content, which the peer reads (`Peer::listing`).
     pub fn local_listing(&self, listing: Listing) -> Vec<BlockSummary> {
         let state = self.state.lock().unwrap();
-        let placed = |parent: BlockParent| -> Vec<BlockSummary> {
-            state
-                .summaries
-                .values()
-                .filter(|summary| summary.parent == Some(parent))
-                .cloned()
-                .collect()
-        };
-        let mut found = match listing {
-            Listing::Children(parent) => placed(parent),
-            Listing::Deleted => placed(BlockParent::Detached),
-            // From the blocks' content, which the peer reads (`Peer::listing`).
-            Listing::References(_) | Listing::Backrefs(_) => Vec::new(),
-            Listing::Shared | Listing::OpenSettings(_) => Vec::new(),
-        };
+        let mut found: Vec<BlockSummary> = (state.summaries.values())
+            .filter(|summary| lies_in(listing, summary) == Some(true))
+            .cloned()
+            .collect();
         found.sort_by_key(|summary| summary.id);
         found.dedup_by_key(|summary| summary.id);
         found
@@ -3015,6 +3114,53 @@ impl Refs {
             }
         }
         self.write(rows)
+    }
+
+    /// A local account's `block` holds `objects` for good (`be_block_protocol::Hold::Lasting`),
+    /// which it is told no more once the hold is settled.
+    pub fn hold_for_good(&self, block: Uuid, objects: &[Hash]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let held = state.for_good.entry(block).or_default();
+            for object in objects.iter().filter(|object| held.insert(**object)) {
+                let key = ObjectKey {
+                    block,
+                    object: *object,
+                };
+                rows.push(row!(Table::ForGood, &key, &()));
+            }
+        }
+        self.write(rows)
+    }
+
+    /// What a local account's `block` holds for good, in the order of the hashes.
+    pub fn held_for_good(&self, block: Uuid) -> Vec<Hash> {
+        let state = self.state.lock().unwrap();
+        let mut held: Vec<Hash> =
+            (state.for_good.get(&block).into_iter().flatten().copied()).collect();
+        held.sort_unstable();
+        held
+    }
+
+    /// The history of a local account's `block` lists `commits` too, which its head reaches by no
+    /// commit it has.
+    pub fn keep_older(&self, block: Uuid, commits: &[CommitId]) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let held = state.older.entry(block).or_default();
+            for commit in commits.iter().filter(|commit| held.insert(**commit)) {
+                let object = commit.hash();
+                rows.push(row!(Table::Older, &ObjectKey { block, object }, &()));
+            }
+        }
+        self.write(rows)
+    }
+
+    pub fn older(&self, block: Uuid) -> Vec<CommitId> {
+        let state = self.state.lock().unwrap();
+        (state.older.get(&block).into_iter().flatten().copied()).collect()
     }
 
     /// A local account's `block` moved from `from` to `to`: its `tree_size` leaves the blocks
@@ -3283,9 +3429,15 @@ impl Refs {
     /// The rows of `unmade_root`, and what it does to memory once they are written.
     fn unmaking(
         state: &State,
-        (block, root, minted): &Unmade,
+        unmade: &Unmade,
         rows: &mut Vec<Row>,
     ) -> impl FnOnce(&mut State) + use<> {
+        let Unmade {
+            block,
+            root,
+            minted,
+            kept: carried,
+        } = unmade;
         let block = *block;
         let log = state.logs.get(&block);
         let log = log.filter(|kept| Some(kept.head) == *root && kept.place == 0);
@@ -3294,6 +3446,16 @@ impl Refs {
             rows.extend(kept_logs::removed(block, kept));
         }
         let keys = Self::unmade_with(state, block, minted, rows);
+        let carried: HashSet<Uuid> = carried.iter().copied().collect();
+        rows.extend(carried.iter().map(|key| gone_row(Table::Key, key)));
+        let wraps = state.wraps.keys().filter(|(key, _)| carried.contains(key));
+        rows.extend(wraps.map(|(key, wrapped_by)| {
+            let at = WrapKey {
+                key: *key,
+                wrapped_by: *wrapped_by,
+            };
+            gone_row(Table::Wrap, &at)
+        }));
         // Nothing is sealed under them any more: the block's key is the server's.
         let summary = state.summaries.get(&block);
         let summary = summary.filter(|held| held.key.is_some_and(|key| minted.contains(&key)));
@@ -3313,20 +3475,22 @@ impl Refs {
                 state.logs.remove(&block);
             }
             state.unmade.insert(block, keys);
+            state.keys.retain(|key, _| !carried.contains(key));
+            state.wraps.retain(|(key, _), _| !carried.contains(key));
             if let Some(summary) = summary {
                 state.keep(summary, &mut Vec::new());
             }
         }
     }
 
-    /// The root made with `block`, whose creation waits or was set aside.
-    pub fn made_root(&self, block: Uuid) -> Option<[u8; 32]> {
+    /// The creation of `block` that waits or was set aside.
+    pub fn creation(&self, block: Uuid) -> Option<Creation> {
         let state = self.state.lock().unwrap();
         let aside = state.unsent.get(&block).into_iter();
         let ops = aside.flat_map(|unsent| &unsent.ops);
         ops.chain(state.outbox.of(block).map(|(_, op)| op))
             .find_map(|op| match op {
-                Op::Create(creation) if creation.block == block => crate::peer::made_root(creation),
+                Op::Create(creation) if creation.block == block => Some(creation.clone()),
                 _ => None,
             })
     }
@@ -3722,6 +3886,29 @@ impl Refs {
                 return Ok(());
             }
             state.contacts.contacts = contacts;
+            state.contacts.clone()
+        };
+        self.write(vec![row!(Table::Contacts, &(), &kept)])
+    }
+
+    /// The accounts whose files came to this one (`Peer::former_accounts`).
+    pub fn former(&self) -> Vec<(Uuid, FormerAccount)> {
+        self.state.lock().unwrap().contacts.former.clone()
+    }
+
+    /// Whether `account` is one of `former`.
+    pub fn is_former(&self, account: Uuid) -> bool {
+        let state = self.state.lock().unwrap();
+        (state.contacts.former.iter()).any(|(former, _)| *former == account)
+    }
+
+    pub fn set_former(&self, former: Vec<(Uuid, FormerAccount)>) -> Result<(), StoreError> {
+        let kept = {
+            let mut state = self.state.lock().unwrap();
+            if state.contacts.former == former {
+                return Ok(());
+            }
+            state.contacts.former = former;
             state.contacts.clone()
         };
         self.write(vec![row!(Table::Contacts, &(), &kept)])
@@ -4305,6 +4492,7 @@ impl Refs {
             }
             let op = Op::Publish(pending);
             let sequence = state.take();
+            state.rejected.remove(&head);
             let rows = vec![outbox_row(sequence, &op), row!(Table::Head, &block, &head)];
             state.outbox.insert(sequence, op);
             state.heads.insert(block, head);
@@ -4408,6 +4596,14 @@ impl Refs {
             .journals
             .entry(block)
             .or_insert_with(|| Journaled::empty(tag, run))
+    }
+
+    /// Has the first entry kept of `block`'s order, which this device has none of, go on `head`.
+    /// Written with that entry.
+    pub fn begin_journal(&self, block: Uuid, head: Option<CommitId>) {
+        let mut state = self.state.lock().unwrap();
+        let held = Self::journaled(&mut state, block, Hash::from_bytes([0; 32]));
+        held.head.base.commit = head;
     }
 
     /// Makes `change` to `block`'s journal and writes the rows it answers.
@@ -4685,13 +4881,17 @@ impl Refs {
         state.outbox.of(block).any(|(_, op)| op.creates())
     }
 
-    /// The parent record of the block's creation waiting in the outbox, signed here.
+    /// The parent record of the block's creation that waits or was set aside, signed here: what is
+    /// made in it is judged by it, as no server has its log.
     pub fn creation_placement(&self, block: Uuid) -> Option<Vec<u8>> {
         let state = self.state.lock().unwrap();
-        state.outbox.of(block).find_map(|(_, op)| match op {
-            Op::Create(creation) => Some(creation.placement.clone()),
-            _ => None,
-        })
+        let aside = state.unsent.get(&block).into_iter();
+        let ops = aside.flat_map(|unsent| &unsent.ops);
+        ops.chain(state.outbox.of(block).map(|(_, op)| op))
+            .find_map(|op| match op {
+                Op::Create(creation) if creation.block == block => Some(creation.placement.clone()),
+                _ => None,
+            })
     }
 
     /// The blocks made in `block` whose creations are set aside, in the order of their ids.
@@ -4746,15 +4946,15 @@ impl Refs {
         state.outbox.values().take(most).map(read).collect()
     }
 
-    /// Where each creation and move waiting in the outbox puts its block, in order.
-    pub fn placements(&self) -> Vec<(Uuid, BlockParent)> {
+    /// The block of each creation and move waiting in the outbox, in order.
+    pub fn placements(&self) -> Vec<Uuid> {
         let state = self.state.lock().unwrap();
         state
             .outbox
             .values()
             .filter_map(|op| match op {
-                Op::Create(creation) => Some((creation.block, creation.parent)),
-                Op::Move(moving) => Some((moving.block, moving.parent)),
+                Op::Create(creation) => Some(creation.block),
+                Op::Move(moving) => Some(moving.block),
                 Op::Publish(_)
                 | Op::Define(_)
                 | Op::Hold(_)
@@ -5576,12 +5776,53 @@ impl Refs {
         Ok(true)
     }
 
-    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back
-    /// (`withdraw_numbered`), and is not the block's head on this device any more.
+    /// Takes `commit` of `block`, which the server rejected for the head it has, out of the
+    /// outbox, and the block's head back on `before`, or on what is left where that was taken back
+    /// meanwhile. One that waits there no more, settled or set aside, stays as it is.
+    pub fn withdraw(
+        &self,
+        block: Uuid,
+        commit: CommitId,
+        before: Option<CommitId>,
+    ) -> Result<(), StoreError> {
+        let mut rows = Vec::new();
+        {
+            let mut state = self.state.lock().unwrap();
+            let waits = state.outbox.of(block).find_map(|(sequence, op)| match op {
+                Op::Publish(pending) if pending.commit == commit => Some(*sequence),
+                _ => None,
+            });
+            let Some(sequence) = waits else {
+                return Ok(());
+            };
+            state.outbox.remove(&sequence);
+            rows.push(gone_row(Table::Outbox, &sequence));
+            state.rejected.insert(commit);
+            if state.heads.get(&block) == Some(&commit) {
+                match before.filter(|before| !state.taken_back(*before)) {
+                    Some(before) => {
+                        state.heads.insert(block, before);
+                        rows.push(row!(Table::Head, &block, &before));
+                    }
+                    None => Self::head_falls_back(&mut state, block, &mut rows),
+                }
+            }
+        }
+        self.write(rows)
+    }
+
+    /// Whether `commit` was taken back from the outbox (`withdraw`, `withdraw_numbered`): the
+    /// server does not have it, nor a commit that holds it.
+    pub fn taken_back(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().taken_back(commit)
+    }
+
+    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back (`taken_back`), and
+    /// is not the block's head on this device any more.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();
         state.heads.get(&block) != Some(&commit)
-            && (state.withdrawn.contains_key(&commit)
+            && (state.taken_back(commit)
                 || state
                     .unsent
                     .get(&block)
@@ -5741,7 +5982,7 @@ fn place_key(block: Uuid, place: u64) -> PlaceKey {
     PlaceKey { block, place }
 }
 
-/// The key of `Table::Objects`.
+/// The key of `Table::Objects`, `Table::ForGood` and `Table::Older`.
 #[derive(be_wasm_schema::Schema)]
 #[schema(frozen, gains_critical)]
 struct ObjectKey {
@@ -5809,7 +6050,7 @@ fn row_key<K: Encode>(key: &K) -> Vec<u8> {
 /// what does not read of them says by nothing else whether a newer build kept it, which reads it
 /// again, or an older one, which no build does. So a field or case number that one of those types
 /// had is never used again for another: an older build's edits would read as what they were not.
-const EDITS_FORM: u64 = 1;
+const EDITS_FORM: u64 = 3;
 
 /// What a table of edits keeps in a row (`Table::holds_edits`), in whatever form (`EDITS_FORM`).
 #[derive(Clone, Debug, PartialEq, be_wasm_schema::Schema)]
@@ -5923,6 +6164,28 @@ fn decode<T: for<'any> Decode<'any>>(bytes: &[u8]) -> Result<T, StoreError> {
 /// What was kept as a `V` (`kept_as`).
 fn decode_as<V: for<'any> Decode<'any> + Via<T>, T>(bytes: &[u8]) -> Result<T, StoreError> {
     Ok(decode::<V>(bytes)?.into_value()?)
+}
+
+/// `summary` with nothing defined that is new, where it is still as of `version`.
+fn all_sent(summary: &BlockSummary, version: u64) -> Option<BlockSummary> {
+    (summary.version == Some(version)).then(|| BlockSummary {
+        version: None,
+        ..summary.clone()
+    })
+}
+
+/// Whether `summary`'s block lies in `listing`, where a summary says it: none names what
+/// references a block. A deleted block keeps its parent, whose content names it no more, so the
+/// server holds it there no longer (`BlockSummary::held`), unless this device put it there since.
+pub(crate) fn lies_in(listing: Listing, summary: &BlockSummary) -> Option<bool> {
+    match (listing, summary.parent) {
+        (Listing::Children(under), parent) => Some(parent == Some(under)),
+        (Listing::Deleted, Some(BlockParent::Block(_))) => {
+            Some(!summary.held && summary.unplaced.is_none())
+        }
+        (Listing::Deleted, parent) => Some(parent == Some(BlockParent::Detached)),
+        _ => None,
+    }
 }
 
 fn newest(state: &State) -> u64 {

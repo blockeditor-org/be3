@@ -7,7 +7,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     // The picker's row that makes one.
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text"');
@@ -17,7 +17,7 @@ export default async function (test) {
     // Before its tab closes: an app no editor holds stops a while after, and is in use no more.
     await drive("synced");
     await press('Button "Close tab"');
-    await drive("wait", "No file open");
+    await drive("wait", 'Tab "My files" selected');
     // The tabs a page has are kept once they were still for a second
     // (projects/be3/decisions/view_state_is_sent_once_it_is_still.md). Not `synced`, which waits
     // 30 s for the edit to be sealed: as long as the text's app idles before it stops.
@@ -35,7 +35,7 @@ export default async function (test) {
         };
     });
     await test.openPage();
-    await drive("wait", "No file open");
+    await drive("wait", 'Tab "My files" selected');
     await test.until(
         () => test.page.evaluate(() => globalThis.startedApps.some((url) => url.endsWith("/text_block.wasm"))),
         "the page to start the text's app, which nothing opened",

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use be_sdk_beui::BlockQuery;
 use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::{BlockList, EditorExt, LiveExt, Person};
-use be_sdk_beui::{ChildState, ContentProjection, Editor, Entered};
+use be_sdk_beui::{ContentProjection, Editor};
 use be_sdk_text::SharedCaret;
 use be_sdk_text::live_text::Synced;
 use beui::Vec2;
@@ -34,13 +34,6 @@ impl ViewStateKind for LineNumbers {
     const ID: Uuid = Uuid::from_u128(0x7465_7874_2d6c_696e_652d_6e75_6d00_0001);
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) struct FocusedEmbed {
-    pub id: Uuid,
-    /// Which of the text's widgets it is, as one block may be embedded twice.
-    pub widget: usize,
-}
-
 #[derive(Clone, Copy)]
 pub(crate) struct State {
     editable: Memo<bool>,
@@ -50,9 +43,6 @@ pub(crate) struct State {
     link_base: Memo<String>,
     pub text: TextAreaState,
     pub embed_sizes: Signal<HashMap<Uuid, Vec2>>,
-    /// The embed that was entered.
-    pub entered: Signal<Entered<FocusedEmbed>>,
-
     pub embeds: Signal<Vec<ResolvedEmbed>>,
     pub hex_view: Signal<bool>,
     /// Whether the gutter of line numbers is shown: a choice of this view, kept in its state
@@ -74,14 +64,13 @@ pub(crate) struct Inner {
     adopted: Cell<bool>,
     pub document: Arc<BlockDocument>,
     pub dependencies: BlockList,
-    pub embed_children: RefCell<HashMap<FocusedEmbed, ChildState>>,
     published_cursor: Cell<Option<TextCursor>>,
     /// The view had the keyboard when a text of it last looked: one built anew, back from its bytes,
     /// was not given it.
     pub had_keyboard: Cell<bool>,
-    /// Where the caret is as long as nobody put it there: at the start of the text, or where the view
-    /// had it as it was given the keyboard.
-    pub unplaced_caret: Cell<usize>,
+    /// What is asked of the blocks shown in place of their line that its references leave out: one
+    /// just put in, or one that is not there.
+    pub unlisted: RefCell<HashMap<Uuid, BlockList>>,
     pub hex_pending_nibble: Cell<Option<u8>>,
     pub hex_selection_anchor: Cell<Option<usize>>,
 }
@@ -105,7 +94,7 @@ impl State {
         let dependencies = editor.blocks(BlockQuery::References(block_id));
         let embeds = create_signal(Vec::new());
         let hex_view = create_signal(false);
-        let kept_line_numbers = editor.view_state::<LineNumbers>();
+        let kept_line_numbers = editor.view_state::<LineNumbers>().of(editor.block_id());
         let line_numbers = create_memo(move || {
             kept_line_numbers
                 .get()
@@ -114,7 +103,6 @@ impl State {
                 .is_some_and(|kept| kept.0)
         });
         let hex_insert_mode = create_signal(false);
-        let entered = create_signal(Entered::default());
         let embed_sizes = create_signal(HashMap::new());
         let (may_edit, locked) = (
             editor.editable().signal(),
@@ -130,7 +118,6 @@ impl State {
             block_id,
             text,
             embed_sizes,
-            entered,
             embeds,
             hex_view,
             line_numbers,
@@ -142,10 +129,9 @@ impl State {
                 adopted: Cell::new(false),
                 document,
                 dependencies,
-                embed_children: RefCell::new(HashMap::new()),
                 published_cursor: Cell::new(None),
                 had_keyboard: Cell::new(false),
-                unplaced_caret: Cell::new(0),
+                unlisted: RefCell::default(),
                 hex_pending_nibble: Cell::new(None),
                 hex_selection_anchor: Cell::new(None),
             }),
@@ -186,21 +172,9 @@ impl State {
         }
         inner.adopted.set(true);
         if first {
-            let start = self.text.with_core(|core| core.position(0));
-            self.text.execute(EditorCommand::SetSelection {
-                anchor: start,
-                focus: start,
-            });
+            self.text.start_at(0);
             self.loaded.set(true);
         }
-    }
-
-    pub fn enter_embed(&self, key: FocusedEmbed) {
-        self.entered.set(self.entered.get_untracked().enter(key));
-    }
-
-    pub fn leave_embed(&self) {
-        self.entered.set(self.entered.get_untracked().leave());
     }
 
     pub fn refresh_embeds(&self) {
@@ -214,7 +188,6 @@ impl State {
         self.hex_view.set(next);
         inner.hex_pending_nibble.set(None);
         inner.hex_selection_anchor.set(None);
-        self.leave_embed();
         if next {
             self.text.close_find();
         }
@@ -223,7 +196,8 @@ impl State {
     /// Shows the gutter of line numbers if it is hidden, else hides it, for this view.
     pub fn toggle_line_numbers(&self) {
         let shown = !self.line_numbers.get_untracked();
-        self.editor.view_state().set(Some(LineNumbers(shown)));
+        let kept = self.editor.view_state().of(self.editor.block_id());
+        kept.set(Some(LineNumbers(shown)));
     }
 
     pub fn create_image_block(&self, image: &ImageContent) -> Uuid {

@@ -119,6 +119,15 @@ impl Editor {
         })
     }
 
+    /// Whether an edit of `block` is taken now, as far as is known of it.
+    pub fn can_edit(&self, block: Uuid) -> Live<bool> {
+        let host = self.host();
+        let graph = Rc::clone(&host.graph);
+        Live::new(host.told(), Subject::Info(block), move || {
+            graph.can_edit(block).unwrap_or_default()
+        })
+    }
+
     /// Whether the host failed to list something the editor watches, which it asks for again as
     /// `try_again` says so: read where what failed is shown, so that it offers to try again only
     /// where that helps.
@@ -303,6 +312,15 @@ impl Editor {
         )
     }
 
+    /// Whether any of the changes asked for by those ids was made, once none is under way: the
+    /// person was told why one was refused.
+    pub fn changes_made(&self, changes: &[Uuid]) -> Asked<bool> {
+        Asked::of(
+            self.host()
+                .ask(|| host_services::changes_made(changes.to_vec())),
+        )
+    }
+
     /// Acts on the repository the editor's block is in.
     pub fn version(&self, command: be_sdk_api::VersionCommand) {
         let host = self.host();
@@ -466,12 +484,22 @@ impl Editor {
         self.host().command(block, BlockCommand::Share);
     }
 
-    /// Whether the editor offers sharing at all (`opening.offers-share`): Share, and the access
-    /// a block is viewed at. False for a local account, which has no server to share through.
+    /// Whether the account has a server to share through (`opening.offers-share`), which a local
+    /// account has not: it is shown no access a block is viewed at and nothing shared with it, and
+    /// Share offers to attach it to one that has (`Editor::attach_account`).
     /// Whether a block may be shared is its access, apart from this (projects/be3/guides/apps/host_services.md,
     /// "Offered and permitted").
     pub fn offers_share(&self) -> bool {
         self.host().offers_share.get()
+    }
+
+    /// How many people who may not view one of `blocks` may once they are moved into `place`. Fails
+    /// where that can't be told, as offline.
+    pub fn count_gaining(&self, blocks: Vec<Uuid>, place: Uuid) -> Asked<Result<u32, Failure>> {
+        Asked::of(
+            self.host()
+                .ask(|| host_services::count_gaining(blocks, place)),
+        )
     }
 
     pub fn list_access(&self, block: Uuid) -> Asked<Result<AccessListing, Failure>> {

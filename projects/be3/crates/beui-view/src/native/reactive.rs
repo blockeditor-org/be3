@@ -9,7 +9,8 @@ use beui_core::node::NodeOf;
 use beui_types::Vec2;
 
 pub(crate) use beui_core::timer::{
-    Timer, create_timer, input_time, now, pin_wall_clock, wall_clock, wall_clock_is_pinned,
+    Timer, create_timer, input_time, now, pin_wall_clock, utc_offset, wall_clock,
+    wall_clock_is_pinned,
 };
 
 pub(crate) use beui_core::current::{
@@ -43,12 +44,20 @@ pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     with_document(|document| document.requests().share(clip));
 }
 
+pub(crate) fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    with_document(|document| document.requests().open_link(link));
+}
+
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
     with_document(|document| document.requests().watch_share_sheet())
 }
 
 pub(crate) fn request_paste() {
     with_document(|document| document.requests().request_paste());
+}
+
+pub(crate) fn paste_asked() -> bool {
+    with_document(|document| document.paste_asked())
 }
 
 pub(crate) fn pixels_per_point() -> ReadSignal<f32> {
@@ -207,6 +216,20 @@ pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
         input.register_finger_tap(window, Rc::downgrade(&tap));
     });
     on_cleanup(move || drop(tap));
+}
+
+pub(crate) fn on_finger_refused(refused: impl Fn() + 'static) {
+    let refused: Rc<beui_core::document_input::FingerRefused> = Rc::new(refused);
+    let window = crate::window::use_window().map_or(beui_types::WindowId::MAIN, |window| window.id);
+    with_document(|document| {
+        let input = document.input();
+        input.register_finger_refused(window, Rc::downgrade(&refused));
+    });
+    on_cleanup(move || drop(refused));
+}
+
+pub(crate) fn fingers_tapped() -> bool {
+    with_document(|document| document.fingers_tapped())
 }
 
 pub(crate) fn after_input(after: impl FnOnce() + 'static) {

@@ -70,8 +70,8 @@ pub fn TagsView(editor: Editor) -> NodeId {
         name.set(String::new());
     };
     view! {
-        <Page>
-            <Section grouped=true title="Tags" description={description}>
+        <Page title="Tags" description={description}>
+            <Section grouped=true>
                 <ForEach
                     value={ids}
                     fallback={|| view! {
@@ -81,12 +81,14 @@ pub fn TagsView(editor: Editor) -> NodeId {
                     <TagRow editor={editor} tag={tag} />
                 </ForEach>
                 <SettingsRow label="New tag">||
-                    <TextInput
-                        value={Binding::new(name, move |text: String| name.set(text))}
-                        placeholder="Name"
-                        disabled={move || !editable.get()}
-                        @test_id={"tags.new-name"}
-                    />
+                    <ListItem grow=1.0>
+                        <TextInput
+                            value={Binding::new(name, move |text: String| name.set(text))}
+                            placeholder="Name"
+                            disabled={move || !editable.get()}
+                            @test_id={"tags.new-name"}
+                        />
+                    </ListItem>
                     <Button
                         icon_only=true
                         glyph=ICON_PLUS
@@ -140,7 +142,7 @@ fn TagRow(editor: Editor, tag: Uuid) -> NodeId {
                         spacing=Space::Md
                         wrap=true
                     >
-                        <TagDot color={color} size=TextSize::Base />
+                        <TagDot color={color} size=TextSize::Body />
                         <Frame width=NAME_WIDTH>
                             <TextInput
                                 value={Binding::new(name, rename)}

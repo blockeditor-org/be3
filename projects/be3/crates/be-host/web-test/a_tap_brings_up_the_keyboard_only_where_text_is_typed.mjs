@@ -24,11 +24,18 @@ export default async function (test) {
             /at (-?[\d.]+),(-?[\d.]+) size ([\d.]+)x([\d.]+)/,
         );
         const point = { x: Number(x) + Number(width) / 2, y: Number(y) + Number(height) / 2 };
-        const send = (type, ...touchPoints) => devtools.send("Input.dispatchTouchEvent", { type, touchPoints });
-        // Sent together, so a page slow to answer does not make a long press of it.
+        // Each when it says, 16 ms apart, however slow the machine is: neither a long press nor, as
+        // the finger rests before it is lifted, a fling.
+        let timestamp = Date.now() / 1000;
+        const send = (type, ...touchPoints) =>
+            devtools.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: (timestamp += 0.016) });
         const sent = [send("touchStart", point)];
         for (let moved = 10; moved <= by; moved += 10) {
             sent.push(send("touchMove", { x: point.x, y: point.y - moved }));
+        }
+        if (by > 0) {
+            timestamp += 0.1;
+            sent.push(send("touchMove", { x: point.x, y: point.y - by }));
         }
         await Promise.all([...sent, send("touchEnd")]);
         await drive("settle");
@@ -47,7 +54,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await drive("key", "Enter");
@@ -57,18 +64,22 @@ export default async function (test) {
 
     expect("a tap on a chevron", await tap("#file-tree.unfiled.chevron"), before, true);
     expect("another", await tap("#file-tree.unfiled.chevron"), before, true);
+    const brings = (what, heard, before) => {
+        if (heard.asked <= before.asked || heard.kept) {
+            throw new Error(`${what} brings no keyboard: ${JSON.stringify(heard)}, after ${JSON.stringify(before)}`);
+        }
+    };
     const text = await tap("#text.surface");
-    if (text.asked <= before || text.kept) {
-        throw new Error(`a tap in the text: ${JSON.stringify(text)}`);
-    }
+    brings("a tap in the text", text, { asked: before });
     // What was typed there reaches it.
     await page.keyboard.type("words");
     await drive("wait", 'words');
+    await drive("settle");
+    const typed = await page.evaluate("globalThis.keyboards");
+    if (typed !== text.asked) throw new Error(`typing asked for the keyboard ${typed - text.asked} times more`);
     // A keyboard closed meanwhile comes back with a tap in the text, and goes with one elsewhere.
     const again = await tap("#text.surface");
-    if (again.asked <= text.asked || again.kept) {
-        throw new Error(`another tap in the text: ${JSON.stringify(again)}`);
-    }
+    brings("another tap in the text", again, text);
     // iOS's Done takes the focus from the page, which a finger that scrolls the text gives back:
     // no field asked anew.
     await page.evaluate("document.activeElement.blur()");
@@ -76,8 +87,63 @@ export default async function (test) {
     const scrolled = await touch("#text.surface", 40);
     expect("a scroll of the text after Done", scrolled, again.asked, true);
     const typing = await tap("#text.surface");
-    if (typing.asked <= again.asked || typing.kept) {
-        throw new Error(`a tap in the text after Done: ${JSON.stringify(typing)}`);
+    brings("a tap in the text after Done", typing, again);
+    // A prompt, or another window, takes the page's focus and the keyboard with it: the next tap in
+    // the text brings it up, and nothing does before.
+    await page.evaluate(() => {
+        const typing = document.activeElement;
+        document.hasFocus = () => false;
+        typing.blur();
+        window.dispatchEvent(new Event("blur"));
+        delete document.hasFocus;
+        window.dispatchEvent(new Event("focus"));
+        typing.focus();
+    });
+    await drive("settle");
+    const back = await page.evaluate("globalThis.keyboards");
+    if (back !== typing.asked) throw new Error("a keyboard came up with the page's focus");
+    const up = await tap("#text.surface");
+    brings("a tap in the text after another window", up, typing);
+    const elsewhere = await tap("#file-tree.unfiled.chevron");
+    expect("a tap on a chevron after it", elsewhere, up.asked, true);
+
+    // A keyboard laid over the page, whose own height stays, leaves the page what it doesn't cover.
+    const surface = () => page.evaluate(() => document.querySelector("#host").getBoundingClientRect().height);
+    const whole = await surface();
+    const cover = (covered, narrower) =>
+        page.evaluate(({ covered, narrower }) => {
+            delete visualViewport.height;
+            delete visualViewport.width;
+            const height = visualViewport.height - covered;
+            const width = visualViewport.width - narrower;
+            if (covered) Object.defineProperty(visualViewport, "height", { configurable: true, get: () => height });
+            if (narrower) Object.defineProperty(visualViewport, "width", { configurable: true, get: () => width });
+            visualViewport.dispatchEvent(new Event("resize"));
+        }, { covered, narrower });
+    // Another width under it is a phone's that was turned.
+    for (const [covered, narrower] of [[300, 0], [250, 100], [0, 0]]) {
+        await cover(covered, narrower);
+        await drive("settle");
+        const height = await surface();
+        if (height !== whole - covered) {
+            throw new Error(`under a keyboard of ${covered} the page is ${height} high, of ${whole}`);
+        }
     }
-    expect("a tap on a chevron after it", await tap("#file-tree.unfiled.chevron"), typing.asked, true);
+
+    // A text of its own counts its taps from the first again: as many as the first text's asked
+    // anew all the same.
+    await press('TreeItem "My files" > Button "New here"');
+    await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
+    await drive("wait", 'TextInput "Name" value="Text" focused');
+    await drive("type", "Other");
+    await drive("key", "Enter");
+    await drive("wait", 'TreeItem "Other"');
+    let last = { asked: await page.evaluate("globalThis.keyboards") };
+    for (let taps = 1; taps <= 4; taps++) {
+        await page.evaluate("document.activeElement.blur()");
+        await drive("settle");
+        const other = await tap("#text.surface");
+        brings(`tap ${taps} in another text after Done`, other, last);
+        last = other;
+    }
 }

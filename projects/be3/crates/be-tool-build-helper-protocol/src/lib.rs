@@ -63,7 +63,7 @@ pub struct Manifest {
 }
 
 /// The CDN the builds are published on.
-pub const PUBLIC: &str = "http://10.0.2.2:8000";
+pub const PUBLIC: &str = "https://be3-ci.b-cdn.net";
 
 /// Where a storage zone, or the CDN in front of it, at `root` holds the manifest of the build of
 /// `commit`.

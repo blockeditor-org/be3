@@ -16,8 +16,7 @@ use be_sdk_api::{
 };
 use be_sdk_root::{
     AnchoredView, Answers, BlockSpawn, Children, Delivery, DisplayRoom, Embedded, Hosted, Kept,
-    KeyboardMove, OwnSurface, PanelPlace, Pressed, SpawnFailure, Spawning, WindowRoom,
-    display_screen,
+    KeyboardMove, OwnSurface, PanelPlace, SpawnFailure, Spawning, WindowRoom, display_screen,
 };
 use beui::icons::{ICON_CIRCLE_ALERT, ICON_REFRESH_CW};
 use beui::reactive::*;
@@ -281,7 +280,6 @@ impl Root {
                         asked.get(|| {
                             let mut screens = views(hosted, &shown);
                             screens.extend(docked.iter().cloned());
-                            children.withdraw_chrome(&hosted.app, &mut screens);
                             hosted.app.show_editor(hosted.editor, screens);
                         });
                         children.settle(
@@ -295,6 +293,7 @@ impl Root {
                         if !self.hear_dock(hosted, children, &shown) {
                             break;
                         }
+                        embedding.hear_opens();
                     }
                     grabbed = self.serve_windows(children, &mut embedding);
                 }
@@ -869,13 +868,13 @@ impl Root {
         }
     }
 
-    /// Takes back the active children the presses and Escapes of a window's input took back
-    /// (`Routed::pressed`, `Children::revoke`), whose placers hear it with the next frame.
-    pub(super) fn revoke_children(&self, pressed: &[Pressed]) {
+    /// Tells the session's children the presses of a window's input (`Routed::pressed`), which end
+    /// what still waits to move the keyboard (`Children::pressed`).
+    pub(super) fn press_children(&self, pressed: &[LayerId]) {
         if pressed.is_empty() {
             return;
         }
-        self.with_children(|children| children.revoke(pressed));
+        self.with_children(|children| children.pressed());
         self.redraw.ask();
     }
 
@@ -1151,11 +1150,19 @@ pub(super) fn SessionNotice(
                 view! {
                     <Frame @test_id="session.crashed" padding=Space::Xl>
                         <List spacing=Space::Md align=Align::Center>
-                            <Text size=TextSize::Xl color=TextColor::Danger align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Title
+                                color=TextColor::Danger
+                                align=TextAlign::Center
+                            >
                                 <Icon glyph=ICON_CIRCLE_ALERT />
                             </Text>
                             <Text style=TextStyle::HEADING align=TextAlign::Center>{title}</Text>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Detail
+                                color=TextColor::Muted
+                                align=TextAlign::Center
+                            >
                                 {detail}
                             </Text>
                             <Show value={reloadable}>|| {

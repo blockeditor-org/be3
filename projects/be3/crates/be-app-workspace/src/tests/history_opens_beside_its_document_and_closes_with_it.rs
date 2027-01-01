@@ -20,6 +20,7 @@ fn history_opens_beside_its_document_and_closes_with_it() {
     reopened.settle();
     assert!(!reopened.says(TITLE), "a restart does not show it");
     assert_eq!(reopened.open_tabs(), 1);
+    assert!(reopened.shown().contains(&first), "its document shows");
 
     show(&mut fixture, second, None);
     assert!(!fixture.says(TITLE), "it stays with its own document");

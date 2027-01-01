@@ -1,7 +1,7 @@
-//! A finger that selected a word with a double tap and drags on, which selects by words.
+//! A finger that selected a word and drags on, which selects by words.
 
 use beui_view::reactive::*;
-use beui_view::types::{Area, FingerClaim, Pos2};
+use beui_view::types::{FingerClaim, Pos2};
 
 /// How many clicks select a word.
 pub(crate) const WORD_CLICKS: u32 = 2;
@@ -50,11 +50,11 @@ impl DragOn {
         }
     }
 
-    /// What a selectable text takes of a finger: a hold on a handle, and all of one that selected
-    /// a word, which scrolls nothing until it lifts.
-    pub(crate) fn claim(self) -> FingerClaim {
+    /// What a text takes of a finger: `away`, or all of one that selected a word, which scrolls
+    /// nothing until it lifts.
+    pub(crate) fn claim(self, away: FingerClaim) -> FingerClaim {
         match self.0.get() {
-            Finger::Away => FingerClaim::after_hold().within(Area::CaretHandles),
+            Finger::Away => away,
             Finger::Landed(_) | Finger::Dragging => FingerClaim::all().held(),
         }
     }

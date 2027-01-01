@@ -36,6 +36,7 @@ pub struct Around {
 /// Hosts what its children declare over the displays.
 #[component]
 pub fn Desk(
+    layout: DockHostLayout,
     around: Signal<Around>,
     /// What happened at what `on_watch` last asked for, where the host says.
     input: Signal<Option<ScreenInputState>>,
@@ -48,7 +49,6 @@ pub fn Desk(
     on_hold: Callback<bool>,
     #[prop(children)] dock: Build<NodeId>,
 ) -> NodeId {
-    let layout = DockHostLayout::new();
     let displays = create_memo(move || around.with(|around| around.displays.clone()));
     create_effect(move || {
         let displays = displays.get();

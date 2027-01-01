@@ -16,7 +16,7 @@ fn a_text_of_spans_takes_its_alignment_and_line_height() {
             <Frame width=WIDTH>
                 <Text @node_ref=&text align=TextAlign::Center line_height=LINE>
                     "centered "
-                    <Span font={FontId::proportional(14.0).bold(true)}>"words"</Span>
+                    <Span font={FontId::proportional(14.0).weight(Weight::Bold)}>"words"</Span>
                 </Text>
             </Frame>
         }

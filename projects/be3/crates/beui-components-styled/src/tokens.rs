@@ -44,7 +44,7 @@ impl Space {
             Space::Lg => 12.0,
             Space::Xl => 16.0,
             Space::Xl2 => 20.0,
-            Space::Xl3 => 24.0,
+            Space::Xl3 => 32.0,
             Space::Custom(px) => px,
         }
     }
@@ -232,42 +232,45 @@ impl Size {
     }
 }
 
-/// How large a `CollectionGrid`'s tiles are, and the picture on each.
+/// How large a `CollectionGrid`'s cards are, and the picture on each.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum TileSize {
-    /// An icon over a name.
+    /// A small picture over a name.
     Small,
-    /// A preview, over a name and a line beneath it.
+    /// A picture, over a name and a line beneath it.
     Large,
 }
 
 impl TileSize {
+    /// How wide a card is before one more fits beside it.
     pub const fn width(self) -> Size {
         match self {
-            TileSize::Small => Size::Custom(76.0),
-            TileSize::Large => Size::Custom(124.0),
+            TileSize::Small => Size::Custom(112.0),
+            TileSize::Large => Size::Custom(184.0),
         }
     }
 
-    pub const fn height(self) -> Size {
+    /// How narrow it may be for two to lie beside each other.
+    pub const fn least_width(self) -> Size {
         match self {
-            TileSize::Small => Size::Custom(68.0),
-            TileSize::Large => Size::Custom(128.0),
+            TileSize::Small => Size::Custom(96.0),
+            TileSize::Large => Size::Custom(140.0),
         }
     }
 
+    /// How high the picture is.
     pub const fn picture(self) -> Size {
         match self {
-            TileSize::Small => Size::Lg,
-            TileSize::Large => Size::Custom(76.0),
+            TileSize::Small => Size::Xl3,
+            TileSize::Large => Size::Custom(112.0),
         }
     }
 
     /// The size of an icon that is the picture.
     pub const fn icon(self) -> TextSize {
         match self {
-            TileSize::Small => TextSize::Xl2,
-            TileSize::Large => TextSize::Xl4,
+            TileSize::Small => TextSize::Page,
+            TileSize::Large => TextSize::Hero,
         }
     }
 }

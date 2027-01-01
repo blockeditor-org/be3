@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 use be_lib_window_system::platform::PlatformHandle;
@@ -45,9 +44,9 @@ fn input_that_ends_something_waits_for_the_surface_to_come_back() {
             Setup::new(Waker::new(|| {})),
         )
         .expect("the renderer loads");
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     runner.push(touch(TouchPhase::Start));
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     heard.borrow_mut().clear();
 
     runner.windows()[0].reports.resized(0, 0);
@@ -56,7 +55,7 @@ fn input_that_ends_something_waits_for_the_surface_to_come_back() {
     runner.push(Input::Focus(false));
     runner.push(Input::Ime(ImeEvent::FinishComposing));
     runner.push(Input::Back(beui::BackGesture::Invoked));
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     assert!(
         heard.borrow().is_empty(),
         "nothing is heard while there is no surface"
@@ -67,7 +66,7 @@ fn input_that_ends_something_waits_for_the_surface_to_come_back() {
     );
 
     runner.windows()[0].reports.resized(200, 100);
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     let heard = heard.take();
     assert!(
         heard.iter().any(|event| matches!(

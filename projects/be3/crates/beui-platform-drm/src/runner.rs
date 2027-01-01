@@ -12,12 +12,14 @@ use be_lib_ui_types::{
     Input, Keystroke, Pen, PenPhase, PointerButton, PreferenceLayer, ScrollDelta, TouchId,
     TouchPhase, WindowId,
 };
-use be_lib_window_system::app::{App, SafeArea, Setup, Waker};
+use be_lib_window_services::stopping::Stopping;
+use be_lib_window_system::app::{App, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
 use be_lib_window_system::display::{Display, Displays};
 use be_lib_window_system::epaper::Epaper;
 use be_lib_window_system::event::Event;
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{Lost, PlatformHandle, Surface};
 use be_lib_window_system::window::WindowState;
 use smithay::backend::drm::{DrmDevice, DrmDeviceFd, DrmEvent, DrmEventMetadata, DrmEventTime};
@@ -129,6 +131,8 @@ pub struct Session {
     /// Fingers are on a trackpad, scrolling: libinput has sent a finger
     /// scroll and not yet the zero that ends it.
     fingers_scrolling: bool,
+    /// How far apart the fingers pinching on a trackpad are, against when they began.
+    pinch: f32,
 }
 
 struct Pointed {
@@ -169,6 +173,10 @@ impl PlatformHandle for Seat {
         }
     }
 
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        be_lib_window_services::links::open(url)
+    }
+
     fn has_system_cursors(&self) -> bool {
         false
     }
@@ -195,8 +203,10 @@ impl PlatformHandle for Seat {
         Some(outputs.showing(window)?.screen.picture())
     }
 
-    fn show_window(&mut self, window: &WindowState, _shown: &WindowState) {
-        self.locked = window.requests.pointer_locked;
+    fn show_window(&mut self, window: WindowId, state: &WindowState, _shown: &WindowState) {
+        if window.is_main() {
+            self.locked = state.requests.pointer_locked;
+        }
     }
 
     fn provide(&self, setup: &mut Setup) {
@@ -235,6 +245,14 @@ pub fn run(app: Box<dyn App>, opens: &dyn crate::OpensDevice) -> Result<(), Box<
             .report(format!("The display device failed: {error}")),
     })?;
     let udev = UdevBackend::new(&name)?;
+    let (stop, stopped) = make_ping()?;
+    let stopping = Stopping::listen(Waker::new(move || stop.ping()));
+    handle.insert_source(stopped, move |_, _, session| {
+        if let Some(left) = stopping.take() {
+            session.app.stopped(left);
+            session.pacer.ask();
+        }
+    })?;
     handle.insert_source(udev, move |event, _, session| {
         if let UdevEvent::Changed { device_id } = event
             && device_id == node
@@ -388,6 +406,7 @@ impl Session {
             lost,
             ending: false,
             fingers_scrolling: false,
+            pinch: 1.0,
         };
         session.scan();
         {
@@ -627,7 +646,10 @@ impl Session {
         for output in &mut self.outputs.borrow_mut().outputs {
             output.framed();
         }
-        let Some(frame) = self.app.frame(&mut self.seat, SafeArea::default()) else {
+        self.app.windows()[0]
+            .reports
+            .utc_offset(be_lib_window_services::time_zone::utc_offset());
+        let Some(frame) = self.app.frame(&mut self.seat) else {
             self.pacer.ran(now, false, None);
             if self.app.exited() {
                 self.signal.stop();
@@ -724,6 +746,16 @@ impl Session {
                 sequence: metadata.map_or(0, |metadata| u64::from(metadata.sequence)),
                 hardware_clock,
             };
+            let main = self
+                .outputs
+                .borrow()
+                .showing(WindowId::MAIN)
+                .map(Output::crtc);
+            if main == Some(crtc)
+                && let Some(at) = Instant::now().checked_sub(self.now().saturating_sub(time))
+            {
+                self.app.windows()[0].reports.shown(at);
+            }
             if self.outputs.borrow().flips.shown(flip) {
                 self.pacer.ask();
             }
@@ -1244,19 +1276,25 @@ impl Session {
                 )));
             }
             InputEvent::GesturePinchBegin { event } => {
+                self.pinch = 1.0;
                 self.at_pointer(Input::Touchpad(TouchpadGesture::PinchBegan(
                     event.fingers(),
                 )));
             }
             InputEvent::GesturePinchUpdate { event } => {
+                let scale = event.scale() as f32;
                 self.at_pointer(Input::Touchpad(TouchpadGesture::Pinched {
                     delta: vec2(
                         GesturePinchUpdateEvent::delta_x(&event) as f32,
                         GesturePinchUpdateEvent::delta_y(&event) as f32,
                     ),
-                    scale: event.scale() as f32,
+                    scale,
                     rotation: event.rotation() as f32,
                 }));
+                let zoomed = pointing::zoomed(std::mem::replace(&mut self.pinch, scale), scale);
+                if let Some(factor) = zoomed {
+                    self.at_pointer(Input::Zoom(factor));
+                }
             }
             InputEvent::GesturePinchEnd { event } => {
                 self.at_pointer(Input::Touchpad(TouchpadGesture::PinchEnded(

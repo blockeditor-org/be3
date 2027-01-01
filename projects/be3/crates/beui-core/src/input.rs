@@ -62,8 +62,6 @@ pub struct InputState {
     /// The window the event being read is over, where it is told in another's points.
     over: Option<(WindowId, Pos2)>,
     scroll_samples: VecDeque<(Instant, Vec2)>,
-    /// The window whose fingers the host says tapped together this frame, if any did, and how many.
-    pub(crate) finger_tap: Option<(WindowId, usize)>,
 }
 
 impl Default for InputState {
@@ -83,7 +81,6 @@ impl Default for InputState {
             pen_at: None,
             over: None,
             scroll_samples: VecDeque::new(),
-            finger_tap: None,
         }
     }
 }
@@ -248,7 +245,6 @@ impl InputState {
             self.pointer.lift_finger();
         }
         self.pointer_events.clear();
-        self.finger_tap = None;
         self.touched = self.touches.iter().map(|finger| finger.pos).collect();
         self.touched
             .extend(events.iter().filter_map(|event| match event {
@@ -339,9 +335,6 @@ impl InputState {
                 } => {
                     self.force = *force;
                     self.touch(*id, *phase, *pos, now);
-                }
-                Event::FingerTap(fingers) => {
-                    self.finger_tap = Some((self.window, *fingers as usize));
                 }
                 Event::Pen { phase, pos, pen } => {
                     self.pen = Some(*pen);

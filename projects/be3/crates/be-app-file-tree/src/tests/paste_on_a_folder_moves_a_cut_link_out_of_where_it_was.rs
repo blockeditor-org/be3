@@ -13,7 +13,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
     my_files(&mut fixture, vec![listed, link.clone()]);
     fixture.settle();
 
-    fixture.choose(link.id, "Cut");
+    fixture.choose_more(link.id, "Cut");
     fixture.test.take_requests();
     fixture.asked();
     paste_into_folder(&mut fixture, folder, link.id, Some(MY_FILES), false);
@@ -39,7 +39,7 @@ fn paste_on_a_folder_moves_a_cut_link_out_of_where_it_was() {
         "a link cut from the folder it is pasted on stays where it is"
     );
 
-    fixture.choose(link.id, "Cut");
+    fixture.choose_more(link.id, "Cut");
     fixture.test.take_requests();
     fixture.asked();
     paste_into_folder(&mut fixture, folder, link.id, None, false);

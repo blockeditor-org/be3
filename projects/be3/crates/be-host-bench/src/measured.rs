@@ -61,7 +61,9 @@ impl Host {
     pub fn begins(&mut self) -> Result<Duration, String> {
         self.within(LONG, &["settle"])?;
         self.run(&["frames"])?;
-        Ok(self.power()?.cpu)
+        let power = self.power()?;
+        self.threads = power.threads;
+        Ok(power.cpu)
     }
 
     /// Reports the gesture `name`, begun at `started` with `spent` of CPU time behind it, and which
@@ -80,7 +82,8 @@ impl Host {
         self.within(LONG, &["settle"])?;
         be_tool_bench::time(&format!("{name}.settled"), started.elapsed());
         std::thread::sleep(FOLLOWS);
-        let cpu = self.power()?.cpu - spent;
+        let power = self.power()?;
+        let cpu = power.cpu - spent;
         let frames = self.run(&["frames"])?;
         if let Some((count, after)) = answered(&frames) {
             be_tool_bench::count(&format!("{name}.answered-after-frames"), count);
@@ -94,6 +97,19 @@ impl Host {
         );
         be_tool_bench::time(&format!("{name}.cpu"), cpu);
         steps(&name, &frames);
+        if asks_for_steps() {
+            let before = &self.threads;
+            let worked: BTreeMap<&String, Duration> = power
+                .threads
+                .iter()
+                .map(|(thread, spent)| {
+                    let before = before.get(thread).copied().unwrap_or_default();
+                    (thread, spent.saturating_sub(before))
+                })
+                .filter(|(_, spent)| *spent > Duration::from_millis(1))
+                .collect();
+            eprintln!("{name}, by thread: {worked:?}");
+        }
         Ok(())
     }
 
@@ -131,9 +147,13 @@ impl Host {
 
 /// Prints who took a step for `name`, and how many, when asked (`HOST_BENCH_STEPS`).
 pub fn steps(name: &str, frames: &str) {
-    if std::env::var_os("HOST_BENCH_STEPS").is_some() {
+    if asks_for_steps() {
         eprintln!("{name}:\n{frames}");
     }
+}
+
+fn asks_for_steps() -> bool {
+    std::env::var_os("HOST_BENCH_STEPS").is_some()
 }
 
 pub fn metric(name: &str) -> String {

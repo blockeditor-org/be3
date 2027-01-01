@@ -1,14 +1,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use be_lib_geometry::{Rect, Rotation, Vec2};
+use be_lib_geometry::{Rect, Vec2};
 use be_lib_parts::WrittenContent;
+use be_sdk_api::shell_types::DragEnd;
 use be_sdk_api::shell_types::{
     ActionOf, ActionRun, CopiedItems, DragOver, DragStart, ShellMessage,
 };
 use be_sdk_api::{
-    ChildContent, ChildId, ChildPlacement, ClipItem, EditorCapabilities, EditorInstanceId, View,
-    ViewId, ViewState,
+    ChildContent, ChildId, ChildPlacement, ClipItem, EditorInstanceId, View, ViewId, ViewState,
 };
 use uuid::Uuid;
 
@@ -22,9 +22,8 @@ pub enum DragHeard {
     /// Something is dragged over one of its views, or dropped there, which it answers with
     /// `answer_drop` in that frame, if it takes it; none once it left.
     Over(Option<DragOver>),
-    /// What it dragged out of itself (`Toolkit::drag`) is carried no more: another editor
-    /// took it, or it was put down.
-    Ended { taken: bool },
+    /// What it dragged out of itself (`Toolkit::drag`) is carried no more.
+    Ended(DragEnd),
 }
 
 /// A copy an editor started (`Toolkit::copying`).
@@ -111,12 +110,6 @@ impl Toolkit {
         self.0.host().replace_written(block, block_type, content);
     }
 
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`), such as
-    /// whether the host gives it a camera (`pan_and_zoom`).
-    pub fn capabilities(&self) -> EditorCapabilities {
-        self.0.host().capabilities()
-    }
-
     pub fn in_view<R>(&self, view: View, within: impl FnOnce() -> R) -> R {
         let host = self.0.host();
         let held = host.showing.replace(Some(view));
@@ -139,8 +132,7 @@ impl Toolkit {
     pub fn place_child(&self, mut placed: ChildPlacement) {
         let host = self.0.host();
         let view = host.shown_view().unwrap_or(ViewId::MAIN);
-        let rotation = Rotation::new(placed.rect.center(), placed.rotation);
-        placed.clip = placed.clip.intersect(rotation.bounds(placed.rect));
+        placed.clip = placed.clip.intersect(placed.rect);
         placed.corner_radii = placed.corner_radii.map(|radius| radius.max(0.0));
         placed.opacity = placed.opacity.clamp(0.0, 1.0);
         for size in [&mut placed.intrinsic, &mut placed.fit]
@@ -207,10 +199,6 @@ impl Toolkit {
     /// While no callback is set, the host dismisses it itself.
     pub fn on_dismiss(&self, run: impl Fn(()) + 'static) -> Subscription {
         self.0.host().happened.dismissals.on(run)
-    }
-
-    pub fn leave_frame(&self) {
-        self.0.host().tell(ShellMessage::LeaveFrame);
     }
 
     /// Asks the host to show the details of what the editor shows.

@@ -207,6 +207,7 @@ fn unpacked_archive(archive: &Path) -> Result<PathBuf, String> {
         |stem| stem.to_string_lossy().into_owned(),
     );
     let dir = root.join(format!("{stem}-{key}"));
+    remove_unused(&root, &dir);
     let stamped = root.join(format!("{stem}-{key}.stamp"));
     if dir.is_dir() && fs::read_to_string(&stamped).is_ok_and(|held| held == stamp) {
         return Ok(dir);
@@ -223,6 +224,37 @@ fn unpacked_archive(archive: &Path) -> Result<PathBuf, String> {
     fs::rename(&fresh, &dir).map_err(|error| failed("move", &fresh, error))?;
     fs::write(&stamped, stamp).map_err(|error| failed("write", &stamped, error))?;
     Ok(dir)
+}
+
+/// Removes every directory in `root` but `keep` that no process runs a program from or is still
+/// unpacking (its name then ends in that process's id). An archive's path, and so its directory,
+/// changes with what is in it, so each build would leave one. Without `/proc` it removes none.
+fn remove_unused(root: &Path, keep: &Path) {
+    let (Ok(unpacked), Ok(processes)) = (fs::read_dir(root), fs::read_dir("/proc")) else {
+        return;
+    };
+    let running: Vec<PathBuf> = processes
+        .flatten()
+        .filter_map(|process| fs::read_link(process.path().join("exe")).ok())
+        .collect();
+    for dir in unpacked.flatten().map(|entry| entry.path()) {
+        let unpacking = dir
+            .extension()
+            .is_some_and(|process| Path::new("/proc").join(process).exists());
+        if dir == keep
+            || !dir.is_dir()
+            || unpacking
+            || dir
+                .canonicalize()
+                .is_ok_and(|dir| running.iter().any(|program| program.starts_with(&dir)))
+        {
+            continue;
+        }
+        let mut stamp = dir.clone().into_os_string();
+        stamp.push(".stamp");
+        let _ = fs::remove_file(stamp);
+        let _ = fs::remove_dir_all(&dir);
+    }
 }
 
 pub fn run(

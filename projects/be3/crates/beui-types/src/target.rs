@@ -48,7 +48,53 @@ enum Found<'a, L> {
     Area(Rect),
 }
 
+/// What `target` names and the lines it is among: those within `OUTER` where it starts with
+/// `OUTER > `, which tells two apart that read the same. `OUTER` is a test id, or text that ends in a
+/// quoted name.
+pub(crate) fn within<'a, 't, L: TreeLine>(
+    target: &'t str,
+    lines: &'a [L],
+) -> Result<(&'t str, &'a [L]), String> {
+    let Some((outer, inner)) = target
+        .split_once(" > ")
+        .filter(|(outer, _)| outer.starts_with('#') || outer.ends_with('"'))
+    else {
+        return Ok((target, lines));
+    };
+    let outer = match outer.strip_prefix('#') {
+        Some(id) => with_test_id(id, lines)?,
+        None => index_with(outer, lines)?,
+    };
+    Ok((inner, &lines[outer + 1..end_of(outer, lines)]))
+}
+
+/// Where the lines within the one at `index` end.
+fn end_of<L: TreeLine>(index: usize, lines: &[L]) -> usize {
+    let depth = lines[index].depth();
+    lines[index + 1..]
+        .iter()
+        .position(|line| line.depth() <= depth)
+        .map_or(lines.len(), |offset| index + 1 + offset)
+}
+
+fn with_test_id<L: TreeLine>(id: &str, lines: &[L]) -> Result<usize, String> {
+    let named: Vec<usize> = (0..lines.len())
+        .filter(|index| lines[*index].test_ids().iter().any(|named| named == id))
+        .collect();
+    match named.as_slice() {
+        [] => Err(format!(
+            "no node on screen has the test id {id}; `ids` lists them"
+        )),
+        [index] => Ok(*index),
+        _ => Err(format!(
+            "the test id {id} names {} nodes on screen",
+            named.len()
+        )),
+    }
+}
+
 fn found<'a, L: TreeLine>(target: &str, lines: &'a [L]) -> Result<Found<'a, L>, String> {
+    let (target, lines) = within(target, lines)?;
     if let Some(id) = target.strip_prefix('#') {
         if let Some((id, offset)) = id.rsplit_once('+')
             && let Some([x, y]) = numbers(offset).as_deref()
@@ -58,20 +104,7 @@ fn found<'a, L: TreeLine>(target: &str, lines: &'a [L]) -> Result<Found<'a, L>, 
                 _ => unreachable!("a test id finds a line"),
             };
         }
-        let named: Vec<&L> = lines
-            .iter()
-            .filter(|line| line.test_ids().iter().any(|named| named == id))
-            .collect();
-        return match named.as_slice() {
-            [] => Err(format!(
-                "no node on screen has the test id {id}; `ids` lists them"
-            )),
-            [line] => Ok(Found::Line(line)),
-            _ => Err(format!(
-                "the test id {id} names {} nodes on screen",
-                named.len()
-            )),
-        };
+        return with_test_id(id, lines).map(|index| Found::Line(&lines[index]));
     }
     if let Some(rect) = coordinates(target) {
         return Ok(Found::Area(rect));
@@ -179,11 +212,15 @@ fn quoted_end(said: &str) -> Option<usize> {
 }
 
 pub fn line_with<'a, L: TreeLine>(target: &str, lines: &'a [L]) -> Result<&'a L, String> {
+    index_with(target, lines).map(|index| &lines[index])
+}
+
+fn index_with<L: TreeLine>(target: &str, lines: &[L]) -> Result<usize, String> {
     let found: Vec<usize> = (0..lines.len())
         .filter(|index| line_holds(lines[*index].text(), target))
         .collect();
     match pick(lines, &found) {
-        Some(index) => Ok(&lines[index]),
+        Some(index) => Ok(index),
         None if found.is_empty() => Err(format!(
             "no line of the tree contains {target:?}; `tree` prints it"
         )),
@@ -211,11 +248,7 @@ fn pick<L: TreeLine>(lines: &[L], found: &[usize]) -> Option<usize> {
     }
     let within = |candidates: &[usize]| {
         let first = *candidates.first()?;
-        let depth = lines[first].depth();
-        let end = lines[first + 1..]
-            .iter()
-            .position(|line| line.depth() <= depth)
-            .map_or(lines.len(), |offset| first + 1 + offset);
+        let end = end_of(first, lines);
         candidates.iter().all(|index| *index < end).then_some(first)
     };
     within(found).or_else(|| {

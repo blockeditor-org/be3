@@ -1,0 +1,125 @@
+(Bool, Integer, Mut, context, exit, if, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, acesHigh, deal, flag, gather, min, number, option, pile, player, seats, shuffle, standardDeck, times) := #import("../cards")
+
+fiveCardDraw := CardGame(
+  title: "Five-Card Draw"
+  goal: "Win chips with the best poker hand, or by betting so that the others fold."
+  play: play
+)
+
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  chips: Mut(Integer) = number("chips", 50)
+  bet: Mut(Integer) = number("bet", 0)
+  folded: Mut(Bool) = flag("folded", .false)
+  doneBetting: Mut(Bool) = flag("done betting", .false)
+)
+
+Table := struct(
+  stock: Pile = pile("stock", .faceDown)
+  discardPile: Pile = pile("discard pile", .faceDown)
+  pot: Mut(Integer) = number("pot", 0)
+  currentBet: Mut(Integer) = number("current bet", 0)
+  starter: Mut(Seat(Player)) = player("starter")
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 2, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
+    table.*.stock.fill(standardDeck)
+    table.*.starter = players.*.random()
+    exit((finish "finish playing": _) {
+      times(10) {
+        playRound()
+        table.*.starter = players.*.after(table.*.starter.*)
+        if(players.*.where((p) p.state.chips.* > 0).count() == 1) {
+          finish()
+        }
+      }
+    })
+    players.*.withMost((p) p.state.chips.*).win()
+  } }
+}
+
+playRound "play a round" := () {
+  stock := table.*.stock
+  gather(stock)
+  shuffle(stock)
+  table.*.pot = 0
+  players.*.each((you) {
+    you.state.folded = you.state.chips.* == 0
+    if(!you.state.folded.*) {
+      you.state.chips -= 1
+      table.*.pot += 1
+    }
+  })
+  deal(stock, stillIn().piles((p) p.state.hand), 5)
+  betOnHands()
+  if(stillIn().count() >= 2) {
+    stillIn().from(table.*.starter.*).each((you) { swapCards(you) })
+    betOnHands()
+  }
+  payOut()
+}
+
+stillIn "the players still in" := () Seats(Player) :: players.*.where((p) !p.state.folded.*)
+
+swapCards "swap cards" := (you: Seat(Player)) {
+  thrownCards "the cards you throw away" := you.pickSome(you.state.hand, 0, 3, "choose up to 3 cards to throw away")
+  thrownCards.moveTo(table.*.discardPile)
+  table.*.stock.take(thrownCards.count()).moveTo(you.state.hand)
+}
+
+betOnHands "bet on your hands" := () {
+  table.*.currentBet = 0
+  players.*.each((you) {
+    you.state.bet = 0
+    you.state.doneBetting = .false
+  })
+  exit((stop "stop betting": _) {
+    players.*.from(table.*.starter.*).around((you) {
+      if(stillIn().count() == 1 || stillIn().every((p) p.state.doneBetting.*)) {
+        stop()
+      }
+      if(!you.state.folded.* && !you.state.doneBetting.*) {
+        takeTurn(you)
+      }
+    })
+  })
+}
+
+takeTurn "bet, call or fold" := (you: Seat(Player)) {
+  toCall "the cost to call" := table.*.currentBet.* - you.state.bet.*
+  you.choose((
+    option("check", when: toCall == 0) { you.state.doneBetting = .true }
+    option("call", when: toCall > 0) { putInBet(you) }
+    option("raise 5", when: table.*.currentBet.* <= 10 && you.state.chips.* > toCall + 5) {
+      table.*.currentBet += 5
+      players.*.each((p "the player": _) { p.state.doneBetting = .false })
+      putInBet(you)
+    }
+    option("fold", when: toCall > 0) { you.state.folded = .true }
+  ))
+}
+
+putInBet "put in your bet" := (you: Seat(Player)) {
+  cost "the cost" := min(you.state.chips.*, table.*.currentBet.* - you.state.bet.*)
+  you.state.chips -= cost
+  table.*.pot += cost
+  you.state.bet += cost
+  you.state.doneBetting = .true
+}
+
+payOut "pay out the pot" := () {
+  if(stillIn().count() >= 2) {
+    stillIn().piles((p) p.state.hand).cards().reveal()
+  }
+  winners "the winners" := stillIn().withMost((p) p.state.hand.pokerValue(acesHigh))
+  share "each winner's share" := table.*.pot.* / winners.count()
+  winners.each((you) {
+    you.state.chips += share
+  })
+}

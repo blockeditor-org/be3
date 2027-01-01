@@ -33,31 +33,35 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
     );
     let root = run(&tracker, "Tracker ls").await.unwrap();
     let line = root.lines().find(|line| line.contains("Issues")).unwrap();
-    assert!(line.contains("database view"), "{line}");
-    let view = line.split_whitespace().next().unwrap().to_owned();
-    assert!(view.len() >= 4);
+    assert!(line.contains("database"), "{line}");
+    let table = line.split_whitespace().next().unwrap().to_owned();
+    assert!(table.len() >= 4);
 
-    let inside = run(&tracker, &format!("{view} ls")).await.unwrap();
-    assert!(inside.contains("database"), "{inside}");
-    assert!(inside.contains("rows BE-"), "{inside}");
+    assert!(line.contains("rows BE-"), "{line}");
 
-    let row = run(&tracker, &format!("{view} new Fix_the_login"))
+    let row = run(&tracker, &format!("{table} new Fix_the_login"))
         .await
         .unwrap();
     let id = row.split_whitespace().next().unwrap().to_owned();
     assert!(id.starts_with("BE-"), "{row}");
     assert_eq!(
-        run(&tracker, &format!("{view} rows")).await.unwrap(),
+        run(&tracker, &format!("{table} rows")).await.unwrap(),
         format!("{id}\tFix the login")
     );
     run(
         &tracker,
-        &format!("{view} row {id} page write Steps_to_reproduce."),
+        &format!("{table} row {id} page write Steps_to_reproduce."),
     )
     .await
     .unwrap();
-    let pages = run(&tracker, "Issues ls").await.unwrap();
-    assert!(pages.contains("1 row pages"), "{pages}");
+    let root = run(&tracker, "Tracker ls").await.unwrap();
+    let line = root.lines().find(|line| line.contains("Issues")).unwrap();
+    assert!(
+        !line.contains("inside"),
+        "only what people put blocks in is counted: {line}"
+    );
+    let top = run(&tracker, "ls").await.unwrap();
+    assert!(top.contains("inside)"), "{top}");
     let info = run(&tracker, &format!("{id} page info")).await.unwrap();
     assert!(
         info.contains("kind text"),
@@ -70,6 +74,13 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
     let database = tracker.find_database("Issues").await.unwrap();
     let shown = tracker.show(database, &id).await.unwrap();
     let page = tracker.entry(shown.page.unwrap()).await.unwrap().short;
+    let pages = run(&tracker, "Issues ls").await.unwrap();
+    assert!(
+        pages.starts_with(&page) && pages.contains("text"),
+        "a row's page is a child as any other: {pages}"
+    );
+    let pages = run(&tracker, "Issues ls --json").await.unwrap();
+    assert!(pages.contains(&page), "{pages}");
     assert_eq!(
         run(&tracker, &format!("{page} cat")).await.unwrap(),
         "Steps to reproduce."
@@ -100,10 +111,6 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
             .expect_err("a row's page takes only the text verbs");
         assert!(refused.contains("a row's page takes cat"), "{refused}");
     }
-    let refused = run(&tracker, &format!("{page} delete"))
-        .await
-        .expect_err("a row's page goes with its row");
-    assert!(refused.contains("goes with its row"), "{refused}");
     let refused = run(&tracker, &format!("{id} set --new"))
         .await
         .expect_err("--new is option's alone");
@@ -115,7 +122,7 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
             .ends_with("Seen twice."),
         "the refused page stays where it was"
     );
-    let bare = run(&tracker, &format!("{view} new Bare_row"))
+    let bare = run(&tracker, &format!("{table} new Bare_row"))
         .await
         .unwrap();
     let bare = bare.split_whitespace().next().unwrap().to_owned();

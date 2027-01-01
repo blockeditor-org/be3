@@ -8,7 +8,10 @@ fn markdown_block_styles() {
 
     assert_eq!(highlight.style_at(0).color, SynHlColorScope::MarkdownSymbol);
     assert_eq!(highlight.style_at(2).size, SynHlTextSize::Heading(1));
-    assert!(highlight.style_at(2).bold);
+    assert!(
+        !highlight.style_at(2).bold,
+        "a heading is known by its size"
+    );
     assert_eq!(
         highlight.style_at(10).color,
         SynHlColorScope::MarkdownSymbol

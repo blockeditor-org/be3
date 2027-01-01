@@ -59,7 +59,7 @@ mod the_toast_keeps_every_change_in_the_block_it_makes_for_this_device;
 mod the_toast_keeps_every_change_on_this_device_only;
 mod the_toast_undoes_every_change;
 
-const SESSION_HEIGHT: f32 = 1300.0;
+const SESSION_HEIGHT: f32 = 1360.0;
 const MONITOR: &str = "DEL|DELL AW2524H|7XQ2B34";
 const THEME: &str = "display.theme";
 const GLASS: &str = "display.glass";
@@ -250,8 +250,11 @@ impl Harness {
     fn choose(&mut self, select: &str, index: usize) {
         self.editor.click(select);
         self.run();
-        self.editor.key(Key::Home, Modifiers::NONE);
-        self.run();
+        // From the last of the longest.
+        for _ in 0..2 {
+            self.editor.key(Key::PageUp, Modifiers::NONE);
+            self.run();
+        }
         for _ in 0..index {
             self.editor.key(Key::ArrowDown, Modifiers::NONE);
             self.run();

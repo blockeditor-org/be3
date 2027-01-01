@@ -13,17 +13,27 @@ fn every_row_opens_its_page_even_one_with_nothing_inside() {
     let folder = folder_of(&mut fixture, 4, "Archive", Vec::new());
     my_files(&mut fixture, vec![board.clone(), folder.clone()]);
     fixture.settle();
-    let places = [
-        ("Zoom in", PagePlace::Over),
+    let document = [
+        ("Show contents", PagePlace::Over),
+        ("Show contents in new tab", PagePlace::Tab),
+    ];
+    let container = [
+        ("Open", PagePlace::Over),
         ("Open in new tab", PagePlace::Tab),
     ];
-    let blocks = [board.id, folder.id, MY_FILES];
+    let blocks = [
+        (board.id, document),
+        (folder.id, container),
+        (MY_FILES, container),
+    ];
     for (block, (label, place)) in blocks
         .into_iter()
-        .flat_map(|block| places.map(|place| (block, place)))
+        .flat_map(|(block, places)| places.map(|place| (block, place)))
     {
-        fixture.open_menu(block);
-        fixture.click_item(label);
+        match place {
+            PagePlace::Tab => fixture.choose(block, label),
+            _ => fixture.choose_more(block, label),
+        }
         let opens = fixture.test.take_opens();
         let opens: Vec<_> = opens
             .iter()
@@ -38,8 +48,8 @@ fn every_row_opens_its_page_even_one_with_nothing_inside() {
         "the page of a block that holds nothing says so"
     );
     assert!(
-        !fixture.test.menu_entry("file-tree.new").enabled,
-        "New does nothing in a block that cannot hold others"
+        !fixture.test.shown("file-tree.new"),
+        "nothing is added to a block that cannot hold others"
     );
     fixture
         .test

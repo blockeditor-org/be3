@@ -9,10 +9,8 @@ use super::*;
 fn a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_signed_in_to_again() {
     let (mut stack, account) = signed_in("https://one.test");
     stack.submit_account(crate::AccountForm {
-        remote: true,
-        remote_url: "https://two.test".to_owned(),
+        url: "https://two.test".to_owned(),
         authorization: String::new(),
-        display_name: String::new(),
     });
     stack.begin_reauth(false);
 

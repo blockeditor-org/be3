@@ -1,76 +1,220 @@
+use std::ops::Range;
+
+use be_lib_stable_hash::{HashMap, HashSet};
 use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::Interactive;
+use be_sdk_beui::beui::drag::Carry;
 use be_sdk_beui::beui::icons::{ICON_EYE, ICON_EYE_OFF};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{CursorIcon, NodeId};
+use be_sdk_beui::beui::{KeyAt, KeyPhase, NodeId};
 use be_type_infinite_canvas::{CanvasEntity, CanvasShape};
+use beui::{Align, Direction};
 use uuid::Uuid;
 
 use crate::geometry::entity_kind_label;
 
 use super::state::CanvasState;
-use beui::{Align, Direction};
 
-const ROW_PADDING: Space = Space::Xs;
-const ROW_RADIUS: Radius = Radius::Sm;
+/// The rows of the panel: what lies on top first, and what a thing holds beneath it.
+#[derive(Default, PartialEq)]
+struct Rows {
+    ids: Vec<Uuid>,
+    nested: HashMap<Uuid, Nested>,
+}
 
-#[component]
-pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
-    let entities = state.entities.ids();
-    let ids =
-        create_memo(move || entities.with(|ids| ids.iter().rev().copied().collect::<Vec<Uuid>>()));
-    let read_only = create_memo(move || !state.editor().editable().get());
-    let moved = move |moved: ReorderMove<Uuid, Uuid>| state.move_layer(moved.payload, moved.after);
-    let text = move |id: Uuid| {
-        state
-            .entities
-            .get_untracked(id)
-            .map(|entity| layer_label(&state, &entity))
-            .unwrap_or_default()
-    };
-    let ghost = move |id: Uuid| {
-        view! {
-            <LayerGhost label={text(id)} />
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Nested {
+    depth: usize,
+    holds: bool,
+}
+
+impl Rows {
+    /// Of the entities `nested`, in the order they are drawn, each with how many others hold it,
+    /// but for what those `collapsed` hold. `draft` is on top of what its holder holds.
+    fn new(
+        nested: &[(Uuid, usize)],
+        draft: Option<(Uuid, Option<Uuid>)>,
+        collapsed: &HashSet<Uuid>,
+    ) -> Self {
+        // Where what each holds ends.
+        let mut ends = vec![nested.len(); nested.len()];
+        let mut open: Vec<usize> = Vec::new();
+        for (at, (_, depth)) in nested.iter().enumerate() {
+            for closed in open.drain((*depth).min(open.len())..) {
+                ends[closed] = at;
+            }
+            open.push(at);
         }
-    };
-    view! {
-        <List spacing=Space::Xs2>
-            <Reorder
-                value={ids}
-                payload={Func::new(Some)}
-                disabled={read_only}
-                text={text}
-                preview={ghost}
-                on_move={moved}
-            >|reorder: ReorderHandle<Uuid, Uuid>|
-                <List spacing=Space::Xs2 @test_id={"infinite-canvas.layers"}>
-                    <ForEach
-                        value={reorder.order}
-                        handle={reorder.rows}
-                        fallback={|| view! {
-                            <EmptyState title="Nothing on the canvas yet." />
-                        }}
-                    >|id: Uuid|
-                        <LayerRow state reorder id />
-                    </ForEach>
-                </List>
-            </Reorder>
-        </List>
+        let mut rows = Self::default();
+        rows.add(nested, &ends, draft, collapsed, 0..nested.len(), None);
+        rows
+    }
+
+    fn add(
+        &mut self,
+        nested: &[(Uuid, usize)],
+        ends: &[usize],
+        draft: Option<(Uuid, Option<Uuid>)>,
+        collapsed: &HashSet<Uuid>,
+        within: Range<usize>,
+        holder: Option<Uuid>,
+    ) {
+        let depth = holder.map_or(0, |holder| self.nested[&holder].depth + 1);
+        if let Some((draft, _)) = draft.filter(|(_, held_by)| *held_by == holder) {
+            self.push(draft, depth, false);
+        }
+        let next = |at: &usize| Some(ends[*at]).filter(|end| *end < within.end);
+        let siblings: Vec<usize> =
+            std::iter::successors(Some(within.start).filter(|at| *at < within.end), next).collect();
+        for at in siblings.into_iter().rev() {
+            let (id, _) = nested[at];
+            let held = at + 1..ends[at];
+            let holds = !held.is_empty() || draft.is_some_and(|(_, held_by)| held_by == Some(id));
+            self.push(id, depth, holds);
+            if holds && !collapsed.contains(&id) {
+                self.add(nested, ends, draft, collapsed, held, Some(id));
+            }
+        }
+    }
+
+    fn push(&mut self, id: Uuid, depth: usize, holds: bool) {
+        self.ids.push(id);
+        self.nested.insert(id, Nested { depth, holds });
     }
 }
 
 #[component]
-fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) -> NodeId {
-    let entity = state.entities.watch(id).stored();
-    let label = create_memo(move || {
-        entity
-            .get()
-            .map(|entity| layer_label(&state, &entity))
-            .unwrap_or_default()
+pub(crate) fn CanvasLayers(state: CanvasState) -> NodeId {
+    let entities = state.entities;
+    let collapsed = create_signal(HashSet::<Uuid>::default());
+    let drafted = create_memo(move || {
+        let id = entities.drafted().get()?;
+        Some((id, entities.named(id).and_then(|draft| draft.holder())))
     });
-    let selected = create_memo(move || state.selection.get().contains(&id));
-    let hidden = create_memo(move || entity.get().is_some_and(|entity| entity.hidden));
+    let rows = create_memo(move || {
+        entities.nested().with(|nested| {
+            let written = |(id, _): &(Uuid, _)| nested.iter().any(|(written, _)| written == id);
+            let draft = drafted.get().filter(|draft| !written(draft));
+            collapsed.with(|collapsed| Rows::new(nested, draft, collapsed))
+        })
+    });
+    let ids = create_memo(move || rows.with(|rows| rows.ids.clone()));
+    let empty = create_memo(move || ids.with(Vec::is_empty));
+    let nested =
+        move |id: Uuid| rows.with(|rows| rows.nested.get(&id).copied().unwrap_or_default());
+    let item = move |id: Uuid| {
+        let holds = nested(id).holds;
+        let entity = entities.named(id);
+        CollectionItem {
+            label: (entity.as_ref())
+                .map(|entity| layer_label(&state, entity))
+                .unwrap_or_default(),
+            description: match entity.is_some_and(|entity| entity.is_hidden()) {
+                true => "Hidden".to_owned(),
+                false => String::new(),
+            },
+            expandable: holds,
+            expanded: holds && collapsed.with(|collapsed| !collapsed.contains(&id)),
+            ..CollectionItem::default()
+        }
+    };
+    let selected = create_memo(move || {
+        (state.selection).with(|selection| selection.iter().copied().collect::<Vec<Uuid>>())
+    });
+    let current = create_memo(move || {
+        selected.with(|selected| match selected[..] {
+            [id] => Some(id),
+            _ => None,
+        })
+    });
+    let ancestors = move |id: Uuid| -> Vec<Uuid> {
+        entities.nested().track();
+        entities.holders_untracked(id)
+    };
+    let expand = move |ids: &[Uuid], expanded: bool| {
+        collapsed.update(|collapsed| {
+            for id in ids {
+                match expanded {
+                    true => _ = collapsed.remove(id),
+                    false => _ = collapsed.insert(*id),
+                }
+            }
+        });
+    };
+    let editable = move || untrack(|| state.editor().editable().get());
+    // The panel has the topmost first, the canvas last: what follows a row lies below it.
+    let placing = move |Layers(moved): &Layers, drop: &RowDrop<Uuid>| match *drop {
+        RowDrop::Into(holder) => state.placing(moved, Some(holder), None),
+        RowDrop::Among { parent, after } => state.placing(moved, parent, after),
+    };
+    let drops = RowDrops::new(
+        move |carried: &Layers| {
+            let carried = carried.clone();
+            move |drop: &RowDrop<Uuid>| placing(&carried, drop).is_some()
+        },
+        move |carried: Layers, drop: RowDrop<Uuid>| {
+            if let Some(operation) = placing(&carried, &drop) {
+                state.hold(operation);
+                state.select_all_of(&carried.0);
+            }
+        },
+    );
+    let panel = NodeRef::new();
+    on_key(
+        KeyAt::Node(panel),
+        KeyPhase::Bubble,
+        KeyReveal::Nothing,
+        move |event| event.press().is_some_and(|press| state.delete_key(press)),
+    );
+    view! {
+        <Frame @node_ref={&panel}>
+            <Show
+                value={move || !empty.get()}
+                fallback={|| view! {
+                    <EmptyState title="Nothing on the canvas yet." />
+                }}
+            >
+                <Collection
+                    label="Layers"
+                    item
+                    current
+                    selected
+                    on_select={move |ids: Vec<Uuid>| state.select_all_of(&ids)}
+                    drag={move |ids: Vec<Uuid>| editable().then(|| Carry::new(Layers(ids)))}
+                    drops={vec![drops.clone()]}
+                >||
+                    <CollectionTree
+                        @test_id={"infinite-canvas.layers"}
+                        keys={ids}
+                        depth={move |id: Uuid| nested(id).depth}
+                        ancestors
+                        padding=Space::Xs
+                        entry_test_id={|id: Uuid| format!("infinite-canvas.layer.{id}")}
+                        reveal_test_id={"infinite-canvas.layers.reveal".to_owned()}
+                        on_expand={move |(id, expanded): (Uuid, bool)| expand(&[id], expanded)}
+                        on_reveal={move |id: Uuid| expand(&ancestors(id), true)}
+                    >|row: CollectionEntryHandle<Uuid>|
+                        <LayerRow state row />
+                    </CollectionTree>
+                </Collection>
+            </Show>
+        </Frame>
+    }
+}
+
+/// What a drag of rows carries, from the top one down.
+#[derive(Clone)]
+struct Layers(Vec<Uuid>);
+
+#[component]
+fn LayerRow(state: CanvasState, row: CollectionEntryHandle<Uuid>) -> NodeId {
+    let id = row.key;
+    let entity = create_memo(move || state.entities.watch(id.get()).drawn().get());
+    let label = create_memo(move || row.item.with(|item| item.label.clone()));
+    let hidden = create_memo(move || {
+        entity.with(|entity| entity.as_ref().is_some_and(|entity| entity.hidden))
+    });
     let glyph = create_memo(move || match hidden.get() {
         true => ICON_EYE_OFF,
         false => ICON_EYE,
@@ -79,61 +223,32 @@ fn LayerRow(state: CanvasState, reorder: ReorderHandle<Uuid, Uuid>, id: Uuid) ->
         true => "Show".to_owned(),
         false => "Hide".to_owned(),
     });
-    let text = create_memo(move || match hidden.get() {
+    let shows = create_memo(move || {
+        entity.with(|entity| entity.as_ref().is_none_or(|entity| !entity.is_hidden()))
+    });
+    let text = create_memo(move || match !shows.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
     });
-    let fill = create_memo(move || match selected.get() {
-        true => ColorRole::Picked,
-        false => ColorRole::None,
-    });
-    let toggle = move || state.set_hidden(id, !hidden.get_untracked());
-    let select = move || state.select(id, false);
+    let named = create_memo(move || format!("infinite-canvas.layer.{}.visibility", id.get()));
+    let toggle = move || state.set_hidden(id.get_untracked(), !hidden.get_untracked());
     view! {
-        <ReorderEntry
-            reorder
-            item=id
-            radius=ROW_RADIUS
-            cursor=CursorIcon::PointingHand
-            on_click={select}
-        >|_: ReorderEntryHandle|
-            <Frame fill={fill} radius=ROW_RADIUS>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                    <Interactive capture_presses=true>
-                        <Toolbar>||
-                            <Button
-                                icon_only=true
-                                glyph={glyph}
-                                label={toggle_label}
-                                @test_id={format!("infinite-canvas.layer.{id}.visibility")}
-                                on_click={toggle}
-                            />
-                        </Toolbar>
-                    </Interactive>
-                    <ListItem grow=1.0>
-                        <Frame
-                            padding={Padding::vertical(ROW_PADDING)}
-                            @test_id={format!("infinite-canvas.layer.{id}")}
-                        >
-                            <Text color={text}>{label}</Text>
-                        </Frame>
-                    </ListItem>
-                </List>
-            </Frame>
-        </ReorderEntry>
-    }
-}
-
-#[component]
-fn LayerGhost(label: String) -> NodeId {
-    view! {
-        <Frame
-            fill=ColorRole::Control
-            radius=ROW_RADIUS
-            padding={Padding::symmetric(Space::Md, ROW_PADDING)}
-        >
-            <Text>{label}</Text>
-        </Frame>
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+            <ListItem grow=1.0>
+                <Text color={text}>{label}</Text>
+            </ListItem>
+            <Interactive capture_presses=true>
+                <Toolbar>||
+                    <Button
+                        icon_only=true
+                        glyph={glyph}
+                        label={toggle_label}
+                        @test_id={named}
+                        on_click={toggle}
+                    />
+                </Toolbar>
+            </Interactive>
+        </List>
     }
 }
 
@@ -142,8 +257,10 @@ pub(super) fn layer_label(state: &CanvasState, entity: &CanvasEntity) -> String 
     let written = text.lines().next().filter(|line| !line.trim().is_empty());
     match (entity.shape, written, entity.block) {
         (_, Some(line), _) => line.to_owned(),
-        (CanvasShape::Text, None, _) => entity.placeholder.clone(),
-        (shape, None, Some(block)) if shape.embeds_block() => state
+        (CanvasShape::Text, None, _) if !entity.placeholder.trim().is_empty() => {
+            entity.placeholder.clone()
+        }
+        (CanvasShape::Block, None, Some(block)) => state
             .label_of(block)
             .map(|label| label.name)
             .unwrap_or_else(|| entity_kind_label(entity).to_owned()),

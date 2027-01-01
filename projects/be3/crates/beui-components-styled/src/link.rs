@@ -14,7 +14,7 @@ pub fn Link(
     label: Prop<String>,
     #[prop(default = None)] glyph: Prop<Option<Glyph>>,
     #[prop(default = false)] disabled: Prop<bool>,
-    #[prop(default = TextSize::Base)] size: Prop<TextSize>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
     #[prop(default = None)] href: Prop<Option<String>>,
     on_click: Callback<()>,
 ) -> NodeId {
@@ -38,7 +38,7 @@ fn LinkFace(handle: unstyled::LinkHandle, size: Prop<TextSize>) -> NodeId {
     let color = create_memo(move || text_color(disabled.get(), hovered.get(), active.get()));
     let underlined = create_memo(move || hovered.get() || focused.get());
     view! {
-        <FocusRing focused radius=Radius::Xs offset=Stroke::Focus>
+        <FocusRing focused radius=Radius::Mark offset=Stroke::Focus>
             <Text size color underline={underlined}>
                 <Icon glyph={glyph} />
                 {label}

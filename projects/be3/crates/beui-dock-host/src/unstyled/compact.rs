@@ -44,7 +44,7 @@ pub(super) fn DockCompactView(dock: State, tree: Tree) -> NodeId {
                 }
                 let stage = match stage {
                     Some(leaf) => view! {
-                        <DockPanelView dock tree leaf hoisted=false />
+                        <DockPanelView dock leaf hoisted=false />
                     },
                     None => view! {
                         <Frame />
@@ -278,6 +278,7 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
         grip: None,
         tabs: Some(strip),
         title: create_memo(String::new),
+        beside: None,
         back: None,
         closable: create_memo(|| false),
         menu: create_memo(Vec::new),
@@ -305,7 +306,6 @@ fn DockGathered(dock: State, tree: Tree, portrait: bool, folded: bool) -> NodeId
         </DockPlate>
     };
     let parts = ChromeParts {
-        floating: false,
         window: false,
         vertical,
         sidebar_width: dock.icon_sidebar_width,
@@ -342,7 +342,6 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         icons: create_memo(move || dock.icon(tab).into_iter().collect()),
         picture: create_memo(move || dock.picture.call(tab)),
         unread: create_memo(move || dock.unread.call(tab)),
-        path: None,
         tabs: create_memo(move || vec![tab]),
         has_next: create_memo(|| false),
         selected,
@@ -358,6 +357,8 @@ fn DockGatheredTab(dock: State, tab: TabId, shown: Memo<Option<TabId>>, vertical
         notice: create_memo(move || dock.notice(tab)),
         close: Callback::new(move |()| dock.close_tab(tab)),
         close_label: "Close tab",
+        naming: create_memo(|| false),
+        on_named: Callback::default(),
     });
     let handle = NodeRef::new();
     let handles = dock.handles;

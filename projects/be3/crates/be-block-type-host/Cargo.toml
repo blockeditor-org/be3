@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-failure-budget = { path = "../be-lib-failure-budget" }
+be-block = { path = "../be-block" }
 be-block-content = { path = "../be-block-content" }
 be-block-client = { path = "../be-block-client" }
 be-block-commit = { path = "../be-block-commit" }
@@ -45,7 +46,9 @@ be-sdk-type-testing = { path = "../be-sdk-type-testing" }
 be-type-checklist = { path = "../be-type-checklist" }
 be-type-example-counter = { path = "../be-type-example-counter" }
 be-type-text = { path = "../be-type-text" }
+be-type-workspace = { path = "../be-type-workspace" }
 pollster.workspace = true
+rusqlite = { workspace = true, features = ["bundled"] }
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 
 [lints]

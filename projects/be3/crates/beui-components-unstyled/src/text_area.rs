@@ -1,11 +1,13 @@
 use crate::actions::action_scope;
 mod across;
 mod actions;
+mod blocks;
 mod completion;
 mod cursors;
 pub mod emoji;
 pub mod geometry;
 pub mod hooks;
+mod items;
 pub mod keys;
 mod lines;
 pub mod rows;
@@ -28,6 +30,8 @@ use beui_text_editor_core::{
 };
 
 use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
+use crate::secrets::Copies;
+use beui_view::drag::Carry;
 use beui_view::primitives::*;
 use beui_view::reactive::ImeCursor;
 use beui_view::reactive::NodeId;
@@ -35,6 +39,7 @@ use beui_view::reactive::*;
 use beui_view::types::CaretHandle;
 use beui_view::types::Color;
 use beui_view::types::Dismiss;
+use beui_view::types::FingerClaim;
 use beui_view::types::FontId;
 use beui_view::types::PickedFile;
 use beui_view::types::ScrollPosition;
@@ -42,12 +47,19 @@ use beui_view::types::TextLayout;
 use beui_view::types::{Area, Claim, SoftKeyboard};
 
 use crate::drag_on::{DragOn, WORD_CLICKS};
+use crate::text_menu::copied_lately;
+use crate::{Carried, DragSource, Status};
+use beui_view::types::input::MULTI_CLICK_DELAY;
 use beui_view::types::{CursorIcon, ImeEvent, ImeText, Key, KeyPhase, KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::types::{handle_center, handle_reached, on_handle, toolbar_anchor};
 
 use across::{Across, across};
 use beui_text_editor_core::TextFragment;
+pub(crate) use blocks::selected_block;
+use blocks::{
+    extend_over_block, select_block, stop_at_block, stops_deleting, tap_block, tapped_still,
+};
 use completion::{Completions, Query, query};
 use cursors::{TextCursors, Told};
 use lines::{AllLines, RowModel, SingleLine};
@@ -64,9 +76,12 @@ pub use hooks::{
     TextRowHandle, TextSelection, TextWidgetHandle,
 };
 use hooks::{Margin, Margins};
+pub use items::CheckColumn;
+use items::{ItemCopy, Items, LandingLine, grab, items};
 pub use lines::TextRuns;
 pub use rows::{Lettering, Prose, RowTable, TextTone, TextWidget};
-pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState};
+pub use state::LineSelection;
+pub use state::{Cursors, ProseLine, ScrollAnchor, TextAreaLayout, TextAreaState, lay_out_prose};
 
 /// How much shorter a view must get, in points, before the caret is kept in sight: less is
 /// layout rounding, not a keyboard or a bar.
@@ -75,7 +90,14 @@ const REVEAL_MARGIN: Vec2 = Vec2::new(8.0, 3.0);
 const REVEAL_ATTEMPTS: u8 = 3;
 const SELECT_ALL_CLICKS: u32 = 4;
 const LINE_CLICKS: u32 = 3;
+
+/// How long the handle under a caret shows after a finger was last on it, as on Android.
+const HANDLE_SHOWN: Duration = Duration::from_secs(4);
+/// How long a text's scrolling has rested as its toolbar comes back.
+const SCROLL_RESTS: Duration = Duration::from_millis(300);
 const HANDLE_SLACK: f32 = 0.5;
+/// How high a toolbar over a text may be, with the room between them.
+const TOOLBAR_ROOM: f32 = 72.0;
 /// How many digits of a line number the gutter has room for.
 const GUTTER_DIGITS: usize = 4;
 
@@ -209,6 +231,24 @@ struct Surface {
     keyboard: ReadSignal<bool>,
     autoscroll: Signal<bool>,
     drag_on: DragOn,
+    /// Where the last press went down.
+    grabbed: StoredCell<Pos2>,
+    /// What a press on a task's box carries its item by.
+    grip: StoredCell<Option<Carried>>,
+    /// What the text of a line lies on, over the block that stands in place of the line.
+    over_block: Option<BuildFn<NodeId>>,
+    /// What the copy of a carried item is drawn on.
+    carried: Option<RenderFn<NodeId, NodeId>>,
+    /// The item that is carried, in a text of many lines.
+    items: Option<Items>,
+    /// What the text was as a finger landed on it.
+    landed: StoredCell<Landed>,
+    /// Hides the caret's handle, a while after a finger was last on it.
+    fade: Timer,
+    /// Where the line of the block a finger selected last starts (`tapped_still`).
+    tapped: Signal<Option<Position>>,
+    /// Asks for the toolbar once what it waits for is over: another tap, or the text's scrolling.
+    ask: Timer,
     viewport: NodeRef,
     /// How far from each edge of the view something covers it (the insets it took).
     covers: ReadSignal<Sides>,
@@ -233,8 +273,7 @@ struct Surface {
     highlighted: Signal<usize>,
     dismissed: Signal<Option<usize>>,
     completion_layer: NodeRef,
-    on_widget_press: Callback<Option<usize>, bool>,
-    on_toolbar: Callback<Option<Rect>>,
+    on_widget_open: Callback<usize>,
     on_submit: Callback<()>,
 }
 
@@ -280,11 +319,22 @@ impl AreaGeometry for Surface {
     fn index_at(&self, pos: Pos2) -> Option<usize> {
         self.hit(pos)
     }
+
+    fn show_toolbar(&self) {
+        Surface::show_toolbar(self);
+    }
 }
 
 impl VisualRows for Surface {
     fn caret_x(&self, index: usize) -> Option<f32> {
         let canvas = self.canvas_rect()?;
+        let line = self.line_of(index);
+        // The text it stands in shows nowhere, but what stands in its place is where that starts.
+        let hidden = self.entry(line)?.model.hidden.get_untracked();
+        let index = match hidden {
+            true => self.state.line_at(index).start,
+            false => index,
+        };
         let caret = self.caret_rect_at(index)?;
         Some((caret.min.x - canvas.min.x) / self.scale())
     }
@@ -319,7 +369,15 @@ fn caret_handle(state: TextAreaState, focused: Signal<bool>) -> Option<usize> {
     state.caret_indices().first().copied()
 }
 
-fn handles(state: TextAreaState, focused: Signal<bool>) -> Vec<(CaretHandle, usize)> {
+/// A block that is selected has none: its line is selected whole.
+fn handles(
+    state: TextAreaState,
+    focused: Signal<bool>,
+    widgets: &[TextWidget],
+) -> Vec<(CaretHandle, usize)> {
+    if selected_block(state, widgets).is_some() {
+        return Vec::new();
+    }
     match (caret_handle(state, focused), selection_handles(state)) {
         (Some(caret), _) => vec![(CaretHandle::Middle, caret)],
         (None, Some(range)) => vec![
@@ -389,6 +447,7 @@ impl Surface {
     fn row_step(&self, index: usize, direction: UDDirection, x: f32) -> Option<RowStep> {
         let line = self.line_of(index);
         let entry = self.entry(line)?;
+        let hides = |entry: &RowEntry| entry.model.hidden.get_untracked();
         let text = entry.text()?;
         let rows = text.lines();
         let display = entry.row().to_display(index);
@@ -398,7 +457,8 @@ impl Surface {
         let within = match direction {
             UDDirection::Up => current.checked_sub(1),
             UDDirection::Down => Some(current + 1).filter(|next| *next < rows.len()),
-        };
+        }
+        .filter(|_| !hides(&entry));
         let (entry, text, rows, target) = match within {
             Some(target) => (entry, text, rows, target),
             None => {
@@ -412,6 +472,19 @@ impl Surface {
                     return Some(RowStep::Edge);
                 };
                 let entry = self.entry(visible[next])?;
+                if hides(&entry) {
+                    // What stands in its place is one row, which a selection takes whole.
+                    let row = entry.row();
+                    let bytes = row.start..row.start + row.row.len;
+                    return Some(RowStep::Row {
+                        nearest: match direction {
+                            UDDirection::Up => bytes.start,
+                            UDDirection::Down => bytes.end,
+                        },
+                        bytes,
+                        wrapped_end: false,
+                    });
+                }
                 let text = entry.text()?;
                 let rows = text.lines();
                 let target = match direction {
@@ -442,7 +515,21 @@ impl Surface {
         Some((rect.min.y - canvas.min.y) / self.scale() + offset)
     }
 
+    /// The row whose text lies over the block in its place at `pos`, and over what follows that.
+    fn over_block_at(&self, pos: Pos2) -> Option<RowEntry> {
+        let held = self.held.value();
+        let rows = held.rows.borrow();
+        let over = |entry: &&RowEntry| {
+            let text = entry.model.over.get_untracked().then(|| entry.text_rect());
+            (text.flatten()).is_some_and(|text| (text.min.y..text.max.y).contains(&pos.y))
+        };
+        rows.values().find(over).cloned()
+    }
+
     fn row_at(&self, pos: Pos2) -> Option<RowEntry> {
+        if let Some(over) = self.over_block_at(pos) {
+            return Some(over);
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         let placed: Vec<(Rect, &RowEntry)> = rows
@@ -469,6 +556,9 @@ impl Surface {
     }
 
     fn below_end(&self, pos: Pos2) -> bool {
+        if self.over_block_at(pos).is_some() {
+            return false;
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values()
@@ -478,15 +568,51 @@ impl Surface {
             .is_some_and(|bottom| pos.y > bottom)
     }
 
+    /// The block that a press at `pos`, on no block, would put the caret in the hidden line of.
+    fn block_beside(&self, pos: Pos2) -> Option<usize> {
+        let target = match self.below_end(pos) {
+            true => self.state.with_snapshot(|snapshot| snapshot.bytes.len()),
+            false => self.hit(pos)?,
+        };
+        let line = self.line_of(target);
+        let open = self.revealed().contains(&line);
+        (!open).then(|| self.block_on(line)).flatten()
+    }
+
     fn hit(&self, pos: Pos2) -> Option<usize> {
         let entry = self.row_at(pos)?;
+        if entry.model.hidden.get_untracked() {
+            let above = pos.y < entry.rect()?.center().y;
+            let row = entry.row();
+            return Some(match above {
+                true => row.start,
+                false => row.start + row.row.len,
+            });
+        }
         let text = entry.text()?;
         let display = text.index_at(self.shifted(&entry, pos))?;
         Some(entry.row().to_source(display))
     }
 
+    /// Where the end of a selection a finger drags to `at` is put: past a line whose text is hidden,
+    /// where its handle shows.
+    fn past_hidden(&self, at: usize) -> usize {
+        let hides = |entry: RowEntry| entry.model.hidden.get_untracked();
+        if !self.entry(self.line_of(at)).is_some_and(hides) {
+            return at;
+        }
+        let end = self.state.with_snapshot(|snapshot| snapshot.bytes.len());
+        match at == self.state.line_at(at).start {
+            true => at.saturating_sub(1),
+            false => (at + 1).min(end),
+        }
+    }
+
     fn inline_at(&self, pos: Pos2) -> Option<(RowEntry, usize, InlineItem)> {
         let entry = self.row_at(pos)?;
+        if entry.model.hidden.get_untracked() {
+            return None;
+        }
         let text = entry.text()?;
         let flow = text.inline_at(self.shifted(&entry, pos))?;
         let row = entry.row().row;
@@ -503,6 +629,9 @@ impl Surface {
     }
 
     fn block_at(&self, pos: Pos2) -> Option<usize> {
+        if self.over_block_at(pos).is_some() {
+            return None;
+        }
         let held = self.held.value();
         let rows = held.rows.borrow();
         rows.values().find_map(|entry| {
@@ -538,7 +667,13 @@ impl Surface {
                 let byte = self.state.shown_at(position);
                 byte.and_then(|byte| self.in_content(byte))
             }
-            Reveal::Caret => self.caret_in_content(),
+            Reveal::Caret => {
+                let room = position.clear() - 2.0 * REVEAL_MARGIN.y;
+                let block = self.selected_block_in_content(room);
+                block
+                    .map(|rect| (rect, true))
+                    .or_else(|| self.caret_in_content())
+            }
         };
         let Some((rect, exact)) = place else {
             return;
@@ -786,7 +921,7 @@ impl Surface {
     }
 
     fn handles(&self) -> Vec<(CaretHandle, usize)> {
-        handles(self.state, self.focused)
+        (self.widgets).with_untracked(|widgets| handles(self.state, self.focused, widgets))
     }
 
     fn shown_handles(&self) -> Vec<(CaretHandle, usize)> {
@@ -821,22 +956,80 @@ impl Surface {
             .map(|(handle, _)| handle)
     }
 
+    /// Where what the toolbar is over shows in the view.
     fn toolbar_rect(&self) -> Option<Rect> {
-        let carets = match (
-            caret_handle(self.state, self.focused),
-            selection_handles(self.state),
-        ) {
+        let handles = selection_handles(self.state);
+        let block = handles.is_some() && self.selected_block().is_some();
+        let carets = match (self.caret(), handles) {
             (Some(caret), _) => self.caret_rect_at(caret)?,
+            (None, Some(range)) if block => {
+                self.node_rect(&self.entry(self.line_of(range.start))?.block)?
+            }
             (None, Some(range)) => self
-                .caret_rect_at(range.start)?
-                .union(self.caret_rect_at(range.end)?),
+                .caret_in_window(range.start)?
+                .union(self.caret_in_window(range.end)?),
             (None, None) => return None,
         };
-        Some(toolbar_anchor(carets, self.scale()))
+        let view = self.clear_rect()?;
+        let view = view.intersect(visible_rect(self.viewport.try_get()?)?);
+        let mut shown = carets.intersect(view.expand(HANDLE_SLACK));
+        // With no room above or below a block that fills the view, it lies over the top of that.
+        let room = TOOLBAR_ROOM * self.scale();
+        if block && shown.min.y < view.min.y + room && shown.max.y > view.max.y - room {
+            shown.min.y = (view.min.y + room).min(shown.max.y);
+        }
+        shown
+            .is_positive()
+            .then(|| toolbar_anchor(shown, self.scale()))
+    }
+
+    /// The caret at `byte`, about where it would be if its line isn't built.
+    fn caret_in_window(&self, byte: usize) -> Option<Rect> {
+        let canvas = self.canvas_rect()?;
+        let caret = self.caret_rect(byte)?;
+        Some(caret.scaled(self.scale()).translate(canvas.min.to_vec2()))
     }
 
     fn show_toolbar(&self) {
-        self.on_toolbar.call(self.toolbar_rect());
+        self.ask.stop();
+        self.state.ask_toolbar(self.toolbar_rect());
+    }
+
+    fn hide_toolbar(&self) {
+        self.ask.stop();
+        self.state.hide_toolbar();
+    }
+
+    /// Shows the handle under the caret, for a while.
+    fn show_caret_handle(&self) {
+        self.state.set_caret_handle(true);
+        self.fade.restart(HANDLE_SHOWN);
+    }
+
+    /// Where the caret is, with nothing selected.
+    fn caret(&self) -> Option<usize> {
+        let ranges = self.state.selection_ranges();
+        let [range] = ranges.as_slice() else {
+            return None;
+        };
+        range.is_empty().then_some(range.start)
+    }
+
+    /// Whether `pos` is on a letter, and not past a line's end or below them all.
+    fn on_letters(&self, pos: Pos2) -> bool {
+        let Some(target) = self.hit(pos) else {
+            return false;
+        };
+        let ends = self.state.with_snapshot(|snapshot| {
+            let line = snapshot.lines.line_of(target);
+            snapshot.lines.range(line).end
+        });
+        // Marks that don't show may stand between what is hit and the end.
+        let carets = self.caret_rect_at(target).zip(self.caret_rect_at(ends));
+        let past = carets.is_none_or(|(hit, end)| {
+            pos.x > end.max.x && (hit.center().y - end.center().y).abs() < end.height() / 2.0
+        });
+        !self.below_end(pos) && !past
     }
 
     fn on_handle(&self, pos: Pos2) -> bool {
@@ -927,6 +1120,15 @@ fn accessible_range(bytes: &[u8], caret: usize) -> Range<usize> {
     start..end
 }
 
+/// What a text was as a finger landed on it.
+#[derive(Clone, Copy, Default)]
+struct Landed {
+    /// Where its caret was, of one with the focus and nothing selected.
+    caret: Option<usize>,
+    /// Whether its toolbar was open.
+    toolbar: bool,
+}
+
 fn begin_handle_drag(cx: &Context, handle: CaretHandle, pos: Pos2) {
     let (grab, moving_byte) = match handle {
         CaretHandle::Middle => {
@@ -967,7 +1169,12 @@ fn drag_handle(cx: &Context, pos: Pos2) {
     let Some(target) = cx.hit(inside) else {
         return;
     };
+    let target = match grab {
+        Grab::Selection { .. } => cx.past_hidden(target),
+        Grab::Caret => target,
+    };
     let position = cx.state.with_core(|core| core.position(target));
+    cx.hide_toolbar();
     let (anchor, mode) = match grab {
         Grab::Selection { fixed, .. } => (fixed, MoveMode::Select),
         Grab::Caret => (position, MoveMode::Move),
@@ -1020,33 +1227,42 @@ fn press(cx: &Context, press: PointerPress) {
     if cx.disabled.get_untracked() {
         return;
     }
-    cx.focused.set(true);
+    cx.grabbed.set(press.pos);
+    let caret = cx.caret().filter(|_| cx.focused.get_untracked());
+    cx.landed.set(Landed {
+        caret,
+        toolbar: untrack(|| cx.state.toolbar()).is_some(),
+    });
+    cx.ask.stop();
+    cx.fade.stop();
+    // A finger may yet scroll: a tap or a hold gives the text the focus.
+    if !press.touch {
+        cx.focused.set(true);
+    }
     cx.state.set_touch_mode(press.touch);
     cx.state.end_grab();
     let block = cx.block_at(press.pos);
     if block.is_none() {
-        cx.on_widget_press.call(None);
+        cx.tapped.set(None);
     }
     if press.touch
         && let Some(handle) = cx.handle_at(press.pos)
         && (press.clicks < WORD_CLICKS || cx.on_handle(press.pos))
     {
         begin_handle_drag(cx, handle, press.pos);
-        cx.on_toolbar.call(None);
         return;
     }
     if !press.touch {
         cx.state.set_caret_handle(false);
     }
-    if block.is_some() {
-        // A finger may yet scroll: what it is on hears its tap or long press.
-        if press.touch {
-            return;
+    if let Some(block) = block {
+        // A finger may yet scroll: its tap or long press selects the block.
+        match press.touch {
+            true => {}
+            false if press.modifiers.shift => extend_over_block(cx, block),
+            false => select_block(cx, block),
         }
-        if cx.on_widget_press.call(block) {
-            cx.state.set_selecting(false);
-            return;
-        }
+        return;
     }
     if let Some(line_start) = cx.fold_at(press.pos) {
         let position = cx.state.with_core(|core| core.position(line_start));
@@ -1057,6 +1273,7 @@ fn press(cx: &Context, press: PointerPress) {
         // Selected as the finger lands, so its slip as it lifts takes nothing back; `release`
         // shows the toolbar.
         if press.clicks >= WORD_CLICKS {
+            cx.hide_toolbar();
             cx.state.set_caret_handle(true);
             select_at(cx, press.pos, press.clicks, false, false);
             if cx.state.selecting() {
@@ -1074,58 +1291,108 @@ fn press(cx: &Context, press: PointerPress) {
     );
 }
 
+/// Selects the block a menu is asked for over, for the menu to be of it, but for one within what is
+/// selected already. A finger's hold does so itself.
+fn point_at_block(cx: &Context, press: PointerPress) {
+    if press.touch || cx.disabled.get_untracked() {
+        return;
+    }
+    let Some(block) = cx.block_at(press.pos) else {
+        return;
+    };
+    let start = (cx.widgets).with_untracked(|widgets| widgets[block].range.start);
+    if untrack(|| cx.state.line_selection(start)).is_none() {
+        cx.hide_toolbar();
+        select_block(cx, block);
+    }
+}
+
 fn tap(cx: &Context, press: PointerPress) {
-    if !press.touch || cx.disabled.get_untracked() {
+    if cx.disabled.get_untracked() {
         return;
     }
-    if cx.state.selecting() {
+    let block = cx.block_at(press.pos);
+    if let Some(block) = block
+        && press.clicks == WORD_CLICKS
+    {
+        cx.hide_toolbar();
+        cx.on_widget_open.call(block);
         return;
     }
-    if cx.state.end_grab().is_some() && cx.on_handle(press.pos) {
+    if !press.touch || cx.state.selecting() {
+        return;
+    }
+    let landed = cx.landed.get();
+    let grab = cx.state.end_grab();
+    if grab.is_some() && cx.on_handle(press.pos) {
+        cx.show_caret_handle();
+        match matches!(grab, Some(Grab::Caret)) && landed.toolbar {
+            true => cx.hide_toolbar(),
+            false => cx.show_toolbar(),
+        }
+        return;
+    }
+    if let Some(block) = block {
+        tap_block(cx, block);
         cx.show_toolbar();
-        return;
-    }
-    if tap_block(cx, press) {
         return;
     }
     if cx.hit(press.pos).is_none() {
         return;
     }
-    cx.state.set_caret_handle(true);
+    if let Some(block) = cx.block_beside(press.pos) {
+        tap_block(cx, block);
+        cx.show_toolbar();
+        return;
+    }
     select_at(cx, press.pos, press.clicks, false, false);
     cx.state.set_selecting(false);
-    match press.clicks >= WORD_CLICKS {
+    cx.show_caret_handle();
+    let again = landed.caret.is_some() && cx.caret() == landed.caret;
+    match press.clicks >= WORD_CLICKS || (again && !landed.toolbar) {
         true => cx.show_toolbar(),
-        false => cx.on_toolbar.call(None),
+        false => {
+            cx.hide_toolbar();
+            if !again && !cx.locked.get_untracked() && copied_lately() {
+                cx.state.ask_toolbar(None);
+                cx.ask.start(Duration::from_secs_f32(MULTI_CLICK_DELAY));
+            }
+        }
     }
-}
-
-/// Hands a finger's tap or long press on a block widget to it, and says whether it took it.
-fn tap_block(cx: &Context, press: PointerPress) -> bool {
-    let block = cx.block_at(press.pos);
-    let taken = block.is_some() && cx.on_widget_press.call(block);
-    if taken {
-        cx.on_toolbar.call(None);
-    }
-    taken
 }
 
 fn hold(cx: &Context, press: PointerPress) {
     if !press.touch || cx.disabled.get_untracked() || cx.state.grab().is_some() {
         return;
     }
-    if tap_block(cx, press) {
+    if let Some(block) = cx.block_at(press.pos) {
+        tap_block(cx, block);
+        cx.show_toolbar();
         return;
     }
+    cx.focused.set(true);
     let inside = cx
         .hit(press.pos)
         .is_some_and(|target| cx.state.selection_contains(target));
-    if !inside {
-        cx.state.set_caret_handle(true);
-        select_at(cx, press.pos, WORD_CLICKS, false, false);
-        cx.state.set_selecting(false);
+    if inside {
+        cx.show_toolbar();
+        return;
     }
-    cx.show_toolbar();
+    cx.hide_toolbar();
+    if !cx.on_letters(press.pos) {
+        select_at(cx, press.pos, 1, false, false);
+        cx.state.set_selecting(false);
+        cx.show_caret_handle();
+        cx.show_toolbar();
+        return;
+    }
+    cx.state.set_caret_handle(true);
+    select_at(cx, press.pos, WORD_CLICKS, false, false);
+    // A word it selected grows by words as it drags on, and `release` shows the toolbar.
+    match cx.state.selecting() {
+        true => cx.drag_on.landed(press.pos),
+        false => cx.show_toolbar(),
+    }
 }
 
 fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
@@ -1167,6 +1434,10 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
     if clicks >= SELECT_ALL_CLICKS {
         cx.state.execute(EditorCommand::SelectAll);
         cx.state.set_selecting(false);
+        return;
+    }
+    if !extend && let Some(block) = cx.block_beside(pos) {
+        select_block(cx, block);
         return;
     }
     let mode = match clicks {
@@ -1229,7 +1500,10 @@ fn extend(cx: &Context, press: PointerPress) {
             let Some(target) = cx.hit(inside) else {
                 return;
             };
-            target
+            match press.touch {
+                true => cx.past_hidden(target),
+                false => target,
+            }
         }
     };
     let position = cx.state.with_core(|core| core.position(target));
@@ -1239,7 +1513,7 @@ fn extend(cx: &Context, press: PointerPress) {
 }
 
 fn blur(cx: &Context) {
-    cx.on_toolbar.call(None);
+    cx.hide_toolbar();
     cx.state
         .execute(EditorCommand::Ime(ImeCommand::FinishComposing));
     cx.state.end_grab();
@@ -1254,17 +1528,66 @@ fn release(cx: &Context, active: bool) {
         return;
     }
     let touched = cx.state.selecting() && cx.state.touch_mode().get_untracked();
-    if matches!(cx.state.end_grab(), Some(Grab::Selection { .. })) || touched {
+    let grab = cx.state.end_grab();
+    if grab.is_some() || cx.state.caret_handle().get_untracked() {
+        cx.show_caret_handle();
+    }
+    // A caret's toolbar comes back after its handle was dragged, and does not come by that.
+    let asked = match grab {
+        Some(Grab::Caret) => cx.landed.get().toolbar,
+        Some(Grab::Selection { .. }) => true,
+        None => touched,
+    };
+    if asked {
         cx.show_toolbar();
+    } else if untrack(|| cx.state.toolbar_asked() && cx.state.toolbar().is_none()) {
+        // The one a tap before asked for, which this press put off.
+        cx.ask.start(Duration::from_secs_f32(MULTI_CLICK_DELAY));
     }
     cx.state.set_selecting(false);
     cx.drag_on.lifted();
     cx.autoscroll.set(false);
 }
 
+/// Has the toolbar away while the text scrolls or its field moves in the window, and where its
+/// carets are after.
+fn keep_toolbar_placed(cx: Context) {
+    let state = cx.state;
+    let scrolled = create_memo(move || {
+        let scroll = cx.scroll.get();
+        (scroll.offset, scroll.clear())
+    });
+    let asked = create_memo(move || state.toolbar_asked());
+    let field = create_memo(move || match asked.get() {
+        true => cx.viewport.try_get().and_then(follow_window_rect),
+        false => None,
+    });
+    let was = StoredCell::new((scrolled.get_untracked(), None));
+    create_effect(move || {
+        let now = (scrolled.get(), field.get());
+        let (scroll, stood) = was.replace(now);
+        let moved = stood.is_some() && now.1.is_some() && now.1 != stood;
+        untrack(|| {
+            if (scroll != now.0 || moved) && state.toolbar_asked() {
+                state.ask_toolbar(None);
+                cx.ask.start(SCROLL_RESTS);
+            }
+        });
+    });
+    let content = state.content();
+    create_effect(move || {
+        content.track();
+        // Once what changed is laid out, unless it waits for something already.
+        if untrack(|| state.toolbar_asked()) && !cx.ask.running() {
+            cx.ask.start(Duration::ZERO);
+        }
+    });
+    on_cleanup(move || state.hide_toolbar());
+}
+
 /// A paste: an image to `on_image_paste`; text as a fragment, whose shape the
-/// core places, and of which a single line keeps the first line; `text/html`
-/// as the fragment the schema reads from it.
+/// core places, and of which a single line takes the lines with something on them, joined by
+/// spaces; `text/html` as the fragment the schema reads from it.
 fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
     if cx.locked.get_untracked() {
         return;
@@ -1288,12 +1611,14 @@ fn paste(cx: &Context, pasted: ClipItem, on_image_paste: Callback<PickedFile>) {
     };
     if cx.single_line {
         let text = fragment.plain_text();
-        let lines: Vec<&str> = text.lines().filter(|line| !line.is_empty()).collect();
+        let lines: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .collect();
         return insert_text(cx, &lines.join(" "));
     }
-    cx.state.set_caret_handle(false);
     cx.state.execute(EditorCommand::Paste(&fragment));
-    cx.state.reveal_cursor();
+    typed(cx);
 }
 
 const PASTED_IMAGE: &str = "Pasted Image.png";
@@ -1310,8 +1635,14 @@ fn insert_text(cx: &Context, text: &str) {
     if text.is_empty() {
         return;
     }
-    cx.state.set_caret_handle(false);
     cx.state.execute(EditorCommand::InsertText(text.as_bytes()));
+    typed(cx);
+}
+
+/// The person typed or pasted something.
+fn typed(cx: &Context) {
+    copy_used();
+    cx.state.set_caret_handle(false);
     cx.state.reveal_cursor();
 }
 
@@ -1319,7 +1650,7 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
     if cx.locked.get_untracked() {
         return;
     }
-    let typed = |text: &str| -> String {
+    let letters = |text: &str| -> String {
         text.chars()
             .filter(|letter| !letter.is_control() || (!cx.single_line && *letter == '\t'))
             .collect()
@@ -1328,17 +1659,16 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
         ImeEvent::Enabled => return,
         ImeEvent::Disabled | ImeEvent::FinishComposing => ImeCommand::FinishComposing,
         ImeEvent::SetComposingText(text) => {
-            let text = typed(text);
+            let text = letters(text);
             cx.state
                 .execute(EditorCommand::Ime(ImeCommand::SetComposingText(&text)));
-            cx.state.set_caret_handle(false);
-            cx.state.reveal_cursor();
+            typed(cx);
             return;
         }
         ImeEvent::CommitText(text) => {
             let mut lines = text.split('\n').peekable();
             while let Some(line) = lines.next() {
-                let line = typed(line);
+                let line = letters(line);
                 cx.state
                     .execute(EditorCommand::Ime(ImeCommand::CommitText(&line)));
                 if lines.peek().is_some() {
@@ -1352,19 +1682,36 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
                     }
                 }
             }
-            cx.state.set_caret_handle(false);
-            cx.state.reveal_cursor();
+            typed(cx);
             return;
         }
         ImeEvent::SetComposingRegion(range) => ImeCommand::SetComposingRegion(range.clone()),
         ImeEvent::ReplaceText { range, text } => {
-            let text = typed(text);
+            let text = letters(text);
             cx.state
                 .execute(EditorCommand::Ime(ImeCommand::ReplaceText {
                     range: range.clone(),
                     text: &text,
                 }));
-            cx.state.set_caret_handle(false);
+            typed(cx);
+            return;
+        }
+        // A phone's Backspace that is held says so again before it heard of what the first selected.
+        ImeEvent::DeleteSurrounding {
+            before: 1..,
+            after: 0,
+        } if cx.selected_block().is_some() => {
+            cx.state.execute(EditorCommand::Delete {
+                direction: LRDirection::Left,
+                stop: CursorLeftRightStop::UnicodeGraphemeCluster,
+            });
+            typed(cx);
+            return;
+        }
+        ImeEvent::DeleteSurrounding {
+            before: 1..,
+            after: 0,
+        } if stops_deleting(cx, LRDirection::Left) => {
             cx.state.reveal_cursor();
             return;
         }
@@ -1372,16 +1719,27 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
             before: *before,
             after: *after,
         },
-        ImeEvent::SetSelection { anchor, focus } => ImeCommand::SetSelection {
-            anchor: *anchor,
-            focus: *focus,
-        },
+        ImeEvent::SetSelection { anchor, focus } => {
+            let open = cx.revealed();
+            cx.state
+                .execute(EditorCommand::Ime(ImeCommand::SetSelection {
+                    anchor: *anchor,
+                    focus: *focus,
+                }));
+            stop_at_block(cx, &open);
+            cx.state.reveal_cursor();
+            return;
+        }
     };
     cx.state.execute(EditorCommand::Ime(command));
     cx.state.reveal_cursor();
 }
 
 fn field_key(cx: &Context, press: KeyPress) -> bool {
+    // One that shows hears Escape itself.
+    if press.pressed && press.key == Key::Escape {
+        cx.hide_toolbar();
+    }
     !cx.disabled.get_untracked()
         && !keys::leaves_on_tab(cx, press)
         && (cx.completion_key(press) || keys::key(cx, press))
@@ -1428,7 +1786,8 @@ pub struct TextAreaScrollHandle {
 
 /// Beyond the usual editing keys: Ctrl or Alt with Left/Right and
 /// Backspace/Delete go by a word; Alt+Up/Down grow and shrink the selection by
-/// syntax node; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
+/// syntax node; Alt+Shift+Up/Down move the lines, or an item of a list with all
+/// under it; Ctrl+Alt+Up/Down add a cursor above or below; Ctrl+Enter and
 /// Ctrl+Shift+Enter insert a line below or above; Ctrl+Shift+Z and Ctrl+Y redo.
 /// Tab and Shift+Tab indent and outdent; Escape then Tab or Shift+Tab moves the
 /// focus out instead. Find (Ctrl+F), Find and replace (Ctrl+H), the next and
@@ -1475,6 +1834,12 @@ pub fn TextArea(
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     /// The scroll its text moves in, else one that shows nothing of itself.
     scroll: Option<RenderFn<TextAreaScrollHandle, NodeId>>,
+    /// What the text of a line lies on, over the block that stands in place of the line.
+    over_block: Option<BuildFn<NodeId>>,
+    /// The line that shows where a carried item of a list lands.
+    landing: Option<BuildFn<NodeId>>,
+    /// What the copy of one, which goes with the pointer, is drawn on.
+    carried: Option<RenderFn<NodeId, NodeId>>,
     accessibility: Option<Prop<Node>>,
     frame: Option<Render<NodeId, NodeId>>,
     block: Option<RenderFn<usize, NodeId>>,
@@ -1482,10 +1847,9 @@ pub fn TextArea(
     on_content_size: Callback<Vec2>,
     /// The menu of the emoji a `:name` typed into prose may mean, without which it stays as typed.
     emoji_menu: Option<CompletionMenu>,
-    /// Hears the block widget pressed, and says whether it took the press; none as a press lands
-    /// beside them all.
-    on_widget_press: Callback<Option<usize>, bool>,
-    on_toolbar: Callback<Option<Rect>>,
+    /// Hears the widget a line shows as a block opened: clicked twice, or Enter pressed while it is
+    /// selected.
+    on_widget_open: Callback<usize>,
     on_submit: Callback<()>,
     on_focus_change: Callback<bool>,
     on_hover_change: Callback<bool>,
@@ -1530,6 +1894,7 @@ pub fn TextArea(
     };
     let masked = password.memo();
     takes_secret(masked);
+    state.set_copies(Copies::here());
     let placeholder = placeholder.memo();
     let disabled = disabled.memo();
     let read_only = read_only.memo();
@@ -1618,7 +1983,7 @@ pub fn TextArea(
         let told = Told {
             carets: state.caret_indices(),
             selections: state.selection_ranges(),
-            handles: untrack(|| handles(state, focused)),
+            handles: widgets.with(|widgets| untrack(|| handles(state, focused, widgets))),
             remote: remote_cursors.get(),
             dropped: drop_caret.get(),
         };
@@ -1702,6 +2067,7 @@ pub fn TextArea(
         <Frame width=caret_width />
     };
 
+    let context = StoredCell::new(None::<Context>);
     let cx = Surface {
         state,
         single_line,
@@ -1736,6 +2102,23 @@ pub fn TextArea(
         keyboard: use_document_keyboard(),
         autoscroll,
         drag_on: DragOn::new(),
+        tapped: create_signal(None),
+        grabbed: StoredCell::new(Pos2::ZERO),
+        grip: StoredCell::new(None),
+        carried,
+        over_block,
+        items: (!single_line).then(|| items(state, context)),
+        landed: StoredCell::new(Landed::default()),
+        fade: create_timer(move || {
+            state.set_caret_handle(false);
+            None
+        }),
+        ask: create_timer(move || {
+            if untrack(|| state.toolbar_asked()) {
+                state.layout().get_untracked().show_toolbar();
+            }
+            None
+        }),
         viewport,
         covers: covers.read_only(),
         list: NodeRef::new(),
@@ -1758,11 +2141,12 @@ pub fn TextArea(
         highlighted,
         dismissed,
         completion_layer: NodeRef::new(),
-        on_widget_press,
-        on_toolbar,
+        on_widget_open,
         on_submit,
     };
     state.publish_layout(TextAreaLayout::new(Rc::new(cx)));
+    context.set(Some(cx));
+    keep_toolbar_placed(cx);
 
     if single_line {
         let content = state.content();
@@ -1937,6 +2321,9 @@ pub fn TextArea(
                                         })}
                                     </Frame>
                                 </CanvasItem>
+                                {cx.items.zip(landing).map(|(items, face)| view! {
+                                    <LandingLine items face />
+                                })}
                             </Canvas>
                         </ListItem>
                     },
@@ -1953,10 +2340,18 @@ pub fn TextArea(
         return built;
     }
     report_size(built, size);
+    create_effect(move || {
+        if !focused.get() {
+            state.say_no_more();
+        }
+    });
     view! {
         <List @node_ref=&whole spacing=0.0>
             {find.map(|bar| bar.call())}
             <ListItem grow=1.0>{built}</ListItem>
+            <Show value={focused}>
+                <Status said={state.said()} />
+            </Show>
         </List>
     }
 }
@@ -2008,6 +2403,7 @@ fn Editing(field: Field) -> NodeId {
         .collect::<Vec<_>>();
     let focused = cx.focused;
     let typing_on = cx.state.typing_on();
+    let held_back = create_memo(move || tapped_still(&cx));
     let field_node = NodeRef::new();
     beui_view::reactive::on_paste(field_node, pastes, move |pasted: ClipItem| {
         paste(&cx, pasted, on_image_paste)
@@ -2023,19 +2419,44 @@ fn Editing(field: Field) -> NodeId {
             press(&cx, event);
         })
         .listening(pointer)
-        .on_click_at(move |event: PointerPress| tap(&cx, event))
         .on_secondary_press(move |event: PointerPress| {
-            hold(&cx, event);
+            point_at_block(&cx, event);
+            // The menu around the text opens.
             false
-        });
+        })
+        .on_click_at(move |event: PointerPress| tap(&cx, event));
     let gesture = crate::Drag::new()
+        .on_held(move |event: PointerPress| hold(&cx, event))
         .on_drag(move |event: PointerPress| extend(&cx, event))
         .repeat(autoscroll)
         .press(press.on_pressed_change(move |active: bool| release(&cx, active)));
+    // A document's lists are carried by their markers.
+    let carry = move |press: PointerPress| {
+        let item = grab(cx, press)?;
+        let (lifted, rect) = (item.lifted, item.rect);
+        let copy = move || {
+            view! {
+                <ItemCopy cx lifted shown={item.shown.clone()} width={item.width} />
+            }
+        };
+        Some(Carry::new(lifted).preview(copy).item(rect))
+    };
+    let carries = || {
+        DragSource::new(carry)
+            .lifts_on_long_press(true)
+            .lifts_by_keys(false)
+    };
+    let source = (!single_line).then(|| carries().node(field_node).drag(gesture).build());
+    let grip = (!single_line).then(|| carries().build());
+    cx.grip.set(grip);
+    let on_pointer = match source {
+        Some(source) => source.on_pointer(),
+        None => gesture.on_pointer(),
+    };
     view! {
         <Interactive
             presses={gesture.presses()}
-            on_pointer={gesture.on_pointer()}
+            on_pointer
             @node_ref=&field_node
             focusable=true
             focused
@@ -2043,9 +2464,10 @@ fn Editing(field: Field) -> NodeId {
             ime={move || !locked.get()}
             caret=true
             masked={cx.masked}
-            keyboard={move || match keyboard_on_focus || typing_on.get() {
-                true => SoftKeyboard::OnFocus,
-                false => SoftKeyboard::OnPress,
+            keyboard={move || match () {
+                _ if held_back.get() => SoftKeyboard::Held,
+                _ if keyboard_on_focus || typing_on.get() => SoftKeyboard::OnFocus,
+                _ => SoftKeyboard::OnPress,
             }}
             ime_cursor
             ime_text
@@ -2067,7 +2489,10 @@ fn Editing(field: Field) -> NodeId {
             }}
             cursor
             capture_presses={move || Area::when(!disabled.get())}
-            takes={move || cx.drag_on.claim()}
+            takes={move || match cx.disabled.get() {
+                true => FingerClaim::none(),
+                false => cx.drag_on.claim(FingerClaim::after_hold()),
+            }}
             claims={move || match cx.disabled.get() {
                 true => Vec::new(),
                 false => vec![Claim::always(Area::CaretHandles)],
@@ -2079,9 +2504,15 @@ fn Editing(field: Field) -> NodeId {
         >
             {{
                 match single_line {
-                    false => view! {
-                        <AllLines cx={cx} />
-                    },
+                    false => {
+                        let mut lines = view! {
+                            <AllLines cx={cx} />
+                        };
+                        for carried in [source, grip].into_iter().flatten() {
+                            lines = carried.face(lines);
+                        }
+                        lines
+                    }
                     true => {
                         let field = view! {
                             <FieldFrame @node_ref=&inner size>
@@ -2108,13 +2539,13 @@ fn FieldFrame(size: Signal<Vec2>, children: Child) -> NodeId {
     built
 }
 
-/// The area's own cursor. A checkbox marker's hook draws its own control, which shows its
-/// pointing hand and takes a mouse's clicks over exactly its rect; the rest of the marker's column
-/// is text to a mouse, so it is not treated as part of the checkbox here.
+/// The area's own cursor. A task's box shows its own (`CheckColumn`).
 fn hover_cursor(cx: &Context, pos: Pos2) -> CursorIcon {
-    match cx.fold_at(pos).is_some() {
-        true => CursorIcon::PointingHand,
-        false => CursorIcon::Text,
+    match () {
+        _ if cx.block_at(pos).is_some() => CursorIcon::Default,
+        _ if cx.fold_at(pos).is_some() => CursorIcon::PointingHand,
+        _ if !cx.locked.get_untracked() && cx.marker_at(pos).is_some() => CursorIcon::Grab,
+        _ => CursorIcon::Text,
     }
 }
 

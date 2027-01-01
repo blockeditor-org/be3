@@ -74,19 +74,19 @@ impl Fixture {
     }
 
     fn heard(&self) -> Option<u32> {
-        let kept = self.heard.root().view_state::<Scrolled>()?;
+        let kept = self.heard.root().view_state::<Scrolled>(None)?;
         Some(kept.expect("it decodes").0)
     }
 
     fn heard_caret(&self) -> Option<u32> {
-        let kept = self.heard.root().view_state::<Caret>()?;
+        let kept = self.heard.root().view_state::<Caret>(None)?;
         Some(kept.expect("it decodes").0)
     }
 
     fn kept(&self) -> Option<u32> {
         let view = self.editor.view_content().expect("it has a view block");
         let kept = view
-            .read(|view| view.root().view_state::<Scrolled>())
+            .read(|view| view.root().view_state::<Scrolled>(None))
             .expect("it was read")?;
         Some(kept.expect("it decodes").0)
     }

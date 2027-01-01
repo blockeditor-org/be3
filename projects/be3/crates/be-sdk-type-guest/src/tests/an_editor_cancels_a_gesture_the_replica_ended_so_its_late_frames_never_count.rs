@@ -18,7 +18,13 @@ fn an_editor_cancels_a_gesture_the_replica_ended_so_its_late_frames_never_count(
     let mut replacement = ChecklistContent::default();
     let (_, added) = Checklist::add("replaced");
     replacement.apply(&added);
-    assert!(sim.change(1, Change::Replace(replacement.encode())));
+    assert!(sim.change(
+        1,
+        Change::Replace {
+            bytes: replacement.encode(),
+            restores: false
+        }
+    ));
     sim.settle();
     let late = Checklist::set_text(a, "late");
     assert!(sim.operate_in(0, 1, Some(0), late.clone()));

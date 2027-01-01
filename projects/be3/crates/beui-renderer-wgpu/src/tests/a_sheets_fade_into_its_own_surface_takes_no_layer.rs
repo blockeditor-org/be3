@@ -17,7 +17,9 @@ fn a_sheets_fade_into_its_own_surface_takes_no_layer() {
                             <Frame fade_edges={Sides::ZERO.bottom(30.0)}>
                                 <Frame fill={panel}>
                                     <PlainScroll @test_id="scroll">
-                                        <Frame height=90.0 fill={Color32::from_rgb(200, 90, 10)} />
+                                        <Frame height=90.0 fill={Color32::from_rgb(200, 90, 10)}>
+                                            <Frame fill={Color32::from_rgb(220, 90, 10)} />
+                                        </Frame>
                                     </PlainScroll>
                                 </Frame>
                             </Frame>

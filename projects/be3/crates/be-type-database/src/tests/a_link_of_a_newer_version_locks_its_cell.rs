@@ -1,4 +1,4 @@
-use be_block_model::{BlockRef, Document, List, Map, Misread, Model};
+use be_block_model::{Document, List, Map, Misread, Model};
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -7,7 +7,6 @@ use crate::database::{DatabaseRow, RowLink, RowRef};
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct TimedDatabase {
-    schema: Option<BlockRef>,
     prefix: String,
     rows: List<TimedRow>,
 }
@@ -30,8 +29,8 @@ struct TimedLink {
 /// Were it to look empty, another link would be set beside it.
 #[test]
 fn a_link_of_a_newer_version_locks_its_cell() {
-    let (parent, add_parent) = DatabaseSchema::add_field("Parent", DatabaseFieldType::Relation);
-    let fields = edited(&DatabaseSchemaContent::default(), [add_parent])
+    let (parent, add_parent) = Database::add_field("Parent", DatabaseFieldType::Relation);
+    let fields = edited(&DatabaseContent::default(), [add_parent])
         .root()
         .fields();
     let link = RowLink {

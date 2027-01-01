@@ -1,5 +1,5 @@
 use super::INSPECTOR;
-use super::actions::{CanvasActions, embedded_block};
+use super::actions::CanvasActions;
 use super::paint::resolve_color;
 use super::sidebar::{set_foreground, styled_entities};
 use super::state::{CanvasState, CommonValue, common_value};
@@ -33,16 +33,39 @@ pub(crate) fn SelectionTools(
         )
     });
     let actions = use_context::<CanvasActions>().expect("the canvas provides its actions");
-    let open = actions.open.clone();
+    // Only what can be done with what is selected, so all of it fits across a phone.
+    let shown = {
+        let of = |action: &Action, when: Memo<bool>| (action.clone(), when);
+        let can = |action: &Action| {
+            let enabled = action.enabled();
+            create_memo(move || enabled.get())
+        };
+        let locks = can(&actions.lock);
+        [
+            of(
+                &actions.open,
+                create_memo(move || state.selected_block().is_some()),
+            ),
+            of(&actions.duplicate, chosen),
+            of(&actions.group, can(&actions.group)),
+            of(&actions.ungroup, can(&actions.ungroup)),
+            of(&actions.lock, locks),
+            of(
+                &actions.unlock,
+                create_memo(move || chosen.get() && !locks.get()),
+            ),
+            of(&actions.front, locks),
+            of(&actions.delete, can(&actions.delete)),
+        ]
+    };
     let bind_lines = actions.bind_lines.clone();
     let lining = create_memo(move || state.tool.get().draws_a_line());
-    let embedded = create_memo(move || embedded_block(&state).is_some());
     let tune = move || layout.open(&INSPECTOR);
     view! {
         <Frame
             fill=ColorRole::Surface
             border={Border::DEFAULT}
-            radius=Radius::Lg
+            radius=Radius::Card
             padding=Space::Sm
             @test_id={"infinite-canvas.selection-bar"}
         >
@@ -75,32 +98,16 @@ pub(crate) fn SelectionTools(
                         }</ForEach>
                     </List>
                 </Show>
-                <Show value={chosen}>|| {
-                    let actions = actions.clone(); view! {
-                        <List direction={direction} align=Align::Center spacing=Space::Xs>
-                            <Button
-                                icon_only=true
-                                @test_id={"infinite-canvas.front"}
-                                action={actions.front}
-                            />
-                            <Button
-                                icon_only=true
-                                @test_id={"infinite-canvas.delete"}
-                                action={actions.delete}
-                            />
-                        </List>
+                <ForEach value={(0..shown.len()).collect::<Vec<usize>>()}>|index: usize| {
+                    let (action, when) = shown[index].clone();
+                    view! {
+                        <Show value={when}>|| {
+                            let action = action.clone(); view! {
+                                <SelectionButton action />
+                            }
+                        }</Show>
                     }
-                }</Show>
-                <Show value={embedded}>|| {
-                    let open = open.clone(); view! {
-                        <Button
-                            icon_only=true
-                            label="Open"
-                            @test_id={"infinite-canvas.open"}
-                            action={open}
-                        />
-                    }
-                }</Show>
+                }</ForEach>
                 <Show value={inspectable}>
                     <Button
                         icon_only=true
@@ -112,6 +119,16 @@ pub(crate) fn SelectionTools(
                 </Show>
             </Toolbar>
         </Frame>
+    }
+}
+
+#[component]
+fn SelectionButton(action: Action) -> NodeId {
+    let id = action
+        .id()
+        .replace("canvas.", "infinite-canvas.selection-bar.");
+    view! {
+        <Button icon_only=true @test_id={id} action />
     }
 }
 

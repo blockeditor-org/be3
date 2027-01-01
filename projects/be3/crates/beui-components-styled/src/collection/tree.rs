@@ -13,10 +13,10 @@ use crate::tokens::{Padding, Size, Space};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionItem,
-    CollectionRevealHandle, CollectionTreeToggleHandle, Edge,
+    ButtonHandle, CollectionEntriesHandle, CollectionEntryHandle, CollectionRevealHandle,
+    CollectionTreeToggleHandle, Edge,
 };
-use beui_view::primitives::{KeepAlive, Kept};
+use beui_view::primitives::{self, KeepAlive, Kept, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::MainPointer;
@@ -24,10 +24,10 @@ use beui_view::types::TextAlign;
 use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_CHEVRON_RIGHT,
 };
-use beui_view::types::{Align, Direction};
+use beui_view::types::{Align, Direction, InsetSides, Sides};
 
 const INDENT: Space = Space::Lg;
-const CHEVRON_RADIUS: Radius = Radius::Sm;
+const CHEVRON_RADIUS: Radius = Radius::Inner;
 const SPACING: Space = Space::Sm;
 /// Between two compact rows.
 const GAP: Space = Space::Xs2;
@@ -35,6 +35,8 @@ const PADDING_HORIZONTAL: Space = Space::Xs;
 const REVEAL_PADDING: Space = Space::Md;
 /// Two lines of text, and what a finger hits among rows that touch.
 const COMFORTABLE_ROW: Size = Size::Custom(44.0);
+/// A picture as high as a finger needs, clear of those of the rows around it.
+const PICTURED_ROW: Size = Size::Custom(60.0);
 
 /// How much room the rows of a [`CollectionTree`] take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,8 @@ pub enum TreeSize {
     Compact,
     /// Tall enough to tap, with room for a second line, and no gap between them.
     Comfortable,
+    /// Taller yet, each led by a picture (an `IconTile` is as large as one) in place of an icon.
+    Pictured,
 }
 
 impl From<MainPointer> for TreeSize {
@@ -106,14 +110,18 @@ fn metrics(size: TreeSize) -> Metrics {
             indent: INDENT.px(),
             spacing: SPACING.px(),
             chevron: Size::Xs.px(),
-            glyph: TextSize::Xs,
+            glyph: TextSize::Small,
         },
         TreeSize::Comfortable => Metrics {
             row: COMFORTABLE_ROW,
             indent: Space::Xl.px(),
             spacing: Space::Md.px(),
             chevron: Size::Lg.px(),
-            glyph: TextSize::Lg,
+            glyph: TextSize::Name,
+        },
+        TreeSize::Pictured => Metrics {
+            row: PICTURED_ROW,
+            ..metrics(TreeSize::Comfortable)
         },
     }
 }
@@ -123,17 +131,21 @@ fn metrics(size: TreeSize) -> Metrics {
 /// on a highlight, and everything left of the highlight (indent and chevron) is one button, so a
 /// finger there expands the row without opening it. It owns its `Scroll` (`padding` goes inside), and
 /// builds only the rows in view. What is `above` the rows scrolls away with them. Its rows are of
-/// one `size`, by the main pointer where the caller names none.
+/// one `size`, by the main pointer where the caller names none. With no `on_expand` all of it stays
+/// open, and its rows have no room for a chevron. Without `menu_buttons` the menu of a row is reached
+/// as a context menu, and by holding the row.
 /// Given `ancestors`, it marks the chevron above a hidden current row and floats a button that
 /// reports `on_reveal`, then scrolls the row into view once the caller has expanded its ancestors.
 #[component]
 pub fn CollectionTree<K>(
     keys: Prop<Vec<K>>,
+    depth: Func<K, usize>,
     ancestors: Option<Func<K, Vec<K>>>,
     size: Option<Prop<TreeSize>>,
-    #[prop(default = Space::None)] padding: Prop<Space>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     entry_test_id: Option<Func<K, String>>,
     #[prop(default = String::new())] reveal_test_id: String,
+    #[prop(default = true)] menu_buttons: bool,
     on_expand: Callback<(K, bool)>,
     on_reveal: Callback<K>,
     above: Option<BuildFn<NodeId>>,
@@ -144,15 +156,18 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let entry_test_id = entry_test_id.unwrap_or_else(|| Func::new(|_| String::new()));
+    // Of the scroll, what no bar over it covers.
     let viewport = NodeRef::new();
+    let covered = create_signal(Sides::ZERO);
     let size = size.map_or_else(by_pointer, Prop::memo);
     let sized = create_memo(move || metrics(size.get()));
     let spacing = create_memo(move || match size.get() {
         TreeSize::Compact => GAP,
-        TreeSize::Comfortable => Space::None,
+        TreeSize::Comfortable | TreeSize::Pictured => Space::None,
     });
     let height = use_text_room(create_memo(move || sized.get().row));
     provide_context(Within { size, row: height });
+    let expands = !on_expand.is_empty();
     let row_size = create_memo(move || height.get().px() + spacing.get().px());
     // A row of a `VirtualList` has the space after it as its own.
     let margin = create_memo(move || Padding::ZERO.bottom(spacing.get()));
@@ -162,7 +177,7 @@ where
                 let named = create_memo(move || handle.key.with(|key| entry_test_id.call(key.clone())));
                 view! {
                     <Frame padding={margin}>
-                        <TreeRow handle named sized height leading content />
+                        <TreeRow handle named sized height expands menu_buttons leading content />
                     </Frame>
                 }
             }</unstyled::CollectionEntry>
@@ -171,20 +186,30 @@ where
     view! {
         <List spacing=Space::None>
             <ListItem grow=1.0>
-                <Scroll @node_ref={&viewport}>
-                    <Frame padding=padding>
-                        <List spacing=Space::None>
-                            {above.map(|above| above.call())}
-                            <unstyled::CollectionTree
-                                keys
-                                ancestors
-                                on_expand={on_expand}
-                            >|rows: CollectionEntriesHandle<K>|
-                                <Rows rows spacing item_size={Some(row_size.into_prop())} row />
-                            </unstyled::CollectionTree>
-                        </List>
-                    </Frame>
-                </Scroll>
+                <Layers>
+                    <primitives::Frame
+                        takes_insets={InsetSides::ALL}
+                        on_insets={covered}
+                        padding={covered}
+                    >
+                        <primitives::Frame @node_ref={&viewport} />
+                    </primitives::Frame>
+                    <Scroll>
+                        <Frame padding=padding>
+                            <List spacing=Space::None>
+                                {above.map(|above| above.call())}
+                                <unstyled::CollectionTree
+                                    keys
+                                    depth
+                                    ancestors
+                                    on_expand={on_expand}
+                                >|rows: CollectionEntriesHandle<K>|
+                                    <Rows rows spacing item_size={Some(row_size.into_prop())} row />
+                                </unstyled::CollectionTree>
+                            </List>
+                        </Frame>
+                    </Scroll>
+                </Layers>
             </ListItem>
             <unstyled::CollectionReveal
                 viewport
@@ -224,6 +249,8 @@ fn TreeRow<K>(
     named: Memo<String>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
+    expands: bool,
+    menu_buttons: bool,
     leading: Option<RenderFn<CollectionEntryHandle<K>, Children<ListItem>>>,
     content: RenderFn<CollectionEntryHandle<K>, NodeId>,
 ) -> NodeId
@@ -233,7 +260,7 @@ where
     Place::Row.provide();
     mute(&handle);
     let CollectionEntryHandle {
-        item,
+        depth,
         buries_current,
         focused,
         editing,
@@ -252,8 +279,8 @@ where
             <LeadingAnd leading={lead()}>
                 <RenameField
                     @test_id={part_id(named, "rename")}
-                    height={move || Size::Custom(height.get().px() - 2.0 * OUTLINE_WIDTH.px())}
-                    padding={Space::Custom(PADDING_HORIZONTAL.px() - OUTLINE_WIDTH.px())}
+                    height={height}
+                    padding=PADDING_HORIZONTAL
                 />
             </LeadingAnd>
         }
@@ -274,7 +301,7 @@ where
             <Show value={editing}>{field()}</Show>
         </List>
     };
-    let body = match has_menu {
+    let body = match has_menu && menu_buttons {
         false => named_field,
         true => {
             view! {
@@ -285,16 +312,21 @@ where
             }
         }
     };
+    let indent = match expands {
+        true => view! {
+            <Chevron depth marked={buries_current} sized height named={part_id(named, "chevron")} />
+        },
+        false => {
+            let width = create_memo(move || Size::Custom(depth.get() as f32 * sized.get().indent));
+            view! {
+                <Frame width />
+            }
+        }
+    };
     view! {
         <Frame height={height}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                <Chevron
-                    item={item}
-                    marked={buries_current}
-                    sized
-                    height
-                    named={part_id(named, "chevron")}
-                />
+                {indent}
                 <ListItem grow=1.0>
                     <Frame
                         @test_id={part_id(named, "row")}
@@ -302,7 +334,7 @@ where
                         fill={fill}
                         border={border}
                         focus={focused}
-                        radius=Radius::Md
+                        radius=Radius::Row
                         padding={Padding::horizontal(PADDING_HORIZONTAL)}
                     >
                         {body}
@@ -326,7 +358,7 @@ fn LeadingAnd(leading: Children<ListItem>, children: Child) -> NodeId {
 
 #[component]
 fn Chevron(
-    item: Memo<CollectionItem>,
+    depth: Memo<usize>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
@@ -334,7 +366,7 @@ fn Chevron(
 ) -> NodeId {
     let zone = create_memo(move || {
         let sized = sized.get();
-        Size::Custom(item.get().depth as f32 * sized.indent + sized.chevron + sized.spacing)
+        Size::Custom(depth.get() as f32 * sized.indent + sized.chevron + sized.spacing)
     });
     view! {
         <Frame width={zone}>
@@ -342,7 +374,7 @@ fn Chevron(
                 <unstyled::CollectionTreeToggle
                     button_test_id=named
                 >|handle: CollectionTreeToggleHandle|
-                    <ChevronFace handle item marked={marked} sized height />
+                    <ChevronFace handle depth marked={marked} sized height />
                 </unstyled::CollectionTreeToggle>
             </List>
         </Frame>
@@ -352,7 +384,7 @@ fn Chevron(
 #[component]
 fn ChevronFace(
     handle: CollectionTreeToggleHandle,
-    item: Memo<CollectionItem>,
+    depth: Memo<usize>,
     marked: Memo<bool>,
     sized: Memo<Metrics>,
     height: Memo<Size>,
@@ -382,7 +414,7 @@ fn ChevronFace(
         true => ICON_CHEVRON_DOWN,
         false => ICON_CHEVRON_RIGHT,
     });
-    let indent = create_memo(move || Space::Custom(item.get().depth as f32 * sized.get().indent));
+    let indent = create_memo(move || Space::Custom(depth.get() as f32 * sized.get().indent));
     let width = create_memo(move || Size::Custom(sized.get().chevron));
     let glyph_size = create_memo(move || sized.get().glyph);
     view! {

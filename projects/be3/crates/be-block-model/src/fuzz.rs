@@ -3,7 +3,9 @@ use std::collections::{BTreeSet, VecDeque};
 use uuid::Uuid;
 
 use crate::marks::{Expand, Name, Scope, Seed, Value as MarkValue};
-use crate::{Anchor, Change, Document, Edit, List, Model, ObjectId, Place, RichText, Step, Value};
+use crate::{
+    Anchor, Change, Document, Edit, List, Model, ObjectId, Place, Placed, RichText, Step, Value,
+};
 
 const CLIENTS: usize = 3;
 
@@ -26,6 +28,7 @@ struct FuzzCard {
     text: String,
     under: List<FuzzCard>,
     note: RichText,
+    at: Placed<u8>,
 }
 
 const FORMATS: [(&str, Scope); 3] = [
@@ -60,6 +63,7 @@ pub fn lists(data: &[u8]) {
                 text: format!("card {column}.{card}"),
                 under: List::default(),
                 note: RichText::new(note, seeds),
+                at: Placed(column as u8),
             };
             edit.push(FuzzColumn::CARDS.insert_as(fresh(&mut input), id, Anchor::End, &made));
         }
@@ -136,8 +140,8 @@ impl Client {
 
     fn edit(&mut self, input: &mut Input) {
         crate::set_local_client(self.id as u64 + 1);
-        let edit = match input.byte() % 10 {
-            5 => match self.undo.pop() {
+        let edit = match input.byte() % 11 {
+            10 => match self.undo.pop() {
                 Some(step) => step.undo(),
                 None => return,
             },
@@ -182,11 +186,18 @@ impl Client {
                     text: format!("{:02x}", input.byte()),
                     under: List::default(),
                     note: RichText::default(),
+                    at: Placed(input.byte()),
                 };
                 (place.field == FuzzColumn::CARDS.index())
                     .then(|| FuzzColumn::CARDS.insert_as(id, place.object, anchor, &card))
             }
-            2 => pick(input, &objects).map(|id| Change::remove(*id)),
+            2 => pick(input, &objects).map(|id| self.visible.removal(*id, &[])),
+            3 => {
+                let id = *pick(input, &objects)?;
+                let list = self.visible.tree().object(id)?.parent()?;
+                (list.field == FuzzColumn::CARDS.index())
+                    .then(|| FuzzCard::AT.set_in_list(list, id, &input.byte()))
+            }
             4 => {
                 let Some(Value::List(items)) = self
                     .visible
@@ -206,12 +217,14 @@ impl Client {
                     anchor,
                 })
             }
-            _ => pick(input, &objects).map(|id| Change::Move {
-                object: *id,
-                place,
-                anchor,
-                client: crate::local_client(),
-            }),
+            _ => {
+                let id = *pick(input, &objects)?;
+                let moved = FuzzColumn::CARDS.move_into(place.object, anchor, id);
+                Some(match input.byte() % 4 {
+                    0 => moved,
+                    _ => moved.placing(FuzzCard::AT, &input.byte()),
+                })
+            }
         }
     }
 

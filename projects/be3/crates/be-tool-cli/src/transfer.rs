@@ -15,12 +15,11 @@ pub struct Uploaded {
 
 impl<S: ObjectStore> Tracker<S> {
     /// `entry` and everything inside it, for a block file, as be-host exports it
-    /// (`be_block_type_host::transfer::collect`), with the entry it starts from.
-    pub async fn download(&self, entry: &Entry) -> Result<(Entry, Vec<SavedBlock>), String> {
-        let blocks = be_block_type_host::transfer::collect(
+    /// (`be_block_type_host::transfer::collect`).
+    pub async fn download(&self, entry: &Entry) -> Result<Vec<SavedBlock>, String> {
+        let collected = be_block_type_host::transfer::collect(
             self.peer(),
             entry.id,
-            be_host_stack::apps::exported_whole,
             For::File,
             &mut *self.types().await,
         )
@@ -28,9 +27,8 @@ impl<S: ObjectStore> Tracker<S> {
         .map_err(|error| match error {
             NotCollected::Failed(error) => explain(error),
             refused => refused.to_string(),
-        })?
-        .blocks;
-        Ok((self.entry(blocks[0].id).await?, blocks))
+        })?;
+        Ok(collected.blocks)
     }
 
     pub async fn upload(

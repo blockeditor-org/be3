@@ -1,16 +1,14 @@
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Drawing, Interactive};
-use be_sdk_beui::{EditorExt, LiveExt};
+use be_sdk_beui::beui::canvas::{Bleed, Camera, Canvas, CanvasItem, Drawing, Interactive, PanZoom};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use be_sdk_beui::Editor;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{
-    Color32, FontId, Key, KeyPress, NodeId, PointerId, PointerPress, Pos2, Rect, SecondaryDrag,
-    Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
+    Color32, FontId, Key, KeyAt, KeyEvent, KeyPhase, KeyReveal, NodeId, PointerId, PointerPress,
+    Pos2, Rect, SecondaryDrag, Sides, TextLayout, Vec2, accesskit, drag, reactive::Painter,
 };
 use tabletop_api::Spot;
 use tabletop_api::board::{CARD_HEIGHT, CARD_WIDTH, HandCard, ItemId, Sprite};
@@ -35,10 +33,11 @@ const HOVERED: Color32 = Color32::from_rgba_unmultiplied(20, 85, 30, 70);
 
 struct Press {
     start: Pos2,
-    last: Pos2,
     spot: Option<Spot>,
     carried: bool,
     panning: bool,
+    /// Whether it only stopped the table as that ran on.
+    caught: bool,
 }
 
 /// A piece or card carried from its spot.
@@ -62,18 +61,13 @@ pub(crate) fn spot_test_id(spot: Spot) -> String {
 
 #[component]
 pub(crate) fn Stage(
-    editor: Editor,
+    camera: Camera,
     play: Play,
-    drawn: Memo<Layout>,
     layout: Memo<Layout>,
     hand: Memo<Vec<HandCard>>,
     steps: Steps,
     content: NodeRef,
 ) -> NodeId {
-    let table = NodeRef::new();
-    editor.name_canvas(&table);
-    let canvas = editor.canvas().signal();
-    let world_size = editor.world().signal();
     let annotations = create_linked_signal(move || {
         layout.track();
         Vec::<Annotation>::new()
@@ -84,15 +78,11 @@ pub(crate) fn Stage(
     });
     let bar = create_signal(Rect::ZERO);
 
-    let canvas_rect = editor.canvas_rect().signal();
-    // The table's camera in the frame's points, which the pointer, the hand bar and the
-    // carries are in, by the corner of where the canvas was laid out.
+    // The table's camera in the window's points, which the pointer, the hand bar and the
+    // carries are in.
     let view_now = move || {
-        let corner = canvas_rect.get_untracked().min;
-        canvas.get_untracked().map_or_else(
-            || CanvasView::new(corner, 1.0),
-            |view| CanvasView::new(view.origin + corner.to_vec2(), view.scale),
-        )
+        let origin = camera.to_window(Pos2::ZERO);
+        CanvasView::new(origin, camera.scale().get_untracked())
     };
     let world = move |pos: Pos2| view_now().to_canvas(pos);
     let in_bar =
@@ -106,7 +96,7 @@ pub(crate) fn Stage(
     let motion = Motion::new();
     let dropped = StoredCell::new(None::<(ItemId, Rect, Spot)>);
     create_effect_on(
-        move || (drawn.get(), hand.get()),
+        move || (layout.get(), hand.get()),
         move |(now_drawn, now_hand), previous| {
             let dropped = dropped.take().filter(|(id, _, onto)| {
                 now_drawn.item(*id).and_then(|placed| placed.spot) == Some(*onto)
@@ -114,10 +104,9 @@ pub(crate) fn Stage(
             let Some((was_drawn, was_hand)) = previous else {
                 return;
             };
-            let world = world_size.get_untracked();
             let (view, bar) = (view_now(), bar.get_untracked());
             let clock = motion.clock.get_untracked();
-            let mut before = sightings(&was_drawn.centered_in(world), view, was_hand, bar);
+            let mut before = sightings(&was_drawn, view, was_hand, bar);
             motion.flights.with_untracked(|flying| {
                 for seen in &mut before {
                     if let Some(flight) = flying.iter().find(|flight| flight.id == seen.id) {
@@ -125,7 +114,7 @@ pub(crate) fn Stage(
                     }
                 }
             });
-            let after: Vec<_> = sightings(&now_drawn.centered_in(world), view, now_hand, bar)
+            let after: Vec<_> = sightings(&now_drawn, view, now_hand, bar)
                 .into_iter()
                 .filter(|seen| movable(&seen.sprite))
                 .filter(|seen| bar.height() > 0.0 || now_hand.iter().all(|held| held.id != seen.id))
@@ -236,12 +225,13 @@ pub(crate) fn Stage(
 
     let press = store(RefCell::new(None::<Press>));
     let on_press = move |pointer: PointerPress| {
+        let caught = camera.grab(pointer);
         *press.value().borrow_mut() = Some(Press {
             start: pointer.pos,
-            last: pointer.pos,
-            spot: hit(pointer.pos),
+            spot: hit(pointer.pos).filter(|_| !caught),
             carried: false,
             panning: false,
+            caught,
         });
     };
     // A press on a piece that can move lifts it; any other press goes on as a pan. The
@@ -281,21 +271,16 @@ pub(crate) fn Stage(
         let Some(state) = held.as_mut() else {
             return;
         };
-        let delta = pointer.pos - state.last;
-        state.last = pointer.pos;
-        if state.panning {
-            editor.pan(delta);
-        } else if !in_bar(state.start) {
+        if state.panning || !in_bar(state.start) {
             state.panning = true;
-            editor.pan(pointer.pos - state.start);
-            editor.pan_drag();
+            camera.drag(pointer);
         }
     };
     let on_click_at = move |pointer: PointerPress| {
         let state = press.value().borrow_mut().take();
         annotations.set(Vec::new());
         match state {
-            Some(state) if state.carried || state.panning => {}
+            Some(state) if state.carried || state.panning || state.caught => {}
             _ => match hit(pointer.pos) {
                 Some(spot) => play.click(spot),
                 None => play.cancel(),
@@ -328,19 +313,28 @@ pub(crate) fn Stage(
             pending.set(drawn);
         }
     };
-    let on_key = move |press: KeyPress| {
-        let step: fn(&Steps) = match press.key {
-            Key::ArrowLeft => Steps::previous,
-            Key::ArrowRight => Steps::next,
-            Key::Home => Steps::first,
-            Key::End => Steps::last,
-            _ => return false,
-        };
-        if press.pressed {
-            step(&steps);
-        }
-        true
-    };
+    // Whatever on the board has the keyboard: the board itself, or a piece pressed on it.
+    on_key(
+        KeyAt::Node(component_node()),
+        KeyPhase::Bubble,
+        KeyReveal::Nothing,
+        move |event: KeyEvent| {
+            let Some(press) = event.press() else {
+                return false;
+            };
+            let step: fn(&Steps) = match press.key {
+                Key::ArrowLeft => Steps::previous,
+                Key::ArrowRight => Steps::next,
+                Key::Home => Steps::first,
+                Key::End => Steps::last,
+                _ => return camera.key(press),
+            };
+            if press.pressed {
+                step(&steps);
+            }
+            true
+        },
+    );
 
     // One map for every item to find whether it is on top, rather than each searching.
     let faces = create_memo(move || layout.with(Layout::faces));
@@ -369,9 +363,10 @@ pub(crate) fn Stage(
             annotations::paint(painter, rect, &layout, &annotations, pending);
         }) as Draw
     };
+    // Where what is drawn over the table is: its corner is taken off the window's points.
+    let corner = create_signal(Vec2::ZERO);
     let lifted_rect = create_memo(move || {
-        // Drawn over the table's canvas, whose corner is taken off the frame's points.
-        let corner = canvas_rect.get().min.to_vec2();
+        let corner = corner.get();
         lifted
             .with(|lifted| lifted.as_ref().map(|lifted| lifted.rect.translate(-corner)))
             .unwrap_or(Rect::from_min_size(Pos2::ZERO, Vec2::splat(1.0)))
@@ -398,6 +393,7 @@ pub(crate) fn Stage(
             .drag(
                 beui::styled::Drag::new()
                     .on_drag(on_drag)
+                    .on_drag_end(move |end: DragEnd| camera.throw(end))
                     .press(press.on_pressed_change(on_active_change)),
             )
             .focusable(true)
@@ -410,7 +406,7 @@ pub(crate) fn Stage(
                     every_sample={drag_source.every_sample()}
                     on_pointer={drag_source.on_pointer()}
                     takes={drag_source.takes_none()}
-                    on_key={drag_source.on_key(on_key)}
+                    on_key={drag_source.keys()}
                     focusable=true
                     capture_presses=true
                 >
@@ -418,10 +414,11 @@ pub(crate) fn Stage(
                         <Layers @node_ref=&stage>
                             <Frame padding={clear}>
                                 <List spacing=Space::None>
+                                    <Status said={move || play.question()} />
                                     <ListItem grow=1.0>
                                         <Frame @node_ref={&content}>
-                                            <Bleed>
-                                                <Canvas view={canvas} @node_ref=&table>
+                                            <PanZoom camera focusable=false secondary_drags=true>
+                                                <Canvas view={camera.view()}>
                                                     <ForEach value={item_keys}>|id: ItemId|
                                                         <TableItem
                                                             id
@@ -449,7 +446,7 @@ pub(crate) fn Stage(
                                                         <Drawing draw={marks_draw} />
                                                     </CanvasItem>
                                                 </Canvas>
-                                            </Bleed>
+                                            </PanZoom>
                                         </Frame>
                                     </ListItem>
                                     <HandBar hand bar play={play} hidden />
@@ -457,7 +454,7 @@ pub(crate) fn Stage(
                             </Frame>
                             <Canvas>
                                 <ForEach value={motion.flying}>|id: ItemId|
-                                    <FlightItem id motion={motion} canvas_rect />
+                                    <FlightItem id motion={motion} corner />
                                 </ForEach>
                                 <CanvasItem
                                     x={create_memo(move || lifted_rect.get().left())}
@@ -476,6 +473,11 @@ pub(crate) fn Stage(
             </Bleed>
         }
     };
+    create_effect(move || {
+        if let Some(shown) = follow_window_rect(stage.get()) {
+            corner.set(shown.min.to_vec2());
+        }
+    });
     built
 }
 
@@ -695,7 +697,7 @@ fn SpotItem(spot: Spot, layout: Memo<Layout>, play: Play) -> CanvasItem {
 }
 
 #[component]
-fn FlightItem(id: ItemId, motion: Motion, canvas_rect: Memo<Rect>) -> CanvasItem {
+fn FlightItem(id: ItemId, motion: Motion, corner: Signal<Vec2>) -> CanvasItem {
     let flight = create_memo(move || {
         motion
             .flights
@@ -703,8 +705,7 @@ fn FlightItem(id: ItemId, motion: Motion, canvas_rect: Memo<Rect>) -> CanvasItem
     });
     let rect = create_memo(move || {
         let now = motion.clock.get();
-        // A flight is in the frame's points; the overlay canvas is the table canvas's.
-        let corner = canvas_rect.get().min.to_vec2();
+        let corner = corner.get();
         flight
             .with(|flight| {
                 flight

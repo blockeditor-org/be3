@@ -3,7 +3,7 @@ use crate::state_shade::StateShade;
 use beui_view::types::icons::Glyph;
 
 use crate::list::List;
-use crate::text::{Icon, Text, TextColor, TextSize};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight};
 use crate::theme::use_tap_height;
 use crate::tokens::{Padding, Space, Stroke};
 use beui_components_unstyled as unstyled;
@@ -26,7 +26,7 @@ pub fn Disclosure(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::DisclosureApi>,
     title: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
-    #[prop(default = TextSize::Lg)] size: TextSize,
+    #[prop(default = TextSize::Name)] size: TextSize,
     open: Binding<bool>,
     children: Child,
 ) -> NodeId {
@@ -69,7 +69,7 @@ fn DisclosureHeader(
             fill={move || header_fill(hovered.get())}
             focus={focused}
             focus_offset=Stroke::Focus
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}
@@ -77,12 +77,19 @@ fn DisclosureHeader(
             <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                 <ListItem grow=1.0>
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                        <Text size={size} color={title_color} align=TextAlign::Start>{title}</Text>
+                        <Text
+                            size={size}
+                            weight=Weight::Medium
+                            color={title_color}
+                            align=TextAlign::Start
+                        >
+                            {title}
+                        </Text>
                         <Show value={move || !detail.with(String::is_empty)}>
                             <ListItem grow=1.0>
                                 <Text
                                     overflow=Overflow::Ellipsis
-                                    size=TextSize::Sm
+                                    size=TextSize::Detail
                                     color=TextColor::Muted
                                     align=TextAlign::Start
                                 >
@@ -92,7 +99,7 @@ fn DisclosureHeader(
                         </Show>
                     </List>
                 </ListItem>
-                <Text size=TextSize::Sm color={marker_color} align=TextAlign::Center>
+                <Text size=TextSize::Small color={marker_color} align=TextAlign::Center>
                     <Icon glyph={marker_glyph} />
                 </Text>
             </List>

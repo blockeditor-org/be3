@@ -5,7 +5,7 @@ use be_sdk_beui::shell::Shell;
 use uuid::Uuid;
 
 use super::dialogs::OpenDialog;
-use super::panel::TabInfo;
+use super::said::Subject;
 use super::tab::TabItem;
 use super::workspace::Workspace;
 use be_sdk_beui::beui::TextAlign;
@@ -16,10 +16,8 @@ const PADDING_VERTICAL: Space = Space::Xs;
 const SPACING: Space = Space::Md;
 
 #[component]
-pub(crate) fn ArtifactBar(
-    workspace: Workspace,
-    info: ReadSignal<Option<TabInfo>>,
-) -> DynamicSegment<ListItem> {
+pub(crate) fn ArtifactBar(workspace: Workspace, said: Subject) -> DynamicSegment<ListItem> {
+    let info = said.info;
     let shown = move || {
         info.with(|info| {
             info.as_ref()
@@ -107,10 +105,14 @@ pub(crate) fn ArtifactBar(
                         spacing=SPACING
                     >
                         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-                            <Text size=TextSize::Xs color={heading_color} align=TextAlign::Center>
+                            <Text
+                                size=TextSize::Small
+                                color={heading_color}
+                                align=TextAlign::Center
+                            >
                                 <Icon glyph=ICON_SPARKLES />
                             </Text>
-                            <Text>"Dynamic artifact"</Text>
+                            <Text>{said.titled("Dynamic artifact")}</Text>
                             <Show value={waiting}>
                                 <Text style=TextStyle::CAPTION>"Loading…"</Text>
                             </Show>

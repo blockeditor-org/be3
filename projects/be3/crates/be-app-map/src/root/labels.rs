@@ -226,7 +226,7 @@ pub(crate) fn MapLabel(
         <CanvasItem x={x} y={y} width={width} height={height}>
             <Frame
                 fill={ColorRole::Custom(HALO.into())}
-                radius=Radius::Xs
+                radius=Radius::Mark
                 padding={Padding::horizontal(HALO_PADDING)}
                 @test_id={element_test_id}
             >

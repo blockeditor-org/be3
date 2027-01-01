@@ -4,8 +4,11 @@ use be_sdk_beui::beui::Vec2;
 #[test]
 fn a_scrubbed_number_previews_and_is_written_once_released() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(120.0, 80.0), 0.0);
+    rectangle.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(120.0, 80.0),
+        0.0,
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     let mut editor = vector_editor(std::slice::from_ref(&rectangle));
     let drawn = format!("infinite-canvas.entity.{}", rectangle.id);
@@ -33,7 +36,7 @@ fn a_scrubbed_number_previews_and_is_written_once_released() {
         "a half-scrubbed number is not one anyone chose, so nothing is written yet"
     );
     editor.up(path[6], PointerButton::Primary);
-    assert_eq!(entities(&editor)[0].transform.center.x, 60.0);
+    assert_eq!(entities(&editor)[0].transform().center.x, 60.0);
     assert!(
         !editor.store().take_written(None).is_empty(),
         "the release writes the scrub"
@@ -41,7 +44,7 @@ fn a_scrubbed_number_previews_and_is_written_once_released() {
 
     undo(&mut editor);
     assert_eq!(
-        entities(&editor)[0].transform.center.x,
+        entities(&editor)[0].transform().center.x,
         0.0,
         "one undo takes back the whole scrub, however long it took"
     );

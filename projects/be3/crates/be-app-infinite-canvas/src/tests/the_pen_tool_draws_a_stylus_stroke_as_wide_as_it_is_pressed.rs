@@ -28,13 +28,9 @@ fn the_pen_tool_draws_a_stylus_stroke_as_wide_as_it_is_pressed() {
     let entities = entities(&editor);
     assert_eq!(entities.len(), 1, "the stroke adds one entity");
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
-    let (points, pressures) = (&entities[0].points, &entities[0].pressures);
-    assert_eq!(points.len(), 11, "every move of the pen is a point");
-    assert_eq!(
-        pressures.len(),
-        points.len(),
-        "every point keeps its pressure"
-    );
+    let samples = entities[0].stroke().iter();
+    let pressures: Vec<f32> = samples.map(|sample| sample.pressure).collect();
+    assert_eq!(pressures.len(), 11, "every move of the pen is a point");
     let lightest = pressures.iter().copied().fold(f32::MAX, f32::min);
     let heaviest = pressures.iter().copied().fold(0.0, f32::max);
     assert!(

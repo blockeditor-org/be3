@@ -6,14 +6,12 @@ fn resizing_a_raster_layer_keeps_its_pixels_where_they_were() {
     let (content, id) = raster_layer(&CanvasContent::default(), 32, 32);
     let content = edited(&content, [paint(&content, id, 31, 31, RED)]);
     let world_of = |content: &CanvasContent, x: u16, y: u16| {
-        let entity = content
-            .root()
-            .entities()
+        let entity = Canvas::entities(&content)
             .into_iter()
             .find(|entity| entity.id == id)
             .expect("the layer");
         let raster = Canvas::raster(content, id).expect("a raster layer");
-        entity.transform.to_world(CanvasPoint::new(
+        entity.transform().to_world(CanvasPoint::new(
             (f32::from(x) + 0.5) / f32::from(raster.width()) - 0.5,
             (f32::from(y) + 0.5) / f32::from(raster.height()) - 0.5,
         ))

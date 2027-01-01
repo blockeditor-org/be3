@@ -1,7 +1,7 @@
 use super::*;
 
 /// The invite link Invite member shows.
-fn invite_link(host: &mut HostTest) -> String {
+pub(super) fn invite_link(host: &mut HostTest) -> String {
     files_does(host, "host-menu");
     host.click("#host.menu.invite");
     host.wait("#host.invite.link");
@@ -50,7 +50,7 @@ fn joins_an_organization_by_an_invite_link() {
     other.gone("#host.join.confirm");
     open_invitation(&mut other, &link);
     other.click("#host.join.confirm");
-    other.wait("#file-tree.filter");
+    other.wait("#file-tree.search");
     files_does(&mut other, "host-menu");
     other.click("#host.menu.switch-organization");
     other.wait("Button \"Team\"");

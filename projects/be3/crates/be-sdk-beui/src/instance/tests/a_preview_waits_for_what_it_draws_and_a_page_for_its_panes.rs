@@ -32,4 +32,23 @@ fn a_preview_waits_for_what_it_draws_and_a_page_for_its_panes() {
     assert_eq!(loading(), [false, false, false]);
     waits.picture.set(true);
     assert_eq!(loading(), [false, false, true]);
+    // What failed is said apart from it: a picture of that is shown, not waited for.
+    waits.picture_fails.set(true);
+    assert_eq!(loading(), [false, false, false]);
+    let views = shown.map(|(view, _)| view.id);
+    let failed = |session: &mut EditorSession| {
+        let frames = session.frame(&views);
+        frames.iter().map(|frame| frame.failed).collect::<Vec<_>>()
+    };
+    assert_eq!(failed(&mut session), [false, false, true]);
+    waits.picture_fails.set(false);
+    waits.picture.set(false);
+    session.frame(&views);
+    assert_eq!(failed(&mut session), [false, false, false]);
+    // What has nothing to picture is drawn all the same, and said of the preview alone.
+    waits.picture_empty.set(true);
+    session.frame(&views);
+    let frames = session.frame(&views);
+    let empty = frames.iter().map(|frame| frame.empty).collect::<Vec<_>>();
+    assert_eq!(empty, [false, false, true]);
 }

@@ -2,18 +2,28 @@ use std::sync::Arc;
 
 use super::*;
 
+mod a_caret_put_in_a_collapsed_section_opens_it_for_good;
 mod a_delete_to_the_lines_edge_takes_only_the_break_when_already_there;
 mod a_file_replaced_whole_changes_between_characters;
 mod a_file_replaced_whole_keeps_the_cursor_between_two_changes;
+mod a_folded_line_moves_with_what_is_under_it;
+mod a_folded_line_selected_whole_stays_folded;
 mod a_long_fenced_block_stays_code_wherever_it_is_read;
+mod a_moved_item_numbers_the_lists_it_left_and_joined;
+mod a_moved_item_of_rich_text_keeps_its_formats_and_leaves_the_others_theirs;
 mod a_selection_grows_by_syntax_after_edits_as_in_a_new_text;
+mod an_item_lands_only_in_a_list_and_as_deep_as_its_neighbours_allow;
+mod an_item_moved_deeper_takes_its_parents_indentation;
+mod an_item_moves_where_the_text_ends_in_no_newline;
+mod an_item_moves_with_everything_under_it_and_its_caret;
+mod an_item_with_nothing_in_it_yet_goes_deeper_and_back_as_one_with_words;
+mod an_item_with_nothing_in_it_yet_looks_as_one_with_words;
 mod atomic_units_are_single_cursor_units;
 mod changes_past_a_number_are_told_as_one_where_they_are_closest;
 mod changes_since_a_revision_are_told_apart;
 mod changes_tell_what_random_edits_left_as_it_was;
 mod code_over_several_lines_is_coloured_by_what_it_goes_on_from;
 mod collapse_and_uncollapse_affect_touched_lines;
-mod collapsed_section_reveals_temporarily_around_the_cursor;
 mod colours_after_edits_far_apart_match_those_of_a_new_text;
 mod core;
 mod ctrl_d;
@@ -23,6 +33,9 @@ mod double_click_selects_the_word_beside_the_caret_within_its_line;
 mod down_and_up_arrows_step_through_a_fenced_code_block;
 mod down_arrow_skips_past_a_collapsed_section;
 mod dragging_back_after_selecting_past_the_edge_follows_the_pointer;
+mod each_of_several_cursors_moves_its_own_lines_or_items;
+mod enter_in_a_nested_item_indents_the_next_as_that_line_is;
+mod every_item_moved_to_every_gap_reads_back_as_it_was_put;
 mod find_matches_is_case_insensitive_by_default;
 mod find_matches_matches_are_non_overlapping;
 mod find_matches_respects_case_sensitive_flag;
@@ -42,6 +55,9 @@ mod ime_delete_surrounding_removes_text_beside_the_selection;
 mod ime_replace_text_swaps_a_typed_word_for_a_suggestion;
 mod ime_state_reports_the_text_around_the_selection;
 mod indentation_width_is_configured_through_operations;
+mod left_and_right_arrows_skip_past_a_collapsed_section;
+mod lines_move_past_the_ones_beside_them_and_items_with_theirs;
+mod looking_where_an_item_lands_in_a_long_text_reads_none_of_it;
 mod markdown_a_last_line_reads_as_if_a_newline_ended_it;
 mod markdown_a_list_code_lines_spaces_up_to_its_fence_are_its_marker;
 mod markdown_a_rule_at_the_end_stays_a_rule_through_enter_and_backspace;
@@ -79,6 +95,7 @@ mod rich_text_a_style_toggled_at_the_caret_applies_to_what_is_typed_next;
 mod rich_text_a_style_toggled_at_the_caret_carries_across_enter;
 mod rich_text_a_transform_composes_generic_operations;
 mod rich_text_a_void_is_one_step_for_the_caret_and_carries_its_props;
+mod rich_text_an_item_and_what_is_under_it_go_one_level_or_none;
 mod rich_text_backspace_at_a_block_start_lifts_its_props;
 mod rich_text_backspace_inside_a_code_block_joins_its_lines;
 mod rich_text_bold_toggles_over_a_selection;
@@ -98,13 +115,17 @@ mod rich_text_typing_continues_the_format_before_the_caret;
 mod rich_text_undo_and_redo_bring_formatting_back;
 mod rich_text_undo_and_redo_restore_every_random_edit;
 mod rich_text_undoing_a_join_brings_back_both_lines_blocks;
-mod right_arrow_opens_a_collapsed_line;
 mod rust_syn_hl;
 mod select_up_after_moving_down_starts_from_the_current_column;
+mod several_selected_items_move_whole_past_whole_neighbours;
 mod shift_click_extends_a_keyboard_selection_from_its_anchor;
 mod slices_are_stitched_together_from_chunks;
 mod styles_read_before_an_edit_are_redone_around_it;
+mod tab_on_items_and_other_lines_does_to_each_what_it_does_alone;
+mod tab_takes_an_item_deeper_with_what_is_under_it;
 mod tabs_are_used_for_automatic_indentation;
+mod the_blank_lines_between_items_go_with_the_one_that_moves;
+mod the_last_line_of_rich_text_moves_out_of_a_list_with_nothing_lost;
 mod toggle_collapse_at_is_independent_of_the_cursor;
 mod toggle_collapse_at_leaves_a_cursor_outside_the_section_untouched;
 mod toggle_collapse_at_moves_the_cursor_out_of_a_newly_hidden_section;
@@ -243,10 +264,7 @@ impl EditorTester {
     /// The lines whose fold hides what is under them.
     fn folded(&self) -> Vec<usize> {
         let folds = self.editor.folds().into_iter();
-        folds
-            .filter(|fold| !fold.revealed)
-            .map(|fold| fold.line)
-            .collect()
+        folds.map(|fold| fold.line).collect()
     }
 
     fn bytes(&self) -> Vec<u8> {
@@ -378,4 +396,24 @@ fn by_row(
         metric: CursorHorizontalPositionMetric::Screen(rows),
         stop: CursorLeftRightStop::UnicodeGraphemeCluster,
     }
+}
+
+/// Moves the item on the line `item` begins to above the one `to` begins, or to the text's end.
+fn move_item(tester: &mut EditorTester, item: &str, to: &str, depth: usize) {
+    let text = String::from_utf8(tester.bytes()).unwrap();
+    let line = |line: &str| {
+        let mut starts = text.match_indices(line).map(|(at, _)| at);
+        let start = starts.find(|at| *at == 0 || text.as_bytes()[at - 1] == b'\n');
+        start.unwrap_or_else(|| panic!("no line {line:?} in {text:?}"))
+    };
+    let from = tester.pos(line(item));
+    let to = tester.pos(match to {
+        "" => text.len(),
+        to => line(to),
+    });
+    tester.execute(EditorCommand::MoveItem {
+        item: from,
+        to,
+        depth,
+    });
 }

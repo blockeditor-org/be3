@@ -28,7 +28,7 @@ const SIM_SEED: &str = "BE_SIM_SEED";
 /// it again (be-sim-host's `HELD`).
 const SIM_HELD: &str = "the rounds held: ";
 
-/// A run that takes longer than this is stopped, with everything it started, and counted as
+/// A run none of whose tests ended for this long is stopped, with everything it started, and counted as
 /// timed out: a hung host would otherwise stop the whole stress run. Every step of a host test
 /// gives up after 30 seconds, so a run of a few steps ends well before this when nothing hangs.
 const LIMIT: Duration = Duration::from_secs(300);
@@ -518,7 +518,7 @@ fn build(options: &Options, tests: &[Test]) -> Result<Vec<Job>, String> {
 }
 
 /// One run of the job, which fails with what went wrong: the panic's message, how the harness
-/// ended when it did not panic, that it ran past `limit` and was stopped, or that a painting
+/// ended when it did not panic, that no test of it ended within the limit and it was stopped, or that a painting
 /// differs from the accepted one. run-test records the run in `paintings`.run (its `--record`:
 /// the log, the status and the paintings made, which the test compares none of), and
 /// be-tool-paint-compare compares those with the accepted ones into `paintings`, so that every
@@ -536,7 +536,7 @@ fn once(
     let record = paintings.with_extension("run");
     let _ = fs::remove_dir_all(&record);
     // Each program the run drives writes its whole log here, beside the run's own output, so a
-    // run stopped for passing its limit keeps them too; a run that passed has them removed.
+    // run stopped at its limit keeps them too; a run that passed has them removed.
     let logs = env::current_dir()
         .unwrap_or_default()
         .join(log.with_extension("logs"));
@@ -600,7 +600,7 @@ fn once(
             Err(error) => failed(format!("the paintings could not be compared: {error}")),
         },
         Some(be_tool_run_test::TIMED_OUT) => failed(format!(
-            "timed out: the run took more than {} seconds",
+            "timed out: no test of the run ended for {} seconds",
             options.limit.as_secs()
         )),
         Some(status) => {

@@ -9,13 +9,10 @@ use be_type_database::database::{CellValue, DatabaseValue, RowRef};
 use uuid::Uuid;
 
 fn entity(shape: CanvasShape, components: Vec<CanvasComponent>) -> CanvasEntity {
-    CanvasEntity {
-        components,
-        ..CanvasEntity::new(
-            shape,
-            CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0),
-        )
-    }
+    let transform = CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0);
+    let mut entity = CanvasEntity::new(shape, transform);
+    entity.components = components;
+    entity
 }
 
 fn component(schema: Uuid, values: &[(Uuid, CellValue)]) -> CanvasComponent {
@@ -57,14 +54,10 @@ fn canvas_children_are_removed_repointed_or_merged() {
             ),
         ],
     );
+    let mut card = entity(CanvasShape::Block, Vec::new());
+    card.block = Some(shown);
     let mut content = CanvasContent::default();
-    for entity in [
-        CanvasEntity {
-            block: Some(shown),
-            ..entity(CanvasShape::Editor, Vec::new())
-        },
-        tagged,
-    ] {
+    for entity in [card, tagged] {
         let edit = crate::Canvas::edit_in(
             &content,
             &InfiniteCanvasOperation::Add {
@@ -80,7 +73,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     );
 
     child(&mut content, ChildChange::Replace { old, new });
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     let components = &entities[1].components;
     assert_eq!(components.len(), 2);
     let merged = &components[0];
@@ -96,7 +89,7 @@ fn canvas_children_are_removed_repointed_or_merged() {
     assert_eq!(components[1].values[&related], link(new));
 
     child(&mut content, ChildChange::Delete(shown));
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     assert_eq!(entities.len(), 1);
     let [merged, other] = &entities[0].components[..] else {
         panic!("both stay");

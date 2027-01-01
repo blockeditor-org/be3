@@ -167,6 +167,11 @@ impl Over {
         }
     }
 
+    /// Whether what draws the glass in its pictures is being made (`Glazier::making`).
+    pub(super) fn making_glass(&self) -> bool {
+        self.gpu.as_ref().is_some_and(|gpu| gpu.glazier.making())
+    }
+
     /// When it wants its next frame, if the host asks for each.
     pub(super) fn next(&self) -> Option<Duration> {
         self.space.as_ref()?.next()
@@ -618,7 +623,7 @@ impl RootShell {
         over.empty(&space.take_withdrawn(taken.heard));
         for file in taken.let_go {
             if let Some(file) = self.dropped.remove(&file) {
-                crate::dropped::let_go(file.source);
+                beui_host::native::files::let_go(file.source);
             }
         }
         if let Some(painted) = taken.painted {

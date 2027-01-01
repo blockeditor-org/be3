@@ -21,14 +21,7 @@ const LAYOUT: [&str; 9] = [
 ];
 
 /// The unstyled pieces that are `beui::canvas`'s, not styled's.
-const CANVAS: [&str; 6] = [
-    "Bleed",
-    "Overlay",
-    "PanZoom",
-    "PanZoomApi",
-    "PanZoomHandle",
-    "PanZoomView",
-];
+const CANVAS: [&str; 5] = ["Bleed", "Camera", "Overlay", "PanZoom", "PanZoomView"];
 
 pub(crate) fn styled_api_violations(
     tree: &SourceFile,

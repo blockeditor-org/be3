@@ -4,8 +4,8 @@
 
 pub use vello_common;
 use vello_common::kurbo::{
-    Affine, BezPath, Cap, Circle, Join, Line, Point, Rect, RoundedRect, RoundedRectRadii, Shape,
-    Stroke,
+    Affine, BezPath, Cap, Circle, Join, Line, PathEl, Point, Rect, RoundedRect, RoundedRectRadii,
+    Shape, Stroke,
 };
 use vello_common::paint::{Image, ImageSource, PaintType, Tint, TintMode};
 use vello_common::peniko::{
@@ -182,7 +182,8 @@ pub fn filled_path(
     canvas.fill_path(path);
 }
 
-/// A path stroked with `stroke`.
+/// A path stroked with `stroke`: one of level and upright lines alone on whole pixels, as a rect's
+/// edges are, so that none of them blurs over the pixels beside it.
 pub fn stroked_path(
     canvas: &mut impl Canvas,
     path: &BezPath,
@@ -191,8 +192,82 @@ pub fn stroked_path(
     transform: Affine,
 ) {
     plain(canvas, transform, paint);
-    canvas.set_stroke(stroke);
-    canvas.stroke_path(path);
+    match on_pixels(path, stroke.width, transform) {
+        Some((path, width)) => {
+            canvas.set_stroke(Stroke { width, ..stroke });
+            canvas.stroke_path(&path);
+        }
+        None => {
+            canvas.set_stroke(stroke);
+            canvas.stroke_path(path);
+        }
+    }
+}
+
+/// How far below a half a pixel may be for it to round up still, as a scale puts it there.
+const HALF_SHORT: f64 = 1.0e-3;
+
+/// `path` with each of its lines moved across itself, by less than a pixel, so that a stroke `width`
+/// wide covers whole pixels, and that stroke's width: none for what has a line that is neither level
+/// nor upright in `transform`, or a stroke thinner than a pixel, which is fainter for it.
+fn on_pixels(path: &BezPath, width: f64, transform: Affine) -> Option<(BezPath, f64)> {
+    let [scale, across, down, scale_y, left, top] = transform.as_coeffs();
+    let pixels = width * scale;
+    if across != 0.0 || down != 0.0 || scale != scale_y || pixels < 1.0 {
+        return None;
+    }
+    let whole = pixels.round();
+    let moved = |at: f64, shift: f64| {
+        let edge = (at * scale + shift - pixels / 2.0 + 0.5 + HALF_SHORT).floor();
+        (edge + whole / 2.0 - shift) / scale
+    };
+    // Each subpath's points, and whether it closes.
+    let mut lines: Vec<(Vec<Point>, bool)> = Vec::new();
+    for element in path.elements() {
+        match *element {
+            PathEl::MoveTo(to) => lines.push((vec![to], false)),
+            PathEl::LineTo(to) => lines.last_mut()?.0.push(to),
+            PathEl::ClosePath => lines.last_mut()?.1 = true,
+            PathEl::QuadTo(..) | PathEl::CurveTo(..) => return None,
+        }
+    }
+    let mut out = BezPath::new();
+    for (points, closed) in lines {
+        let count = points.len();
+        let mut placed = points.clone();
+        let ends = match closed {
+            true => count,
+            false => count - 1,
+        };
+        for from in 0..ends {
+            let to = (from + 1) % count;
+            let (level, upright) = (
+                points[from].y == points[to].y,
+                points[from].x == points[to].x,
+            );
+            if !level && !upright {
+                return None;
+            }
+            for at in [from, to] {
+                if level && !upright {
+                    placed[at].y = moved(points[at].y, top);
+                }
+                if upright && !level {
+                    placed[at].x = moved(points[at].x, left);
+                }
+            }
+        }
+        for (index, point) in placed.into_iter().enumerate() {
+            match index {
+                0 => out.move_to(point),
+                _ => out.line_to(point),
+            }
+        }
+        if closed {
+            out.close_path();
+        }
+    }
+    Some((out, whole / scale))
 }
 
 /// How a texture is sampled: nearest where each texel lands on one pixel, smooth otherwise.
@@ -380,6 +455,20 @@ pub fn fade_into(canvas: &mut impl Canvas, fade: Fade, bounds: [f32; 4], beneath
         });
         ramped(canvas, ramp, [beneath, [red, green, blue, 0]], across);
     }
+}
+
+/// What a fill of `color` is painted in for `fade` to fade it within `bounds`, or nothing where
+/// more than one of its edges ramps there.
+pub fn faded_paint(fade: Fade, bounds: [f32; 4], color: [u8; 4]) -> Option<PaintType> {
+    let mut ramps = ramps(fade, bounds);
+    let (Some(ramp), None) = (ramps.next(), ramps.next()) else {
+        return None;
+    };
+    let [red, green, blue, _] = color;
+    Some(PaintType::Gradient(
+        Gradient::new_linear(ramp.from, ramp.to)
+            .with_stops([[red, green, blue, 0], color].map(self::color)),
+    ))
 }
 
 /// An edge's ramp: from where nothing shows to where all does, and the whole pixels it reaches.

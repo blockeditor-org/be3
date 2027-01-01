@@ -10,16 +10,9 @@
       "icon": "\ue131",
       "templates": {
         "main": {
-          "category": "important"
+          "common": 3
         }
       },
-      "interaction": "Live",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": false,
-        "pan_and_zoom": true
-      },
-      "resize": "Both",
       "views": [
         "Main",
         "Preview",

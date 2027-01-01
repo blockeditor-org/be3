@@ -18,7 +18,7 @@ fn landed(drag: impl FnOnce(&mut BeuiTest<CanvasRoot>)) -> CanvasPoint {
     let [card] = entities(&editor)
         .try_into()
         .expect("the dropped image makes one card");
-    card.transform.center
+    card.transform().center
 }
 
 #[test]

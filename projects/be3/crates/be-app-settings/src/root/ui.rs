@@ -6,6 +6,7 @@ use be_sdk_beui::be_block::{
     SettingsContent, SettingsProfileContent, TagsContent, WORKSPACE_TYPE,
 };
 use be_sdk_beui::be_block_content::{BlockContent, LiveEdit};
+use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::icons::{
     ICON_BUILDING, ICON_CLOUD_OFF, ICON_COLUMNS_3, ICON_FOLDER_COG, ICON_HARD_DRIVE, ICON_KEYBOARD,
@@ -13,11 +14,11 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{NodeId, TextAlign};
 use be_sdk_beui::root_settings::{SETTINGS_LOST, is_own_settings};
 use be_sdk_beui::{
-    BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, LayeredSettings,
-    LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice, SettingsExt,
+    BlockParent, BlockQuery, ContentProjection, Editor, EditorExt, FailedPane, KeptStorage,
+    LayeredSettings, LiveExt, LoadingPane, NewBlock, OpenRequest, PagePlace, PushDevice,
+    SettingsExt,
 };
 use be_type_settings::EditorSettingsContent;
 use uuid::Uuid;
@@ -29,9 +30,8 @@ use super::setup::{
 };
 use super::{DEVICES_EDITOR, ORGANIZATION_EDITOR, STORAGE_EDITOR};
 
-const ROW_SPACING: Space = Space::Xs2;
-const CARD_PADDING: Space = Space::Sm;
-
+const PROFILE: &str = "Settings profile";
+const PROFILE_ABOUT: &str = "What is set here replaces the settings for every device, on the devices that use this profile. What is not set follows them.";
 const NOT_OURS: &str = "These settings belong to another account. This device never uses them, and they stay as they are.";
 const ONLY_YOURS: &str = "Your organization's administrators can recover your settings, except those only you can read, such as an app's key for another service. If you lose your recovery phrase, those are lost.";
 
@@ -72,6 +72,8 @@ pub fn SettingsView(editor: Editor) -> NodeId {
     let display = LayeredSettings::<DisplaySettings>::this_device(editor).effective();
     let device = Account::of(editor).device().signal();
     let push = create_memo(move || device.get().push);
+    let link_base = editor.link_base().signal();
+    let on_server = create_memo(move || !link_base.with(String::is_empty));
     let system = create_memo(move || device.get().system.resolve().theme);
     let kept_offline = kept_offline(editor);
     let summary = move |link: Link| match link {
@@ -107,33 +109,34 @@ pub fn SettingsView(editor: Editor) -> NodeId {
                 <Show value={move || ours.get() == Some(false)}>
                     <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
                 </Show>
-                <Section title="This device">
-                    <List spacing=ROW_SPACING>
-                        <Kinds
-                            editor={editor}
-                            layer={settings}
-                            label="This device"
-                            links={vec![Link::Display, Link::Input, Link::DefaultEditors, Link::Offline]}
-                            blocked={blocked}
-                            summary={summary}
-                        />
-                        <Show value={move || push.get() != PushDevice::Unsupported}>
-                            <PushRow editor={editor} push={push} />
-                        </Show>
-                    </List>
+                <Section grouped=true title="This device">
+                    <Kinds
+                        editor={editor}
+                        layer={settings}
+                        links={vec![Link::Display, Link::Input, Link::DefaultEditors, Link::Offline]}
+                        blocked={blocked}
+                        summary={summary}
+                    />
+                    <Show value={move || push.get() != PushDevice::Unsupported}>
+                        <PushRow editor={editor} push={push} />
+                    </Show>
+                    <Show value={on_server}>
+                        <StorageRow editor={editor} />
+                    </Show>
                 </Section>
                 <Devices editor={editor} settings={settings} blocked={blocked} />
                 <Workspaces editor={editor} />
                 <Show value={own}>
-                    <Section title="You">
-                        <List spacing=ROW_SPACING>
-                            <Yours editor={editor} />
-                            <Show value={move || editor.organization_settings().is_some()}>
-                                <Text style=TextStyle::CAPTION @test_id={"settings.only-yours"}>
-                                    {ONLY_YOURS}
-                                </Text>
-                            </Show>
-                        </List>
+                    <Section
+                        grouped=true
+                        title="You"
+                        @test_id="settings.you"
+                        description={move || match editor.organization_settings() {
+                            Some(_) => ONLY_YOURS.to_owned(),
+                            None => String::new(),
+                        }}
+                    >
+                        <Yours editor={editor} />
                     </Section>
                 </Show>
                 <Organization editor={editor} />
@@ -190,48 +193,48 @@ impl Link {
     }
 }
 
-/// The links of one section.
+/// The rows of the links of one section.
 #[component]
 fn Links(
-    label: &'static str,
     links: Prop<Vec<Link>>,
-    item: Func<Link, CollectionItem>,
+    said: Func<Link, CollectionItem>,
     on_open: Callback<(Link, PagePlace)>,
-) -> NodeId {
+) -> DynamicSegment<ListItem> {
     view! {
-        <Collection
-            label
-            item
-            menu={move |link: Link| Some(ItemMenu::new(move || view! {
-                <PageMenu
-                    disabled={move || item.call(link).disabled}
-                    on_open={move |place: PagePlace| on_open.call((link, place))}
-                />
-            }))}
-            on_open={move |open: CollectionOpen<Link>| on_open.call((open.key, PagePlace::Over))}
-        >||
-            <CollectionList
-                keys={links}
-                spacing=ROW_SPACING
-                entry_test_id={Link::test_id}
-                leading={|row: CollectionEntryHandle<Link>| {
-                    Children::from([into_segment(view! {
-                        <Text color=TextColor::Muted align=TextAlign::Center>
-                            <Icon glyph={move || row.key.get().glyph()} />
-                        </Text>
-                    })])
-                }}
-            />
-        </Collection>
+        <ForEach value={links}>|link: Link| {
+            let disabled = create_memo(move || said.call(link).disabled);
+            view! {
+                <GroupedRow>
+                    <ContextMenu
+                        items={view! {
+                            <PageMenu
+                                disabled
+                                on_open={move |place: PagePlace| on_open.call((link, place))}
+                            />
+                        }}
+                    >
+                        <ActionRow
+                            label={move || said.call(link).label}
+                            detail={move || said.call(link).description}
+                            glyph={link.glyph()}
+                            trailing=RowTrailing::Chevron
+                            disabled
+                            @test_id={link.test_id()}
+                            on_click={move || on_open.call((link, PagePlace::Over))}
+                        />
+                    </ContextMenu>
+                </GroupedRow>
+            }
+        }</ForEach>
     }
 }
 
 /// What is the account's own, whichever device it uses. Storage says no numbers: the page follows
 /// the server's usage while it is open, and the list, open far more often, opens no stream for it.
 #[component]
-fn Yours(editor: Editor) -> NodeId {
+fn Yours(editor: Editor) -> DynamicSegment<ListItem> {
     let block = editor.block_id();
-    let item = |link: Link| {
+    let said = |link: Link| {
         let (label, description) = match link {
             Link::Tags => ("Your tags", "Only you see them"),
             _ => ("Storage", "What your blocks take on the server"),
@@ -244,9 +247,8 @@ fn Yours(editor: Editor) -> NodeId {
     };
     view! {
         <Links
-            label="You"
             links={vec![Link::Storage, Link::Tags]}
-            item
+            said
             on_open={move |(link, place): (Link, PagePlace)| match link {
                 Link::Tags => {
                     if let Some(tags) = editor.personal_tags() {
@@ -303,6 +305,59 @@ fn PushRow(editor: Editor, push: Memo<PushDevice>) -> NodeId {
     }
 }
 
+/// Whether the browser this device keeps an account of a server's in may delete that when it runs
+/// short of space, and asking it not to: nothing else asks it to, as the server has it all. A host
+/// that keeps it in files of its own shows nothing.
+#[component]
+fn StorageRow(editor: Editor) -> NodeId {
+    let kept = create_signal(None::<KeptStorage>);
+    let asked = create_signal(false);
+    let failed = create_signal(None::<String>);
+    let ask = move |ask: bool| {
+        failed.set(None);
+        editor.then(
+            Account::of(editor).keep_storage(ask),
+            move |answer| match answer {
+                Ok(answer) => {
+                    kept.set(Some(answer));
+                    asked.set(ask);
+                }
+                Err(failure) => failed.set(Some(failure.to_string())),
+            },
+        );
+    };
+    ask(false);
+    let may_go = create_memo(move || kept.get() == Some(KeptStorage::MayGo));
+    let shown = create_memo(move || may_go.get() || kept.get() == Some(KeptStorage::Kept));
+    view! {
+        <List spacing=Space::None>
+            <Show value={shown}>
+                <SettingsRow
+                    label="Keep files in this browser"
+                    description={move || match may_go.get() {
+                        true => "The browser may delete these files when it runs short of space: changes not sent yet would be lost, and opening the rest here again may need your recovery words.",
+                        false => "The browser agreed to keep them until you clear its site data.",
+                    }.to_owned()}
+                    note={move || match (failed.get(), asked.get() && may_go.get()) {
+                        (Some(failure), _) => failure,
+                        (None, true) => "The browser did not agree.".to_owned(),
+                        (None, false) => String::new(),
+                    }}
+                    compact=true
+                >||
+                    <Show value={may_go}>
+                        <Button
+                            label="Ask the browser"
+                            @test_id="settings.keep-storage"
+                            on_click={move || ask(true)}
+                        />
+                    </Show>
+                </SettingsRow>
+            </Show>
+        </List>
+    }
+}
+
 /// How many of the workspaces this device keeps offline, in words.
 fn kept_offline(editor: Editor) -> Memo<String> {
     let workspaces = workspaces(editor);
@@ -352,7 +407,7 @@ fn Workspaces(editor: Editor) -> DynamicSegment<ListItem> {
         let workspaces = workspaces.get().into_iter();
         workspaces.map(Link::Workspace).collect::<Vec<_>>()
     });
-    let item = move |link: Link| {
+    let said = move |link: Link| {
         let Link::Workspace(workspace) = link else {
             return CollectionItem::default();
         };
@@ -372,11 +427,10 @@ fn Workspaces(editor: Editor) -> DynamicSegment<ListItem> {
     };
     view! {
         <Show value={move || !links.with(Vec::is_empty)}>
-            <Section title="Workspaces">
+            <Section grouped=true title="Workspaces">
                 <Links
-                    label="Workspaces"
                     links={links}
-                    item
+                    said
                     on_open={move |(link, place): (Link, PagePlace)| {
                         if let Link::Workspace(workspace) = link {
                             block::open_settings_of(editor, place, workspace);
@@ -405,7 +459,7 @@ fn Devices(
             .chain(profiles)
             .collect::<Vec<_>>()
     });
-    let item = move |link: Link| {
+    let said = move |link: Link| {
         let Link::Profile(profile) = link else {
             return CollectionItem {
                 label: "Compare devices".to_owned(),
@@ -436,22 +490,21 @@ fn Devices(
         }
     };
     view! {
-        <Section title="Devices">
-            <List spacing=ROW_SPACING>
-                <Links
-                    label="Devices"
-                    links={links}
-                    item
-                    on_open={move |(link, place): (Link, PagePlace)| match link {
-                        Link::Profile(profile) => {
-                            open_page(editor, place, OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
-                        }
-                        _ => open_page(editor, place, OpenRequest {
-                            editor: Some(DEVICES_EDITOR),
-                            ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)
-                        }),
-                    }}
-                />
+        <Section grouped=true title="Devices">
+            <Links
+                links={links}
+                said
+                on_open={move |(link, place): (Link, PagePlace)| match link {
+                    Link::Profile(profile) => {
+                        open_page(editor, place, OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
+                    }
+                    _ => open_page(editor, place, OpenRequest {
+                        editor: Some(DEVICES_EDITOR),
+                        ..OpenRequest::of(block, SettingsContent::CONTENT_TYPE)
+                    }),
+                }}
+            />
+            <GroupedRow>
                 <ActionRow
                     label="New settings profile"
                     glyph=ICON_PLUS
@@ -466,7 +519,7 @@ fn Devices(
                         open_page(editor, PagePlace::Over, OpenRequest::of(profile, SettingsProfileContent::CONTENT_TYPE));
                     }}
                 />
-            </List>
+            </GroupedRow>
         </Section>
     }
 }
@@ -476,11 +529,10 @@ fn Organization(editor: Editor) -> DynamicSegment<ListItem> {
     let settings = create_memo(move || editor.organization_settings());
     view! {
         <Show value={settings}>|settings: ReadSignal<Uuid>|
-            <Section title="Organization">
+            <Section grouped=true title="Organization">
                 <Links
-                    label="Organization"
                     links={vec![Link::Policies]}
-                    item={move |_| CollectionItem {
+                    said={move |_| CollectionItem {
                         label: "Policies".to_owned(),
                         description: match editor.access(settings.get()).get().can_manage() {
                             true => "You administer them",
@@ -534,11 +586,7 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
         create_memo(move || used.get() && differs.get() && !blocked.get() && !finished.get());
     let browsing = move || {
         view! {
-            <Section
-                grouped=true
-                title="Settings profile"
-                description="What is set here replaces the settings for every device, on the devices that use this profile. What is not set follows them."
-            >
+            <Section grouped=true>
                 <SettingsRow
                     label={move || match used.get() {
                         true => "Used on this device".to_owned(),
@@ -562,29 +610,26 @@ pub fn SettingsProfileView(editor: Editor) -> NodeId {
                 </SettingsRow>
             </Section>
             <Section grouped=true title="In this profile">
-                <Frame padding=CARD_PADDING>
-                    <Kinds
-                        editor={editor}
-                        layer={profile}
-                        label="In this profile"
-                        links={vec![Link::Display, Link::Input, Link::DefaultEditors]}
-                        blocked={blocked}
-                        summary={|_| None}
-                    />
-                </Frame>
+                <Kinds
+                    editor={editor}
+                    layer={profile}
+                    links={vec![Link::Display, Link::Input, Link::DefaultEditors]}
+                    blocked={blocked}
+                    summary={|_| None}
+                />
             </Section>
         }
     };
     view! {
         <Page
             title={move || match setting_up.get() {
-                true => SET_UP.to_owned(),
-                false => String::new(),
-            }}
+                true => SET_UP,
+                false => PROFILE,
+            }.to_owned()}
             description={move || match setting_up.get() {
-                true => SET_UP_CAPTION.to_owned(),
-                false => String::new(),
-            }}
+                true => SET_UP_CAPTION,
+                false => PROFILE_ABOUT,
+            }.to_owned()}
         >
             <Show value={move || ours.get() == Some(false)}>
                 <Text style=TextStyle::CAPTION>{NOT_OURS}</Text>
@@ -619,12 +664,11 @@ fn blocked<C: Layer>(editor: Editor, layer: ContentProjection<C>, own: Memo<bool
 fn Kinds<C: Layer>(
     editor: Editor,
     layer: ContentProjection<C>,
-    label: &'static str,
     links: Vec<Link>,
     blocked: Memo<bool>,
     summary: Func<Link, Option<String>>,
-) -> NodeId {
-    let item = move |link: Link| {
+) -> DynamicSegment<ListItem> {
+    let said = move |link: Link| {
         let (label, description) = match link {
             Link::Input => ("Input", "Keyboard, pointers and pasting"),
             Link::DefaultEditors => ("Default editors", "Which editor opens each type"),
@@ -647,9 +691,8 @@ fn Kinds<C: Layer>(
     });
     view! {
         <Links
-            label
             links
-            item
+            said
             on_open={move |(link, place): (Link, PagePlace)| match link {
                 Link::Display => open::<C, DisplaySettingsContent>(editor, place, layer, gone),
                 Link::Input => open::<C, InputSettingsContent>(editor, place, layer, gone),

@@ -60,12 +60,9 @@ fn a_module_answers_stateless_requests() {
     };
     assert_eq!(conflicts, 0);
     assert_eq!(texts(&ChecklistContent::decode(&bytes).unwrap()).len(), 2);
-    let description = pollster::block_on(module.describe(
-        ChecklistContent::CONTENT_TYPE,
-        ours.encode(),
-        ORGANIZATION,
-    ))
-    .expect("a description");
+    let description =
+        pollster::block_on(module.describe(ChecklistContent::CONTENT_TYPE, ours.encode()))
+            .expect("a description");
     assert_eq!(
         description.derived,
         be_block_content::derived_metadata(&ours)

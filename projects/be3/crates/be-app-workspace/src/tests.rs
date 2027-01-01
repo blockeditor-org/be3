@@ -28,13 +28,13 @@ mod a_block_partly_of_a_newer_version_says_so_above_it;
 mod a_block_tab_asks_its_editor_for_the_top_bar;
 mod a_block_tab_dragged_onto_the_sidebar_stays_with_the_blocks;
 mod a_block_tab_shows_what_is_unread_in_its_block;
-mod a_block_tab_unlocked_from_its_grip_moves_into_the_sidebar;
+mod a_block_tab_unlocked_from_its_grip_is_not_dropped_beside_the_files;
 mod a_block_tabs_menu_mutes_its_notifications;
 mod a_block_tabs_menu_previews_its_access_and_comes_back;
 mod a_block_that_has_yet_to_open_has_its_menu;
 mod a_closed_tab_keeps_its_views_until_its_document_is_opened_again;
 mod a_closed_tab_opens_as_it_was_also_after_a_restart;
-mod a_container_opens_over_the_files_and_its_path_leads_up_from_it;
+mod a_container_opens_over_the_files_or_in_a_tab_of_its_own;
 mod a_copy_goes_on_once_the_picker_closes_and_answers_the_pick;
 mod a_damaged_block_says_so_above_it_and_can_be_deleted;
 mod a_deleted_block_says_so_above_it_and_can_be_restored;
@@ -47,9 +47,9 @@ mod a_file_asked_for_is_waited_for_until_something_else_is_or_the_pick_ends;
 mod a_file_chosen_in_the_picker_answers_the_pick;
 mod a_file_named_just_as_typed_comes_before_a_kind_so_called;
 mod a_file_with_no_editor_of_its_own_opens_in_the_program_for_its_extension;
-mod a_folder_gone_into_holds_the_block_made_there;
+mod a_files_details_move_and_delete_it_but_never_move_a_workspace;
 mod a_folder_gone_into_that_may_no_longer_be_read_stays_and_says_so;
-mod a_folder_left_in_the_picker_chooses_nothing_as_it_slides_away;
+mod a_folder_made_as_blocks_are_moved_is_named_in_its_place_and_chosen;
 mod a_folder_picked_is_made_empty_in_its_place_by_no_editor;
 mod a_found_file_shows_its_own_icon_and_what_is_unread_in_it;
 mod a_history_open_beside_its_document_stays_going_back_once_narrow;
@@ -57,10 +57,10 @@ mod a_host_panel_the_host_asks_for_is_placed_in_its_own_window;
 mod a_kind_made_of_a_file_asks_for_one_of_its_files_at_once;
 mod a_kind_of_block_typed_in_the_picker_is_made_by_enter;
 mod a_kind_pressed_is_created_and_answers_the_pick;
-mod a_large_folder_shows_its_files_a_part_at_a_time;
 mod a_modal_window_sends_presses_on_its_parent_to_itself;
 mod a_new_file_beside_a_workspace_on_a_phone_goes_to_unfiled;
 mod a_page_a_block_opens_of_itself_is_a_document_of_its_own;
+mod a_page_left_in_the_picker_chooses_nothing_as_it_slides_away;
 mod a_page_of_a_block_opens_again_beside_the_block;
 mod a_page_of_changes_to_rows_not_held_is_asked_again_whole;
 mod a_page_over_another_shares_its_view_and_is_in_none_of_the_tabs_shown_last;
@@ -77,7 +77,8 @@ mod a_programs_dialog_that_resizes_itself_still_points_at_its_tab;
 mod a_programs_modal_dialog_points_at_its_tab_and_dims_its_window;
 mod a_reopened_phone_goes_back_through_the_files_in_the_order_they_were_shown;
 mod a_reopened_tab_shows_its_saved_title_before_its_block_is_known;
-mod a_reopened_workspace_with_no_file_open_says_so;
+mod a_reopened_workspace_with_no_file_open_shows_my_files;
+mod a_revision_list_takes_names_the_host_came_by_later;
 mod a_revision_saved_behind_another_tab_is_shown_once_it_is_listed;
 mod a_save_adds_one_revision_row_from_what_changed;
 mod a_share_refused_offline_says_why_in_the_dialog;
@@ -97,30 +98,33 @@ mod a_window_with_a_parent_hangs_from_its_tab_and_hides_with_it;
 mod a_workspace_opens_on_its_landing_page;
 mod an_acceptance_the_host_refuses_says_why_in_the_share_dialog;
 mod an_editor_cannot_swap_the_block_of_an_open_share_dialog;
+mod an_import_goes_on_as_another_page_opens;
 mod an_import_into_a_folder_is_made_inside_it;
-mod an_import_keeps_the_folder_it_started_in;
 mod an_import_with_no_place_is_made_in_unfiled;
 mod an_offer_of_ownership_is_withdrawn_by_its_owner_and_accepted_by_whom_it_was_made_to;
 mod an_open_menu_is_withheld_from_the_block_under_it;
-mod an_unlocked_tab_moved_into_the_sidebar_is_still_there_when_the_workspace_reopens;
+mod an_unlocked_tab_split_off_among_the_editors_is_still_there_when_the_workspace_reopens;
 mod an_unreadable_layout_is_kept_until_the_person_resets_it;
 mod back_closes_the_rename_card;
 mod back_in_the_picker_returns_to_what_was_found;
 mod beside_a_wide_docks_tabs_the_picker_lists_only_what_was_closed;
 mod block_type_colors_are_shown_in_the_picker;
+mod blocks_are_moved_to_a_place_chosen_from_all_there_are;
 mod closing_a_window_tab_asks_its_program_to_close;
-mod closing_the_only_tab_leaves_the_blank_workspace;
+mod closing_the_only_document_leaves_my_files;
 mod containers_gone_into_before_the_layout_is_back_stay_over_one_another;
 mod crossing_the_phone_width_keeps_the_block_on_show;
 mod each_revision_picked_or_left_closes_the_preview_before_it;
 mod enter_pressed_while_share_members_load_adds_the_match_once_they_arrive;
 mod escape_closes_the_picker_and_answers_no_block;
-mod escape_or_a_press_outside_closes_the_picker_from_a_folder_too;
-mod every_game_is_a_kind_of_its_own_beneath_the_others;
-mod going_out_of_a_folder_by_its_button_gives_the_keyboard_back_to_the_field;
+mod escape_in_the_rename_card_puts_back_what_it_changed;
 mod history_opens_beside_its_document_and_closes_with_it;
 mod importing_a_block_file_in_the_picker_answers_the_pick;
-mod kinds_an_update_loses_are_made_from_a_section_of_their_own;
+mod new_adds_nothing_where_one_may_no_longer_add;
+mod new_links_what_is_elsewhere;
+mod new_of_one_kind_makes_it_with_nothing_to_choose;
+mod new_offers_the_common_kinds_and_all_of_them_behind_more;
+mod news_tiles_are_one_tab_stop;
 mod offline_nothing_is_brought_into_a_folder_this_device_does_not_hold;
 mod on_a_desktop_a_touch_opens_the_picker_as_a_sheet_and_a_mouse_as_a_card;
 mod on_a_phone_a_pull_down_from_the_top_of_the_pickers_list_closes_it;
@@ -132,26 +136,27 @@ mod on_a_phone_the_list_stays_until_the_block_it_makes_is_there;
 mod on_a_phone_the_picker_goes_on_from_the_sheet_it_was_asked_in;
 mod on_a_phone_the_share_sheet_keeps_its_people_as_it_slides_out;
 mod on_a_wide_phone_the_picker_fills_the_screens_width;
+mod one_kind_picked_lists_all_of_it_the_newest_first;
 mod renaming_a_tabs_block_wakes_only_that_tabs_title;
 mod resetting_an_unreadable_layout_starts_afresh_and_saves_it;
 mod revision_history_keeps_its_list_in_place_while_a_save_reloads_it;
 mod revision_history_on_a_phone_and_late_replies;
 mod revision_history_previews_a_file_on_a_phone;
 mod revision_history_previews_and_restores_and_moves_to_another_file;
+mod search_goes_to_what_was_shown_lately;
+mod search_opens_before_where_it_makes_is_known;
 mod sharing_a_block_grants_the_people_added_and_lists_them_again;
 mod showing_a_block_with_another_editor_switches_its_tab;
-mod slide_templates_an_update_loses_keep_their_places_beside_kinds_that_are_kept;
 mod switching_from_a_block_to_a_host_panel_keeps_the_panel_on_show;
 mod the_back_gesture_on_a_phone_leaves_a_file_for_the_files;
 mod the_blocks_area_splits_into_two_with_block_tabs_in_each;
-mod the_editors_pane_with_no_file_open_keeps_its_grip;
+mod the_editors_pane_says_no_file_is_open_once_its_tabs_are_in_another;
+mod the_files_stand_beside_the_tabs_or_behind_a_button_or_beneath_my_files_by_the_width;
 mod the_history_asked_for_in_a_page_opens_beside_it;
 mod the_owner_offers_a_block_from_the_share_dialog_once_confirmed;
 mod the_picker_follows_only_the_blocks_it_shows;
-mod the_picker_goes_to_what_was_shown_lately_or_through_the_folders;
-mod the_picker_never_offers_a_deleted_block_to_link;
-mod the_picker_opens_before_the_folder_it_opens_in_is_known;
 mod the_pickers_rows_show_what_is_unread_in_each_block;
+mod the_places_blocks_may_be_moved_to_are_a_tree;
 mod the_rename_card_sets_a_blocks_name_icon_and_color;
 mod the_rename_form_opens_with_its_name_selected;
 mod the_rename_form_saves_a_typed_name_and_closes_on_enter;
@@ -163,9 +168,10 @@ mod the_share_dialog_says_where_each_persons_access_comes_from;
 mod two_files_show_together_on_a_phone;
 mod what_a_folder_in_a_tab_of_its_own_opens_gets_a_tab_too;
 mod what_is_added_to_a_tab_opens_beside_its_document;
+mod what_is_picked_by_its_name_to_add_to_a_folders_tab_gets_a_tab_too;
 mod what_is_shown_of_a_block_an_update_loses_says_so_where_it_can_be_read;
-mod what_is_there_already_is_not_offered_by_its_name;
 mod what_is_typed_in_the_picker_finds_files_and_names_new_ones;
+mod what_new_makes_goes_where_it_was_asked_for;
 mod widening_the_phone_with_its_switcher_open_keeps_the_workspace;
 
 const SHOWN_TYPE: Uuid = Uuid::from_u128(0x7368_6f77_6e2d_7479_7065_2d74_6573_7431);
@@ -523,12 +529,9 @@ fn profile(fixture: &mut Fixture) -> EditorView {
 
 fn show(fixture: &mut Fixture, id: Uuid, via: Option<Uuid>) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                via,
-                ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
-            },
-            from: None,
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
+            via,
+            ..be_sdk_beui::OpenRequest::of(id, SHOWN_TYPE)
         }),
     ));
     fixture.settle();
@@ -552,13 +555,11 @@ fn show_page(
     child: Option<be_sdk_beui::ChildId>,
 ) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest {
-                editor: Some(editor),
-                page: Some(place),
-                ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
-            },
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
             from: child,
+            editor: Some(editor),
+            page: Some(place),
+            ..be_sdk_beui::OpenRequest::of(block, SHOWN_TYPE)
         }),
     ));
     fixture.settle();
@@ -568,9 +569,9 @@ fn show_page(
 /// Opens `to` as a link in `from` does.
 fn follow(fixture: &mut Fixture, from: Uuid, to: Uuid) {
     fixture.host.request(be_sdk_beui::ShellRequest::Show(
-        be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE),
+        be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest {
             from: Some(child_of(fixture, from)),
+            ..be_sdk_beui::OpenRequest::of(to, SHOWN_TYPE)
         }),
     ));
     fixture.settle();
@@ -584,7 +585,7 @@ fn close_tab(fixture: &mut Fixture, tab: &str) {
 }
 
 fn kept_recent(fixture: &mut Fixture) -> be_sdk_beui::Recent {
-    let kept = profile(fixture).view_state::<be_sdk_beui::Recent>();
+    let kept = profile(fixture).view_state::<be_sdk_beui::Recent>(None);
     kept.expect("the tabs shown last are kept").expect("read")
 }
 
@@ -606,10 +607,39 @@ fn view_of(fixture: &mut Fixture, block: Uuid) -> Uuid {
 }
 
 fn filter() -> be_sdk_beui::BlockFilter {
+    be_sdk_beui::BlockFilter::default()
+}
+
+fn making_in(place: BlockParent) -> be_sdk_beui::BlockFilter {
     be_sdk_beui::BlockFilter {
-        name: "Block".to_owned(),
-        ..be_sdk_beui::BlockFilter::default()
+        purpose: be_sdk_beui::PickPurpose::New(place),
+        ..filter()
     }
+}
+
+fn going_from(place: BlockParent, recent: Vec<Uuid>) -> be_sdk_beui::BlockFilter {
+    be_sdk_beui::BlockFilter {
+        purpose: be_sdk_beui::PickPurpose::GoTo { place, recent },
+        ..filter()
+    }
+}
+
+/// The search the picker asks as `text` is typed in it.
+fn typing(text: &str) -> be_sdk_beui::Search {
+    be_sdk_beui::Search {
+        text: text.to_owned(),
+        most: 50,
+        ..be_sdk_beui::Search::default()
+    }
+}
+
+/// Goes to the page of all the kinds.
+fn more_kinds(fixture: &mut Fixture<PickerRoot>) {
+    // As it comes to rest.
+    fixture.test.settle();
+    fixture.test.click("picker.every");
+    fixture.settle();
+    fixture.test.settle();
 }
 
 /// A chat named `name` in `parent` with `messages` from someone else that this account has
@@ -714,6 +744,56 @@ fn picking_with(
     fixture
 }
 
+/// A pick of where `block` is moved to, among the folders there are.
+fn moving(beside: &Fixture, block: Uuid, sheet: Option<u32>) -> Fixture<PickerRoot> {
+    use be_sdk_beui::be_block_content::BlockContent;
+    use be_sdk_beui::{MovedBlock, NamedBlock, Search, SearchResults};
+    let containers = [WorkspaceContent::CONTENT_TYPE, FolderContent::CONTENT_TYPE];
+    let store = beside.test.store();
+    let from = store.block(block).and_then(|block| block.parent).unwrap();
+    let named = PLACES.all().into_iter().filter_map(|id| {
+        let info = store.block(id)?;
+        containers.contains(&info.block_type).then(|| NamedBlock {
+            block_id: id,
+            block_type: info.block_type,
+            name: info.name().unwrap_or_default(),
+            parent: info.parent,
+            folders: Vec::new(),
+            can_edit: true,
+        })
+    });
+    let found = SearchResults {
+        names: named.collect(),
+        searched: true,
+        ..SearchResults::default()
+    };
+    let moved = MovedBlock {
+        block_id: block,
+        from,
+        linked: false,
+    };
+    let filter = be_sdk_beui::BlockFilter {
+        purpose: be_sdk_beui::PickPurpose::Move(vec![moved]),
+        ..filter()
+    };
+    let mut fixture = picking_with(beside, filter, BlockParent::Root, sheet);
+    let mut types = containers.to_vec();
+    types.sort_unstable();
+    let search = Search {
+        types,
+        except: vec![block],
+        most: 2_000,
+        ..Search::default()
+    };
+    let roots = vec![store.block(PLACES.space).unwrap()];
+    fixture
+        .host
+        .set_blocks(be_sdk_beui::BlockQuery::Roots, roots);
+    fixture.host.set_search(search, found);
+    fixture.settle();
+    fixture
+}
+
 fn renaming(beside: &Fixture, block: Uuid, sheet: Option<u32>) -> Fixture<RenameRoot> {
     let host = Host::default();
     host.set_editable(true);
@@ -764,7 +844,8 @@ fn catalog() -> be_sdk_beui::Catalog {
             block_type: TEMPLATE_TYPE,
             name: "Note".to_owned(),
             icon_codepoint: "\u{e185}".to_owned(),
-            category: be_sdk_beui::TemplateCategory::Important,
+            category: be_sdk_beui::TemplateCategory::Regular,
+            common: Some(1),
             file: None,
         }],
         editors: Vec::new(),
@@ -833,6 +914,20 @@ struct Places {
     budget: Uuid,
 }
 
+impl Places {
+    fn all(&self) -> [Uuid; 6] {
+        let Self {
+            space,
+            trips,
+            work,
+            q4,
+            minutes,
+            budget,
+        } = *self;
+        [space, trips, work, q4, minutes, budget]
+    }
+}
+
 fn places<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(fixture: &mut Fixture<A>) -> Places {
     use be_sdk_beui::BlockInfo;
     use be_sdk_beui::be_block_content::BlockContent;
@@ -896,7 +991,6 @@ fn report_creation<A: be_sdk_beui::BeuiRoot + be_sdk_beui::AppEditor>(
     progress: be_sdk_beui::CreationProgress,
 ) {
     fixture.test.report_children(|placement, status| {
-        status.interaction = be_sdk_beui::InteractionMode::Live;
         if matches!(
             placement.content,
             be_sdk_beui::ChildContent::Creation { .. }

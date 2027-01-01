@@ -76,6 +76,7 @@ impl DockState {
     /// Lists a gathered tree by its stage alone.
     pub fn switchable(&self, tabs: Vec<TabId>) -> Vec<TabId> {
         tabs.into_iter()
+            .filter(|tab| !self.goes_unlisted(*tab))
             .filter(|tab| {
                 self.compact_tree_of(*tab)
                     .is_none_or(|tree| !self.gathered_tabs(tree).contains(tab))

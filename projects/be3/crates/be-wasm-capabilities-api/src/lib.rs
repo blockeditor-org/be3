@@ -20,7 +20,8 @@ pub mod net {
         pub value: String,
     }
 
-    /// An HTTP request (`https:`, or `http:` to a loopback host), its answer read whole.
+    /// An HTTP request (`https:` or `http:`, to any host the platform reaches), its answer read
+    /// whole.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct Request {
@@ -43,7 +44,8 @@ pub mod net {
     #[schema(unfrozen)]
     pub struct Response {
         /// Where it came from: the request's URL natively, where a redirect is answered as it
-        /// is, and where its redirects ended in a browser, which follows them itself.
+        /// is, and where its redirects ended in a browser, which follows them itself but for a
+        /// request with `cookies`, which fails instead.
         pub url: String,
         pub status: u16,
         pub headers: Vec<Header>,
@@ -88,8 +90,8 @@ pub mod net {
     /// A WebSocket, carrying binary messages. Dropping it closes it.
     #[resource]
     pub trait Socket {
-        /// Opens a WebSocket to `url` (`wss:`, or `ws:` to a loopback host), sending `headers`
-        /// with its handshake. Whether it opened is `opened`'s.
+        /// Opens a WebSocket to `url` (`wss:` or `ws:`, to any host the platform reaches),
+        /// sending `headers` with its handshake. Whether it opened is `opened`'s.
         #[constructor]
         fn new(url: String, headers: Vec<Header>);
         /// Answered once it opened, or why it could not.
@@ -208,7 +210,7 @@ pub mod host {
 
     pub type SocketEvents = Box<dyn FnMut(SocketEvent) + Send>;
 
-    /// The device's output a host serves granted instances (`audio`): be-host-audio's natively, a
+    /// The device's output a host serves granted instances (`audio`): be-host's natively, a
     /// test's in tests.
     pub trait Audio: Send + Sync {
         /// Opens a stream taking `format`. `events` hears whether it opened, then each time

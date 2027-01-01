@@ -1,6 +1,6 @@
 use super::*;
 use crate::FingerClaim;
-use crate::drag::{Carry, free};
+use crate::drag::{Carry, CarryScrolls, free};
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::unstyled::{carrying, use_drop_site};
@@ -21,7 +21,11 @@ fn a_mouse_press_lifts_a_source_that_lifts_on_press_and_a_finger_lifts_past_its_
         create_effect(move || over.set(site.over.get()));
         create_effect(move || carried.set(carrying::<u32>().first().copied()));
         let drag_source = beui::styled::DragSource::new(Func::new(|_: PointerPress| {
-            Some(Carry::new(7_u32).drawn_by_site().scrolls_nothing())
+            Some(
+                Carry::new(7_u32)
+                    .drawn_by_site()
+                    .scrolls(CarryScrolls::Nothing),
+            )
         }))
         .drag(beui::styled::Drag::new())
         .lifts_on_press(true)

@@ -1,7 +1,7 @@
 # beui platforms
 
 What runs underneath a beui program: the runner every platform shares, how
-input is normalized, the clipboard, the share sheet, renderers, and what is particular to each
+input is normalized, the clipboard, the share sheet, links, renderers, and what is particular to each
 platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 
 ## Where the code is
@@ -20,12 +20,15 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
 - projects/be3/crates/beui-renderer-wgpu: the one renderer.
 - projects/be3/crates/be-lib-window-conformance: the cases every platform is held to
   (Conformance below), and beui-platform-web-conformance, the page that runs them on the web.
+- projects/be3/crates/be-lib-window-services: what the desktops' platforms ask the system for
+  alike, whichever event loop they run: a link opened (`links`), the local time zone
+  (`time_zone`) and being stopped (`stopping`).
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
   (`Lifecycle`, `SafeArea`, `Setup`, `Waker`, `Frame`, and `App`, the program a platform runs,
   which beui's `Runner` is), `PlatformHandle` (what an app asks of the
-  platform: the clipboard, files, the share sheet, its windows' handles and sizes, a waker),
+  platform: the clipboard, files, the share sheet, a link opened, its windows' handles and sizes, a waker),
   `event` (`Event`, `Units`, `FileDrag`) and the touch cursor. beui's colours and images
   become its `Rgba` and `CursorPixels` only in beui-types' `From` impls
   (projects/be3/plans/beui_platforms_stand_alone.md).
@@ -94,7 +97,21 @@ renderer it makes on the main window's device (`Renderer::beside`) once the plat
 surface; a lost device is replaced by the main window's renderer and the others are made again.
 The fastest
 display's refresh paces the frames, which draw them all, and a driver shoots any of them
-(`drive shot FILE in WINDOW`). Accessibility is published for the main window alone.
+(`drive shot FILE in WINDOW`).
+
+**Top-level windows.** A platform that opens a window beside the main one whenever it is asked
+(activities on Android) hands the app `TopLevels` through `Setup`, and the runner
+then hosts windows `Placed`: a program opens one with
+`<Window placement={top_level_placement()}>` (`beui::top_level_placement`, `None` where the
+platform opens none, and a `Window` placed anywhere else is an overlay). Each has its own title
+and icon (`Appearance`), safe area, back handling and other requests (`show_window`), accessibility tree
+(`publish_accessibility`, `App::accessibility`), surface and renderer. The platform hears
+`raise_window` for `WindowHandle::raise`, and keeps apart what can happen to one:
+`App::suspended(window)` lets its surface go while the others draw on; `WindowReports::covered`
+says what of its own edges is covered; and `WindowReport::Closed` says the person closed it. One
+with no surface stays as it is and draws nothing. The dummy platform opens them too
+(`Dummy::top_levels`, `BEUI_HEADLESS_TOP_LEVELS`), and in a test `Stepped::with_top_levels` does,
+whose `simulate` covers, uncovers, focuses and closes one as the system would.
 
 **Reports.** Each window reports `resized` (physical pixels), `scaled`, `moved` and
 `fullscreen` through its `WindowReports`, which a platform may clone and keep. A window beside the main one tells the
@@ -105,6 +122,12 @@ per point before layout, so platforms never resize a renderer or pass a scale
 themselves. Fullscreen goes both ways: the program asks with
 `Windows::set_fullscreen`, and reads what the window did with
 `Windows::fullscreen`.
+
+**The time zone** is a report too, `WindowReports::utc_offset`: the seconds east of UTC now, which a
+platform looks up each frame and which comes only when it changed (the person travelled, summer time
+began). `beui::clock`'s `now()` and `today()` follow it, and whatever else reads
+`reactive::utc_offset()`. An app has its host's. `beui_host_window::run` takes it in before the view
+is built; a program that `run_program` is handed reads it from its first frame on.
 
 **Cursors.** Under touch emulation the cursor is `CursorIcon::Touch`, a finger
 circle defined in `be_lib_window_system::touch_cursor`. A platform with system cursors
@@ -136,9 +159,23 @@ platform stops (Android finishes its activity, the web closes the tab where
 allowed, an app's frame tells its host it stopped). A window closed from outside
 calls `Runner::os_close`; the web asks on `beforeunload`, where a refusal is
 the browser's leave-the-page prompt. A panic in the program stops the runner
-rather than unwinding through the event loop: the program hears `exiting`,
-and `Runner::finish` returns the panic as an error after releasing the screen.
+rather than unwinding through the event loop, and so does one in the renderer, as a
+surface comes or goes too: the program hears `exiting`, and `Runner::outcome` returns
+the panic as an error. Any other panic on Android's program thread aborts the process,
+whose activity would stay with nothing to draw it.
 A program that can survive a panic in one part catches it there.
+
+**Being stopped.** The system ends the program itself (SIGTERM, SIGHUP, Ctrl+C, the end of a Windows
+session) with `App::stopped(left)`, which can't be refused: `Program::stopped` answers whether it
+closes itself within `left`, and the runner exits by then whatever it does; by default it exits at
+once. Where a program doesn't come to it in time the process ends all the same
+(be-lib-window-services' `stopping`). Android and the web say nothing as they end a program: it heard
+`Lifecycle::Background` before.
+
+**The threads a frame works on.** The runner tells the platform which they are and how long the last
+frame worked (`PlatformHandle::frame_worked`), and Android gives them the cores and clocks that takes
+(a `PerformanceHintManager` session, Android 12). They are the window's, and those of its own a
+program says its frames wait for, with the longest each worked at one go (`Pacing::waits_for`).
 
 ## Unseen windows
 
@@ -214,8 +251,9 @@ Per-device behaviour that spans platforms:
   Ctrl-wheel in Chrome and Firefox (`PINCH_SPEED` per pixel), Safari's
   `gesturechange`. The web prevents their default so the page never zooms.
 - **Touchpad gestures** (`Input::Touchpad`: swipe, pinch, hold) come from
-  libinput and winit (`touchpad.rs`; winit has no swipes) and go only to the
-  forwarding node under the pointer (a Wayland window in be-host-wayland).
+  libinput and winit (`touchpad.rs`; winit has no swipes) and go to the
+  forwarding node under the pointer (a Wayland window in be-host-wayland); how far a pinch's
+  fingers went together also moves the `PanZoom` there (`WheelInput::PinchMoved`).
 - **Trackpad scrolling.** `Input::ScrollStarted` and `ScrollEnded` bracket
   fingers on the pad; between them a `Scroll` follows the fingers and may
   stretch, and the lift flings. A wheel with no start (a mouse) clamps at the
@@ -258,30 +296,47 @@ web writes them as `web ` types where `ClipboardItem.supports` says so
 (Chromium) and reads them from the async clipboard; X11 offers them as targets
 of its selection and reads them from another program's; macOS knows by the
 pasteboard's change count and writes them as pasteboard types, reverse-DNS UTIs
-made from their format id (`org.be3.clip.blocks`); Android lists them among
-the clip's description's MIME types and keeps them, base64, in its extras, with
-a nonce of the copy that tells its clip from another's. A clip crosses Binder,
+made from their format id (`org.be3.clip.blocks`); Android lists them among the
+clip's description's MIME types and keeps them, base64, in its extras, with a
+nonce of the copy that tells its clip from another's. A clip crosses Binder,
 whose transactions stop near 1 MB, so text and extras share a budget of UTF-16
 units: the text has first claim, beyond which it goes there cut short with a
 notice (`clip::cut_short`), and formats that would overrun what it leaves are
 left out (`clip::fitting`); both stay whole in the held clip, which answers
-pastes in the program until the clipboard changes even when nothing could be
-put there
-(`beui-platform-android/src/clipboard.rs`, written without an emulator: only
-its compiling is checked). All of them hold an item's
-`ClipItem::stored` bytes, refs and all. Elsewhere the plain text on the
-clipboard is compared with the text written, as beui's HTML core does too
-(`page::copy` and `page::held`): a `paste` event on a node answers from the
-held clip when its text matches. On the system clipboard a platform puts the
-plain text and the PNG together where it can: X11 (and Wayland, through
-XWayland) by owning the CLIPBOARD selection from a thread of its own
-(`beui-platform-winit/src/clipboard/x11.rs`, INCR for large data, handing the
-clip to a clipboard manager with SAVE_TARGETS when the program closes), Windows
-as `CF_DIB` and a registered `PNG` beside the text, macOS as `public.png` beside
-it; elsewhere the plain text, or a PNG when there is none. Its Xvfb tests run
-where `Xvfb` is installed and skip with a message where it is not, as on the
-build workers. The macOS code has no Mac to run on: only its compiling is
-checked, and the rule it shares with Windows (`beside`) is tested.
+pastes in the program until the clipboard changes
+(`beui-platform-android/src/clipboard.rs`, written without an emulator: only its
+compiling is checked). An image is on Android's clipboard as a URI another app
+serves: a paste that takes a PNG reads it off the UI thread (`BeuiImages`), one
+at a time and for at most 20 seconds, decoding any other kind to a PNG of at
+most 16 megapixels, a moving one to its first picture. Of several images only
+the first is pasted. What is typed while one is read goes in before it. The
+keyboard's own images (stickers, screenshots: `commitContent`) are read the same
+way and come as an `Input::Paste`, unless another field has the focus by then;
+it is told it may offer them where the window's `pastes` hold a PNG. One that
+nothing takes, that is too large or that can't be read is told in a Toast; a
+paste of plain text alone passes over an image. Only a paste reads the
+clipboard: Android tells the person of each read, so nothing looks there to
+decide what a menu shows. All of them hold an item's `ClipItem::stored` bytes,
+refs and all. Elsewhere the plain text on the clipboard is compared with the
+text written, as beui's HTML core does too (`page::copy` and `page::held`): a
+`paste` event on a node answers from the held clip when its text matches. On the
+system clipboard a platform puts the plain text and the PNG together where it
+can: X11 (and Wayland, through XWayland) by owning the CLIPBOARD selection from
+a thread of its own (`beui-platform-winit/src/clipboard/x11.rs`, INCR for large
+data, handing the clip to a clipboard manager with SAVE_TARGETS when the program
+closes), Windows as `CF_DIB` and a registered `PNG` beside the text, macOS as
+`public.png` beside it; elsewhere the plain text, or a PNG when there is none.
+Its Xvfb tests run where `Xvfb` is installed and skip with a message where it is
+not, as on the build workers. The macOS code has no Mac to run on: only its
+compiling is checked, and the rule it shares with Windows (`beside`) is tested.
+
+A copy of what opens or signs in to something (a recovery phrase, a pairing code, a
+credential) is a `Clip::secret`, which clipboard histories and cloud clipboards are asked
+not to keep: a representation of its own (`formats::SECRET`) says so, under the name Linux
+programs go by, and each platform says it as its system hears it (Windows's and macOS's
+exclusions through arboard, Android's `IS_SENSITIVE`). A browser has no word for it. A page
+that shows such a text calls `provide_secret_text`, and what is copied of the texts and
+fields in it is secret.
 
 Text inside beui has `\n` line breaks. Every read of plain text from a system
 clipboard (each platform, the HTML core's `paste` event, be-host-wayland's
@@ -303,7 +358,8 @@ reaches as typing. A focus that types (`ime` and `on_text`: a text field) takes 
 text itself, after only its own node's listeners, so a field inside a listener for text
 keeps the text pasted into it (on the web it stops such a paste, which the browser types). `request_paste` (a Paste menu) or Ctrl+V asks
 `PlatformHandle::paste` for the first of them the clipboard holds; Ctrl+Shift+V
-asks for plain text only. The answer enters the intake as `Input::Paste`, after
+asks for plain text only. A listener that must tell a paste asked for from one typed (the
+canvas, which puts the first where its menu was opened) reads `paste_asked`. The answer enters the intake as `Input::Paste`, after
 earlier input; `Input::PastePiece`s before it, which the app protocol sends for
 data over its message limit, are joined into it. Platforms that already deliver
 Ctrl+V as a paste (`delivers_paste_shortcut`: the browser, an app's host) are not
@@ -331,6 +387,23 @@ is one link (`clip::shared_link`), else as `text`; Android always has one, an
 only compile-checked). Desktops and DRM have none, nor does beui inside an app
 yet: the app protocol does not carry a share. The headless `Simulation` has one
 when a test sets `share_sheet`, and keeps what was shared in `shared`.
+
+## Links
+
+`reactive::open_link(url)` has the platform open a web page where the person browses
+(`PlatformHandle::open_link`), and a `Link` with an `href` does as it is pressed. Only `http` and
+`https` addresses are opened: the runner refuses any other. Call it from the press, as the share sheet.
+It says nothing back, but logs what kept the page from opening. A host that tells the person asks the
+native core with a `LinkOpen` of its own (`Requests::open_link`), whose answer is `Unopened::Blocked`
+where the browser kept a tab from it, which a click of the person's own opens, or
+`Unopened::Failed` with why. The headless
+`Simulation` keeps what was opened in `opened`, and answers what a test sets in `unopened`.
+
+## Files
+
+A picked or dropped file (`FileSource`) lies where the platform left it: at a path, open, kept by the
+page, or in memory. A program reads any of them by range with beui-host's `native::files`, and lets
+go of it there.
 
 ## Renderers
 
@@ -418,6 +491,19 @@ changed since. `surfaceDestroyed` first waits up to 100 ms for the
 runner to detach, so the swapchain goes before the surface (as EGL wants)
 unless a long frame is running. The program goes on when its activity is closed, as
 Back does, until Android ends the process; an activity opened again shows it where it was.
+
+A top-level window is an activity of its own, `BeuiWindow`, which the program's manifest lists
+with `documentLaunchMode="intoExisting"`: a document, so a card in Recents, whose intent names the window
+(`beui-window:ID`), and whose name and icon follow the window's. Everything is one process, one
+runner and one GPU device; an activity holds the view, surface, insets, keyboard, back gesture
+and accessibility tree of its window, which every native call names (`activity.rs`'s `Shown`).
+An activity stopped has no surface. One the system ended to save memory leaves its window open and is
+made again when its card is pressed or the window raised; one the person closed, by its card or by
+Back with nothing to go back to, closes its window. A card left by a process that ended starts the
+program and goes. A file picker, a permission
+(`BeuiActivity.askPermission`) and a share go to the activity in front (`on_front_activity`), and
+what is the program's own to the main one (`on_activity`). Android may refuse a window opened while
+the program is in the background: it counts as closed once the program is seen again.
 Before API 26 Android
 waits on `surfaceRedrawNeeded` on its UI thread, for at most a second.
 
@@ -442,7 +528,7 @@ left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
 60 Hz display would be, which beui-host-window draws with `OffscreenSurface` or, without
 `BEUI_RENDERER`, a renderer that draws nothing; it pins beui's wall clock itself when asked.
 `be_lib_window_dummy::Simulation` is the window: a `PlatformHandle` with a clipboard, a share
-sheet a test can turn on, and a screen to go fullscreen into, and the only window a driver can
+sheet a test can turn on, links it only keeps, a time zone a test sets and a screen to go fullscreen into, and the only window a driver can
 `resize`. beui's tests (beui-platform-headless's `testing`) drive a `Runner` on one directly,
 with a renderer that draws nothing.
 
@@ -450,8 +536,8 @@ with a renderer that draws nothing.
 
 Every platform is held to one list of what comes out of the contract for the same input at its
 OS side (`projects/be3/crates/be-lib-window-conformance`). `CASES` are a few cases, each of
-`Step`s (a key, a pointer move, a press and release, a wheel notch, a resize and a close from
-outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
+`Step`s (a key, a pointer move, a press and release, a wheel notch, a link opened, another time zone,
+a resize, and a stop and a close from outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
 draws nothing) on the platform, puts each case's steps in at its OS side, and checks what the
 `Record` saw. A difference between platforms is fixed in the platform, never by a case
 expecting it: winit hands a key's text only as it goes down and never a control character, as
@@ -466,7 +552,8 @@ logical pixels, once it differs from the size it was made at.
 
 - **winit under X11** (`the_window_contract_holds_under_x11` in beui-platform-winit) starts an
   Xvfb of its own (`xvfb.rs`, shared with the clipboard's tests), puts the steps in through
-  XTEST, and resizes and closes the window as a window manager would. All the cases run in one
+  XTEST, and resizes and closes the window as a window manager would. It runs in a process of its
+  own, whose browser, time zone and signals are the test's (`unix.rs`). All the cases run in one
   window, the close last, as it ends the loop. Xvfb is not on the build server's workers, so
   there the test says it skipped; run it where Xvfb is installed (`apt install xvfb`, as on an
   agent's VM): `./scripts/buck build //projects/be3/crates/beui-platform-winit:test-harness
@@ -478,8 +565,9 @@ logical pixels, once it differs from the size it was made at.
   page-test.mjs's `putInput`, trusted input from Playwright. A case with a step a page cannot do
   (the module's `steps` answers none for it: no page can close its tab) is skipped, and named
   as such.
-- **The dummy platform** has no OS side: what it delivers comes from layers above the contract
-  (drive), so it is not in the suite.
+- **The dummy platform** has no OS side for input: that comes from layers above the contract
+  (drive). Its loop is held to the rest: links, the time zone and being stopped
+  (`a_program_hears_where_it_is_and_that_the_system_stops_it`).
 
 A new case goes in `CASES`; a new kind of `Step` needs each platform's test to put it in.
 Wayland in a nested compositor, and the cases not written yet, are in

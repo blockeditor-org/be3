@@ -5,7 +5,7 @@ use super::*;
 /// second, and completed a byte once the block could be edited again.
 #[test]
 fn a_read_only_text_in_hex_view_takes_no_typing_or_deleting() {
-    let mut editor = editor("hello").with_top_bar(false);
+    let mut editor = editor("hello").with_top_bar();
     editor.pick_menu("text.hex");
     editor.run();
     editor.click("text.hex_bytes");

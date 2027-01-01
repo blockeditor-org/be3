@@ -12,19 +12,17 @@ use crate::events::{Happened, ShellRequest};
 use crate::live::{Subject, Told};
 use crate::state::{Counted, Subscription};
 use crate::toolkit::DragHeard;
-use be_lib_geometry::{Rect, Vec2};
+use be_lib_geometry::Rect;
 use be_sdk_api::DialogAnswer;
-use be_sdk_api::FrameChrome;
 use be_sdk_api::blocks::{
-    BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowBlock, ShowRequest,
+    BlockSubject, BlockValue, HistoryRequest, HostingHere, OpenRequest, ShowRequest,
 };
 use be_sdk_api::host_services::guest as host_services;
 use be_sdk_api::shell_types::ShellMessage;
 use be_sdk_api::{
     BlockCommand, ChildContent, ChildId, ChildPlacement, ChildStatus, EditorInstanceId,
-    EditorState, Failure, Focus, HostPanel, HostView, HostWindowId, Occluder, ParentView,
-    PerformanceMeasurement, StoredHead, ViewChange, ViewFrame, ViewId, ViewPlacement, ViewState,
-    Watched,
+    EditorState, Failure, Focus, HostPanel, HostWindowId, Occluder, PerformanceMeasurement,
+    StoredHead, ViewId, ViewState, Watched,
 };
 pub use be_sdk_api::{BlockFilter, FileFilter, SavedFile};
 use be_sdk_type_guest::editor::{FromEditor, PeerPresence, Snapshot, ToEditor};
@@ -412,6 +410,9 @@ pub struct Fields {
     /// What this editor tells the shell, in the order it made it (`shell-message`); the frame
     /// sends them in one `tell`.
     pub(crate) told: RefCell<Vec<ShellMessage>>,
+    /// What its notices offer to do, by what they say, numbered by where they are here: one that
+    /// says the same takes the place of the one before.
+    pub(crate) offers: RefCell<Vec<(String, Rc<dyn Fn()>)>>,
     /// The number of the copy it started last.
     pub(crate) copies: Cell<u64>,
     pub(crate) watches: RefCell<Watches>,
@@ -421,14 +422,13 @@ pub struct Fields {
     pub(crate) said: Rc<RefCell<EditorState>>,
     /// Whether it is a picker showing a card (`view-size.card`).
     pub(crate) card: Cell<bool>,
-    /// Another app asked something of it since `take_asked_by_another_app`.
+    /// Another app asked something of it, or has another menu for it to show, since
+    /// `take_asked_by_another_app`.
     pub(crate) asked_by_another_app: Cell<bool>,
     /// The last id given a gesture of this editor's (`LiveContent::begin_gesture`), unique
     /// across the blocks it edits.
     pub(crate) gestures: Cell<u64>,
     pub(crate) opens: RefCell<Vec<OpenRequest>>,
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`).
-    pub(crate) capabilities: RefCell<crate::EditorCapabilities>,
     pub(crate) drags_heard: RefCell<Vec<DragHeard>>,
     /// It heard a drop it has yet to answer.
     pub(crate) drop_owed: Cell<bool>,
@@ -452,7 +452,6 @@ pub struct Fields {
     /// What the account's settings on this device are read from (`opening.settings`).
     pub(crate) settings_blocks: RefCell<Rc<[(Uuid, Uuid)]>>,
     pub(crate) view_block: Cell<Option<Uuid>>,
-    pub(crate) view: Cell<Option<ViewFrame>>,
     pub(crate) host_palette: Cell<bool>,
     pub(crate) performance: Arc<Mutex<Vec<PerformanceRecord>>>,
     pub(crate) showing: Cell<Option<be_sdk_api::View>>,
@@ -461,8 +460,8 @@ pub struct Fields {
     pub(crate) children: RefCell<Children>,
     pub(crate) child_statuses: RefCell<HashMap<ChildId, ChildStatus>>,
     pub(crate) presenting: Cell<bool>,
-    pub(crate) on_canvas: Cell<bool>,
     pub(crate) on_phone: Cell<bool>,
+    pub(crate) dialog: Cell<Option<be_sdk_api::DialogFrame>>,
     pub(crate) visible: Cell<bool>,
     pub(crate) child_details: RefCell<HashSet<ChildId>>,
     pub(crate) child_focuses: RefCell<HashSet<ChildId>>,
@@ -470,10 +469,7 @@ pub struct Fields {
     pub(crate) menus: RefCell<std::collections::BTreeMap<ViewId, ViewState>>,
     /// A menu changed since `take_menus_changed`.
     pub(crate) menus_changed: Cell<bool>,
-    pub(crate) chrome: Cell<Option<FrameChrome>>,
-    pub(crate) placed_content: Cell<Option<Rect>>,
     pub(crate) frame_anchor: Cell<Option<Rect>>,
-    pub(crate) next_frame: RefCell<HashMap<Option<ViewId>, Duration>>,
     pub(crate) content_updates: RefCell<HashMap<Option<Uuid>, Vec<ToEditor>>>,
     /// The projection of each block other than the instance's own, while one is held: every
     /// editor of the instance shares it, since all take the block's one queue of updates.
@@ -521,17 +517,6 @@ impl Host {
         }))
     }
 
-    /// What the app's manifest says this editor can do (`editors.<name>.capabilities`), such as
-    /// whether the host gives it a camera (`pan_and_zoom`).
-    pub(crate) fn capabilities(&self) -> crate::EditorCapabilities {
-        *self.capabilities.borrow()
-    }
-
-    /// As the manifest says; a test harness sets it for the editor it runs.
-    pub fn set_capabilities(&self, capabilities: crate::EditorCapabilities) {
-        *self.capabilities.borrow_mut() = capabilities;
-    }
-
     pub(crate) fn told(&self) -> &Rc<Told> {
         &self.graph.told
     }
@@ -562,11 +547,6 @@ impl Host {
         self.changed();
     }
 
-    pub(crate) fn resized(&self, size: Vec2) {
-        self.happened.resizes.came_last(size);
-        self.changed();
-    }
-
     pub(crate) fn member(&self, event: be_sdk_api::blocks::MemberEvent) {
         self.happened.members.came(event);
         self.changed();
@@ -585,7 +565,7 @@ impl Host {
 
     pub fn request(&self, mut request: ShellRequest) {
         if let ShellRequest::Show(
-            ShowRequest::Block(ShowBlock {
+            ShowRequest::Block(OpenRequest {
                 from: Some(from), ..
             })
             | ShowRequest::History(HistoryRequest {
@@ -726,6 +706,28 @@ impl Host {
         });
     }
 
+    /// Keeps `run` for a notice that says `message`: the number it is taken by (`take_offer`).
+    pub(crate) fn offered(&self, message: &str, run: Rc<dyn Fn()>) -> u64 {
+        let mut offers = self.offers.borrow_mut();
+        let at = offers.iter().position(|(said, _)| said == message);
+        let at = at.unwrap_or(offers.len());
+        match offers.get_mut(at) {
+            Some(offer) => offer.1 = run,
+            None => offers.push((message.to_owned(), run)),
+        }
+        at as u64
+    }
+
+    /// The person took what the notice numbered `id` offers.
+    pub(crate) fn take_offer(&self, id: u64) {
+        let run = usize::try_from(id)
+            .ok()
+            .and_then(|id| Some(Rc::clone(&self.offers.borrow().get(id)?.1)));
+        if let Some(run) = run {
+            run();
+        }
+    }
+
     /// Tells the shell `message`, after what the editor told it before.
     pub(crate) fn tell(&self, message: ShellMessage) {
         self.told.borrow_mut().push(message);
@@ -798,7 +800,13 @@ impl Host {
     }
 
     pub fn set_block_content(&self, content: HostContent) {
+        self.heard_content.set(true);
         self.update_content(None, ToEditor::Snapshot(content.snapshot()));
+    }
+
+    /// The same of another block that the editor reads.
+    pub fn set_content_of(&self, block: Uuid, content: HostContent) {
+        self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
     }
 
     /// Takes what a replica sent, and says whether it is for a frame to tell of. The replica's
@@ -927,8 +935,7 @@ impl Host {
             message @ (FromEditor::Operate { .. }
             | FromEditor::Shown { .. }
             | FromEditor::Gesture { .. }
-            | FromEditor::Break
-            | FromEditor::Replace(_)) => {
+            | FromEditor::Break) => {
                 self.content_operations.borrow_mut().push((block, message));
             }
             message @ (FromEditor::Read { .. }
@@ -1210,33 +1217,6 @@ impl Host {
         self.view_block.set(view_block);
     }
 
-    pub(crate) fn view(&self) -> Option<Rect> {
-        self.view_frame().map(|frame| frame.view)
-    }
-
-    pub(crate) fn view_scale(&self) -> Option<f32> {
-        self.view_frame().map(|frame| frame.scale)
-    }
-
-    pub(crate) fn view_frame(&self) -> Option<ViewFrame> {
-        let shown = self.showing.get().map(|shown| shown.placement);
-        matches!(
-            shown,
-            None | Some(
-                ViewPlacement::Parent(ParentView::Main)
-                    | ViewPlacement::Host(HostView::Display(_))
-                    | ViewPlacement::Dock
-            )
-        )
-        .then(|| self.view.get())
-        .flatten()
-    }
-
-    /// Asks its host to move the camera.
-    pub(crate) fn change_view(&self, change: ViewChange) {
-        self.tell(ShellMessage::ChangeView(change));
-    }
-
     pub(crate) fn shown_view(&self) -> Option<ViewId> {
         self.showing.get().map(|shown| shown.id)
     }
@@ -1269,39 +1249,6 @@ impl Host {
             crate::link::send_graph(instance, self);
         }
         asking(instance, ask)
-    }
-
-    pub(crate) fn request_frame_in(&self, delay: Duration) {
-        let mut next = self.next_frame.borrow_mut();
-        let held = next.entry(self.shown_view()).or_insert(delay);
-        *held = (*held).min(delay);
-    }
-
-    pub(crate) fn take_frame_request(&self, view: ViewId) -> Option<Duration> {
-        let mut next = self.next_frame.borrow_mut();
-        let own = next.remove(&Some(view));
-        let any = next.remove(&None);
-        own.into_iter().chain(any).min()
-    }
-
-    pub(crate) fn chrome(&self) -> FrameChrome {
-        self.chrome.get().unwrap_or(FrameChrome::Drawn)
-    }
-
-    pub(crate) fn placed_content(&self) -> Option<Rect> {
-        self.placed_content.get()
-    }
-
-    pub(crate) fn set_placed_content(&self, placed: Option<Rect>) {
-        if self.placed_content.replace(placed) != placed {
-            self.changed();
-        }
-    }
-
-    pub(crate) fn set_chrome(&self, chrome: FrameChrome) {
-        if self.chrome.replace(Some(chrome)) != Some(chrome) {
-            self.changed();
-        }
     }
 
     pub fn join_module(&self, module: &crate::Module) {
@@ -1348,12 +1295,12 @@ impl Host {
         self.presenting.get()
     }
 
-    pub(crate) fn on_canvas(&self) -> bool {
-        self.on_canvas.get()
-    }
-
     pub(crate) fn on_phone(&self) -> bool {
         self.on_phone.get()
+    }
+
+    pub(crate) fn dialog(&self) -> Option<be_sdk_api::DialogFrame> {
+        self.dialog.get()
     }
 
     pub(crate) fn visible(&self) -> bool {
@@ -1504,11 +1451,6 @@ impl Host {
         self.changed();
     }
 
-    pub fn set_view(&self, frame: ViewFrame) {
-        self.view.set(Some(frame));
-        self.changed();
-    }
-
     pub(crate) fn report_content(&self, rect: Rect) {
         let view = self.shown_view().unwrap_or(ViewId::MAIN);
         self.contents.borrow_mut().insert(view, rect);
@@ -1547,11 +1489,19 @@ impl Host {
 
     pub(crate) fn set_child_statuses(&self, statuses: Vec<ChildStatus>) {
         let mut current = self.child_statuses.borrow_mut();
+        let mut menus = false;
         for status in statuses {
+            let held = current.get(&status.child).map(|held| &held.frame);
+            menus |= *held.unwrap_or(&ViewState::default()) != status.frame;
             current.insert(status.child, status);
         }
         drop(current);
-        self.changed();
+        match menus {
+            // Shown where this editor puts its children's menus, in the frame that shows what the
+            // child drew.
+            true => self.asked_by_another_app(),
+            false => self.changed(),
+        }
     }
 
     pub(crate) fn retain_child_statuses(&self, live: &HashSet<ChildId>) {
@@ -1560,13 +1510,13 @@ impl Host {
             .retain(|child, _| live.contains(child));
     }
 
-    pub(crate) fn set_on_canvas(&self, on_canvas: bool) {
-        self.on_canvas.set(on_canvas);
+    pub(crate) fn set_on_phone(&self, on_phone: bool) {
+        self.on_phone.set(on_phone);
         self.changed();
     }
 
-    pub(crate) fn set_on_phone(&self, on_phone: bool) {
-        self.on_phone.set(on_phone);
+    pub(crate) fn set_dialog(&self, dialog: Option<be_sdk_api::DialogFrame>) {
+        self.dialog.set(dialog);
         self.changed();
     }
 

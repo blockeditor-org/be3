@@ -767,6 +767,13 @@ impl Document {
         }
     }
 
+    /// As `press_focus`, of a node that is typed into; any other is left alone.
+    pub(crate) fn press_typed(&mut self, target: NodeId) {
+        if self.opens_keyboard(target) {
+            self.press_focus(Some(target));
+        }
+    }
+
     /// Whether `node` is typed into, and has the on-screen keyboard open for itself.
     fn opens_keyboard(&self, node: NodeId) -> bool {
         self.contains(node)

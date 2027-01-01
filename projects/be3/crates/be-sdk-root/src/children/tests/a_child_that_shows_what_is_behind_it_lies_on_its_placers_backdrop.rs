@@ -18,8 +18,6 @@ fn a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop() {
                 editor: EditorInstanceId(100),
                 name: "Child".to_owned(),
                 preview: true,
-                pan_and_zoom: false,
-                pan: be_wasm_stack_api::PanMode::TwoFinger,
                 shows: Uuid::nil(),
                 hosts_windows: false,
             },
@@ -49,6 +47,7 @@ fn a_child_that_shows_what_is_behind_it_lies_on_its_placers_backdrop() {
             fill: None,
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput::default(),
         };

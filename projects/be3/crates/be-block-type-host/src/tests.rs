@@ -40,6 +40,7 @@ mod a_block_whose_access_came_back_unheard_opens_at_once;
 mod a_block_whose_access_comes_back_joins_again_without_reconnecting;
 mod a_block_whose_creation_waits_joins_once_it_is_sent_not_on_reconnecting;
 mod a_block_whose_kept_edits_stop_opening_as_its_replica_starts_opens_again_unlocked;
+mod a_block_whose_last_edit_was_never_answered_joins_after_a_crash;
 mod a_block_with_nothing_here_whose_join_times_out_is_opened_again;
 mod a_build_of_other_formats_types_on_an_empty_journal_and_every_later_opening_holds_it;
 mod a_build_of_the_same_formats_counts_what_the_servers_journal_holds_once;
@@ -50,7 +51,11 @@ mod a_closing_block_of_a_stopped_module_refuses_a_change;
 mod a_copy_has_what_lies_where_this_version_does_not_read;
 mod a_copy_leaves_out_what_lies_in_the_trash;
 mod a_copy_made_while_blocks_move_in_it_links_to_none_of_the_original;
+mod a_copy_that_comes_after_its_edit_was_merged_counts_in_no_later_merge;
+mod a_detach_cut_off_anywhere_goes_on_and_has_each_file_once;
+mod a_detached_account_has_every_file_and_version_here;
 mod a_dropped_file_is_written_into_a_part_pinned_until_its_replica_goes;
+mod a_file_the_server_lost_is_named_and_nothing_is_detached;
 mod a_first_join_that_fails_while_connected_is_made_again;
 mod a_followers_offline_edit_merges_against_the_holders_seal_the_server_pruned;
 mod a_head_a_newer_version_saved_is_unreadable_and_not_reset;
@@ -81,8 +86,10 @@ mod a_load_that_fails_for_good_waits_for_a_new_head_or_the_blocks_access_not_a_t
 mod a_load_that_fails_for_now_is_made_again_not_called_unreadable;
 mod a_made_up_session_whose_rejoin_failed_takes_only_its_own_order;
 mod a_made_up_session_whose_rejoin_was_let_go_takes_only_its_own_order;
+mod a_merge_goes_on_from_a_seal_the_server_let_go_of;
 mod a_merge_of_a_made_up_session_heard_after_it_joined_leaves_the_servers_journal;
 mod a_merge_over_parts_reads_only_the_parts_each_side_changed;
+mod a_merge_replays_what_an_order_numbered_as_another_merge_landed;
 mod a_merge_the_server_refuses_for_good_is_set_aside_with_what_it_merges;
 mod a_merge_whose_answer_was_lost_in_a_crash_counts_each_edit_once;
 mod a_module_restart_mid_drag_keeps_the_drag;
@@ -100,6 +107,7 @@ mod a_part_writer_open_when_its_module_restarts_ends_its_task_and_holds_nothing;
 mod a_part_writer_written_too_far_ahead_of_sealing_is_let_go_of;
 mod a_publish_heard_after_its_replica_rejoined_answers_the_earlier_opening;
 mod a_refused_seal_is_asked_for_again_once_its_block_is_defined_anew_and_not_before;
+mod a_rejected_seal_is_the_servers_once_it_takes_a_merge_that_holds_it;
 mod a_rejoin_that_fails_while_connected_is_made_again;
 mod a_rejoin_that_finds_its_block_locked_is_made_again_once_keys_arrive;
 mod a_rejoin_whose_unsealed_edits_no_seal_can_take_waits_without_asking_again;
@@ -124,14 +132,20 @@ mod a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next;
 mod a_seal_of_what_the_server_numbered_past_here_leaves_this_devices_own_edits;
 mod a_seal_on_a_base_this_device_numbered_counts_its_own_order;
 mod a_seal_that_cannot_be_combined_is_set_aside_not_counted_twice;
+mod a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_sent;
 mod a_stateless_request_reads_only_parts_of_the_commits_it_was_handed;
 mod a_stream_of_relays_under_keys_that_cannot_be_got_costs_one_search_per_key;
 mod a_submission_heard_after_its_replica_rejoined_lands_once;
 mod a_text_edit_waiting_behind_one_in_flight_over_a_restart_lands_after_a_crash;
 mod a_type_module_runs_in_rounds_with_the_same_trace_one_at_a_time_and_in_parallel;
+mod a_version_is_held_wherever_its_writing_stops;
 mod a_version_that_does_not_read_is_told_in_words_as_what_waits_meets_it;
 mod a_version_the_server_lost_is_told_of_once_it_is_named_again;
+mod a_workspace_deleted_after_an_attach_is_made_anew;
 mod a_write_on_a_head_whose_root_does_not_open_fails;
+mod an_account_attached_again_brings_what_is_new_where_it_lies;
+mod an_account_with_nothing_yet_gets_my_files_as_they_lie;
+mod an_attach_looks_for_a_free_place_only_so_often;
 mod an_edit_and_a_definition_kept_beside_another_devices_head_both_reach_the_server;
 mod an_edit_carried_over_a_restart_goes_again_as_it_was_carried_after_a_crash;
 mod an_edit_carried_over_a_restart_offline_is_numbered_here;
@@ -156,17 +170,21 @@ mod an_edit_numbered_offline_after_a_seal_survives_joining;
 mod an_edit_numbered_offline_before_a_restart_survives_the_first_join_online;
 mod an_edit_numbered_while_a_rejoin_is_answered_stays_in_this_devices_journal;
 mod an_edit_of_a_block_opened_again_survives_a_crash_before_the_order_holds_it;
+mod an_edit_of_my_files_that_only_this_device_has_keeps_it_attached;
 mod an_edit_ordered_after_a_seal_is_given_once_to_a_restarted_replica;
 mod an_edit_past_a_seal_that_was_never_sent_counts_once_as_its_block_joins_again;
 mod an_edit_refused_before_it_was_sent_as_this_account_may_not_edit_is_numbered_here;
 mod an_edit_sealed_beside_a_commit_waiting_in_the_outbox_is_merged_with_it;
+mod an_edit_sealed_offline_counts_once_after_a_crash;
 mod an_edit_sent_after_its_replica_made_a_clean_status_is_given_again_on_joining;
 mod an_edit_that_failed_before_it_was_sent_goes_again_while_connected;
 mod an_edit_that_failed_before_it_was_sent_is_numbered_offline;
 mod an_edit_that_waits_long_for_a_key_is_told_of_once_until_it_comes;
+mod an_edit_the_order_took_counts_once_though_what_was_saved_on_it_is_thinned;
 mod an_edit_typed_after_a_crash_lost_two_the_order_holds_lands;
 mod an_edit_typed_while_a_device_with_offline_edits_joins_reaches_the_server_once;
 mod an_edit_whose_answer_a_lost_connection_took_after_a_seal_counts_once;
+mod an_edit_whose_answer_never_came_counts_once_whoever_merges_it;
 mod an_editor_attached_when_its_replica_reopens_is_sent_the_content_again;
 mod an_editor_of_a_replica_that_cannot_open_again_is_told_it_failed_and_the_block_released;
 mod an_editor_reads_no_part_of_another_block_its_replica_was_not_handed;
@@ -180,17 +198,25 @@ mod an_entry_parked_through_a_rejoin_is_in_this_devices_order_after_it;
 mod an_entry_sealed_with_a_key_not_yet_here_reaches_the_replica_once_it_arrives;
 mod an_export_of_a_block_whose_parents_lead_back_to_it_is_refused;
 mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_once;
+mod another_accounts_file_stops_an_attach_and_a_shared_one_is_named;
+mod attaching_an_account_brings_all_its_files_and_mixes_none;
 mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
 mod each_edit_counts_once_where_a_device_crashes_before_it_wrote_what_it_sent;
 mod each_edit_counts_once_where_two_seals_of_one_run_meet;
 mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
 mod each_edit_counts_once_wherever_a_network_or_a_process_stops;
 mod edits_kept_again_after_the_device_let_go_of_them_open_whole_after_a_crash;
+mod edits_never_answered_are_set_aside_where_no_base_can_be_told;
+mod edits_never_answered_count_once_though_the_order_trimmed_them;
 mod edits_set_aside_that_read_again_are_told_once;
 mod edits_typed_offline_beside_a_commit_kept_here_reach_the_server_with_it;
 mod edits_typed_offline_into_a_session_of_another_build_are_sealed_before_the_replica_diverges;
 mod edits_typed_offline_whose_seal_before_joining_fails_reach_the_server;
+mod files_go_beside_a_my_files_or_unfiled_that_is_anothers;
+mod files_in_my_files_that_does_not_open_are_brought;
 mod fleet;
+mod loose_files_go_into_no_folder_that_was_moved_away;
+mod loose_files_that_go_into_a_shared_workspace_are_told_as_seen_by_others;
 mod memory_store;
 mod news_of_a_block_whose_head_stayed_moves_no_replica;
 mod only_the_types_own_app_writes_in_its_blocks_log;
@@ -204,7 +230,15 @@ mod what_a_module_says_during_a_wait_on_it_is_taken_without_another_wake;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_a_restart_of_its_module;
 mod what_a_replica_opened_offline_replayed_from_its_journal_survives_rejoining;
 mod what_a_wait_on_a_module_handles_is_taken_as_a_change;
+mod what_an_account_brings_is_known_for_the_accounts_own_everywhere;
+mod what_an_attach_brings_is_there_once_wherever_it_stops;
+mod what_an_attach_cannot_bring_is_named_and_stays;
+mod what_an_attach_writes_is_there_once_wherever_it_stops;
 mod what_an_edit_is_numbered_by_is_on_the_disk_before_it_goes;
+mod what_goes_into_a_block_of_another_account_is_told;
+mod what_is_new_in_a_folder_that_stays_waits_for_it;
+mod what_my_files_take_after_an_attach_goes_to_the_same_workspace;
+mod what_others_see_of_an_attach_is_told_though_the_account_owns_it;
 mod what_two_devices_type_after_a_rejoin_that_took_an_edit_numbered_here_reaches_the_server_once;
 
 /// A host that keeps nothing but which editors it was given frames for, for tests of stateless
@@ -923,7 +957,6 @@ fn replaying(
         journal,
         held,
         Vec::new(),
-        Uuid::nil(),
     )
 }
 
@@ -939,6 +972,7 @@ fn journal_by(
         through: 0,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
+            dropped_by: 0,
         },
     };
     be_block_protocol::Journal {
@@ -982,7 +1016,7 @@ async fn spoiled_head(
     let block = block(peer).await;
     let content = be_block_client::NewContent {
         references: vec![block],
-        ..be_block_client::NewContent::of(&base(), peer.organization())
+        ..be_block_client::NewContent::of(&base())
     };
     let saved = peer
         .force_update(block, Sections::CONTENT_TYPE, &content)
@@ -1868,7 +1902,7 @@ async fn counted(
 fn assert_nothing_lost(shared: &Arc<Mutex<Quiet>>, replicas: &Replicas<Quiet>, block: Uuid) {
     let undo = replicas.status(block).and_then(|status| status.undo);
     assert!(
-        undo.is_some_and(|undo| !undo.lost_edits),
+        undo.is_some_and(|undo| undo.lost_edits.is_none()),
         "no edit was lost"
     );
     let errors = std::mem::take(&mut shared.lock().unwrap().errors);
@@ -2346,16 +2380,11 @@ impl Open for Meddling<'_> {
         })
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         Box::pin(async move {
             self.asked().await;
             let misread = self.misread;
-            let described = Open::describe(self.modules, content_type, content, organization);
+            let described = Open::describe(self.modules, content_type, content);
             let mut described = described.await?;
             if misread {
                 described.references.clear();
@@ -2378,4 +2407,141 @@ async fn note(peer: &Peer<MemoryStore>, parent: BlockParent) -> Uuid {
     peer.create::<TextContent>(parent)
         .await
         .expect("it is made")
+}
+
+/// What the server does with a merge that holds a seal it rejected.
+enum MergeEnding {
+    Refused,
+    Rejected,
+    Taken,
+}
+
+/// An open replica's seal is rejected for the head another device wrote, and leaves the outbox as
+/// a merge of the two still waits there. Once the merge ended so, the replica counts every edit
+/// once, as the server does.
+fn rejected_as_its_merge_waits(ending: MergeEnding) {
+    use be_type_example_counter::{Counter, CounterContent};
+    with_another_device(|peer, phone, shared, mut replicas| async move {
+        let block = counter_with_an_edit_past_its_seal(&peer, &shared, &mut replicas).await;
+        let on = peer.local_head(block);
+        replicas.keep_all((&peer, &shared)).await;
+        replicas.pump((&peer, &shared)).await;
+        let kept = peer.pending_commits(block);
+        let [seal] = kept[..] else {
+            panic!("one seal waits: {kept:?}");
+        };
+
+        // Twice, so that the server thins the first away: no history says what the head went from.
+        for by in [4, 8] {
+            phone
+                .update_content::<CounterContent, _>(block, async |_| Ok(vec![Counter::add(by)]))
+                .await
+                .expect("the other device writes a head");
+        }
+        let theirs = peer
+            .remote_head(block)
+            .await
+            .expect("the server answers")
+            .expect("the counter has a head");
+        let mut content = peer
+            .open::<CounterContent>(block)
+            .await
+            .expect("the seal is read")
+            .expect("the counter has content");
+        content.apply(&Counter::add(4 + 8));
+        let merge = be_block_client::Write::encoded(
+            CounterContent::CONTENT_TYPE,
+            content.parts(),
+            Some(theirs),
+        )
+        .merging(on, seal)
+        .journaled(true);
+        let Ok(be_block_client::Sealed::Sealed(merge)) = peer.seal(block, merge).await else {
+            panic!("the merge is sealed");
+        };
+        peer.withdraw(block, seal, on)
+            .expect("the rejected seal leaves the outbox");
+        assert!(peer.taken_back(seal));
+        match ending {
+            MergeEnding::Refused => {
+                let refused = Err(ClientError::Refused(
+                    be_block_protocol::ErrorCode::InvalidRequest,
+                    "a test".to_owned(),
+                ));
+                assert!(
+                    peer.take_back_refused(block, merge, &refused)
+                        .expect("the merge is taken back"),
+                    "the server's journal holds its edits"
+                );
+            }
+            // Its head goes back on what it was made on, as `Peer::write` has it.
+            MergeEnding::Rejected => peer
+                .withdraw(block, merge, Some(seal))
+                .expect("the rejected merge leaves the outbox"),
+            MergeEnding::Taken => {
+                let saved = peer.publish_sealed(block, merge).await;
+                assert!(matches!(saved, Ok(be_block_client::Saved::Published(_))));
+                assert!(!peer.taken_back(seal) && !peer.left_aside(block, seal));
+                assert_eq!(peer.left_head(block, seal), Some(seal));
+                for by in [16, 32] {
+                    phone
+                        .update_content::<CounterContent, _>(block, async |_| {
+                            Ok(vec![Counter::add(by)])
+                        })
+                        .await
+                        .expect("the other device writes a head");
+                }
+                let head = peer.remote_head(block).await.expect("the server answers");
+                replicas.heard_head((&peer, &shared), block, head.expect("it has a head"));
+                pump_until(
+                    &peer,
+                    &shared,
+                    &mut replicas,
+                    "went on to the server's head",
+                    |replicas| {
+                        let status = replicas.status(block);
+                        status.is_some_and(|status| status.head != Some(seal) && status.clean)
+                    },
+                )
+                .await;
+                assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 63);
+                assert_eq!(count_on_the_server(&peer, block).await, 63);
+                return;
+            }
+        }
+        assert_eq!(peer.pending_commits(block), []);
+        assert_eq!(
+            peer.left_head(block, seal),
+            on,
+            "the server never took the seal"
+        );
+
+        let commits = crate::replicas::unsent_commits(&peer, block);
+        replicas.drained(
+            (&peer, &shared),
+            block,
+            matches!(ending, MergeEnding::Refused),
+            commits,
+        );
+        replicas.heard_head((&peer, &shared), block, theirs);
+        pump_until(
+            &peer,
+            &shared,
+            &mut replicas,
+            "sealed the edit on the server's head",
+            |replicas| {
+                let status = replicas.status(block);
+                let sealed = peer.known_remote_head(block) != Some(theirs);
+                assert!(
+                    sealed
+                        || status.is_none_or(|status| status.head != Some(theirs) || !status.clean),
+                    "the edit was dropped as the head's"
+                );
+                sealed
+            },
+        )
+        .await;
+        assert_eq!(count_on_the_server(&peer, block).await, 15);
+        assert_eq!(counted(&peer, &shared, &mut replicas, block).await, 15);
+    });
 }

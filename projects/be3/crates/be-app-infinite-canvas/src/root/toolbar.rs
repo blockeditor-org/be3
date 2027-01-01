@@ -12,8 +12,10 @@ use super::state::{CanvasState, Tool};
 use crate::raster::PixelTool;
 use beui::{Align, Align2, Direction, Vec2};
 
-const TOOLS_SHOWN: [(Tool, &str, &str); 18] = [
-    (Tool::Select, "Select", "Select"),
+const TOOLS_SHOWN: [(Tool, &str, &str); 20] = [
+    (Tool::Cursor, "Cursor", "Cursor"),
+    (Tool::Box, "Box select", "Box"),
+    (Tool::Lasso, "Lasso select", "Lasso"),
     (Tool::Pen, "Pen", "Pen"),
     (Tool::Rectangle, "Rectangle", "Rectangle"),
     (Tool::Ellipse, "Ellipse", "Ellipse"),
@@ -86,7 +88,7 @@ pub(crate) fn ToolBar(state: CanvasState, size: Signal<Vec2>) -> NodeId {
             <ForEach value={tool_keys}>|index: usize| {
                 let actions = tools.clone();
                 view! {
-                    <ToolChoice state actions index />
+                    <ToolChoice actions index />
                 }
             }</ForEach>
             <Button
@@ -118,7 +120,6 @@ pub(crate) fn ToolBar(state: CanvasState, size: Signal<Vec2>) -> NodeId {
 pub(crate) fn SelectionDock(
     state: CanvasState,
     layout: DockingLayout<&'static str>,
-    open: Memo<bool>,
     bar: ReadSignal<Vec2>,
 ) -> NodeId {
     let placement = create_memo(move || {
@@ -132,11 +133,10 @@ pub(crate) fn SelectionDock(
     let chosen = create_memo(move || {
         let tool = state.tool.get();
         let profile = state.profile.get();
-        open.get()
-            && (!state.selection.get().is_empty()
-                || tool.draws_a_line()
-                || (profile == CanvasProfile::Prototyping && tool.styles())
-                || (profile == CanvasProfile::Raster && narrow.get()))
+        !state.selection.get().is_empty()
+            || tool.draws_a_line()
+            || (profile == CanvasProfile::Prototyping && tool.styles())
+            || (profile == CanvasProfile::Raster && narrow.get())
     });
     let align = create_memo(move || match edge.get() {
         DockEdge::Top => Align2::new(Align::Center, Align::Start),
@@ -188,32 +188,14 @@ pub(crate) fn SelectionDock(
 }
 
 #[component]
-fn ToolChoice(state: CanvasState, actions: CanvasActions, index: usize) -> NodeId {
+fn ToolChoice(actions: CanvasActions, index: usize) -> NodeId {
     let (tool, name, id) = TOOLS_SHOWN[index];
-    let (label, glyph, action) = match tool {
-        Tool::Select => {
-            let mode = create_memo(move || state.select_tool());
-            (
-                Prop::dynamic(move || match mode.get() {
-                    Tool::Lasso => "Lasso select".to_owned(),
-                    _ => name.to_owned(),
-                }),
-                Prop::dynamic(move || mode.get().glyph().to_owned()),
-                actions.select_mode,
-            )
-        }
-        _ => (
-            Prop::Static(name.to_owned()),
-            Prop::Static(tool.glyph().to_owned()),
-            actions.tool(tool),
-        ),
-    };
     view! {
         <ToggleButton
-            label={label}
-            glyph={glyph}
+            label={name}
+            glyph={tool.glyph()}
             icon_only=true
-            action={action}
+            action={actions.tool(tool)}
             @test_id={format!("infinite-canvas.dock.tool.{id}")}
         />
     }

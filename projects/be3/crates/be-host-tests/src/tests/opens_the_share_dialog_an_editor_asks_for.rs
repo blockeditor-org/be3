@@ -9,7 +9,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
     host.run(&["settle"]);
-    files_does(&mut host, "new");
+    open_add_to_my_files(&mut host);
     choose_type(&mut host, "Chat");
     host.wait("TextInput \"Name\" value=\"Chat\"");
     host.key("Enter");
@@ -17,7 +17,7 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     host.click("#dock.editors.pin.child.editor.share");
     // The dialog grows and centres itself anew as who has access arrives from the server,
     // which settling does not wait for: its field is pressed once it has come to rest.
-    host.wait("Label value=\"Can manage, from My files\"");
+    host.wait("Can manage, from My files");
     host.run(&["settle"]);
     host.click("#share.query");
     // The field the press focused, in the dialog the workspace anchored, holds the window's
@@ -36,11 +36,11 @@ fn opens_the_share_dialog_an_editor_asks_for() {
     // The picker of where to go stays shut beneath the dialog, which would be over what it opened.
     host.key("ctrl+k");
     host.run(&["settle"]);
-    assert_eq!(host.count("#picker.search"), 0);
+    assert_eq!(host.count("#picker.page"), 0);
     host.wait("TextInput \"Add contacts\" value=\"Ada\" focused");
     host.key("Escape");
     host.gone("#share.query");
     host.key("ctrl+k");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.close();
 }

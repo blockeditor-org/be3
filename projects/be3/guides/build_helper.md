@@ -22,7 +22,7 @@ publishes no APK this way: projects/be3/decisions/builds_to_try_come_from_the_bu
 
 The zone keeps the 20 builds last asked for, about 200 MB each; after an upload the service deletes
 the rest. One that is gone is built again when it is asked for, mostly out of the build server's
-cache: under a minute where CI built the commit already. Nothing else in the zone is touched
+cache: about two minutes where CI built the commit already. Nothing else in the zone is touched
 (the bootstrap's releases are there too), and nor are deployments.
 
 After each build it stops buck2's daemon, so between builds it only waits for a request. A build that
@@ -36,10 +36,9 @@ Caddy at https://nl.be3.pfg.pw/builds/, which lets a request through with
 `Authorization: Bearer NL_BUILDS_TOKEN`, a key for this path alone. The server makes it when it first
 starts, in `/var/lib/nl-secrets/caddy.env`. The launcher asks for it once.
 
-- **Two files a person puts there once**, in `/var/lib/nl-secrets`, readable by root alone: `build-helper.env`
-  with `BUNNY_STORAGE_KEY=` and the be3-ci zone's password, and `ci-keystore.base64`, the
-  value of CI's `ANDROID_CI_KEYSTORE_BASE64`. The unit does not start without them:
-  `systemctl start build-helper` after adding them.
+- **Two keys come from the Deploy workflow's secrets**, CI's own: `build-helper.env` with the be3-ci zone's password
+  (`BUNNY_STORAGE_KEY`) and `ci-keystore.base64` (`ANDROID_CI_KEYSTORE_BASE64`), in `/var/lib/nl-secrets`, readable by
+  root alone. The unit does not start without them. Another key starts it anew.
 - **Whoever can push a branch has its keys**: the zone's, CI's keystore and the build server's token. A
   build runs the branch's own `./scripts/buck` as the service's user, as a workflow on that branch
   could. Neither of the first two may open anything that is deployed: the deployed files are in another zone with
@@ -60,6 +59,6 @@ starts, in `/var/lib/nl-secrets/caddy.env`. The launcher asks for it once.
   ./scripts/deps pin build-helper "" target/build-helper
   ```
 
-  (projects/monorepo/guides/dependencies.md). Then deploy the server (projects/monorepo/guides/servers.md), which restarts the
+  (projects/monorepo/guides/dependencies.md). The next deployment (projects/monorepo/guides/servers.md) restarts the
   service: a build under way is lost, and the launcher asks for it again.
 - `journalctl -u build-helper` has what the service says; a build's log is what `GET` answers.

@@ -32,7 +32,13 @@ fn a_child_change_to_a_folder_this_build_cannot_read_is_answered_as_locked() {
 
     let mut sim = Sim::<FolderContent>::new(1, folder_module);
     sim.open(0);
-    assert!(sim.change(0, Change::Replace(bytes.clone())));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: bytes.clone(),
+            restores: false
+        }
+    ));
     assert!(sim.content(0).is_locked(ObjectId::ROOT));
     let moving = |step, into, block| Change::Move {
         of: BlockMove {

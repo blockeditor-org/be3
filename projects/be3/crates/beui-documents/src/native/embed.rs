@@ -8,7 +8,6 @@ use beui_view::reactive::{Child, Get, Prop, create_effect};
 pub fn Embed(
     slot: EmbedSlot,
     #[prop(default = true)] punch: Prop<bool>,
-    #[prop(default = 0.0)] rotation: Prop<f32>,
     #[prop(default = 0.0)] radius: Prop<f32>,
     children: Option<Child>,
 ) -> NodeId {
@@ -24,10 +23,6 @@ pub fn Embed(
     create_effect(move || {
         let punch = punch.get();
         with_document(|document| document.set_embed_punch(embed, punch));
-    });
-    create_effect(move || {
-        let rotation = rotation.get();
-        with_document(|document| document.set_embed_rotation(embed, rotation));
     });
     create_effect(move || {
         let radius = radius.get();

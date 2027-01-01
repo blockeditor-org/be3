@@ -8,7 +8,8 @@ use std::any::{Any, TypeId};
 use std::rc::Rc;
 
 use beui_view::drag::{
-    CandidateId, Carry, CarryId, DragFrame, DragPoint, DragSpec, Evaluation, STICKY, evaluate,
+    CandidateId, Carry, CarryId, CarryScrolls, DragFrame, DragPoint, DragSpec, Evaluation, STICKY,
+    evaluate,
 };
 use beui_view::reactive::{
     Get, NodeId, OwnedTrigger, Set, Trigger, input_time, on_cleanup, tracking,
@@ -62,6 +63,8 @@ pub(crate) struct Placing {
     pub(crate) pointer: PointerId,
     /// Where it was lifted: where its press began.
     lifted: DragPoint,
+    /// The last window it was in that holds a place for it, else the one it was lifted in.
+    home: WindowId,
 }
 
 /// How a carry ends.
@@ -71,6 +74,8 @@ pub(crate) enum End {
     Dropped,
     /// Taken by something outside the document, which it left.
     Taken,
+    /// Taken as `Taken`, by what opens it as a tab (`CarriedTab`).
+    Opened,
     PutDown,
 }
 
@@ -146,6 +151,7 @@ impl Board {
         let id = CarryId(self.next.get());
         self.next.set(id.0 + 1);
         let payload = Rc::clone(&carry.payload);
+        let clip = carry.clip.clone();
         self.lifting.set(Some(carry.item.unwrap_or(point.item)));
         let busy: Vec<u64> = self
             .placing
@@ -178,6 +184,7 @@ impl Board {
         self.placing.borrow_mut().push(Placing {
             id,
             lifted: carry.pressed.unwrap_or(point),
+            home: carry.pressed.unwrap_or(point).window,
             carry,
             spec: closest_of(&specs),
             specs,
@@ -191,6 +198,11 @@ impl Board {
         });
         self.lifted.borrow_mut().push((id, Rc::clone(&payload)));
         self.wake(&payload);
+        if let Some(clip) = clip
+            && let Some(tab) = &clip.opens
+        {
+            (tab.carried)(true);
+        }
         self.place(point, false);
         // The places are the keyboard's, which steps between them; a pointer's lift reads none, as
         // a site may have several for every row it shows.
@@ -567,13 +579,17 @@ impl Board {
         }
     }
 
-    /// Whether `pointer`'s carry scrolls the edge scroller holding it (not `scrolls_nothing`).
-    pub(crate) fn placing_scrolls(&self, pointer: PointerId) -> bool {
-        self.placing
-            .borrow()
+    /// Whether the carry of `point`'s pointer scrolls the edge scroller holding it there.
+    pub(crate) fn placing_scrolls(&self, point: DragPoint) -> bool {
+        let placing = self.placing.borrow();
+        let placing = placing
             .iter()
-            .find(|placing| placing.pointer == pointer)
-            .is_none_or(|placing| placing.carry.scrolls)
+            .find(|placing| placing.pointer == point.pointer);
+        placing.is_none_or(|placing| match placing.carry.scrolls {
+            CarryScrolls::Any => true,
+            CarryScrolls::Lists => self.over_list_taking(&*placing.carry.payload, point),
+            CarryScrolls::Nothing => false,
+        })
     }
 
     /// Every carried payload that is a `P`, in the order they were lifted: tracked, so a
@@ -630,33 +646,54 @@ impl Board {
         })
     }
 
-    /// Chooses a place for `point`. Only a change is told: the site it left hears it is over
-    /// nothing, and the site it is over hears the place chosen in it when that changes.
-    pub(crate) fn place(&self, point: DragPoint, released: bool) {
-        // A carry kept in a window reads a point over another in that window's points.
-        let kept = self
-            .placing
-            .borrow()
-            .iter()
-            .find(|placing| placing.pointer == point.pointer)
-            .and_then(|placing| placing.carry.window);
-        // One it cannot read there is over no place of it.
-        let (point, unread) = match kept {
-            Some(window) if window != point.window => {
-                match beui_view::reactive::window_point(point.pos, point.window, window) {
-                    Some(pos) => (
-                        DragPoint {
-                            pos,
-                            window,
-                            ..point
-                        },
-                        false,
-                    ),
-                    None => (point, true),
-                }
-            }
-            _ => (point, false),
+    /// `point` as the carry of its pointer reads it, in the points of the window whose places it
+    /// chooses among, and whether it can't be read there. Over another window than it was lifted in
+    /// that holds no place for it, a bar that floats over a page, that is the one beneath that it was
+    /// in before, so that it keeps its place and scrolls there; where the two don't relate, it stays as
+    /// it is. Back over a bar it was lifted from, it is over no place. A carry `kept_in` a window reads
+    /// no other, whatever that holds.
+    fn read_at(&self, point: DragPoint) -> (DragPoint, bool) {
+        let mut placings = self.placing.borrow_mut();
+        let placing = placings
+            .iter_mut()
+            .find(|placing| placing.pointer == point.pointer);
+        let Some(placing) = placing else {
+            return (point, false);
         };
+        let holds_place = || {
+            let nodes = beui_view::drag::nodes(&placing.spec);
+            let mut nodes = nodes.iter().filter_map(|node| node.try_get());
+            nodes.any(|node| self.known_window(node) == Some(point.window))
+        };
+        let (window, is_kept) = match placing.carry.window {
+            Some(window) => (window, true),
+            None if placing.lifted.window == point.window || holds_place() => {
+                placing.home = point.window;
+                (point.window, false)
+            }
+            None => (placing.home, false),
+        };
+        let pos = (point.window != WindowId::NOWHERE)
+            .then(|| beui_view::reactive::window_point(point.pos, point.window, window))
+            .flatten();
+        match pos {
+            Some(pos) => (
+                DragPoint {
+                    pos,
+                    window,
+                    ..point
+                },
+                false,
+            ),
+            None => (point, is_kept),
+        }
+    }
+
+    /// Chooses a place for `point`. Only a change is told: the site it left hears it is over
+    /// nothing, and the site it is over hears the place chosen in it when that changes. Returns the
+    /// point as it was read, none where it was not.
+    pub(crate) fn place(&self, point: DragPoint, released: bool) -> Option<DragPoint> {
+        let (point, unread) = self.read_at(point);
         let placed = |node: NodeId| self.placed_in(node, Some(point.window));
         // The lists may have moved since the last place under the same point.
         self.under.take();
@@ -666,7 +703,7 @@ impl Board {
                 .iter_mut()
                 .find(|placing| placing.pointer == point.pointer)
             else {
-                return;
+                return None;
             };
             let point = DragPoint {
                 item: self.item_of(&placing.carry).unwrap_or(point.item),
@@ -734,6 +771,7 @@ impl Board {
         {
             over(Some(drop));
         }
+        (!unread).then_some(point)
     }
 
     fn site_over(&self, id: u64) -> Option<Rc<dyn Fn(Option<Erased>)>> {
@@ -769,13 +807,22 @@ impl Board {
 
     /// Ends `carry`, which left the document (`on_leave`): something outside it took it.
     pub fn taken(&self, carry: CarryId) {
+        self.end_carry(carry, End::Taken);
+    }
+
+    /// Ends `carry` as `taken` does, where what took it opens it as a tab.
+    pub fn opened(&self, carry: CarryId) {
+        self.end_carry(carry, End::Opened);
+    }
+
+    fn end_carry(&self, carry: CarryId, end: End) {
         let held = self
             .placing
             .borrow()
             .iter()
             .find_map(|placing| (placing.id == carry).then_some(placing.pointer));
         if let Some(pointer) = held {
-            self.end(pointer, End::Taken);
+            self.end(pointer, end);
         }
     }
 
@@ -809,7 +856,7 @@ impl Board {
         }) else {
             return false;
         };
-        let dropped = commit && placing.chosen.is_some() || end == End::Taken;
+        let dropped = commit && placing.chosen.is_some() || matches!(end, End::Taken | End::Opened);
         self.say(
             placing.id,
             match dropped {
@@ -818,6 +865,12 @@ impl Board {
             },
         );
         self.stop_edge_of(pointer);
+        if end != End::Opened
+            && let Some(clip) = &placing.carry.clip
+            && let Some(tab) = &clip.opens
+        {
+            (tab.carried)(false);
+        }
         // Let go outside every window, on no place: the source hears where.
         let outside = (commit && placing.chosen.is_none() && self.outside.get())
             .then(|| placing.carry.outside.clone().zip(placing.last))

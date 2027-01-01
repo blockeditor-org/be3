@@ -37,7 +37,13 @@ fn a_child_change_some_of_which_is_locked_is_refused_whole() {
     let mut sim = Sim::<FolderContent>::new(1, folder_module);
     sim.open(0);
     let held = twice.encode();
-    assert!(sim.change(0, Change::Replace(held.clone())));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: held.clone(),
+            restores: false
+        }
+    ));
     let replace = Change::Child(ChildChange::Replace { old, new });
     assert_eq!(sim.changed(0, replace), Changed::Locked(Misread::Newer));
     assert_eq!(sim.content(0).encode(), held);

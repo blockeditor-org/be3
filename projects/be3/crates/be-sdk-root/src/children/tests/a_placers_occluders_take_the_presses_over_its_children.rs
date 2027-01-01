@@ -20,6 +20,7 @@ fn a_placers_occluders_take_the_presses_over_its_children() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     };

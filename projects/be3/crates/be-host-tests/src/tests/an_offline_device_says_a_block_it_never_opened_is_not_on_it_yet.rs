@@ -20,7 +20,7 @@ fn an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet() {
     phone.wait("TreeItem \"Garden\"");
 
     phone.offline();
-    phone.click("TreeItem \"Garden\"");
+    phone.click("#file-tree.files > TreeItem \"Garden\"");
     phone.wait("#workspace.out-of-reach");
     phone.run(&["leave"]);
     phone.snapshot("an_offline_device_says_a_block_it_never_opened_is_not_on_it_yet");

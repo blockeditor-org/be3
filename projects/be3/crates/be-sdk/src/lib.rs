@@ -54,8 +54,8 @@ pub use asked::{Asked, Task};
 pub use be_lib_geometry::{Pos2, Rect, Vec2, pos2, vec2};
 pub use be_sdk_api::accesskit;
 pub use be_sdk_api::blocks::{
-    BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, MemberEvent, MemberSaid,
-    OpenRequest, PagePlace, ShowBlock, ShowRequest,
+    BlockHistory, ChannelEvent, HistoryRequest, HostingHere, JoinedMember, Lifted, MemberEvent,
+    MemberSaid, OpenRequest, PagePlace, ShowRequest,
 };
 /// The clipboard's formats and items, which a view names the formats it takes a paste in with
 /// (`WindowRequests::pastes`).
@@ -67,36 +67,35 @@ pub use be_sdk_api::{
     BlockParent, BlockPick, BlockQuery, BlockSize, BlockTypeDescriptor, CapturedChord,
     CapturedTrigger, Catalog, ChildContent, ChildId, ChildLayer, ChildMode, ChildOperations,
     ChildPlacement, ChildPreview, ChildStatus, ConflictSide, CreationProgress, CursorIcon,
-    Description, DialogAnswer, DialogFrame, DisplayMode, DropAction, EditorCapabilities,
-    EditorDescriptor, EditorInstanceId, EditorState, Edits, EndingAnswer, ExportRequest,
-    ExporterDescriptor, Failure, FileSave, Focus, FrameChrome, FrameSpec, HostContact, HostDisplay,
-    HostImage, HostNotificationAction, HostPanel, HostProgram, HostTrayItem, HostWindow,
-    HostWindowId, ImeArea, ImportedBlock, IncomingNotification, Input, InputCapture, InputReach,
-    InteractionMode, Key, KeyChord, KeyboardLayout, KeyboardLayouts, LinkAdmits, MediaLevel,
-    MediaLevels, MediaRequest, MenuAction, MenuEntry, MenuPin, MenuSubmenu, Modifiers,
-    NotificationCloseReason, NotificationInbox, NotificationReport, NotificationRequest,
-    NotificationSignal, NotificationUrgency, NotifyMode, Occluder, OfferedLevel, OpenArtifact,
-    OpenExport, OpenPicker, OpenProgram, OpenRename, PastedBlock, PenPhase, PickableWindow,
-    PickedBlock, Picture, PlayerCommand, PointerButton, PointerDevice, Pointing, PowerAction,
-    PowerAvailability, Press, PressClaim, PreviewImage, ProgramAction, ProgramCatalog, RemapState,
-    ResizeMode, Revision, RevisionsPage, Rotation, ScreenPlacement, ScrollDelta, SecretText,
-    SessionEnd, ShareLink, ShellDialog, Stepped, Stopped, StoredHead, SurfaceRect,
-    TemplateCategory, TemplateDescriptor, TerminalHostBe, TerminalHostDownload, TerminalHostFile,
-    TerminalHostSource, TimedInput, TopBar, TouchPhase, TrayClick, TrayMenuEntry, TrayMenuItem,
-    TrayRequest, TrayStatus, TrayToggle, Unreadable, VersionBranch, VersionChange,
-    VersionChangeKind, VersionCommand, VersionCommit, VersionOperation, VersionStatus, ViewChange,
-    ViewState, Watched, WheelTurn, WifiLink, WifiNetwork, WifiRequest, WifiSecurity, WifiStatus,
-    WindowKind, WindowOrigin, WindowRequests,
+    Description, DialogAnswer, DialogFrame, DisplayMode, DragEnd, DropAction, EditorDescriptor,
+    EditorInstanceId, EditorState, Edits, EndingAnswer, ExportRequest, ExporterDescriptor, Failure,
+    FileSave, Focus, FrameSpec, HostContact, HostDisplay, HostImage, HostNotificationAction,
+    HostPanel, HostProgram, HostTrayItem, HostWindow, HostWindowId, ImeArea, ImportedBlock,
+    IncomingNotification, Input, InputCapture, InputReach, Key, KeyChord, KeyboardLayout,
+    KeyboardLayouts, LinkAdmits, MediaLevel, MediaLevels, MediaRequest, MenuAction, MenuEntry,
+    MenuPin, MenuSubmenu, Modifiers, MovedBlock, NotificationCloseReason, NotificationInbox,
+    NotificationReport, NotificationRequest, NotificationSignal, NotificationUrgency, NotifyMode,
+    Occluder, OfferedLevel, OpenArtifact, OpenExport, OpenPicker, OpenProgram, OpenRename,
+    PastedBlock, PenPhase, PickPurpose, PickableWindow, PickedBlock, Picture, PlayerCommand,
+    PointerButton, PointerDevice, Pointing, PowerAction, PowerAvailability, Press, PressClaim,
+    PreviewImage, ProgramAction, ProgramCatalog, RemapState, Revision, RevisionsPage, Rotation,
+    ScreenPlacement, ScrollDelta, SecretText, SessionEnd, ShareLink, ShellDialog, Stepped, Stopped,
+    StoredHead, SurfaceRect, TemplateCategory, TemplateDescriptor, TerminalHostBe,
+    TerminalHostDownload, TerminalHostFile, TerminalHostSource, TimedInput, TopBar, TouchPhase,
+    TrayClick, TrayMenuEntry, TrayMenuItem, TrayRequest, TrayStatus, TrayToggle, Unreadable,
+    VersionBranch, VersionChange, VersionChangeKind, VersionCommand, VersionCommit,
+    VersionOperation, VersionStatus, ViewState, Watched, WheelTurn, WifiLink, WifiNetwork,
+    WifiRequest, WifiSecurity, WifiStatus, WindowKind, WindowOrigin, WindowRequests,
 };
 pub use be_sdk_api::{
     AnchorSpace, AnchoredPlacement, HostTransform, HostView, ParentView, View, ViewAnchor,
     ViewEdge, ViewEffects, ViewId, ViewPlacement, ViewRef,
 };
 pub use be_sdk_api::{
-    EffectSlab, HostDevice, HostEffects, Motion, PreferenceLayer, Preferences, PushDevice,
-    ThemeKind,
+    EffectSlab, HostDevice, HostEffects, KeptStorage, Motion, PreferenceLayer, Preferences,
+    PushDevice, ThemeKind,
 };
-pub use be_sdk_api::{NamedBlock, SearchHit, SearchLocation, SearchResults};
+pub use be_sdk_api::{NamedBlock, Search, SearchHit, SearchLocation, SearchResults};
 pub use be_sdk_type_guest::editor::{
     EditorOperation, FromEditor, LackingEdit, PeerMessage, PeerPresence, ToEditor,
 };
@@ -104,11 +103,11 @@ pub use be_sdk_ui;
 pub use clock::{frame_time, instant_at, wall_clock};
 pub use content::{ContentGesture, LiveContent, Objects, Projected};
 pub use editor::{
-    Artifact, ChildState, ChildTarget, Creation, Editor, Entered, Fit, NewBlock, OwnedEditor, Peer,
-    PlacedChild, PointScale, Regenerate, SubregionContent, fit_content, short_id,
+    Artifact, ChildState, ChildTarget, Creation, Editor, NewBlock, OwnedEditor, Peer, PlacedChild,
+    PointScale, Regenerate, SubregionContent, fit_content, short_id,
 };
 pub use events::ShellRequest;
-pub use graph::{BlockInfo, BlockList, Search};
+pub use graph::{BlockInfo, BlockList};
 pub use host::{
     FileFilter, HeadRead, Pasted, PerformanceMeasurementGuard, PerformanceReporter,
     RevisionPreview, SavedFile, StoredFile, Waker,
@@ -175,23 +174,22 @@ pub mod __private {
         let openers = entries
             .into_iter()
             .map(|entry| {
-                let (id, capabilities) = manifest
+                let id = manifest
                     .editors
                     .iter()
                     .find(|editor| editor.name == entry.name)
-                    .map(|editor| (editor.id, editor.capabilities))
+                    .map(|editor| editor.id)
                     .or_else(|| {
                         manifest
                             .hosts
                             .iter()
                             .find(|host| host.name == entry.name)
-                            .map(|host| (host.id, crate::EditorCapabilities::default()))
+                            .map(|host| host.id)
                     })
                     .expect("every entry names a declared editor or host component");
                 let opener = crate::screens::Opener {
                     open: entry.open,
                     views: entry.views,
-                    capabilities,
                 };
                 (id, opener)
             })

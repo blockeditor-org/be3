@@ -3,14 +3,12 @@ use be_block_content::ChildChange;
 use be_type_chat::{ChatContent, ChatEntry};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// Waits until a search for `text` answers exactly `blocks`, every queued edit indexed.
 fn finds(text: &str, blocks: &[Uuid]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} in what it should"), |shared| {

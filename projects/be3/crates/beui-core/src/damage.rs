@@ -1,5 +1,7 @@
+use crate::frame_output::Moved;
 use crate::painter::Shape;
 use crate::path::PathPaint;
+use crate::pictured::Pictured;
 use beui_types::WindowId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Rotation, Vec2};
@@ -45,6 +47,21 @@ impl WindowRegions {
             .iter()
             .find(|(held, _)| *held == window)
             .map_or(Region::NOTHING, |(_, region)| *region)
+    }
+}
+
+/// The move of each window whose painting is copied from what it showed.
+#[derive(Default)]
+pub struct Moves(Vec<(WindowId, Moved)>);
+
+impl Moves {
+    pub fn add(&mut self, window: WindowId, moved: Moved) {
+        self.0.push((window, moved));
+    }
+
+    pub fn of(&self, window: WindowId) -> Option<Moved> {
+        let held = self.0.iter().find(|(held, _)| *held == window);
+        held.map(|(_, moved)| *moved)
     }
 }
 
@@ -137,6 +154,14 @@ pub fn bounds(shape: &Shape) -> Rect {
             clip,
             ..
         } => line_bounds(*from, *to, *width).intersect(*clip),
+        // It may reach a pixel past its place (`draw::pictured`).
+        Shape::Image {
+            rect,
+            image: Pictured::Texture(_),
+            rotation,
+            clip,
+            ..
+        } => rotation.bounds(rect.expand(1.0)).intersect(*clip),
         Shape::Image {
             rect,
             rotation,

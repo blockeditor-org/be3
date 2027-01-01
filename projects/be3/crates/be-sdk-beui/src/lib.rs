@@ -8,8 +8,8 @@ pub use be_sdk::*;
 pub use beui::reactive;
 
 pub mod beui_frame;
-mod block_link;
 pub mod block_menu;
+mod block_row;
 pub mod block_tree;
 mod child;
 mod chrome;
@@ -20,13 +20,14 @@ mod drags;
 mod editor;
 mod export;
 mod file_replace;
-mod fitting;
 pub mod headless;
 mod instance;
+mod kind_tile;
 mod layered_settings;
 mod live;
 mod loading;
 mod module;
+pub mod moving;
 mod people;
 mod picking;
 mod popover;
@@ -38,9 +39,9 @@ pub mod sections;
 pub mod version_control;
 mod zoom;
 
-pub use be_sdk_beui_platform_api::utc_offset;
+pub use beui::clock::utc_offset;
 pub use beui_frame::phone_layout;
-pub use block_link::{BlockDisplay, BlockLink, block_icon_color, label_glyph, watch_block_label};
+pub use block_row::{BlockDisplay, BlockRow, block_icon_color, label_glyph, watch_block_label};
 pub use child::{ChildBlock, ChildBlockHandle, ChildDockTab, Subregion};
 pub use chrome::{NARROW_WIDTH, SIDE_PANEL_WIDTH, narrow_chrome};
 pub use content::{ContentProjection, DragHold, Lacking, Payload, keep};
@@ -51,13 +52,15 @@ pub use editor::{
 };
 pub use export::{ExportSettings, Exporter, ExporterOf, Made};
 pub use file_replace::ContentFileReplace;
-pub use fitting::Fitting;
 pub use instance::BeuiApp;
+pub use kind_tile::KindTile;
 pub use layered_settings::{
     ChangesToast, LayeredSettings, LayeredSettingsRow, SettingHandle, SettingsChanges,
 };
 pub use live::LiveExt;
-pub use loading::{FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_while};
+pub use loading::{
+    FailedChild, FailedPane, Loaded, LoadingPane, answer, hold_picture_until, no_picture_while,
+};
 pub use people::{PeopleBar, Person};
 pub use picking::PickAnchor;
 pub use recent::{Recent, RecentTab, SavedDocument, blocks_there, documents_there};

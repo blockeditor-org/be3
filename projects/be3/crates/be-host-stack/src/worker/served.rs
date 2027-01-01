@@ -78,8 +78,10 @@ impl Served {
     }
 
     /// Hands a version command to the lane, after the loop asked the open replicas to seal
-    /// (`Ran::version`): it waits until they have (`sealed`) and the outbox is sent, since it reads a whole tree from
-    /// the server, then runs, reaching the replicas through the loop (`calls`).
+    /// (`Ran::version`): it waits until they have (`sealed`) and the outbox is sent, since it
+    /// reads a whole tree from the server, then runs, reaching the replicas through the loop
+    /// (`calls`). With no command, what one that was stopped left of the checkout `block` is
+    /// finished.
     pub(super) fn version(
         &mut self,
         peer: &Arc<Peer<Store>>,
@@ -87,7 +89,7 @@ impl Served {
         tasks: &Tasks,
         calls: &LoopCalls,
         block: Uuid,
-        command: be_sdk_api::VersionCommand,
+        command: Option<be_sdk_api::VersionCommand>,
         sealed: impl Future<Output = ()> + 'static,
     ) {
         let (peer, shared, served_tasks, calls, objects) = (

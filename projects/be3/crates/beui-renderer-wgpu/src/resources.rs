@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use be_lib_stable_hash::HashMap;
 use be_lib_window_system::platform::Lost;
+use beui_core::pictured::Pictured;
 use beui_text_layout::{GlyphId, GlyphImage};
-use beui_types::{Image, ImageId};
+use beui_types::ImageId;
 
 use crate::Atlas;
 
@@ -54,10 +55,13 @@ pub(crate) struct Shared {
     vello: HashMap<wgpu::TextureFormat, vello_gpu::Renderer>,
     pub(crate) epoch: u64,
     pub(crate) lost: Lost,
+    /// How many Vello renderers were made to draw with.
+    #[cfg(test)]
+    pub(crate) made: usize,
 }
 
-/// An uploaded image: premultiplied RGBA8, as Vello samples it, with a view of each level of
-/// its mip chain.
+/// An image: premultiplied RGBA8, as Vello samples it, with a view of each level of its mip chain,
+/// of which a texture shown as one has the first alone.
 pub(crate) struct Picture {
     pub(crate) levels: Vec<(wgpu::TextureView, [u32; 2])>,
     users: usize,
@@ -75,6 +79,8 @@ impl Resources {
             pictures: HashMap::default(),
             vello: HashMap::default(),
             epoch: 0,
+            #[cfg(test)]
+            made: 0,
         })))
     }
 
@@ -130,6 +136,10 @@ impl Shared {
         format: wgpu::TextureFormat,
         (width, height): (u32, u32),
     ) -> (vello_gpu::Renderer, vello_gpu::Resources) {
+        #[cfg(test)]
+        {
+            self.made += 1;
+        }
         let device = &self.device;
         let side = |side: u32| side.clamp(1, u32::from(u16::MAX)) as u16;
         self.vello
@@ -173,68 +183,70 @@ impl Shared {
             .insert(device, queue, id, image)
     }
 
-    pub(crate) fn upload(&mut self, queue: &wgpu::Queue, image: &Image) {
-        if self.pictures.contains_key(&image.id()) {
+    pub(crate) fn upload(&mut self, queue: &wgpu::Queue, pictured: &Pictured) {
+        if self.pictures.contains_key(&pictured.id()) {
             return;
         }
-        let levels = mip_levels(image.width(), image.height());
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("beui image"),
-            size: wgpu::Extent3d {
-                width: image.width(),
-                height: image.height(),
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: levels,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        let mut views = Vec::with_capacity(levels as usize);
+        let image = match pictured {
+            Pictured::Image(image) => image,
+            Pictured::Texture(shown) => {
+                let Some(texture) = shown.texture() else {
+                    return;
+                };
+                let Some(texture) = texture.downcast_ref::<wgpu::Texture>() else {
+                    debug_assert!(false, "{shown:?} is of something else than a wgpu::Texture");
+                    return;
+                };
+                let view = texture.create_view(&wgpu::TextureViewDescriptor {
+                    mip_level_count: Some(1),
+                    ..Default::default()
+                });
+                let levels = vec![(view, [texture.width(), texture.height()])];
+                self.pictures
+                    .insert(shown.id(), Picture { levels, users: 0 });
+                return;
+            }
+        };
+        // Each level is a texture of its own: Vello lays an image over the size of the texture a view
+        // is of, which for a view of a smaller level is that of the first.
+        let count = mip_levels(image.width(), image.height());
+        let mut levels = Vec::with_capacity(count as usize);
         let mut level = (image.width(), image.height(), None::<Vec<u8>>);
-        for mip_level in 0..levels {
+        for at in 0..count {
             let (width, height, ref shrunk) = level;
             let pixels = shrunk.as_deref().unwrap_or(image.pixels());
+            let size = wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            };
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("beui image"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
             queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &texture,
-                    mip_level,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
+                texture.as_image_copy(),
                 &premultiplied(pixels),
                 wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(width * 4),
                     rows_per_image: Some(height),
                 },
-                wgpu::Extent3d {
-                    width,
-                    height,
-                    depth_or_array_layers: 1,
-                },
+                size,
             );
-            views.push((
-                texture.create_view(&wgpu::TextureViewDescriptor {
-                    base_mip_level: mip_level,
-                    mip_level_count: Some(1),
-                    ..Default::default()
-                }),
-                [width, height],
-            ));
-            if mip_level + 1 < levels {
+            levels.push((texture.create_view(&Default::default()), [width, height]));
+            if at + 1 < count {
                 level = halved(pixels, width, height);
             }
         }
-        self.pictures.insert(
-            image.id(),
-            Picture {
-                levels: views,
-                users: 0,
-            },
-        );
+        self.pictures
+            .insert(image.id(), Picture { levels, users: 0 });
     }
 
     pub(crate) fn hold(&mut self, id: ImageId) {

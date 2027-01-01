@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use be_block_model::{
-    Anchor, BlockRef, Change, Document, Edit, List, Map, Misread, Model, ObjectId,
+    Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Map, Misread, Model, ObjectId,
 };
 use be_wasm_schema::{Schema, Unknown};
 use uuid::Uuid;
@@ -9,9 +9,10 @@ use uuid::Uuid;
 use be_block_content::{ChildChange, Root, unread};
 
 use crate::database_schema::{
-    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, DatabaseSchema,
+    DatabaseField, DatabaseFieldType, DatabaseRelationOptions, HoldsFields, SchemaField,
+    read_fields, title_field,
 };
-use crate::database_view::ColumnRef;
+use crate::database_view::{ColumnRef, DatabaseView};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(
@@ -159,12 +160,23 @@ pub fn relinked(
     })
 }
 
-#[derive(Clone, Debug, Default, Model, PartialEq)]
+#[derive(Clone, Debug, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct Database {
-    pub schema: Option<BlockRef>,
     pub prefix: String,
     pub rows: List<DatabaseRow>,
+    pub fields: List<SchemaField>,
+    /// The text field that names a row, once the first of them might become another: until then,
+    /// and once it is no text field, it is the first (`title_field`).
+    pub title: Option<Uuid>,
+    /// The table's own view, `Database::VIEW_ID`, and nothing else: any other is a block.
+    pub view: List<DatabaseView>,
+}
+
+impl Default for Database {
+    fn default() -> Self {
+        Self::viewed(DatabaseView::default())
+    }
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -229,16 +241,22 @@ impl DatabaseRow {
         links.map(|(link, _)| link.target).collect()
     }
 
-    /// What the row holds of `field`: a relation that holds one link has the first of them.
+    /// What the row holds of `field`: a relation that holds one link has the first of them, and one
+    /// with none the value it has in their place, which was typed there or is from before it was a
+    /// relation.
     pub fn cell(&self, field: &DatabaseField) -> Option<CellValue> {
+        let value = || self.values.get(&field.id).cloned().map(CellValue::Value);
         if field.field_type != DatabaseFieldType::Relation {
-            return self.values.get(&field.id).cloned().map(CellValue::Value);
+            return value();
         }
         let mut links = self.links_of(field.id);
         if !field.relation_options.multiple {
             links.truncate(1);
         }
-        (!links.is_empty()).then_some(CellValue::Links(links))
+        match links.is_empty() {
+            true => value(),
+            false => Some(CellValue::Links(links)),
+        }
     }
 
     pub fn cells(&self, fields: &[DatabaseField]) -> BTreeMap<Uuid, CellValue> {
@@ -248,8 +266,8 @@ impl DatabaseRow {
             .collect()
     }
 
-    /// The edit that has `field` of this row, `row`, hold `cell`, put in it as `made`
-    /// says.
+    /// The edit that has `field` of this row, `row`, hold `cell` and nothing else, put in it as
+    /// `made` says.
     pub fn set_cell(
         &self,
         row: ObjectId,
@@ -257,20 +275,34 @@ impl DatabaseRow {
         cell: Option<CellValue>,
         made: Made,
     ) -> Edit {
-        let (mut edit, more) = match cell {
-            Some(CellValue::Value(value)) => (
-                Database::set_value(row, field, Some(&value)),
-                self.filled(row, made),
-            ),
-            Some(CellValue::Links(links)) if !links.is_empty() => {
-                (self.set_links(row, field, &links), self.filled(row, made))
+        self.set_cells(row, [(field, cell)], made)
+    }
+
+    fn set_cells(
+        &self,
+        row: ObjectId,
+        cells: impl IntoIterator<Item = (Uuid, Option<CellValue>)>,
+        made: Made,
+    ) -> Edit {
+        let mut edit = Edit::default();
+        let mut fills = false;
+        for (field, cell) in cells {
+            let (value, links) = match cell {
+                Some(CellValue::Value(value)) => (Some(value), Vec::new()),
+                Some(CellValue::Links(links)) => (None, links),
+                None => (None, Vec::new()),
+            };
+            fills |= value.is_some() || !links.is_empty();
+            let holds = self.values.get(&field).is_some() || self.values.misread(&field).is_some();
+            if value.is_some() || links.is_empty() || holds {
+                edit.0
+                    .extend(Database::set_value(row, field, value.as_ref()).0);
             }
-            Some(CellValue::Links(_)) | None => (
-                Database::set_value(row, field, None),
-                self.set_links(row, field, &[]),
-            ),
-        };
-        edit.0.extend(more.0);
+            edit.0.extend(self.set_links(row, field, &links).0);
+        }
+        if fills {
+            edit.0.extend(self.filled(row, made).0);
+        }
         edit
     }
 
@@ -316,26 +348,21 @@ pub struct Inverse {
     pub rows: BTreeMap<Uuid, Vec<RowRef>>,
 }
 
-pub fn inverses(
-    target: Uuid,
-    source: Uuid,
-    database: &Database,
-    schema: &DatabaseSchema,
-) -> Vec<Inverse> {
+pub fn inverses(target: Uuid, source: Uuid, database: &Database) -> Vec<Inverse> {
     inverses_of(
         target,
         source,
         database.rows.iter().map(|row| (row.id, &row.value)),
-        schema,
+        &database.fields(),
     )
 }
 
-/// The fields of `schema` that the rows of `target` show the other way round.
+/// Those of `fields` that the rows of `target` show the other way round.
 pub fn inverse_fields(
     target: Uuid,
-    schema: &DatabaseSchema,
-) -> impl Iterator<Item = DatabaseField> {
-    schema.fields().into_iter().filter(move |field| {
+    fields: &[DatabaseField],
+) -> impl Iterator<Item = &DatabaseField> {
+    fields.iter().filter(move |field| {
         field.field_type == DatabaseFieldType::Relation
             && field.relation_options.database == Some(target)
             && !field.relation_options.inverse.trim().is_empty()
@@ -346,9 +373,9 @@ pub fn inverses_of<'a>(
     target: Uuid,
     source: Uuid,
     rows: impl IntoIterator<Item = (ObjectId, &'a DatabaseRow)>,
-    schema: &DatabaseSchema,
+    fields: &[DatabaseField],
 ) -> Vec<Inverse> {
-    let fields: Vec<_> = inverse_fields(target, schema).collect();
+    let fields: Vec<_> = inverse_fields(target, fields).collect();
     if fields.is_empty() {
         return Vec::new();
     }
@@ -358,7 +385,7 @@ pub fn inverses_of<'a>(
         .map(|field| {
             let mut linked_from: BTreeMap<Uuid, Vec<RowRef>> = BTreeMap::new();
             for (id, row) in &rows {
-                let linked = row.cell(&field).map_or_else(Vec::new, CellValue::links);
+                let linked = row.cell(field).map_or_else(Vec::new, CellValue::links);
                 for link in linked.into_iter().filter(|link| link.database == target) {
                     linked_from.entry(link.row).or_default().push(RowRef {
                         database: source,
@@ -490,17 +517,27 @@ fn short_code(text: &str) -> String {
 }
 
 impl Database {
-    pub fn with_schema(schema: Uuid) -> Self {
+    /// The table's own view, the same in every table, so that two people's changes to it meet.
+    pub const VIEW_ID: ObjectId =
+        ObjectId::from_uuid(Uuid::from_u128(0x6461_7461_6261_7365_2d6f_776e_2d76_6965));
+
+    /// An empty table that shows itself as `view` says.
+    pub fn viewed(view: DatabaseView) -> Self {
         Self {
-            schema: Some(BlockRef(schema)),
-            ..Self::default()
+            prefix: String::new(),
+            rows: List::default(),
+            fields: List::default(),
+            title: None,
+            view: List::with_ids([(Self::VIEW_ID, view)]),
         }
     }
 
-    pub fn set_schema(schema: Uuid) -> Edit {
-        Self::SCHEMA
-            .set(ObjectId::ROOT, &Some(BlockRef(schema)))
-            .into()
+    pub fn fields(&self) -> Vec<DatabaseField> {
+        read_fields(&self.fields)
+    }
+
+    pub fn title_field(&self) -> Option<Uuid> {
+        title_field(&self.fields(), self.title)
     }
 
     pub fn set_prefix(prefix: impl Into<String>) -> Edit {
@@ -629,9 +666,7 @@ impl Database {
         edit
     }
 
-    /// The edit that sets `field` of the row at `row`: a row past the end is made as `made` says,
-    /// with those before it blank, and a cell emptied takes the blank rows it leaves at the end
-    /// with it.
+    /// The edit that sets `field` of the row at `row` (`set_cells`).
     pub fn set_cell(
         content: &DatabaseContent,
         made: Made,
@@ -639,45 +674,86 @@ impl Database {
         field: Uuid,
         cell: Option<CellValue>,
     ) -> Edit {
+        Self::set_cells(content, made, [(row, field, cell)])
+    }
+
+    /// The edit that sets fields of the rows at these places: rows past the end are made as `made`
+    /// says, with those before them blank, and cells emptied take the blank rows they leave at the
+    /// end with them.
+    pub fn set_cells(
+        content: &DatabaseContent,
+        made: Made,
+        cells: impl IntoIterator<Item = (usize, Uuid, Option<CellValue>)>,
+    ) -> Edit {
         let rows = content.ids(ObjectId::ROOT, Self::ROWS);
-        if let Some(existing) = rows.get(row).copied() {
-            let held = content.read::<DatabaseRow>(existing).unwrap_or_default();
-            let emptied = cell.is_none();
-            let mut edit = held.set_cell(existing, field, cell, made);
-            if emptied {
-                let empty_after = |id: ObjectId| {
-                    let values = content.field(id, DatabaseRow::VALUES);
-                    let mut keys = values.keys().chain(values.unread().map(|(key, _)| key));
-                    keys.all(|key| id == existing && *key == field)
-                };
-                let trailing = rows.iter().rev().take_while(|id| empty_after(**id));
-                edit.0.extend(trailing.map(|id| {
-                    let blank = DatabaseRow {
-                        made: content.field(*id, DatabaseRow::MADE),
-                        ..DatabaseRow::default()
-                    };
-                    Change::remove_if(*id, &blank)
-                }));
+        let mut set: BTreeMap<usize, BTreeMap<Uuid, Option<CellValue>>> = BTreeMap::new();
+        for (row, field, cell) in cells {
+            if cell.is_some() || row < rows.len() {
+                set.entry(row).or_default().insert(field, cell);
             }
-            return edit;
         }
-        let Some(cell) = cell else {
-            return Edit::default();
+        let past = set.split_off(&rows.len());
+        let empties = past.is_empty()
+            && set
+                .values()
+                .any(|cells| cells.values().any(Option::is_none));
+        let trailing = rows.iter().enumerate().rev().filter(|_| empties);
+        let trailing = trailing.take_while(|(at, id)| {
+            let cells = set.get(at);
+            let emptied = |field: &Uuid| cells.is_some_and(|cells| cells.get(field) == Some(&None));
+            let row = content.read::<DatabaseRow>(**id).unwrap_or_default();
+            let unread = row.values.unread().map(|(key, _)| key);
+            let links = row.links.iter().map(|(link, _)| &link.field);
+            let links = links.chain(row.links.unread().map(|(link, _)| &link.field));
+            row.values.keys().chain(unread).chain(links).all(emptied)
+                && cells.is_none_or(|cells| cells.values().all(Option::is_none))
+        });
+        let trailing: Vec<ObjectId> = trailing.map(|(_, id)| *id).collect();
+
+        let mut edit = Edit::default();
+        for (at, cells) in set {
+            let held = content.read::<DatabaseRow>(rows[at]).unwrap_or_default();
+            edit.0
+                .extend(held.set_cells(rows[at], cells, made.clone()).0);
+        }
+        edit.0.extend(trailing.into_iter().map(|id| {
+            let blank = DatabaseRow {
+                made: content.field(id, DatabaseRow::MADE),
+                ..DatabaseRow::default()
+            };
+            Change::remove_if(id, &blank)
+        }));
+        let Some((end, _)) = past.last_key_value() else {
+            return edit;
         };
         let blank = DatabaseRow::default();
-        let mut changes = Vec::new();
         let mut last = rows.last().copied();
-        for _ in rows.len()..=row {
+        let mut filled = Edit::default();
+        for at in rows.len()..=*end {
             let anchor = last.map_or(Anchor::Start, Anchor::After);
             let (id, inserted) = Self::ROWS.insert(ObjectId::ROOT, anchor, &blank);
-            changes.push(inserted);
+            edit.0.push(inserted);
+            if let Some(cells) = past.get(&at) {
+                filled
+                    .0
+                    .extend(blank.set_cells(id, cells.clone(), made.clone()).0);
+            }
             last = Some(id);
         }
-        if let Some(id) = last {
-            let filled = blank.set_cell(id, field, Some(cell), made);
-            changes.extend(filled.0);
-        }
-        changes.into_iter().collect()
+        edit.0.extend(filled.0);
+        edit
+    }
+}
+
+impl HoldsFields for Database {
+    const HELD: FieldRef<Self, List<SchemaField>> = Self::FIELDS;
+
+    fn keeping_title(content: &Document<Self>, change: Change) -> Edit {
+        let named = content.field(ObjectId::ROOT, Self::TITLE);
+        let title = title_field(&Self::fields_of(content), named);
+        let title = title.filter(|title| named != Some(*title));
+        let kept = title.map(|title| Self::TITLE.set(ObjectId::ROOT, &Some(title)));
+        kept.into_iter().chain([change]).collect()
     }
 }
 
@@ -685,9 +761,8 @@ impl Root for Database {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x0064_6174_6162_6173_652d_626c_6f63_6b01);
 
     /// One document per row, keyed by its id and named by its short id: its non-empty text
-    /// (`String`) cells, one per line, in the order of their field ids (the schema that orders
-    /// and names the fields is another block). Other cells are not indexed. A tracker's issues
-    /// are rows and answer the same way.
+    /// (`String`) cells, one per line, in the order of their fields. Other cells are not
+    /// indexed. A tracker's issues are rows and answer the same way.
     fn search_text_in(
         document: &Document<Self>,
         _: &std::collections::HashSet<be_block_content::PartRef>,
@@ -697,10 +772,9 @@ impl Root for Database {
             .rows
             .iter()
             .map(|row| {
-                let cells: Vec<&str> = row
-                    .values
-                    .values()
-                    .filter_map(|value| match value {
+                let cells = database.fields.iter();
+                let cells: Vec<&str> = cells
+                    .filter_map(|field| match row.values.get(&field.id.as_uuid())? {
                         DatabaseValue::String(text) if !text.is_empty() => Some(text.as_str()),
                         _ => None,
                     })
@@ -725,9 +799,16 @@ impl Root for Database {
             DatabaseValue::Block(block) if *block == old => Some(new.map(DatabaseValue::Block)),
             _ => None,
         };
+        let rest = new.map_or_else(Edit::default, |new| {
+            let mut edit = Self::fields_relinked(document, old, new);
+            let view = document.read::<DatabaseView>(Self::VIEW_ID);
+            let view = view.map(|view| view.relinked(Self::VIEW_ID, old, new));
+            edit.0.extend(view.unwrap_or_default().0);
+            edit
+        });
         Some(
             document
-                .referencing(ObjectId::ROOT, Self::ROWS, old)
+                .referencing::<DatabaseRow>(old)
                 .iter()
                 .flat_map(|row| {
                     let values = row.values.iter().filter_map(|(field, value)| {
@@ -742,6 +823,7 @@ impl Root for Database {
                     });
                     values.chain(page).chain(links).collect::<Vec<_>>()
                 })
+                .chain(rest.0)
                 .collect(),
         )
     }

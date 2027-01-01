@@ -69,12 +69,12 @@ pub fn Cursor(look: ReadSignal<Look>) -> NodeId {
                                 at={HOTSPOT - vec2(0.0, ARROW_OFFSET)}
                                 across=ARROW_SIZE
                                 glyph=ICON_ARROW_UP
-                                size=TextSize::Sm
+                                size=TextSize::Small
                             />
                         </Canvas>
                     </Frame>
                 </CanvasItem>
-                <Badge at=HOTSPOT across=MOUSE_SIZE glyph=ICON_MOUSE size=TextSize::Lg />
+                <Badge at=HOTSPOT across=MOUSE_SIZE glyph=ICON_MOUSE size=TextSize::Name />
             </Show>
         </Canvas>
     }

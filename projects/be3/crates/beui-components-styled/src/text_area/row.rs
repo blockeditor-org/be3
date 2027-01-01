@@ -15,18 +15,18 @@ use beui_view::types::{
 use super::DocumentMarker;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
-use crate::text::{ICON_SCALE, TextColor, TextSize, use_text_room};
+use crate::material::{READABLE, SEEN, unavailable, within_panel};
+use crate::text::{self, ICON_SCALE, TextColor, TextSize, use_text_room};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
 
 const PLACEHOLDER_ALPHA: f32 = 0.4;
 const REMOTE_SELECTION_ALPHA: f32 = 70.0 / 255.0;
 const WIDGET_HEIGHT: Size = Size::Md;
-const WIDGET_RADIUS: Radius = Radius::Custom(5.0);
 const WIDGET_ICON_WIDTH: Size = Size::Custom(26.0);
 const CODE_OUTSET: Vec2 = Vec2::new(super::CODE_INSET, -1.0);
 pub(super) const GUTTER_PADDING: Space = Space::Custom(10.0);
-pub(super) const GUTTER_ARROW: TextSize = TextSize::Base;
+pub(super) const GUTTER_ARROW: TextSize = TextSize::Body;
 
 /// What a text area's text is coloured in, for everything drawn in its rows.
 #[derive(Clone, Copy)]
@@ -34,13 +34,20 @@ pub(super) struct TextInk {
     theme: ThemeStore,
     /// The one colour of all the text, else each piece has its syntax's.
     plain: Memo<Option<TextColor>>,
+    /// That as it can be read where the text lies, and a placeholder's, which is dimmer: read as
+    /// easily, it would look like what was typed.
+    written: Memo<Option<Color>>,
+    muted: Memo<Color>,
 }
 
 impl TextInk {
     pub(super) fn new(plain: Memo<Option<TextColor>>) -> Self {
+        let (ink, dim) = (text::use_ink(READABLE), text::use_ink(SEEN));
         Self {
             theme: use_theme(),
             plain,
+            written: create_memo(move || plain.get().map(ink)),
+            muted: create_memo(move || dim(TextColor::Muted)),
         }
     }
 
@@ -49,8 +56,8 @@ impl TextInk {
     }
 
     fn scope(&self, scope: SynHlColorScope) -> Color {
-        match self.plain.get() {
-            Some(color) => color.resolve(&self.theme),
+        match self.written.get() {
+            Some(color) => color,
             None => self.theme.syntax.get().scope(scope),
         }
     }
@@ -59,10 +66,10 @@ impl TextInk {
         match tone {
             TextTone::Scope(scope) => self.scope(scope),
             TextTone::Placeholder => match self.plain.get() {
-                None | Some(TextColor::Default) => self.theme.text_muted.get(),
-                Some(color) => color.resolve(&self.theme).scale_alpha(PLACEHOLDER_ALPHA),
+                None | Some(TextColor::Default | TextColor::Muted) => self.muted.get(),
+                Some(_) => self.body().scale_alpha(PLACEHOLDER_ALPHA),
             },
-            TextTone::Fold => self.theme.text_muted.get(),
+            TextTone::Fold => self.muted.get(),
             TextTone::Unseen => Color::TRANSPARENT,
         }
     }
@@ -93,10 +100,12 @@ pub fn DocumentText(row: TextRowHandle) -> NodeId {
     }
 }
 
-/// The line of a field's text, for an unstyled `TextInput`'s `text`.
+/// The line of a field's text, for an unstyled `TextInput`'s `text`, while that is `disabled` in the
+/// colour of what can't be used. How strongly it is drawn then is its face's to say.
 #[component]
-pub fn FieldText(row: TextRowHandle) -> NodeId {
-    let ink = TextInk::new(create_memo(|| Some(TextColor::Default)));
+pub fn FieldText(row: TextRowHandle, #[prop(default = false)] disabled: Prop<bool>) -> NodeId {
+    let (color, _) = unavailable(disabled.memo(), || TextColor::Default);
+    let ink = TextInk::new(create_memo(move || Some(color.get())));
     view! {
         <RowText row ink item=None />
     }
@@ -181,10 +190,11 @@ fn Leaf(leaf: TextLeafHandle, ink: TextInk) -> Span {
             },
         syntax,
     } = leaf;
+    let on_panel = within_panel();
     let background = match syntax.is_some_and(|syntax| syntax.code) {
         true => Prop::dynamic(move || {
             Some(SpanBackground {
-                color: ink.theme.shade.get(),
+                color: ColorRole::Shade.resolve_fill(on_panel, &ink.theme),
                 radius: super::CODE_RADIUS.px(),
                 outset: CODE_OUTSET,
             })
@@ -225,7 +235,7 @@ fn WidgetPill(widget: TextWidgetHandle) -> NodeId {
         FontId::proportional(size.min(icon_width.get().px()))
     });
     view! {
-        <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=WIDGET_RADIUS>
+        <Frame height={use_text_room(WIDGET_HEIGHT)} fill radius=Radius::Inner>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <Show value={move || icon.with(Option::is_some)}>
                     <Frame width={icon_width}>

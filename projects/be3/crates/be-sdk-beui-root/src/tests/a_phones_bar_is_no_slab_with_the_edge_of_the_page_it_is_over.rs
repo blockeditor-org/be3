@@ -48,7 +48,7 @@ fn a_phones_bar_is_no_slab_with_the_edge_of_the_page_it_is_over() {
     surface.frame();
     open.set(true);
     for second in 1..=5 {
-        root.set_clock(Duration::from_secs(second), Duration::ZERO);
+        root.set_clock(Duration::from_secs(second), Duration::ZERO, 0);
         surface.frame();
     }
     let mut held = |gesture| {

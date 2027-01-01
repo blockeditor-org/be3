@@ -21,7 +21,9 @@ use ops::{
 /// (projects/be3/plans/host_as_platform_adapter.md, The root guest).
 #[be_wasm_ops::interface(package = "be3:root")]
 pub mod host {
-    use be_lib_ui_types::{DisplayConfig, InputConfig, ScreenInputState, WatchedScreen};
+    use be_lib_ui_types::{
+        DisplayConfig, InputConfig, KeptStorage, ScreenInputState, WatchedScreen,
+    };
     use be_wasm_host_types::DisplayChange;
     use be_wasm_host_types::Lifecycle;
     use be_wasm_host_types::PictureSize;
@@ -690,10 +692,11 @@ pub mod host {
         /// Standing: it waits for a person to choose, which is no work of the host's.
         #[standing]
         async fn save_file(instance: u64, file: Vec<u8>) -> Vec<u8>;
-        /// Asks the browser a host keeps what this device holds in (`kept-in-browser`) not to
-        /// delete it when it runs short of space, and answers whether it will not. True on a
-        /// host that keeps it in files of its own.
-        async fn keep_storage() -> bool;
+        /// Whether what this device holds stays kept. A browser that may delete it when it runs
+        /// short of space is asked not to first, if `ask` says so.
+        async fn keep_storage(ask: bool) -> KeptStorage;
+        /// How many bytes more this device may keep, where its system or browser says so.
+        async fn free_storage() -> Option<u64>;
         /// Reads the file at `path` among those shipped with the host, a relative path of plain
         /// names, or says why not: how the root finds the apps staged and what each says and
         /// holds. The modules among them it spawns by the same paths (`be3:sandbox`'s
@@ -1390,6 +1393,21 @@ pub mod paintings {
         pub layers: Vec<u8>,
         /// `asked-of-window.accessibility`, of the whole tree.
         pub accessibility: Vec<u8>,
+        /// What `paintings` answers of the root's own surfaces alone, which waits for no app.
+        pub painted: Vec<u8>,
+        /// What shows the apps' screens: each layer that does, by its id.
+        pub screens: Vec<AppScreen>,
+        /// The pictures the surfaces draw of apps' screens, as a preview's, by their images.
+        pub pictures: Vec<AppScreen>,
+    }
+
+    /// An app's screen and what shows it.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct AppScreen {
+        pub by: u64,
+        pub instance: u64,
+        pub screen: u64,
     }
 
     pub trait Paintings {
@@ -1411,7 +1429,8 @@ pub mod paintings {
         /// None where no layer would take it. What drive's `hit` asks.
         async fn hit(window: Option<u64>, x: f32, y: f32) -> Option<u64>;
         /// The host's own window as the frame drawn last left it, none before the first or from
-        /// a root that keeps none of it. What a replay shows, whose host saw no frame before.
+        /// a root that keeps none of it, answered at once. What a replay shows, whose host saw no
+        /// frame before, with what it has each app paint by itself.
         async fn window() -> Option<WholeWindow>;
     }
 }

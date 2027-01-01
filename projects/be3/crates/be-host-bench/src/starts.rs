@@ -10,17 +10,14 @@ use crate::{Host, LONG, SHAPE, SIZE, Settings, server};
 const RUNS: usize = 5;
 const THINGS: usize = 100;
 const CLOSE: &str = "Button \"Close tab\"";
-const BOARD: &str = "TreeItem \"Board\"";
+const BOARD: &str = "#file-tree.page > TreeItem \"Board\"";
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
     let rules = include_bytes!(env!("GAME_WASM"));
     host.imports("starts, import", settings, FOLDER, &board(THINGS, rules)?)?;
-    if !host.shown(BOARD)? {
-        host.click(&format!("TreeItem \"{FOLDER}\""))?;
-        host.wait(BOARD)?;
-    }
+    host.goes_into(FOLDER)?;
     host.opens_board()?;
     for run in 1..=RUNS {
         host.click(CLOSE)?;

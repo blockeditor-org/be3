@@ -6,7 +6,7 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, NodeId, TextAlign};
 use be_sdk_beui::placer::Placer;
-use be_sdk_beui::{BlockQuery, DialogAnswer, Editor, LiveExt};
+use be_sdk_beui::{BlockInfo, BlockQuery, DialogAnswer, Editor, LiveExt};
 use uuid::Uuid;
 
 use beui::{Align, Align2, Direction};
@@ -65,6 +65,41 @@ pub(crate) fn matching(search: &str) -> Vec<&'static str> {
     named
 }
 
+/// What the block was called and looked like as the panel opened, which leaving it without saving
+/// puts back.
+#[derive(Clone, Debug, PartialEq)]
+struct Before {
+    name: Option<String>,
+    icon: Option<String>,
+    color: Option<[u8; 3]>,
+}
+
+impl Before {
+    fn of(info: &BlockInfo) -> Self {
+        Self {
+            name: info.name(),
+            icon: info.metadata.get(&ICON),
+            color: info.metadata.get(&ICON_COLOR),
+        }
+    }
+
+    fn put_back(self, editor: Editor, block: Uuid, now: &Self) {
+        if self.name != now.name
+            && let Err(reason) = editor.set_name(block, self.name)
+        {
+            editor.report_failure(format!("The old name could not be put back. {reason}"));
+        }
+        if self.icon != now.icon {
+            editor.define(block, ICON.definition(self.icon.as_ref()));
+        }
+        if self.color != now.color {
+            editor.define(block, ICON_COLOR.definition(self.color.as_ref()));
+        }
+    }
+}
+
+/// A block's name, icon and color. It is changed as it is written here, so that what is open beside
+/// it shows it, a press elsewhere leaves it so, and Escape puts back what there was.
 #[component]
 pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     let watched = editor.blocks(BlockQuery::Block(block));
@@ -80,6 +115,13 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
             .map(|info| info.label(editor.block_types().get().as_ref()).name)
     });
     let known = create_memo(move || named.with(Option::is_some));
+    let before = create_signal(None::<Before>);
+    create_effect(move || {
+        let now = info.with(|info| info()).as_ref().map(Before::of);
+        if untrack(|| before.with(Option::is_none)) {
+            before.set(now);
+        }
+    });
     let written = std::rc::Rc::new(std::cell::RefCell::new(
         untrack(|| named.get()).unwrap_or_default(),
     ));
@@ -104,7 +146,7 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     create_effect(move || {
         let chosen = name.get();
         if *written.borrow() != chosen {
-            match untrack(|| rename(editor, block, &chosen)) {
+            match untrack(|| rename(editor, block, before, &chosen)) {
                 Ok(()) => {
                     edited.set(true);
                     written.replace(chosen.clone());
@@ -123,8 +165,21 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
         true => answered.update(|first| *first = first.or(Some(answer))),
         false => dialog.close(answer),
     });
-    let accept = Callback::new(move |()| answer.call(DialogAnswer::Accepted));
-    let dismiss = Callback::new(move |()| answer.call(DialogAnswer::Dismissed));
+    // A name refused stays to be mended.
+    let accept = Callback::new(move |()| {
+        if refused.with_untracked(Option::is_none) {
+            answer.call(DialogAnswer::Accepted);
+        }
+    });
+    let dismiss = Callback::new(move |()| {
+        let now = untrack(|| info.with(|info| info()))
+            .as_ref()
+            .map(Before::of);
+        if let (Some(before), Some(now)) = (before.update(Option::take), now) {
+            before.put_back(editor, block, &now);
+        }
+        answer.call(DialogAnswer::Dismissed);
+    });
     let look = create_memo(move || {
         let types = editor.block_types().get();
         let info = info.with(|info| info());
@@ -150,6 +205,11 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
     match sheet {
         true => {
+            let room = SheetRoom::new();
+            // All of it shows at once, as the X puts back what was changed and Save keeps it.
+            let height = create_memo(move || {
+                Size::Custom(SHEET_HEIGHT.px().min(room.at(Detent::High.share())))
+            });
             let dialog = Placer::of(editor);
             on_sheet_gone(move || {
                 if let Some(answer) = answered.get_untracked() {
@@ -159,10 +219,12 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
             view! {
                 <ModalSheet
                     open={move || answered.get().is_none()}
-                    detent=Detent::Fit
+                    detent=Detent::Full
+                    room
                     on_dismiss={move || dismiss.call(())}
+                    on_outside={Some(Callback::new(move |()| answer.call(DialogAnswer::Accepted)))}
                 >
-                    <Frame width=Length::FILL height=SHEET_HEIGHT>{body}</Frame>
+                    <Frame width=Length::FILL height>{body}</Frame>
                 </ModalSheet>
             }
         }
@@ -170,11 +232,18 @@ pub fn RenameView(editor: Editor, block: Uuid, sheet: bool) -> NodeId {
     }
 }
 
-fn rename(editor: Editor, block: Uuid, name: &str) -> Result<(), String> {
-    let name = name.trim().to_owned();
-    editor
-        .set_name(block, (!name.is_empty()).then_some(name))
-        .map(drop)
+/// An empty name keeps the one the block had.
+fn rename(
+    editor: Editor,
+    block: Uuid,
+    before: Signal<Option<Before>>,
+    name: &str,
+) -> Result<(), String> {
+    let name = match name.trim() {
+        "" => before.with(|before| before.as_ref().and_then(|before| before.name.clone())),
+        name => Some(name.to_owned()),
+    };
+    editor.set_name(block, name).map(drop)
 }
 
 #[component]
@@ -229,13 +298,19 @@ fn RenameBody(
     let row_size = TILE.px() + TILE_SPACING.px();
     let field = NodeRef::new();
     let built = view! {
-        <DialogBody title="Rename" id="rename" scrolls=false on_dismiss={move || dismiss.call(())}>
+        <DialogBody
+            title="Rename"
+            id="rename"
+            scrolls=false
+            actions={vec![DialogAction::primary("Save", accept)]}
+            on_dismiss={move || dismiss.call(())}
+        >
             <List spacing=SPACING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
                     <Frame
                         width=TILE
                         height=TILE
-                        radius=Radius::Md
+                        radius=Radius::Group
                         fill=ColorRole::Shade
                         align={Align2::CENTER}
                     >
@@ -243,9 +318,9 @@ fn RenameBody(
                             color={move || {
                                 shown
                                     .get()
-                                    .map_or(TextColor::Muted, |color| TextColor::Custom(theme.own_color(color)))
+                                    .map_or(TextColor::Muted, |color| TextColor::Custom(theme.icon_color(color)))
                             }}
-                            size=TextSize::Xl
+                            size=TextSize::Title
                             align=TextAlign::Center
                         >
                             <Icon
@@ -270,7 +345,6 @@ fn RenameBody(
                 <Show value={refused}>|reason: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION color=TextColor::Danger>{reason}</Text>
                 </Show>
-                <Text style=TextStyle::CAPTION>"Color"</Text>
                 <List direction=Direction::Horizontal align=Align::Center spacing=SWATCH_SPACING>
                     <SwatchButton
                         @test_id={"rename.color.default"}
@@ -296,7 +370,6 @@ fn RenameBody(
                     alpha=false
                     on_drag_change={custom.on_drag}
                 />
-                <Text style=TextStyle::CAPTION>"Icon"</Text>
                 <TextInput
                     value={search}
                     placeholder="Search icons"
@@ -358,7 +431,7 @@ fn IconTile(
     });
     let color = create_memo(move || {
         shown.get().map_or(TextColor::Muted, |color| {
-            TextColor::Custom(theme.own_color(color))
+            TextColor::Custom(theme.icon_color(color))
         })
     });
     view! {
@@ -373,7 +446,7 @@ fn IconTile(
                 Tile::Icon(name) => Some(name),
             })}
         >
-            <Text color size=TextSize::Xl align=TextAlign::Center>
+            <Text color size=TextSize::Title align=TextAlign::Center>
                 <Icon glyph />
             </Text>
         </TileButton>

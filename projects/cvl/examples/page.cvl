@@ -1,0 +1,46 @@
+// A very small language for web pages: its words, and the compiler that turns them into HTML.
+
+(List, Text, emit, enum, match, struct) := #import("std")
+(Chunk, Function, Layout, Node, compiled, error, ref) := #import("std/target")
+
+Page := struct(title: Text, body: () ())
+
+Op := enum(.heading, .paragraph, .link, .verbatim)
+
+heading := (text: Text) () :: emit(Op.heading, (text))
+
+paragraph := (text: Text) () :: emit(Op.paragraph, (text))
+
+link := (address: Text, text: Text) () :: emit(Op.link, (address, text))
+
+compile := (page: Page, layout: Layout = .patched) Text :: compiled(
+  Op: Op
+  page.body
+  unit: (f) "<section id=\"\(ref(f.self))\">\(element(f.body))</section>\n"
+  padding: "\n"
+  order: .fixed
+  layout: layout
+  first: "<!doctype html>\n<meta charset=\"utf-8\">\n<title>\(escape(page.title))</title>\n"
+)
+
+// Text as it is, line by line.
+verbatim := (text: Text) () :: emit(Op.verbatim, (text))
+
+element := (node: Node(Op)) Chunk :: match(node
+  (.steps(list)) Chunk.joined(list.map(element))
+  (.call(function, _)) "<a href=\"#\(ref(function))\">\(escape(function.title))</a>"
+  (.emit(op, xs)) match(op
+    (.heading) "<h1>\(content(xs.get(0)))</h1>"
+    (.paragraph) "<p>\(content(xs.get(0)))</p>"
+    (.verbatim) "<pre>\(content(xs.get(0)))</pre>"
+    (.link) "<p><a href=\"\(content(xs.get(0)))\">\(content(xs.get(1)))</a></p>"
+  )
+  (_) error(node, "a page can't have this in it")
+)
+
+content := (node: Node(Op)) Chunk :: match(node
+  (.text(text)) "\(escape(text))"
+  (_) error(node, "this has to be text")
+)
+
+escape := (text: Text) Text :: text.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")

@@ -1,4 +1,4 @@
-use be_sdk_beui::beui::CanvasView;
+use be_sdk_beui::beui::canvas::Camera;
 use be_type_image::BlobFile as _;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -8,22 +8,23 @@ use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::ValueDrag;
-use be_sdk_beui::beui::{Image, Pos2, Rect, Vec2};
+use be_sdk_beui::beui::{Image, PointerPress, Pos2, Rect, Vec2};
 use be_sdk_beui::{Arrival, BlockFilter, DragHold, Editor, EditorExt, LiveExt, Waker, keep};
 use be_sdk_beui::{BlockInfo, BlockParent, BlockQuery};
 use be_type_map::{Map, MapColor, MapContent, MapCoordinate, MapPoint, MapRegion};
 use uuid::Uuid;
 
-use crate::geo::MapView;
+use crate::geo::{MapView, WORLD_POINTS};
 use crate::tiles::{TileId, TileWorker};
 use be_type_image::{ImageContent, ImageFile};
 use be_worker_map::{TILE_PIXELS, TileLabel};
 use beui::ClipItem;
 use beui::clipboard::formats;
 
-pub(crate) const WORLD_POINTS: f32 = 1024.0;
-pub(crate) const MAX_SCALE: f32 = 32768.0;
-pub(crate) const MAX_PREVIEW_WORLD: f64 = (WORLD_POINTS * MAX_SCALE) as f64;
+const MAX_SCALE: f32 = 32768.0;
+const MAX_PREVIEW_WORLD: f64 = (WORLD_POINTS * MAX_SCALE) as f64;
+/// How much larger a region is fitted, for what is beside it.
+const MARGIN: f32 = 1.04;
 const MAX_HELD_TILES: usize = 160;
 
 #[derive(Clone)]
@@ -54,25 +55,25 @@ struct MapInner {
     uses: Cell<u64>,
     waker: RefCell<Waker>,
     dragged: Cell<Option<(Uuid, Vec2)>>,
-    view_center: Cell<MapCoordinate>,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct MapState {
     editor: Editor,
-    preview: bool,
-    fit_requested: Signal<bool>,
+    /// The editor's camera over the world; a preview has none.
+    pub(crate) camera: Option<Camera>,
+    /// The region the camera keeps fitted, a little inside its room: the first its previews show,
+    /// until the person asks for another. The whole world without one.
+    fitted: Signal<Option<MapRegion>>,
     pub(crate) points: Memo<Vec<MapPoint>>,
     pub(crate) preview_region: Memo<Option<MapRegion>>,
     pub(crate) displayed_region: Memo<MapRegion>,
     pub(crate) selected: Signal<Option<Uuid>>,
-    pub(crate) visible_region: Signal<MapRegion>,
     pub(crate) last_error: Signal<Option<String>>,
     pub(crate) labels: Memo<Ready<HashMap<Uuid, BlockLabel>>>,
     /// Notified when the held tiles change (`with_tiles`).
     pub(crate) tiles_changed: Trigger,
     pub(crate) reloads: Trigger,
-    pub(crate) anchor: Signal<[f64; 2]>,
     inner: Stored<MapInner>,
 }
 
@@ -83,7 +84,6 @@ impl MapState {
         let preview_region = block.project(|map| map.root().preview_region);
         let displayed_region = block.project(|map| map.root().displayed_region());
         let selected = create_signal(None);
-        let visible_region = create_signal(MapRegion::WORLD);
         let last_error = create_signal(None);
         let references = editor
             .blocks(BlockQuery::References(editor.block_id()))
@@ -98,22 +98,38 @@ impl MapState {
         });
         let tiles_changed = create_trigger();
         let reloads = create_trigger();
-        let fit_requested = create_signal(true);
-        let anchor = create_signal([0.0, 0.0]);
+        let fitted = create_signal(preview_region.get_untracked());
+        let camera = (!preview).then(|| {
+            let fit = move || {
+                let world = MapView::WORLD.region_rect(MapRegion::WORLD);
+                Some(fitted.get().map_or(world, |region| {
+                    let area = MapView::WORLD.region_rect(region);
+                    Rect::from_center_size(area.center(), area.size() * MARGIN)
+                }))
+            };
+            let camera = Camera::new(fit).fits_to(MAX_SCALE).anchored(|looked| {
+                let zoom = super::tiles::tile_zoom(MapView::WORLD, looked.scale);
+                MapView::WORLD.tile_anchor(zoom, looked.center)
+            });
+            editor.camera(camera);
+            editor.fit_with(move || {
+                fitted.set(None);
+                camera.fit();
+            });
+            camera
+        });
         Self {
             editor,
-            preview,
-            fit_requested,
+            camera,
+            fitted,
             points,
             preview_region,
             displayed_region,
             selected,
-            visible_region,
             last_error,
             labels,
             tiles_changed,
             reloads,
-            anchor,
             inner: store(MapInner {
                 hold: DragHold::new(block),
                 worker: RefCell::new(None),
@@ -122,7 +138,6 @@ impl MapState {
                 uses: Cell::new(0),
                 waker: RefCell::new(Waker::default()),
                 dragged: Cell::new(None),
-                view_center: Cell::new(MapRegion::WORLD.center()),
             }),
         }
     }
@@ -143,8 +158,12 @@ impl MapState {
         self.selected.set(id);
     }
 
-    pub(crate) fn request_fit(&self) {
-        self.fit_requested.set(true);
+    /// Shows the region its previews do.
+    pub(crate) fn show_preview_region(&self) {
+        if let (Some(camera), Some(region)) = (self.camera, self.preview_region.get_untracked()) {
+            self.fitted.set(Some(region));
+            camera.fit();
+        }
     }
 
     pub(crate) fn reload_tiles(&self) {
@@ -207,133 +226,51 @@ impl MapState {
     }
 
     fn place_picked(&self, block_id: Uuid, at: Option<MapCoordinate>) {
-        let inner = self.inner.value();
         self.editor
             .set_parent(block_id, BlockParent::Block(self.block_id()));
-        let position = at.unwrap_or_else(|| inner.view_center.get());
+        let position = at.unwrap_or_else(|| self.visible_center());
         self.add_point(block_id, position);
     }
 
     pub(crate) fn centre_on(&self, position: MapCoordinate) {
-        let shown = self.screen(self.view().position(position));
-        self.editor.pan(self.screen_rect().center() - shown);
-    }
-
-    pub(crate) fn content_rect(&self) -> Rect {
-        let size = self
-            .editor
-            .world()
-            .current()
-            .unwrap_or_else(|| self.editor.content_rect().size())
-            .max(Vec2::new(1.0, 1.0));
-        Rect::from_min_size(Pos2::ZERO, size)
-    }
-
-    pub(crate) fn sized(&self) -> bool {
-        self.editor.world().current().is_some() || self.editor.placed().current().is_positive()
-    }
-
-    /// The host's camera in the frame's points, which the pointer, drops and a fit's room are in:
-    /// the map's canvas fills its content from the content's corner.
-    fn host_camera(&self) -> Option<CanvasView> {
-        if self.preview {
-            return None;
-        }
-        let view = self.editor.canvas().get()?;
-        let corner = self.editor.canvas_rect().get().min.to_vec2();
-        Some(CanvasView::new(view.origin + corner, view.scale))
-    }
-
-    /// The camera the map's canvas is handed: the anchored one, in the canvas's own points.
-    pub(crate) fn camera(&self) -> Option<CanvasView> {
-        self.anchor.track();
-        let corner = self.editor.canvas_rect().get().min.to_vec2();
-        self.anchored_camera()
-            .map(|camera| CanvasView::new(camera.origin - corner, camera.scale))
-    }
-
-    fn anchored_camera(&self) -> Option<CanvasView> {
-        let host = self.host_camera()?;
-        let anchor = self.anchor.get_untracked();
-        let scale = f64::from(host.scale);
-        Some(CanvasView::new(
-            Pos2::new(
-                (f64::from(host.origin.x) + anchor[0] * scale) as f32,
-                (f64::from(host.origin.y) + anchor[1] * scale) as f32,
-            ),
-            host.scale,
-        ))
-    }
-
-    /// The part of the frame the map is looked at in, clear of what covers its canvas.
-    fn screen_rect(&self) -> Rect {
-        let placed = self.editor.placed().current();
-        match self.host_camera().is_some() && placed.is_positive() {
-            true => placed,
-            false => self.content_rect(),
+        if let Some(camera) = self.camera {
+            let at = self.view().position(position);
+            camera.reveal(Rect::from_center_size(at, Vec2::ZERO));
         }
     }
 
-    pub(crate) fn screen(&self, position: Pos2) -> Pos2 {
-        self.anchored_camera()
-            .map_or(position, |camera| camera.to_screen(position))
-    }
-
-    fn unscreen(&self, position: Pos2) -> Pos2 {
-        self.anchored_camera()
-            .map_or(position, |camera| camera.to_canvas(position))
-    }
-
-    /// What of the map its canvas draws, beneath what covers it too.
-    pub(crate) fn drawn(&self) -> Rect {
-        self.anchor.track();
-        let canvas = self.editor.canvas_rect().get();
-        let screen = match self.host_camera().is_some() && canvas.is_positive() {
-            true => canvas,
-            false => self.content_rect(),
+    /// What of the map is drawn, beneath what covers it too: none before it is laid out.
+    pub(crate) fn drawn(&self) -> Option<Rect> {
+        let drawn = match self.camera {
+            Some(camera) => camera.drawn().get(),
+            None => Rect::from_min_size(Pos2::ZERO, self.editor.placed().get().size()),
         };
-        Rect::from_min_max(self.unscreen(screen.min), self.unscreen(screen.max))
+        drawn.is_positive().then_some(drawn)
     }
 
-    fn visible(&self) -> Rect {
-        self.editor.placed().get();
-        self.anchor.track();
-        let screen = self.screen_rect();
-        Rect::from_min_max(self.unscreen(screen.min), self.unscreen(screen.max))
-    }
-
-    fn world_view(&self) -> MapView {
-        match self.preview {
-            true => MapView::covering(
-                self.displayed_region.get_untracked(),
-                self.content_rect(),
+    /// Where the world is, in the points it is drawn in.
+    pub(crate) fn view(&self) -> MapView {
+        match self.camera {
+            Some(camera) => MapView::WORLD.anchored(camera.anchor().get()),
+            None => MapView::covering(
+                self.displayed_region.get(),
+                self.drawn().unwrap_or(Rect::ZERO),
                 MAX_PREVIEW_WORLD,
             ),
-            false => {
-                let content = self.content_rect();
-                let side = content.width().min(content.height());
-                let centre = content.center();
-                MapView::from_world_rect(Rect::from_min_size(
-                    Pos2::new(centre.x - side / 2.0, centre.y - side / 2.0),
-                    Vec2::splat(side),
-                ))
-            }
         }
     }
 
-    pub(crate) fn view(&self) -> MapView {
-        self.world_view().anchored(self.anchor.get_untracked())
+    /// The region that shows clear of what covers the map.
+    pub(crate) fn visible_region(&self) -> MapRegion {
+        self.camera.map_or(MapRegion::WORLD, |camera| {
+            untrack(|| self.view().region(camera.clear().get()))
+        })
     }
 
-    fn settle_anchor(&self) {
-        let Some(host) = self.host_camera() else {
-            return;
-        };
-        let world = self.world_view();
-        let centre = host.to_canvas(self.screen_rect().center());
-        let zoom = super::tiles::tile_zoom(world, host.scale);
-        let anchor = world.tile_anchor(zoom, centre);
-        self.anchor.set(anchor);
+    fn visible_center(&self) -> MapCoordinate {
+        self.camera.map_or(MapRegion::WORLD.center(), |camera| {
+            untrack(|| self.view().coordinate(camera.clear().get().center()))
+        })
     }
 
     pub(crate) fn label_of(&self, block: Uuid) -> Ready<BlockLabel> {
@@ -352,15 +289,17 @@ impl MapState {
         }
     }
 
-    pub(crate) fn press(&self, at: Pos2) {
-        let inner = self.inner.value();
-        let view = self.view();
-        let points = self.points.get_untracked();
-        let tip = |point: &MapPoint| self.screen(view.position(point.position));
-        let hit = crate::points::point_at(&points, tip, at);
-        if hit.is_none() {
-            self.editor.pan_drag();
+    /// Takes the point `press` is on, or else the map. One that lands as the map runs on only
+    /// stops it.
+    pub(crate) fn press(&self, camera: Camera, press: PointerPress) {
+        let (inner, at) = (self.inner.value(), press.pos);
+        if camera.grab(press) {
+            return;
         }
+        let view = untrack(|| self.view());
+        let points = self.points.get_untracked();
+        let tip = |point: &MapPoint| camera.to_window(view.position(point.position));
+        let hit = crate::points::point_at(&points, tip, at);
         self.selected.set(hit);
         inner.dragged.set(hit.and_then(|id| {
             let point = points.iter().find(|point| point.id == id)?;
@@ -368,17 +307,15 @@ impl MapState {
         }));
     }
 
-    pub(crate) fn drag(&self, at: Pos2) {
-        let inner = self.inner.value();
-        let Some((id, offset)) = inner.dragged.get() else {
-            return;
+    pub(crate) fn drag(&self, camera: Camera, press: PointerPress) {
+        let Some((id, offset)) = self.inner.value().dragged.get() else {
+            return camera.drag(press);
         };
-        let view = self.view();
         let points = self.points.get_untracked();
         let Some(mut point) = points.iter().copied().find(|point| point.id == id) else {
             return;
         };
-        let position = view.coordinate(self.unscreen(at + offset));
+        let position = self.place_at(camera, press.pos + offset);
         if position == point.position {
             return;
         }
@@ -387,15 +324,7 @@ impl MapState {
     }
 
     pub(crate) fn release(&self) {
-        let inner = self.inner.value();
-        inner.dragged.take();
-    }
-
-    pub(crate) fn pan(&self, delta: Vec2) {
-        let inner = self.inner.value();
-        if inner.dragged.get().is_none() {
-            self.editor.pan(delta);
-        }
+        self.inner.value().dragged.take();
     }
 
     pub(crate) fn watch(self) {
@@ -403,60 +332,13 @@ impl MapState {
         let (waker, woken) = self.editor.on_wake(move || self.collect_tiles());
         keep(woken);
         *inner.waker.borrow_mut() = waker;
-        if self.preview {
-            return;
-        }
-        let world = self.editor.world().signal();
-        let placed = self.editor.placed().signal();
-        let canvas = self.editor.canvas().signal();
-        create_effect_on(
-            move || {
-                world.track();
-                placed.track();
-                canvas.track();
-            },
-            move |_, _| self.settle_anchor(),
-        );
-        create_effect_on(
-            move || {
-                world.track();
-                placed.track();
-                canvas.track();
-                self.anchor.track();
-                self.preview_region.track();
-                self.fit_requested.track();
-            },
-            move |_, _| self.settle_view(),
-        );
-    }
-
-    fn settle_view(&self) {
-        let inner = self.inner.value();
-        let view = self.view();
-        let visible = self.visible();
-        let region = view.region(visible);
-        self.visible_region.set(region);
-        inner.view_center.set(view.coordinate(visible.center()));
-        // The fit waits for the map's place: until then its world is the whole editor's, and the
-        // region it fits would move once the map is laid out.
-        if self.editor.placed().current().is_positive()
-            && let Some(host) = self.host_camera()
-            && self.fit_requested.get_untracked()
-            && let Some(preview) = self.preview_region.get_untracked()
-        {
-            self.fit_requested.set(false);
-            self.fit_preview_region(host, view, preview);
-        }
-    }
-
-    fn fit_preview_region(&self, host: CanvasView, view: MapView, region: MapRegion) {
-        let rect = view.region_rect(region);
-        let shown = Rect::from_min_max(self.screen(rect.min), self.screen(rect.max));
-        self.editor.fit(
-            host.rect_to_canvas(shown),
-            self.screen_rect().expand(-12.0),
-            f32::INFINITY,
-        );
+        let shown = create_signal(self.fitted.with_untracked(Option::is_some));
+        create_effect(move || {
+            if let Some(region) = self.preview_region.get().filter(|_| !shown.get_untracked()) {
+                shown.set(true);
+                self.fitted.set(Some(region));
+            }
+        });
     }
 
     /// Whether what is dragged in from elsewhere can go on the map.
@@ -466,14 +348,14 @@ impl MapState {
     }
 
     /// The place on the map at `at`, in the window's points.
-    pub(crate) fn place_at(&self, at: Pos2) -> MapCoordinate {
-        self.view().coordinate(self.unscreen(at))
+    pub(crate) fn place_at(&self, camera: Camera, at: Pos2) -> MapCoordinate {
+        untrack(|| self.view()).coordinate(camera.to_world(at))
     }
 
     /// Puts what was dragged in from elsewhere on the map at `base`, each a step on from the
     /// one before.
     pub(crate) fn take_arrival(&self, arrival: &Arrival, base: MapCoordinate) {
-        let visible = self.visible_region.get_untracked();
+        let visible = self.visible_region();
         let step = (visible.east - visible.west) * 0.03;
         let stepped = |index: usize| {
             MapCoordinate::new(
@@ -495,12 +377,10 @@ impl MapState {
     }
 
     pub(crate) fn take_paste(&self, pasted: ClipItem) {
-        let inner = self.inner.value();
         if pasted.format == formats::PNG {
-            let position = inner.view_center.get();
             self.import(
                 ImageFile::from_file("Pasted Image.png", pasted.data),
-                position,
+                self.visible_center(),
             );
         }
     }

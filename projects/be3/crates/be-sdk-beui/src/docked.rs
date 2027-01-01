@@ -6,9 +6,8 @@ use beui::{Rect, WindowId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use crate::LiveExt;
 use be_sdk::toolkit::Toolkit;
-use be_sdk::{FrameChrome, ViewId, ViewRef};
+use be_sdk::{ViewId, ViewRef};
 use be_sdk_api as api;
 use be_sdk_api::{ChildId, DockTabPath, DockTreeNode, ViewState};
 use be_sdk_beui_dock::{
@@ -18,9 +17,9 @@ use be_sdk_beui_dock::{
 };
 use beui::NodeId;
 use beui::dock::{
-    DockBarControl, DockBodies, DockChrome, DockDeclaration, DockHostEvent, DockHostLink,
-    DockHostSlot, DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl,
-    DockTabMenu, DockingSnapshot, TabId, dock_menu,
+    DockBarControl, DockBodies, DockDeclaration, DockHostEvent, DockHostLink, DockHostSlot,
+    DockHosted, DockMenus, DockRequest, DockSpec, DockState, DockTabControl, DockTabMenu,
+    DockingSnapshot, TabId, dock_menu,
 };
 use beui::reactive::*;
 use beui::styled::OverlaysWithin;
@@ -51,6 +50,8 @@ pub(crate) struct DockedTabs {
     held: Cell<bool>,
     /// What several fingers that tap one of its views do, as in the editor's main view.
     taps: RefCell<Option<Rc<dyn Fn(usize) -> bool>>>,
+    /// What a finger kept off one of its views does, as in the editor's main view.
+    refused: RefCell<Option<Rc<dyn Fn()>>>,
     /// The size the host last showed each view of the dock's at.
     sizes: RefCell<HashMap<TabId, beui::Vec2>>,
 }
@@ -68,6 +69,7 @@ impl Default for DockedTabs {
             windows: RefCell::default(),
             held: Cell::new(false),
             taps: RefCell::default(),
+            refused: RefCell::default(),
             sizes: RefCell::default(),
         }
     }
@@ -107,24 +109,12 @@ impl DockedTabs {
         frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
     ) {
-        let frame = create_memo(
-            move || match crate::editor::state(editor).frame_child_menu() {
-                Some(child) => child.get(),
-                None => frame.get(),
-            },
-        );
         let link = self.link(editor, frame, docked);
         provide_context(saved::keeper(
             editor,
             self.kept.handle(),
             Rc::downgrade(&link),
         ));
-        let chrome = editor.chrome().signal();
-        beui::dock::provide_dock_chrome(create_memo(move || match chrome.get() {
-            FrameChrome::Drawn => DockChrome::Shown,
-            FrameChrome::Held => DockChrome::Held,
-            FrameChrome::None => DockChrome::Hidden,
-        }));
         self.built.set(Some(docked));
         match docked {
             true => {
@@ -143,6 +133,11 @@ impl DockedTabs {
     /// Has `tap` hear several fingers that tap one of its views, each a window of its own.
     pub(crate) fn hear_taps(&self, tap: impl Fn(usize) -> bool + 'static) {
         self.taps.replace(Some(Rc::new(tap)));
+    }
+
+    /// Has `refused` hear a finger kept off one of its views (`on_finger_refused`).
+    pub(crate) fn hear_refused(&self, refused: impl Fn() + 'static) {
+        self.refused.replace(Some(Rc::new(refused)));
     }
 
     pub(crate) fn hosting(&self, content: impl FnOnce() -> beui::NodeId + 'static) -> beui::NodeId {
@@ -170,7 +165,7 @@ impl DockedTabs {
     fn link(
         self: &Rc<Self>,
         editor: Editor,
-        frame: Memo<Vec<MenuNode>>,
+        frame: ReadSignal<Vec<MenuNode>>,
         docked: bool,
     ) -> Rc<ProtocolLink> {
         let link = Rc::new_cyclic(|this| ProtocolLink {
@@ -442,6 +437,13 @@ pub(crate) fn DockedTabBody(tabs: Rc<DockedTabs>, tab: u64) -> NodeId {
         let tap = tapped.taps.borrow().clone();
         tap.is_some_and(|tap| tap(fingers))
     });
+    let kept_off = Rc::clone(&tabs);
+    on_finger_refused(move || {
+        let refused = kept_off.refused.borrow().clone();
+        if let Some(refused) = refused {
+            refused();
+        }
+    });
     create_effect(move || {
         revised.track();
         let panel = untrack(|| tabs.panel(TabId::new(tab), window));
@@ -479,7 +481,7 @@ struct ProtocolLink {
     placings: Cell<u64>,
     panels: RefCell<HashMap<TabId, Panel>>,
     menus: OwnedSignal<DockMenus>,
-    frame: Memo<Vec<MenuNode>>,
+    frame: ReadSignal<Vec<MenuNode>>,
     declared: RefCell<Option<DockDeclaration>>,
     watched: Cell<Option<Memo<Option<DockHosted>>>>,
     empties: RefCell<HashMap<String, u64>>,
@@ -781,7 +783,7 @@ impl ProtocolLink {
                 }
             });
             if let Some(hosted) = watched {
-                provide_context(DockTabControl::hosted(tab, hosted, request));
+                DockTabControl::hosted(tab, hosted, request).provide();
                 if let Some(declared) = bar {
                     provide_context(DockBarControl::hosted(tab, declared, hosted, request));
                 }
@@ -794,14 +796,8 @@ impl ProtocolLink {
             if let (Some(hosted), None) = (watched, bar) {
                 let covers = create_memo(move || {
                     hosted.with(|hosted| {
-                        hosted.as_ref().map_or_else(Vec::new, |hosted| {
-                            hosted
-                                .covers
-                                .iter()
-                                .filter(|(covered, _)| *covered == tab)
-                                .map(|(_, rect)| *rect)
-                                .collect::<Vec<_>>()
-                        })
+                        let hosted = hosted.as_ref();
+                        hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
                     })
                 });
                 keep_clear(body, covers);
@@ -981,6 +977,12 @@ fn own(tab: &DockTabPath) -> Option<TabId> {
 
 impl DockHostLink for ProtocolLink {
     fn declare(&self, declaration: DockDeclaration) {
+        // The root shows a tab in the view its number names.
+        let main = TabId::new(api::ViewId::MAIN.0);
+        assert!(
+            declaration.tabs.iter().all(|tab| tab.tab != main),
+            "no tab is numbered as the main view is",
+        );
         let comes = {
             let tabs = declaration.tabs.iter().map(|tab| tab.tab);
             let bars = declaration.bars.iter().map(|bar| bar.tab);
@@ -1039,8 +1041,10 @@ impl DockHostLink for ProtocolLink {
                     let event = match event {
                         api::DockTabEvent::Close(_) => DockHostEvent::Close(tab),
                         api::DockTabEvent::Add(_) => DockHostEvent::Add(tab),
-                        api::DockTabEvent::Reopen(_) => DockHostEvent::Reopen(tab),
-                        api::DockTabEvent::GoTo(to) => DockHostEvent::GoTo(tab, to.place as usize),
+                        api::DockTabEvent::Open(_) => DockHostEvent::Open(tab),
+                        api::DockTabEvent::Rename(renamed) => {
+                            DockHostEvent::Rename(tab, renamed.name)
+                        }
                     };
                     untrack(|| events.call(event));
                 }

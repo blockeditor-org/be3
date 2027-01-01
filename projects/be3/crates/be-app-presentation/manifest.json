@@ -9,7 +9,9 @@
       "display_name": "Presentation",
       "icon": "\ue4ae",
       "templates": {
-        "main": {},
+        "main": {
+          "common": 6
+        },
         "title-slide": {
           "name": "Title page",
           "icon": "\ue384",
@@ -29,8 +31,6 @@
           "block_type": "696e6669-6e69-7465-2d63-616e76617301"
         }
       },
-      "interaction": "Playback",
-      "resize": "Both",
       "views": [
         "Main",
         "Preview"

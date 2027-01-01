@@ -2,20 +2,14 @@ use super::*;
 
 #[test]
 fn moves_the_keyboard_between_views_with_f6() {
-    // The test puts a text on a canvas; with the text's view holding the keyboard, Shift+F6 moves
+    // With a text's view holding the keyboard, Shift+F6 moves
     // it to the files' view and F6 back to the text's. The palette, which lists the actions of the
     // view holding the keyboard first, shows where it is.
     let mut host = HostTest::start(Options::default());
-    add_to_my_files(&mut host, "Canvas");
-    add_to_canvas(&mut host, "Text");
+    add_to_my_files(&mut host, "Text");
+    host.wait("#text.surface");
     let text = host.place("#text.surface");
     let text = format!("{:.0},{:.0}", text.0 + text.2 / 2.0, text.1 + text.3 / 2.0);
-    let block = host.place("#infinite-canvas.dock.block");
-    let block = format!(
-        "{:.0},{:.0}",
-        block.0 + block.2 / 2.0,
-        block.1 + block.3 / 2.0
-    );
     host.run(&["settle"]);
     host.run(&["click", &text]);
     host.run(&["settle"]);
@@ -36,7 +30,8 @@ fn moves_the_keyboard_between_views_with_f6() {
     // the keyboard: beui cycles only the views of the topmost focus-trapping layer.
     host.key("Escape");
     host.run(&["settle"]);
-    host.run(&["click", &block]);
+    add_to_my_files(&mut host, "Canvas");
+    host.click("#infinite-canvas.dock.block");
     host.run(&["settle"]);
     host.key("F6");
     host.run(&["settle"]);

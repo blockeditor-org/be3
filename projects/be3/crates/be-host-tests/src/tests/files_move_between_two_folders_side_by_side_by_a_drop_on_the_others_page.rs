@@ -1,25 +1,5 @@
 use super::*;
 
-fn carry_to(host: &mut HostTest, from: &str, to: (f32, f32)) {
-    let row = host.place(from);
-    let start = middle([row.0, row.1, row.2, row.3]);
-    host.run(&["down", &format!("{},{}", start.0, start.1)]);
-    for step in 1..=4 {
-        let share = step as f32 / 4.0;
-        let x = start.0 + (to.0 - start.0) * share;
-        let y = start.1 + (to.1 - start.1) * share;
-        host.run(&["move", &format!("{x},{y}")]);
-    }
-    host.wait("#root.carried");
-}
-
-fn adds(host: &mut HostTest, name: &str) {
-    start_adding_to_my_files(host, "Text");
-    host.type_text(name);
-    host.key("Enter");
-    host.wait(&format!("TreeItem \"{name}\""));
-}
-
 /// Two folders side by side, each a page of the files of its own: a file dropped among the rows of
 /// the other lies between them, and one dropped on the page beneath them comes last.
 #[test]
@@ -28,20 +8,18 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     goes_into(&mut host, "My files");
     makes_a_folder(&mut host, "Here");
     makes_a_folder(&mut host, "There");
+    adds(&mut host, "There", "First");
+    adds(&mut host, "There", "Second");
+    adds(&mut host, "Here", "Loose");
     goes_into(&mut host, "There");
-    adds(&mut host, "First");
-    adds(&mut host, "Second");
-    goes_up_to(&mut host, "My files");
-    goes_into(&mut host, "Here");
-    adds(&mut host, "Loose");
-    goes_up_to(&mut host, "My files");
-    let menu = row_menu(&mut host, "There");
-    host.click(&menu);
-    host.click("MenuItem \"Open in new tab\"");
-    host.wait("SearchInput \"Search There\"");
     let row = file_row(&mut host, "Here");
-    host.click(&row);
-    host.wait("SearchInput \"Search Here\"");
+    carry_to(&mut host, &row, (1094.0, 374.0));
+    host.run(&["up"]);
+    host.wait(&title_of("Here"));
+    glide(&mut host);
+    // The sidebar lists them no more, so each row is on a page.
+    let folds = row_part(&mut host, "My files", "chevron");
+    host.click(&folds);
     host.synced();
     host.wait("TreeItem \"Second\"");
     host.wait("TreeItem \"Loose\"");
@@ -61,13 +39,13 @@ fn files_move_between_two_folders_side_by_side_by_a_drop_on_the_others_page() {
     });
     assert!(rows.is_sorted(), "it lies where it was dropped: {rows:?}");
 
-    let here = host.place("SearchInput \"Search Here\"");
+    let here = host.place(&title_of("Here"));
     let beneath = (here.0 + here.2 / 2.0, here.1 + here.3 + 200.0);
     carry_to(&mut host, "TreeItem \"First\"", beneath);
     host.run(&["up"]);
     glide(&mut host);
     host.synced();
     let first = host.place("TreeItem \"First\"");
-    assert!(first.0 < second.0, "it is on the page of Here");
+    assert!(first.0 > second.0, "it is on the page of Here");
     host.close();
 }

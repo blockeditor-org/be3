@@ -18,6 +18,7 @@ fn the_menu_key_opens_a_tree_rows_menu_beneath_the_row() {
                 }))}
             >||
                 <CollectionTree
+                    depth={|_| 0}
                     keys={vec![0usize, 1]}
                     entry_test_id={|row: usize| format!("tree.{row}")}
                 >|face: CollectionEntryHandle<usize>|

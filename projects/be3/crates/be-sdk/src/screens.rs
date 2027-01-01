@@ -20,13 +20,11 @@ use crate::{
     Frame, Module, ShownView, Waker, app::Anchored, editor_session::EditorSession, wire::Delivery,
 };
 
-/// An editor of this app: its `App`, and what its manifest says it can do
-/// (`Toolkit::capabilities`).
+/// An editor of this app: its `App`.
 #[derive(Clone, Copy)]
 pub(crate) struct Opener {
     pub(crate) open: fn(crate::Opening) -> Box<dyn std::any::Any>,
     pub(crate) views: fn(&Module) -> Box<dyn crate::ViewHandler>,
-    pub(crate) capabilities: crate::EditorCapabilities,
 }
 
 pub(crate) struct Screens {
@@ -519,7 +517,6 @@ impl Screens {
                 .map(|(_, opener)| *opener)
                 .unwrap_or_else(|| panic!("this app has no editor {editor}"));
             let host = crate::host::Host::new(waker);
-            host.set_capabilities(opener.capabilities);
             let (open, views) = (Box::new(opener.open), Box::new(opener.views));
             let mut session = EditorSession::new(instance, host, open, views);
             session.join(module);
@@ -625,10 +622,10 @@ impl Screens {
                 // How each request shows its editor, handed to it before the
                 // views are laid out against it.
                 let viewed = self.hand_shown(&screens);
-                // A camera's move asks for the same screens with another view: what is laid out
-                // is laid out as ever, so nothing waiting delays it (a view the app anchored that
-                // opened, moved or closed), but only the editors whose view moved or whose
-                // screens the layout changed are drawn again, not every editor of the app.
+                // Where only how an editor is shown changed, what is laid out is laid out as ever, so
+                // nothing waiting delays it (a view the app anchored that opened, moved or closed),
+                // but only the editors shown otherwise or whose screens the layout changed are
+                // drawn again, not every editor of the app.
                 if !viewed.is_empty() && same_but_shown(&self.requests, &screens) {
                     let before = self.layout.clone();
                     self.requests = screens;
@@ -929,11 +926,11 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                 {
                     be_sdk_ui::TemplateCategory::Debug
                 }
-                TemplateCategory::Important => be_sdk_ui::TemplateCategory::Important,
                 TemplateCategory::Regular => be_sdk_ui::TemplateCategory::Regular,
                 TemplateCategory::Game => be_sdk_ui::TemplateCategory::Game,
                 TemplateCategory::Template => be_sdk_ui::TemplateCategory::Template,
             },
+            common: template.common,
             file: template.file.clone(),
         }
     }))

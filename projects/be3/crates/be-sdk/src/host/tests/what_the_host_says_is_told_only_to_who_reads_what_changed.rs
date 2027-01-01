@@ -8,8 +8,8 @@ fn what_the_host_says_is_told_only_to_who_reads_what_changed() {
     let query = BlockQuery::References(Uuid::from_u128(1));
     let search = Search {
         text: "notes".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     let told = Rc::<RefCell<Vec<&str>>>::default();
     let hear = |name| {

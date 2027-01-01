@@ -15,11 +15,14 @@ pub mod accounts;
 pub mod app_graph;
 pub mod apps;
 mod asks;
+pub mod attach;
 pub mod calls;
 mod changes;
 pub mod conflicts;
+pub mod detach;
 pub mod device_push;
 pub mod files;
+pub mod given;
 mod graph;
 mod hosting;
 #[cfg(not(target_arch = "wasm32"))]
@@ -62,7 +65,6 @@ pub use platform::{Request, spawn_request};
 pub use be_block_protocol::AccountName;
 pub use changes::{ChangeWatch, Changes};
 pub use graph::{Graph, Node, Owner, Query, Scope};
-pub use search::SearchAsk;
 pub use seen::{EVENTS_KEPT, Frame, Part, Seen};
 pub use worker::{History, PairingRequest, Shared};
 
@@ -287,6 +289,11 @@ pub struct UnsentEdit {
     pub made_in: usize,
 }
 
+/// What the person is told by an app that cannot tell a server which build it is
+/// (`ClientError::NoBuild`).
+pub(crate) const NO_BUILD: &str = "This app does not know its own version, which its server asks \
+     for. Install it again.";
+
 /// Why the server refused something of a block, in words for the person; its code goes to the log.
 pub fn refusal(code: be_block_protocol::ErrorCode) -> &'static str {
     refused_for(code).why()
@@ -323,9 +330,10 @@ pub(crate) fn why(error: &be_block_client::ClientError) -> String {
             "there is no connection to the server".to_owned()
         }
         ClientError::TimedOut(_) => "the server did not answer in time".to_owned(),
-        ClientError::Incompatible { .. } | ClientError::NoBuild(_) => {
-            "this version of be-host and the server's do not go together: update it".to_owned()
+        ClientError::Incompatible { .. } => {
+            "this app and the server are different versions".to_owned()
         }
+        ClientError::NoBuild(_) => "this app does not know its own version".to_owned(),
         // These name nothing.
         ClientError::Unanswered
         | ClientError::Contended
@@ -431,7 +439,7 @@ struct Stack {
     /// Whether an editor watches the account's storage (`watch_storage`).
     storage_watched: bool,
     /// The full-text searches each owner shows (`want_searches`).
-    searches: std::collections::HashMap<Owner, Vec<SearchAsk>>,
+    searches: std::collections::HashMap<Owner, Vec<be_sdk_api::Search>>,
     /// The block whose host channel each Join editor joins (`want_channel`).
     channels: std::collections::HashMap<Owner, Uuid>,
     /// The worker's own state, for a test to wait on and reach into, and for `stop` to close its
@@ -1372,8 +1380,12 @@ pub fn version_since(block: Uuid, sent: Option<u64>) -> Option<(u64, be_sdk_api:
     })?
 }
 
-pub fn is_versioned(content_type: Uuid) -> bool {
+fn is_checkout(content_type: Uuid) -> bool {
     content_type == <be_block_repository::Checkout as be_block_content::Root>::CONTENT_TYPE
+}
+
+pub fn is_versioned(content_type: Uuid) -> bool {
+    is_checkout(content_type)
         || content_type == <be_block_repository::Repository as be_block_content::Root>::CONTENT_TYPE
 }
 
@@ -1687,6 +1699,13 @@ pub fn send_to_peers(block: Uuid, to: Option<u64>, channel: Uuid, payload: Vec<u
     });
 }
 
+/// `Shared::versions_read`.
+pub fn versions_read(block: Uuid) -> u64 {
+    with_seen(|shared| shared.versions_read.get(&block).copied())
+        .flatten()
+        .unwrap_or_default()
+}
+
 pub fn history(block: Uuid) -> History {
     with_seen(|shared| shared.histories.get(&block).copied())
         .flatten()
@@ -1771,6 +1790,11 @@ pub fn contacts() -> Vec<be_block_client::Contact> {
 /// The contacts' records this device pinned, as the stack last read them.
 pub fn contact_pins() -> std::collections::HashMap<Uuid, be_block_client::contacts::OwnContact> {
     with_seen(|shared| (*shared.contact_pins).clone()).unwrap_or_default()
+}
+
+/// The accounts kept on a device alone whose files came to this one (`attach`).
+pub fn former_accounts() -> Vec<(Uuid, be_block_client::FormerAccount)> {
+    with_seen(|shared| shared.former.to_vec()).unwrap_or_default()
 }
 
 /// The account's storage as the server last said, while `watch_storage` is on.
@@ -2303,13 +2327,16 @@ pub fn wait_until<T>(what: &str, read: impl Fn(&Shared) -> Option<T>) -> T {
 #[cfg(not(target_arch = "wasm32"))]
 fn stack_state(held: &Shared) -> String {
     format!(
-        "\n  connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
+        "\n  not in step with the server for: {:?}\n  \
+         connected: {}, reached the server: {}, error: {:?}, sync error: {:?}, waiting to reconnect: {}\n  \
          commands not run: {}, edits owed: {} {:?} (sealed what was owed {} time(s)), asking the modules for {:?}, not yet durable: {}, in the outbox: {} {:?}, draining it: {}\n  \
+         set aside (block: why, if not for lost access, and this account's access to it): {:?}\n  \
          listings loading: {}, listings failed: {}\n  \
          progressed: {}, wakes: {}, passes in a row that never waited: {}, open blocks: {}, saves: {}, graph revision: {}\n  \
          versions that failed: {:?}\n  \
          search: {}\n  \
          open blocks' heads (block: replica's head, holds the lease, server's head as last known, this device's head): {:?}\n",
+        held.unsynced(),
         held.connected,
         held.reached,
         held.error,
@@ -2328,6 +2355,14 @@ fn stack_state(held: &Shared) -> String {
         held.waiting,
         held.progress.outbox,
         held.draining,
+        held.peer
+            .iter()
+            .flat_map(|peer| peer.unsent())
+            .map(|unsent| format!(
+                "{}: {:?}, {:?}",
+                unsent.block, unsent.refused, unsent.access
+            ))
+            .collect::<Vec<_>>(),
         held.graph.fetching(),
         held.graph.failed_listings(),
         held.progressed,
@@ -2559,6 +2594,12 @@ pub fn is_local() -> bool {
     with_stack(|stack| stack.local).unwrap_or(false)
 }
 
+/// Whether it is known here that moving `blocks` into `place` gives nobody access to them.
+pub fn gains_nobody(blocks: &[Uuid], place: Uuid) -> bool {
+    let nobody = |graph: &Graph| blocks.iter().all(|block| graph.gains_nobody(*block, place));
+    is_local() || with_graph(nobody).unwrap_or(false)
+}
+
 pub fn identity() -> Option<(Uuid, Uuid)> {
     stack()
         .lock()
@@ -2571,6 +2612,14 @@ pub fn identity() -> Option<(Uuid, Uuid)> {
 /// blocks made without a place the person chose go.
 pub fn unfiled() -> Option<Uuid> {
     identity().map(|(account, organization)| be_block::unfiled(organization, account))
+}
+
+/// The blocks that the signed-in account's sections of the files open by
+/// (`be_block::FilesSection`). An editor finds one by its id alone, never in a list, and no one
+/// edits, shares, moves or deletes it (`access`).
+pub(crate) fn files_sections() -> Option<[Uuid; 3]> {
+    let (account, organization) = identity()?;
+    Some(be_block::FilesSection::ALL.map(|section| section.block(organization, account)))
 }
 
 /// Whether `block` is one an app made, `app_id` by its `CREATED_BY`, that still sits where it
@@ -2630,7 +2679,7 @@ pub fn want(owner: Owner, queries: Vec<Query>) {
 /// Names the searches an owner shows (projects/be3/guides/blocks/host.md, "Search"); `searched`
 /// answers each with the names it finds, then once it ran, and again after a name or an index it
 /// read changed (`Changes::search`).
-pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
+pub fn want_searches(owner: Owner, searches: Vec<be_sdk_api::Search>) {
     // Nothing asked, and nothing was: not a change, and callers say so every frame.
     let changed = with_stack(|stack| {
         if stack.searches.get(&owner) == Some(&searches)
@@ -2652,7 +2701,7 @@ pub fn want_searches(owner: Owner, searches: Vec<SearchAsk>) {
 
 /// What was found for `search` so far: the blocks by name first
 /// (projects/be3/guides/blocks/host.md, "The table of names").
-pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
+pub fn searched(search: &be_sdk_api::Search) -> Option<be_sdk_api::SearchResults> {
     with_seen(|seen| {
         let hits = seen.searched.get(search);
         let names = seen.named.found.get(search);
@@ -2661,11 +2710,13 @@ pub fn searched(search: &SearchAsk) -> Option<be_sdk_api::SearchResults> {
         }
         let hits = hits.cloned().unwrap_or_default();
         let listing = names.is_some() && seen.named.listing;
+        let kinds = names.map(|_| seen.named.kinds.clone()).unwrap_or_default();
         let names = names.cloned().unwrap_or_default();
         Some(be_sdk_api::SearchResults {
             listing,
             names: names.blocks,
             more: names.more,
+            kinds,
             complete: hits.complete && seen.search_indexed,
             ..hits
         })
@@ -2723,14 +2774,23 @@ pub fn may_load(block: Uuid) -> bool {
 
 /// What this account may do with `block`'s content now: the graph's access, but at most `View`
 /// while its editors are attached read-only because its local edits were discarded
-/// (`Seen::marked`). Editors are attached, and told whether they may edit, by this.
+/// (`Seen::marked`), and for a section of the files (`files_sections`). Editors are attached, and
+/// told whether they may edit, by this.
 pub fn access(block: Uuid) -> be_block_graph::Access {
     let access = node(block).map_or(be_block_graph::Access::None, |node| node.access);
     let access = simulated_access(block).map_or(access, |simulated| access.min(simulated));
-    match with_seen(|seen| seen.marked.contains(&block)).unwrap_or_default() {
+    let fixed = with_seen(|seen| seen.marked.contains(&block)).unwrap_or_default()
+        || files_sections().is_some_and(|sections| sections.contains(&block));
+    match fixed {
         true => access.min(be_block_graph::Access::View),
         false => access,
     }
+}
+
+/// Whether this account may put blocks in `block` and take them out: where it may change it
+/// (`access`), and in its own Unfiled, which holds them though nothing changes it.
+pub fn may_fill(block: Uuid) -> bool {
+    unfiled() == Some(block) || access(block).can_edit()
 }
 
 /// The access each block is simulated at (`debug.simulate-access`), which `access` answers at

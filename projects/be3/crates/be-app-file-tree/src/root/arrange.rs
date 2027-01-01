@@ -1,5 +1,5 @@
-//! How the files list a block's children: as a tree, of either size, or as icons, in the block's own order or
-//! sorted. Each container keeps its own arrangement in the view (projects/be3/decisions/
+//! How the files list a block's children: as rows or as cards, each in two sizes, in the block's own
+//! order or sorted. Each container keeps its own arrangement in the view (projects/be3/decisions/
 //! file_tree_arrangements_live_in_the_view.md), so any block with children gets one: a folder,
 //! a workspace, a text block, a presentation.
 
@@ -14,68 +14,56 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{BlockInfo, Editor};
 use uuid::Uuid;
 
 use super::kept::KeptByContainer;
 
-/// How a container's children are shown.
+/// How large what a container lists is shown, the smaller first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
 #[schema(unfrozen, closed)]
-pub(crate) enum Display {
-    /// Rows of one line, each block that holds others opening below its row.
-    CompactTree,
-    /// The same with room for a finger, and for what each block is below its name.
-    ComfortableTree,
-    /// A grid of small tiles, each the block's icon and name.
-    SmallIcons,
-    /// A grid of cards, each the block's preview or icon, its name and its kind.
-    LargeIcons,
+pub(crate) enum Extent {
+    Small,
+    Large,
 }
 
-impl Display {
-    /// Those of the page above every workspace, whose rows are of many containers.
-    pub(crate) const TREES: [Self; 2] = [Self::CompactTree, Self::ComfortableTree];
-    pub(crate) const ALL: [Self; 4] = [
-        Self::CompactTree,
-        Self::ComfortableTree,
-        Self::SmallIcons,
-        Self::LargeIcons,
-    ];
+/// One of the sizes a list has, or a grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Scale {
+    pub(crate) grid: bool,
+    pub(crate) extent: Extent,
+}
 
-    /// How large the tiles are, where it is not a tree.
-    pub(crate) fn tiles(self) -> Option<TileSize> {
-        match self {
-            Self::CompactTree | Self::ComfortableTree => None,
-            Self::SmallIcons => Some(TileSize::Small),
-            Self::LargeIcons => Some(TileSize::Large),
-        }
+impl Scale {
+    pub(crate) fn all(grid: bool) -> [Self; 2] {
+        [Extent::Small, Extent::Large].map(|extent| Self { grid, extent })
     }
 
     pub(crate) fn label(self) -> &'static str {
-        match self {
-            Self::CompactTree => "Compact tree",
-            Self::ComfortableTree => "Comfortable tree",
-            Self::SmallIcons => "Small icons",
-            Self::LargeIcons => "Large icons",
+        match (self.grid, self.extent) {
+            (false, Extent::Small) => "Compact",
+            (false, Extent::Large) => "Comfortable",
+            (true, Extent::Small) => "Small pictures",
+            (true, Extent::Large) => "Large pictures",
         }
     }
 
     pub(crate) fn glyph(self) -> Glyph {
-        match self {
-            Self::CompactTree => ICON_ROWS_4,
-            Self::ComfortableTree => ICON_ROWS_2,
-            Self::SmallIcons => ICON_GRID_3X3,
-            Self::LargeIcons => ICON_GRID_2X2,
+        match (self.grid, self.extent) {
+            (false, Extent::Small) => ICON_ROWS_4,
+            (false, Extent::Large) => ICON_ROWS_2,
+            (true, Extent::Small) => ICON_GRID_3X3,
+            (true, Extent::Large) => ICON_GRID_2X2,
         }
     }
 
     pub(crate) fn named(self) -> &'static str {
-        match self {
-            Self::CompactTree => "compact-tree",
-            Self::ComfortableTree => "comfortable-tree",
-            Self::SmallIcons => "small-icons",
-            Self::LargeIcons => "large-icons",
+        match (self.grid, self.extent) {
+            (false, Extent::Small) => "compact",
+            (false, Extent::Large) => "comfortable",
+            (true, Extent::Small) => "small",
+            (true, Extent::Large) => "large",
         }
     }
 }
@@ -108,11 +96,22 @@ impl Sort {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::BlockOrder => "Block order",
+            Self::BlockOrder => "My order",
             Self::Name => "Name",
             Self::Kind => "Kind",
             Self::Created => "Newest first",
             Self::Size => "Largest first",
+        }
+    }
+
+    /// As it is said of a folder in this order.
+    pub(crate) fn said(self) -> &'static str {
+        match self {
+            Self::BlockOrder => "in its own order",
+            Self::Name => "by name",
+            Self::Kind => "by kind",
+            Self::Created => "newest first",
+            Self::Size => "largest first",
         }
     }
 
@@ -165,13 +164,16 @@ pub(crate) enum SortKey {
 }
 
 /// How one container lists its children, kept in the view once it is chosen, so the files show it
-/// as it was left.
+/// as it was left. Each way of showing them keeps its own size.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Schema)]
 #[schema(unfrozen)]
 pub(crate) struct Arrangement {
+    grid: bool,
     /// By the main pointer until one is chosen.
-    pub(crate) display: Option<Display>,
-    pub(crate) sort: Sort,
+    rows: Option<Extent>,
+    pictures: Option<Extent>,
+    /// As it lists them itself (`Arrangements::unsorted`) until one is chosen.
+    sort: Option<Sort>,
 }
 
 impl ViewStateKind for Arrangement {
@@ -180,6 +182,7 @@ impl ViewStateKind for Arrangement {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Arrangements {
+    editor: Editor,
     kept: KeptByContainer<Arrangement>,
     pointed: Memo<TreeSize>,
 }
@@ -187,6 +190,7 @@ pub(crate) struct Arrangements {
 impl Arrangements {
     pub(crate) fn new(editor: Editor) -> Self {
         Self {
+            editor,
             kept: KeptByContainer::new(editor),
             pointed: use_tree_size(),
         }
@@ -196,26 +200,59 @@ impl Arrangements {
         self.kept.of(id).unwrap_or_default()
     }
 
-    /// How container `id`'s children are shown on its page, as it changes.
-    pub(crate) fn display(&self, id: Uuid) -> Display {
-        let chosen = self.of(id).display;
-        chosen.unwrap_or_else(|| match self.pointed.get() {
-            TreeSize::Compact => Display::CompactTree,
-            TreeSize::Comfortable => Display::ComfortableTree,
-        })
+    /// Whether container `id`'s children are shown as cards, as it changes.
+    pub(crate) fn grid(&self, id: Uuid) -> bool {
+        self.of(id).grid
+    }
+
+    /// How large they are as rows, or as cards, as it changes.
+    pub(crate) fn extent(&self, id: Uuid, grid: bool) -> Extent {
+        let arrangement = self.of(id);
+        let pointed = || match self.pointed.get() {
+            TreeSize::Compact => Extent::Small,
+            TreeSize::Comfortable | TreeSize::Pictured => Extent::Large,
+        };
+        match grid {
+            true => arrangement.pictures.unwrap_or(Extent::Large),
+            false => arrangement.rows.unwrap_or_else(pointed),
+        }
+    }
+
+    /// The order container `id` lists its children in by itself: its block's, and in a section of the
+    /// files, which has none, newest first.
+    pub(crate) fn unsorted(&self, id: Uuid) -> Sort {
+        match files_section(self.editor, id) {
+            Some(_) => Sort::Created,
+            None => Sort::BlockOrder,
+        }
+    }
+
+    /// The order container `id`'s children are sorted in, where that is not its own.
+    pub(crate) fn sorted(&self, id: Uuid) -> Option<Sort> {
+        Some(self.sort(id)).filter(|sort| *sort != self.unsorted(id))
     }
 
     /// The order container `id`'s children are listed in, as it changes.
     pub(crate) fn sort(&self, id: Uuid) -> Sort {
-        self.of(id).sort
+        self.of(id).sort.unwrap_or_else(|| self.unsorted(id))
     }
 
-    pub(crate) fn show_as(&self, id: Uuid, display: Display) {
-        self.change(id, |arrangement| arrangement.display = Some(display));
+    pub(crate) fn show_as(&self, id: Uuid, grid: bool) {
+        self.change(id, |arrangement| arrangement.grid = grid);
+    }
+
+    pub(crate) fn scale(&self, id: Uuid, scale: Scale) {
+        self.change(id, |arrangement| {
+            let extent = match scale.grid {
+                true => &mut arrangement.pictures,
+                false => &mut arrangement.rows,
+            };
+            *extent = Some(scale.extent);
+        });
     }
 
     pub(crate) fn sort_by(&self, id: Uuid, sort: Sort) {
-        self.change(id, |arrangement| arrangement.sort = sort);
+        self.change(id, |arrangement| arrangement.sort = Some(sort));
     }
 
     fn change(&self, id: Uuid, change: impl FnOnce(&mut Arrangement)) {

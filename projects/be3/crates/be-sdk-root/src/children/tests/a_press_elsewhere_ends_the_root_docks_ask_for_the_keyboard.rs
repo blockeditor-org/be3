@@ -12,8 +12,6 @@ fn a_press_elsewhere_ends_the_root_docks_ask_for_the_keyboard() {
             editor: EditorInstanceId(1),
             name: "Session".to_owned(),
             preview: true,
-            pan_and_zoom: false,
-            pan: be_wasm_stack_api::PanMode::TwoFinger,
             shows: Uuid::nil(),
             hosts_windows: false,
         };

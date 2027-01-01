@@ -48,7 +48,7 @@ fn a_profile_keeps_its_tabs_as_view_blocks_and_reopens_them() {
         let edit = saved.root().put_stored(id, Some(&state), 1, Uuid::nil());
         saved.apply(&edit);
     }
-    let (mut reopened, _) = open_editor(None, Some(saved));
+    let (mut reopened, _) = open_editor(Some(WIDE), Some(saved));
     reopened.settle();
 
     assert_eq!(reopened.open_tabs(), 2, "both tabs come back");

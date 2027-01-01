@@ -10,7 +10,7 @@ use be_type_text::{TextBlock, TextContent};
 #[test]
 fn what_a_reader_of_a_block_edits_does_not_land() {
     let block = Uuid::from_u128(0x7e47);
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     let mut info = BlockInfo::new(block, TextContent::CONTENT_TYPE, BlockParent::Root);
     info.access = AccessLevel::View;
     store.add_block(info.clone());

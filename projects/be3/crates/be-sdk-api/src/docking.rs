@@ -4,8 +4,8 @@ use be_lib_stable_hash::{HashSet, State};
 
 use crate::{
     ChildId, DecodeError, DockArranged, DockBar, DockBarPlacement, DockCompact, DockDeclaration,
-    DockGoTo, DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar,
-    DockPlacedWindow, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate, DockWindowPlace,
+    DockHold, DockHosted, DockMessage, DockNodeId, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRenamed, DockRequest, DockTab, DockTabEvent, DockTabPath, DockUpdate, DockWindowPlace,
     Rect, collection, string,
 };
 
@@ -110,11 +110,6 @@ impl DockDeclaration {
             string(&tab.key)?;
             string(&tab.title)?;
             string(&tab.glyph)?;
-            collection(tab.path.len())?;
-            for place in &tab.path {
-                string(&place.title)?;
-                string(&place.glyph)?;
-            }
             for said in [&tab.group, &tab.notice].into_iter().flatten() {
                 string(said)?;
             }
@@ -183,6 +178,12 @@ impl DockDeclaration {
                 return Err(DecodeError::MalformedPayload);
             }
         }
+        collection(self.lifted.len())?;
+        for lifted in &self.lifted {
+            lifted.tab.validate()?;
+            string(&lifted.title)?;
+            string(&lifted.glyph)?;
+        }
         Ok(())
     }
 
@@ -207,6 +208,7 @@ impl DockDeclaration {
         }) && self.focus.as_ref().is_none_or(DockTabPath::is_own)
             && self.groups.iter().all(|group| group.via.is_empty())
             && self.closed.iter().all(|closed| closed.tab.is_own())
+            && self.lifted.iter().all(|lifted| lifted.tab.is_own())
             && (self.dialogs.iter()).all(|dialog| dialog.tab.is_own() && dialog.parent.is_own())
             && bars
                 .into_iter()
@@ -357,6 +359,7 @@ impl DockRequest {
                 open.from.as_ref().map_or(Ok(()), DockTabPath::validate)
             }
             Self::Arrange(arranged) => arranged.validate(),
+            Self::Switch => Ok(()),
             Self::Fullscreen(tab) => tab.as_ref().map_or(Ok(()), DockTabPath::validate),
             Self::PlaceBar(place) => {
                 place.bar.validate()?;
@@ -400,8 +403,8 @@ impl DockMessage {
 impl DockTabEvent {
     pub fn tab(&self) -> &DockTabPath {
         match self {
-            Self::Close(tab) | Self::Add(tab) | Self::Reopen(tab) => tab,
-            Self::GoTo(to) => &to.tab,
+            Self::Close(tab) | Self::Add(tab) | Self::Open(tab) => tab,
+            Self::Rename(renamed) => &renamed.tab,
         }
     }
 
@@ -410,8 +413,11 @@ impl DockTabEvent {
         match self {
             Self::Close(_) => Self::Close(tab),
             Self::Add(_) => Self::Add(tab),
-            Self::Reopen(_) => Self::Reopen(tab),
-            Self::GoTo(to) => Self::GoTo(DockGoTo { tab, ..*to }),
+            Self::Open(_) => Self::Open(tab),
+            Self::Rename(renamed) => Self::Rename(DockRenamed {
+                tab,
+                name: renamed.name.clone(),
+            }),
         }
     }
 }

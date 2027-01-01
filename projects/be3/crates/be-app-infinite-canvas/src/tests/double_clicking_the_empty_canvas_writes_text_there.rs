@@ -22,9 +22,9 @@ fn double_clicking_the_empty_canvas_writes_text_there() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].shape, CanvasShape::Text);
     assert_eq!(written[0].text.to_str_lossy(), "Hello");
-    let field = editor.rect_of(&format!("infinite-canvas.text.{}", written[0].id));
+    let field = editor.rect_of(&format!("infinite-canvas.entity.{}", written[0].id));
     assert!(
-        field.left() <= at.x && field.right() > at.x + 20.0,
+        field.left() <= at.x + 1.0 && field.right() > at.x + 20.0,
         "the text starts where the canvas was double-clicked"
     );
 }

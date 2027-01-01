@@ -10,8 +10,7 @@ pub const TOUCH_DRAG_THRESHOLD: f32 = 8.0;
 /// How long fingers may be down for them to tap together.
 const FINGER_TAP_TIME: Duration = Duration::from_millis(350);
 
-/// Whether fingers down together tap: several that land, hardly move and lift soon. beui reads it
-/// of the fingers it hears, and a root's camera of those it takes (`Input::FingerTap`).
+/// Whether fingers down together tap: several that land, hardly move and lift soon.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Tapping {
     most: usize,

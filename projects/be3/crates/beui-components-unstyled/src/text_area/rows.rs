@@ -10,7 +10,7 @@ use beui_view::types::Color;
 use beui_view::types::SpanStyle;
 use beui_view::types::Vec2;
 use beui_view::types::text::BLANK;
-use beui_view::types::{FontId, TextAlign, TextLayout};
+use beui_view::types::{FontId, TextAlign, TextLayout, Weight};
 use beui_view::types::{GapWidth, Piece};
 
 use super::geometry::DocumentGeometry;
@@ -93,11 +93,29 @@ impl Lettering {
 pub struct TextWidget {
     pub range: Range<usize>,
     pub label: String,
+    /// What else there is to say of it, as that it is deleted: with its name in the menu of a block,
+    /// and to a screen reader.
+    pub note: String,
     pub icon: Option<beui_view::types::icons::Glyph>,
     pub italic: bool,
     pub broken: bool,
-    /// Shown below its line by the area's `block`, which sizes itself in the room the line has.
+    /// Stands in place of its line, whose text shows over it while the caret is in it, rather than in
+    /// the line, in place of its bytes. The area's `block` draws it, which sizes itself in the room
+    /// its line has, and that alone is how high the line is. In a code block the line stays as it
+    /// is written.
     pub block: bool,
+}
+
+/// The widget that stands in place of `line`, which looks as `look` says.
+pub(super) fn block_in(
+    widgets: &[TextWidget],
+    line: Range<usize>,
+    look: &LineLook,
+) -> Option<usize> {
+    let within =
+        |widget: &TextWidget| line.start <= widget.range.start && widget.range.end <= line.end;
+    let block = |widget: &TextWidget| widget.block && within(widget);
+    widgets.iter().position(block).filter(|_| !look.code_block)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,7 +125,7 @@ pub struct Composition {
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Prose {
-    pub bold: bool,
+    pub weight: Weight,
     pub align: TextAlign,
     pub vertical_align: TextAlign,
     pub line_padding: (f32, f32),
@@ -117,7 +135,7 @@ pub struct Prose {
 impl Default for Prose {
     fn default() -> Self {
         Self {
-            bold: false,
+            weight: Weight::Regular,
             align: TextAlign::Start,
             vertical_align: TextAlign::Start,
             line_padding: (0.0, 0.0),
@@ -157,8 +175,8 @@ impl RowOptions {
         lay_out_text(text, font, TextLayout::DEFAULT, self.pixels_per_point)
     }
 
-    fn bold(&self) -> bool {
-        self.prose.is_some_and(|prose| prose.bold)
+    fn weight(&self) -> Weight {
+        self.prose.map_or(Weight::Regular, |prose| prose.weight)
     }
 
     fn invisibles(&self) -> bool {
@@ -228,6 +246,7 @@ pub struct Row {
     pub segments: Vec<Segment>,
     pub inline: Vec<InlineItem>,
     pub line_height: f32,
+    /// The widget that stands in place of the line's text (`TextWidget::block`).
     pub block: Option<usize>,
     pub look: LineLook,
     pub hang: usize,
@@ -414,13 +433,22 @@ pub fn style_size(style: SynHlStyle, body_size: f32) -> f32 {
     }
 }
 
+/// What is written bold is bold in a heading too, which is not quite so heavy.
+fn style_weight(style: SynHlStyle) -> Weight {
+    match style.size {
+        _ if style.bold => Weight::Bold,
+        SynHlTextSize::Heading(_) => Weight::Semibold,
+        SynHlTextSize::Body => Weight::Regular,
+    }
+}
+
 pub fn style_font(style: SynHlStyle, body_size: f32) -> FontId {
     let size = style_size(style, body_size);
     let font = match style.family {
         SynHlFontFamily::Monospace => FontId::monospace(size),
         SynHlFontFamily::Proportional => FontId::proportional(size),
     };
-    font.bold(style.bold).italic(style.italic)
+    font.weight(style_weight(style)).italic(style.italic)
 }
 
 pub fn mask(text: &str) -> String {
@@ -529,7 +557,7 @@ impl Builder<'_> {
     fn span_style(&self, style: SynHlStyle) -> Lettering {
         Lettering {
             font: style_font(style, self.inputs.options.body_size)
-                .bold(style.bold || self.inputs.options.bold()),
+                .weight(style_weight(style).max(self.inputs.options.weight())),
             tone: TextTone::Scope(style.color),
             underline: style.underline,
             strikethrough: style.strikethrough,
@@ -791,7 +819,7 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
         fonts: Vec::new(),
     };
     let body = Lettering::new(
-        FontId::proportional(options.body_size).bold(options.bold()),
+        FontId::proportional(options.body_size).weight(options.weight()),
         TextTone::Scope(SynHlColorScope::MarkdownPlainText),
     );
     if let Some(placeholder) = inputs.placeholder {
@@ -805,6 +833,11 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
         false => highlight.line_look(start),
     };
     builder.row.look = look.shifted(-(start as isize));
+    if !options.mask {
+        builder.row.block = block_in(inputs.widgets, start..end, &look);
+    }
+    // A block in code is written out.
+    let drawn = |widget: &TextWidget| !(widget.block && look.code_block);
     let mut marker = look.marker.start.clamp(start, end)..look.marker.end.clamp(start, end);
     let mut marked = look.list.is_some() || !marker.is_empty();
     // A code line's prefix and marker take its code's monospace, so they make it no taller.
@@ -874,15 +907,11 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
             underline: base.underline || composed(index),
             ..base
         };
-        if let Some((widget_index, widget)) = inputs
-            .widgets
-            .iter()
-            .enumerate()
-            .find(|(_, widget)| widget.range.start == index && widget.range.end <= end)
+        if let Some((widget_index, widget)) =
+            inputs.widgets.iter().enumerate().find(|(_, widget)| {
+                widget.range.start == index && widget.range.end <= end && drawn(widget)
+            })
         {
-            if widget.block {
-                builder.row.block = Some(widget_index);
-            }
             let label = widget_label(widget);
             builder.inline(
                 Inline::Widget(widget_index),
@@ -940,7 +969,7 @@ pub fn build_row(inputs: &RowInputs, line: LineRange) -> Row {
                 || inputs
                     .widgets
                     .iter()
-                    .any(|widget| widget.range.start == stop)
+                    .any(|widget| widget.range.start == stop && drawn(widget))
                 || style_at(stop) != style
                 || (formats.is_some() && bytes[stop..end].starts_with(VOID.as_bytes()))
                 || (invisibles && control_marker(bytes[stop]).is_some())

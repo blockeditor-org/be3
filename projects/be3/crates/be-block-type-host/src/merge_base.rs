@@ -3,7 +3,8 @@
 //! type (projects/be3/decisions/a_merge_base_replays_the_shared_entries.md).
 
 use be_block_client::{ClientError, Peer, SharedJournal, Write};
-use be_block_commit::CommitId;
+use be_block_commit::{CommitId, Unanswered};
+use be_block_protocol::{Journal, JournalEntry};
 use be_block_store::{ObjectStore, SharedEntries};
 use be_sdk_type_api::ops::{Connection, OpError};
 use be_sdk_type_api::replicas::embed as replicas;
@@ -12,6 +13,9 @@ use be_sdk_type_guest::wire::{BaseState, Entry, Submitted};
 use uuid::Uuid;
 
 use crate::modules::{Kind, Scope};
+
+#[cfg(test)]
+mod tests;
 
 /// A replay to ask a block's type module for (`replicas::replay`).
 pub struct Replay {
@@ -42,13 +46,59 @@ impl Base {
         ours: CommitId,
         shared: &SharedEntries,
     ) -> Result<Option<(Replay, Scope)>, ClientError> {
-        let Some(shared) = peer.shared_journal(self.block, tag, self.on, ours, shared)? else {
+        let counted = shared;
+        let Some(mut shared) = peer.shared_journal(self.block, tag, self.on, ours, counted)? else {
             return Ok(None);
         };
+        let held = match self.on {
+            Some(on) => peer.commits().unanswered(on)?,
+            None => Vec::new(),
+        };
+        let numbered = shared.held;
+        shared
+            .journal
+            .entries
+            .retain(|entry| replays(counted, numbered, &held, entry));
         match self.gathered(peer, kind, shared).await {
             Err(ClientError::MissingObject(_)) => Ok(None),
             gathered => gathered.map(Some),
         }
+    }
+
+    /// The commit that is the base where the order's entries no longer say it, as a seal trimmed
+    /// them: the one of the side that holds edits unanswered with those of them the order had
+    /// numbered by what the other side counts, which the session state that seal left names. None
+    /// where that can't be told, or no commit holds just that.
+    pub(crate) async fn holding_unanswered<S: ObjectStore>(
+        self,
+        peer: &Peer<S>,
+        (ours, theirs): (CommitId, CommitId),
+        shared: &SharedEntries,
+    ) -> Result<Option<CommitId>, ClientError> {
+        // Both sides hold more of the order than the commit does.
+        if shared.after.unwrap_or_default() != shared.through {
+            return Ok(None);
+        }
+        let Some(on) = self.on else {
+            return Ok(None);
+        };
+        let Some(journal) = peer.server_journal(self.block).await? else {
+            return Ok(None);
+        };
+        // Another seal came since: the head it left is merged with instead.
+        if peer.remote_head(self.block).await? != Some(theirs) {
+            return Err(ClientError::Contended);
+        }
+        let Some(taken) = taken(shared, &journal) else {
+            return Ok(None);
+        };
+        let commits = peer.commits();
+        let held = commits.unanswered(ours)?;
+        let less = match shared.unanswered.iter().all(|edits| held.contains(edits)) {
+            true => ours,
+            false => theirs,
+        };
+        Ok(commits.holding_unanswered(less, on, &taken)?)
     }
 
     async fn gathered<S: ObjectStore>(
@@ -137,12 +187,57 @@ impl Base {
     }
 }
 
+/// Whether `entry` is replayed on a commit that counts the order through `numbered` and holds the
+/// edits `held` says without counting them: one both sides count, or one that only one side does
+/// and the other holds unanswered. One through `numbered` is replayed for the state it leaves.
+fn replays(
+    shared: &SharedEntries,
+    numbered: u64,
+    held: &[Unanswered],
+    entry: &JournalEntry,
+) -> bool {
+    let holds = |unanswered: &[Unanswered]| {
+        unanswered.iter().any(|edits| {
+            edits.origin == entry.origin
+                && Submitted::decode(&entry.payload).is_some_and(|sent| {
+                    matches!(sent.entry, Entry::Operation(_)) && sent.through <= edits.through
+                })
+        })
+    };
+    entry.sequence <= numbered
+        || !holds(held) && (entry.sequence <= shared.through.1 || holds(&shared.unanswered))
+}
+
+/// How far the order had numbered the edits of each origin `shared` names unanswered, past what the
+/// commit both sides hold counts, by what the side that counts more does: of the entries `journal`
+/// has, and of those the seal it starts from trimmed. None where that seal no longer says.
+fn taken(shared: &SharedEntries, journal: &Journal) -> Option<Vec<(u64, u64)>> {
+    let state = BaseState::decode(&journal.base.state)?;
+    let run = journal.run.number;
+    let taken = shared.unanswered.iter().map(|edits| {
+        let sealed = state.origins.iter().find(|(of, ..)| *of == edits.origin);
+        if sealed.is_none() && state.origins.len() >= BaseState::KEPT_ORIGINS {
+            return None;
+        }
+        let sealed = sealed
+            .filter(|(_, _, at)| shared.after < Some((run, *at)))
+            .map(|(_, through, _)| *through);
+        let counted = journal.entries.iter().filter(|entry| {
+            // Numbers go on where a run starts amid them.
+            entry.origin == edits.origin && run <= shared.to.0 && entry.sequence <= shared.to.1
+        });
+        let numbered = counted
+            .filter_map(|entry| Submitted::decode(&entry.payload))
+            .map(|sent| sent.through)
+            .chain(sealed)
+            .max();
+        Some((edits.origin, numbered.unwrap_or_default()))
+    });
+    taken.collect()
+}
+
 impl Replay {
-    pub(crate) fn ask(
-        self,
-        connection: &mut Connection,
-        organization: Uuid,
-    ) -> Ticket<Result<Written, Failure>> {
+    pub(crate) fn ask(self, connection: &mut Connection) -> Ticket<Result<Written, Failure>> {
         replicas::replay(
             connection,
             self.base.content_type,
@@ -150,7 +245,6 @@ impl Replay {
             self.shared.journal,
             self.shared.held,
             self.commits,
-            organization,
         )
     }
 }

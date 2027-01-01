@@ -142,6 +142,10 @@ impl be_host_stack::instance::Settings for CountedSettings {
         self.settings.set_theme(theme);
     }
 
+    fn set_canvas_touch(&mut self, touch: be_lib_ui_types::CanvasTouch) {
+        self.settings.set_canvas_touch(touch);
+    }
+
     fn step(&mut self) {
         self.stepped.set(self.stepped.get() + 1);
         self.settings.step();

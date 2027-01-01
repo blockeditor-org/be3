@@ -1,6 +1,7 @@
 extern crate self as be_block_model;
 
 use std::{
+    any::TypeId,
     cell,
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -34,7 +35,9 @@ pub use be_block_model_derive::Model;
 pub use be_lib_sequence::marks;
 pub use be_lib_sequence::{LOADED, Pos, Search, SeqOp, Sequence, Span, Splice};
 pub use encoded::Encoded;
-pub use field::{Count, Field, FieldRef, Item, List, Map, MergesAppends, ReadWhole, Register};
+pub use field::{
+    Count, Field, FieldRef, Item, List, Map, MergesAppends, Placed, ReadWhole, Register,
+};
 pub use fields::Fields;
 pub use grid::{Bounds, Cell, Cells, Grid, Paint};
 pub use history::Step;
@@ -222,14 +225,17 @@ pub enum Locked {
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
 pub enum Change {
+    /// With a `list`, that of a `Placed` field: refused unless the object is in it.
     Set {
         object: ObjectId,
         field: u16,
+        list: Option<Place>,
         value: Encoded,
     },
     SetIf {
         object: ObjectId,
         field: u16,
+        list: Option<Place>,
         expected: Encoded,
         value: Encoded,
     },
@@ -269,18 +275,26 @@ pub enum Change {
         bounds: Bounds,
         cells: Vec<Paint>,
     },
+    /// Refused while `object` holds one of its own kind that `held` lacks, however deep: what
+    /// someone put in it unseen is not removed with it.
     Remove {
         object: ObjectId,
+        held: BTreeSet<ObjectId>,
     },
+    /// The same, and refused unless `object` itself is as `expected`.
     RemoveIf {
         object: ObjectId,
         expected: Fields,
+        held: BTreeSet<ObjectId>,
     },
+    /// `placed` is the value of each `Placed` field at `place`: all of them for a move to another
+    /// list, none for one within its list, and refused otherwise.
     Move {
         object: ObjectId,
         place: Place,
         anchor: Anchor,
         client: u64,
+        placed: BTreeMap<u16, Encoded>,
     },
     /// Moves `objects`, two or more items shown one after another in this order in the list
     /// at `place`, to behind `anchor`, taking along what was removed from between them.
@@ -347,8 +361,21 @@ impl Change {
         }
     }
 
+    /// Removes `object`, which is of a kind that holds none of its own kind: any other is removed
+    /// by `Document::removal`.
     pub fn remove(object: ObjectId) -> Self {
-        Self::Remove { object }
+        Self::Remove {
+            object,
+            held: BTreeSet::new(),
+        }
+    }
+
+    /// This move with the value a `Placed` field has where it goes.
+    pub fn placing<M, T: Register>(mut self, field: FieldRef<M, Placed<T>>, value: &T) -> Self {
+        if let Self::Move { placed, .. } = &mut self {
+            placed.insert(field.index(), stored::encode(value));
+        }
+        self
     }
 
     /// Removes `object` if it still holds what `expected` does, which holds no other object.
@@ -360,6 +387,7 @@ impl Change {
         Self::RemoveIf {
             object,
             expected: expected.fields,
+            held: BTreeSet::new(),
         }
     }
 }
@@ -384,16 +412,45 @@ impl FromIterator<Change> for Edit {
 /// it a be-wasm-schema type too: `#[schema(unfrozen)]` (or `frozen`), its fields' ids in the
 /// crate's `schema.lock`. An `Option<Misread>` marked `#[schema(unknown)]` is not stored: it
 /// says why this build does not read all of the object, if it does not (`Document::is_locked`).
-pub trait Model: Encode + for<'a> Decode<'a> {
+pub trait Model: Encode + for<'a> Decode<'a> + Default + 'static {
     fn blank() -> Vec<Value>;
 
-    fn read(tree: &Tree, id: ObjectId) -> Self;
+    fn read(reading: Reading<'_>, id: ObjectId) -> Self;
 
-    fn reread(self, tree: &Tree, id: ObjectId) -> Self;
+    fn reread(self, reading: Reading<'_>, id: ObjectId) -> Self;
 
     fn write(&self, id: ObjectId, parent: Option<Place>, out: &mut Vec<(ObjectId, Object)>);
 
     fn kind() -> Kind;
+}
+
+/// What a `Model` is read from.
+#[derive(Clone, Copy)]
+pub struct Reading<'a> {
+    tree: &'a Tree,
+    /// The kind whose lists are read as empty.
+    alone: Option<TypeId>,
+}
+
+impl<'a> Reading<'a> {
+    pub(crate) fn whole(tree: &'a Tree) -> Self {
+        Self { tree, alone: None }
+    }
+
+    fn alone<T: Model>(tree: &'a Tree) -> Self {
+        Self {
+            tree,
+            alone: Some(TypeId::of::<T>()),
+        }
+    }
+
+    pub fn tree(self) -> &'a Tree {
+        self.tree
+    }
+
+    pub(crate) fn leaves_out<T: Model>(self) -> bool {
+        self.alone == Some(TypeId::of::<T>())
+    }
 }
 
 #[derive(Debug)]
@@ -449,7 +506,10 @@ pub struct FieldsOf<'a> {
 impl FieldsOf<'_> {
     pub fn field<M, F: Field>(self, field: FieldRef<M, F>) -> F {
         let index = usize::from(field.index());
-        F::read(self.tree, &Fields::read_as::<F>(self.fields, index))
+        F::read(
+            Reading::whole(self.tree),
+            &Fields::read_as::<F>(self.fields, index),
+        )
     }
 
     /// Whether the bytes of `id` are in a value the object holds itself, for passing over the
@@ -494,15 +554,25 @@ impl<R: Model> Document<R> {
     /// it, reads what it needs instead (`field`, `fields_in`, `read`, `ids`, `referencing`): its
     /// cost is then what it touches, whatever the size of the document.
     pub fn root(&self) -> R {
-        R::read(&self.tree, ObjectId::ROOT)
+        R::read(Reading::whole(&self.tree), ObjectId::ROOT)
     }
 
     pub fn read<T: Model>(&self, id: ObjectId) -> Option<T> {
-        self.tree.contains(id).then(|| T::read(&self.tree, id))
+        let reading = Reading::whole(&self.tree);
+        self.tree.contains(id).then(|| T::read(reading, id))
     }
 
-    pub fn reread<T: Model>(&self, id: ObjectId, held: T) -> Option<T> {
-        self.tree.contains(id).then(|| held.reread(&self.tree, id))
+    /// `read` without what the object holds of its own kind, whose lists are empty: what a view
+    /// of one of many things that hold each other reads.
+    pub fn read_alone<T: Model>(&self, id: ObjectId) -> Option<T> {
+        let reading = Reading::alone::<T>(&self.tree);
+        self.tree.contains(id).then(|| T::read(reading, id))
+    }
+
+    /// `read_alone`, with what `held` read before read again only where it changed.
+    pub fn reread_alone<T: Model>(&self, id: ObjectId, held: T) -> Option<T> {
+        let reading = Reading::alone::<T>(&self.tree);
+        self.tree.contains(id).then(|| held.reread(reading, id))
     }
 
     pub fn tree(&self) -> &Tree {
@@ -564,7 +634,7 @@ impl<R: Model> Document<R> {
             return;
         };
         let removed = match change {
-            Change::Remove { object } | Change::RemoveIf { object, .. } => {
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => {
                 self.tree.subtree_ids(*object)
             }
             _ => Vec::new(),
@@ -664,6 +734,32 @@ impl<R: Model> Document<R> {
         }
     }
 
+    /// How many things the list `field` of `owner` holds.
+    pub fn count<M, T>(&self, owner: ObjectId, field: FieldRef<M, List<T>>) -> usize {
+        match self
+            .tree
+            .object(owner)
+            .and_then(|held| held.fields.get(usize::from(field.index())))
+        {
+            Some(Value::List(ids)) => ids.len(),
+            _ => 0,
+        }
+    }
+
+    /// The one at `index` of the list `field` of `owner`.
+    pub fn id_at<M, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+        index: usize,
+    ) -> Option<ObjectId> {
+        let held = self.tree.object(owner)?;
+        match held.fields.get(usize::from(field.index()))? {
+            Value::List(ids) => ids.at(index),
+            _ => None,
+        }
+    }
+
     pub fn index_of<M, T>(
         &self,
         owner: ObjectId,
@@ -679,6 +775,19 @@ impl<R: Model> Document<R> {
             Value::List(ids) => ids.index_of(id),
             _ => None,
         }
+    }
+
+    /// Whether `object`, with all it holds, could be `levels` below `holder`: a document nests
+    /// things only so deep, and refuses a change that would nest one deeper.
+    pub fn nests(&self, object: ObjectId, holder: ObjectId, levels: usize) -> bool {
+        self.tree.nests(object, self.tree.depth(holder) + levels)
+    }
+
+    /// The change that removes `object` with all it holds here but for `leaving`, which changes
+    /// before it move out with all those hold. It is refused if any of them is still in it, or
+    /// someone puts more of its kind in it meanwhile.
+    pub fn removal(&self, object: ObjectId, leaving: &[ObjectId]) -> Change {
+        self.tree.removal(R::kind, object, leaving)
     }
 
     pub fn step(&self, edit: &Edit) -> Option<Step> {
@@ -787,26 +896,21 @@ impl<R: Model> Document<R> {
         self.index().ids()
     }
 
-    /// The items of `owner`'s `field` that reference `block`, in them or in what they hold, in
-    /// the order of their ids: only they are read.
-    pub fn referencing<M, T: Model>(
-        &self,
-        owner: ObjectId,
-        field: FieldRef<M, List<T>>,
-        block: Uuid,
-    ) -> Vec<Item<T>> {
-        let list = field.of(owner);
+    /// The objects of the kind `T` that reference `block`, in them or in what they hold that is
+    /// of another kind, in the order of their ids: only they are read, each alone.
+    pub fn referencing<T: Model>(&self, block: Uuid) -> Vec<Item<T>> {
+        let name = T::kind().name;
         let items: BTreeSet<ObjectId> = self
             .index()
             .holders(block)
-            .filter_map(|holder| self.tree.item_of(holder, list))
+            .filter_map(|holder| self.tree.within(R::kind, holder, name))
             .collect();
         items
             .into_iter()
             .filter_map(|id| {
                 Some(Item {
                     id,
-                    value: self.read(id)?,
+                    value: self.read_alone(id)?,
                 })
             })
             .collect()
@@ -930,10 +1034,7 @@ impl<R: Model> Document<R> {
 
 impl<R: Model> Default for Document<R> {
     fn default() -> Self {
-        Self::from_tree(Tree::from_objects(vec![(
-            ObjectId::ROOT,
-            Object::new(None, R::blank()),
-        )]))
+        Self::new(&R::default())
     }
 }
 

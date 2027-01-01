@@ -20,7 +20,7 @@ fn a_replacement_after_a_merge_wins_outright_and_one_before_it_is_merged() {
         sim.publish_elsewhere(&elsewhere);
         let mut replacement = ChecklistContent::default();
         replacement.apply(&add("replacement"));
-        sim.send_from_editor(1, 1, FromEditor::Replace(replacement.encode()));
+        sim.replace(1, &replacement);
         sim.settle();
         sim.unstall();
         for _ in 0..3 {

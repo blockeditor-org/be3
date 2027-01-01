@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn a_prefix_is_listed_once_its_workspace_may_be_edited() {
     let mut fixture = editor(&[("Title", DatabaseFieldType::String)]);
-    let view = fixture.harness.block_id().expect("the view is a block");
+    let table = fixture.harness.block_id().expect("the table is a block");
     let [workspace, registry] = [1, 2].map(|id| Uuid::from_u128(0xdb_0000 + id));
     let store = fixture.harness.store();
     let mut held = BlockInfo::new(workspace, WORKSPACE_TYPE, BlockParent::Root);
@@ -21,8 +21,8 @@ fn a_prefix_is_listed_once_its_workspace_may_be_edited() {
         BlockParent::Block(workspace),
     ));
     store.add_block(BlockInfo::new(
-        view,
-        DatabaseViewContent::CONTENT_TYPE,
+        table,
+        DatabaseContent::CONTENT_TYPE,
         BlockParent::Block(workspace),
     ));
     fixture

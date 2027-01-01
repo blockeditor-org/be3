@@ -402,6 +402,21 @@ fn visible_of(doc: &Document, painter: &Painter) -> Rect {
 }
 
 impl ListNode {
+    /// What sticks over `child` once that is scrolled to, along `direction`.
+    pub(crate) fn sticking_before(
+        &self,
+        child: NodeId,
+        direction: Direction,
+    ) -> impl Iterator<Item = NodeId> + '_ {
+        let along = self.direction == direction;
+        let before = self
+            .items
+            .iter()
+            .take_while(move |item| item.child != child);
+        let sticks = before.filter(move |item| along && item.size.sticky && !self.wrap);
+        sticks.map(|item| item.child)
+    }
+
     /// What sticks to the edge of what scrolls it, over the rest.
     pub(crate) fn sticking(&self) -> impl Iterator<Item = NodeId> + '_ {
         let items = self

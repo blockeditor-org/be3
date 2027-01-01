@@ -105,7 +105,6 @@ HOST_PLATFORM_DENY = [
 # be-host and the crates it links for the platform, which depend on none of HOST_PLATFORM_DENY.
 HOST_PLATFORM = [
     "be-host",
-    "be-host-audio",
     "be-host-base",
     "be-host-desktop",
     "be-host-grants",

@@ -4,8 +4,11 @@ use be_type_infinite_canvas::CanvasColor;
 #[test]
 fn the_actions_menu_deletes_the_selection() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(180.0, 120.0), 0.0);
+    rectangle.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(180.0, 120.0),
+        0.0,
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     rectangle.style.fill_color = CanvasColor::Rgba {
         red: 60,
@@ -16,7 +19,7 @@ fn the_actions_menu_deletes_the_selection() {
     let mut editor = editor(std::slice::from_ref(&rectangle));
 
     editor.click(format!("infinite-canvas.entity.{}", rectangle.id));
-    editor.click("infinite-canvas.delete");
+    editor.click("infinite-canvas.selection-bar.delete");
 
     assert!(entities(&editor).is_empty());
 }

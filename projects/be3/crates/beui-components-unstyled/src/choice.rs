@@ -8,6 +8,7 @@ use crate::roving::{
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Direction;
+use beui_view::types::icons::Glyph;
 use beui_view::types::{CursorIcon, KeyPress};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -19,6 +20,7 @@ pub enum ChoiceKind {
 #[derive(Clone, Copy)]
 pub struct ChoiceOptionHandle {
     pub label: Memo<String>,
+    pub glyph: Option<Glyph>,
     pub selected: Memo<bool>,
     pub hovered: ReadSignal<bool>,
     pub active: ReadSignal<bool>,
@@ -31,6 +33,7 @@ pub struct ChoiceItem<T> {
     key: u64,
     value: T,
     label: Memo<String>,
+    glyph: Option<Glyph>,
     posted: Memo<String>,
     test_id: Option<Prop<String>>,
 }
@@ -53,6 +56,10 @@ impl<T> ChoiceItem<T> {
         self.label
     }
 
+    pub fn glyph(&self) -> Option<Glyph> {
+        self.glyph
+    }
+
     /// What a `Form` posts for the option: its `posted`, or its label without one, as
     /// `<option>`'s `value` does.
     pub fn posted(&self) -> Memo<String> {
@@ -71,6 +78,8 @@ beui_view::value_child_type!(<T> ChoiceItem<T>);
 pub fn ChoiceItem<T>(
     value: T,
     label: Prop<String>,
+    /// What a segment shows in place of its label, which is then its tooltip.
+    glyph: Option<Glyph>,
     #[prop(default = String::new())] posted: Prop<String>,
 ) -> ChoiceItem<T>
 where
@@ -81,6 +90,7 @@ where
         key: next_key(),
         value,
         label,
+        glyph,
         posted: create_memo(move || {
             Some(posted.get())
                 .filter(|posted| !posted.is_empty())
@@ -129,7 +139,8 @@ impl<T> Copy for ChoiceRoot<T> {}
 /// The root of tabs or a radio group, by `kind`, which lays out nothing itself: what it builds
 /// places a [`ChoiceOption`] for each of its `values`, in their order.
 ///
-/// The buttons are one Tab stop, at the selected value or the first. Moving selects. Radio
+/// The buttons are one Tab stop, at the selected value or the first. Moving selects, unless
+/// `follow` is off: then only a press, Enter or Space does. Radio
 /// arrows go either way and wrap. Tabs wrap along their `direction` and ignore
 /// the other arrows. Home/End select the first and last value.
 ///
@@ -149,6 +160,9 @@ pub fn Choice<T>(
     /// takes the keyboard with it.
     #[prop(default = true)]
     hand_off: bool,
+    /// Whether moving with the keyboard selects. Off for tabs whose selection opens another place.
+    #[prop(default = true)]
+    follow: bool,
     #[prop(default = CursorIcon::PointingHand)] cursor: CursorIcon,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(children)] content: Build<NodeId>,
@@ -162,7 +176,7 @@ where
         create_memo(move || selected.get()),
         RovingOptions {
             follow: Callback::new(move |value: T| {
-                if selected.with_untracked(|selected| selected.as_ref() != Some(&value)) {
+                if follow && selected.with_untracked(|selected| selected.as_ref() != Some(&value)) {
                     selected.set(Some(value));
                 }
             }),
@@ -197,11 +211,13 @@ where
 }
 
 /// The button of `value` in the [`Choice`] it is placed in: a press or an arrow key onto it
-/// selects it.
+/// selects it. `on_double_click` hears the second press of a double click.
 #[component]
 pub fn ChoiceOption<T>(
     value: T,
     label: Prop<String>,
+    glyph: Option<Glyph>,
+    on_double_click: Callback<()>,
     #[prop(children)] face: Render<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
 where
@@ -243,10 +259,12 @@ where
                     roving.focus(Some(pressed.clone()));
                 }
             }}
+            on_double_click
             on_key={move |press: KeyPress| roving.navigate(&from, &press, navigation)}
         >|item: CompositeEntryHandle| {
             face.call(ChoiceOptionHandle {
                 label,
+                glyph,
                 selected,
                 hovered: item.hovered,
                 active: item.active,

@@ -6,8 +6,8 @@ use be_type_database::database_schema::{ChoiceIcon, DatabaseFieldType};
 fn a_choice_option_takes_an_icon_and_can_be_closed_and_the_default() {
     let mut harness = editor();
     let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let (backlog, add_backlog) = DatabaseSchema::add_enum_option(status, "Backlog");
-    let (done, add_done) = DatabaseSchema::add_enum_option(status, "Done");
+    let (backlog, add_backlog) = SchemaField::add_option(status, "Backlog");
+    let (done, add_done) = SchemaField::add_option(status, "Done");
     for edit in [add_status, add_backlog, add_done] {
         harness.edit::<DatabaseSchemaContent>(None, &edit);
     }
@@ -19,7 +19,7 @@ fn a_choice_option_takes_an_icon_and_can_be_closed_and_the_default() {
     harness.click(format!("database-schema.enum.{status}.{backlog}.default"));
     harness.click(format!("database-schema.enum.{status}.{done}.up"));
 
-    let field = schema(&harness).fields()[0].clone();
+    let field = fields(&harness)[0].clone();
     let finished = field.option(done).unwrap();
     assert_eq!(finished.icon, ChoiceIcon::Done);
     assert!(finished.closed);

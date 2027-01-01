@@ -5,6 +5,7 @@ use std::error::Error;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use accesskit::TreeUpdate;
 use be_lib_ui_types::WindowId;
@@ -16,6 +17,7 @@ use crate::clip::Clip;
 use crate::clipboard::PasteAnswer;
 use crate::file_picker::{FilePickAnswer, FilePickRequest};
 use crate::file_saver::{FileSaveAnswer, FileSaveRequest};
+use crate::links::Unopened;
 use crate::window::{Resize, WindowState};
 
 /// A platform's run, which ends once its app exited, with how it ended.
@@ -153,6 +155,15 @@ pub trait PlatformHandle {
     /// `has_share_sheet` says there is one.
     fn share(&mut self, _clip: Clip) {}
 
+    /// Opens `url`, a page of the web (`links::is_web`), in the person's browser. Called at the
+    /// end of the frame whose input asked for it, as `share` is.
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        let _ = url;
+        Err(Unopened::Failed(
+            "Opening a link is unavailable here.".to_owned(),
+        ))
+    }
+
     /// True where the platform has the system's cursors to show for a window's `CursorIcon`
     /// (`WindowRequests::cursor`). Where it has none (a login session's displays), the runner
     /// hands it each icon drawn as an image (`WindowState::cursor_image`), and it shows that.
@@ -193,10 +204,10 @@ pub trait PlatformHandle {
         false
     }
 
-    /// Called with the new and previously shown state only when they differ, so a
+    /// Called with the new and previously shown state of `window` only when they differ, so a
     /// platform compares only the fields it acts on. A new `WindowState` field means
     /// changes here and in every platform that uses it.
-    fn show_window(&mut self, _window: &WindowState, _shown: &WindowState) {}
+    fn show_window(&mut self, _window: WindowId, _state: &WindowState, _shown: &WindowState) {}
 
     /// Only a headless window can be resized by the program or a driver.
     fn resize(&mut self, _resize: Resize) -> Result<(), String> {
@@ -205,16 +216,17 @@ pub trait PlatformHandle {
 
     fn set_fullscreen(&mut self, _fullscreen: bool) {}
 
-    fn raise_window(&mut self) {}
+    /// Brings `window` before the person, in front of whatever covers it.
+    fn raise_window(&mut self, _window: WindowId) {}
 
-    fn publish_accessibility(&mut self, _tree: &mut dyn FnMut() -> TreeUpdate) {}
+    fn publish_accessibility(&mut self, _window: WindowId, _tree: &mut dyn FnMut() -> TreeUpdate) {}
 
     /// Wakes the app from any thread: the platform runs a frame soon after.
     fn waker(&self) -> Option<Waker> {
         None
     }
 
-    /// What `window` draws into, for a renderer to draw there, once it exists.
+    /// What `window` draws into, for a renderer to draw there, while it exists.
     fn surface(&self, _window: WindowId) -> Option<Surface> {
         None
     }
@@ -222,6 +234,15 @@ pub trait PlatformHandle {
     /// `window`'s size in physical pixels, once it exists.
     fn window_size(&self, _window: WindowId) -> Option<(u32, u32)> {
         None
+    }
+
+    /// The app's last frame had `threads` work for `worked`, of the `refresh` the display leaves one:
+    /// the window's own, which comes first, and those it waited for, by the system's ids. Answers
+    /// whether the system is told of them, so that it gives them the processor that takes, as
+    /// Android does. Called as each frame starts that presented something before.
+    fn frame_worked(&mut self, threads: &[i32], worked: Duration, refresh: Duration) -> bool {
+        let _ = (threads, worked, refresh);
+        false
     }
 
     /// Hands the app what the platform offers it beside the window (winit's window itself, a

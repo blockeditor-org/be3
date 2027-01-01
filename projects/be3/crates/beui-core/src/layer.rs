@@ -11,7 +11,7 @@ use beui_types::{Pos2, Rect};
 use crate::node::ANCESTOR_LIMIT;
 
 use beui_types::layer::{StackKey, stack_key};
-use beui_types::{AboveEmbeds, InertBelow, LayerLevel, LayerReport, OpenLayer};
+use beui_types::{AboveEmbeds, BackReach, InertBelow, LayerLevel, LayerReport, OpenLayer};
 
 #[derive(Default)]
 pub struct OpenLayers {
@@ -412,18 +412,32 @@ impl Document {
     }
 
     pub fn layer_of(&self, layers: &Layers, node: NodeId) -> Option<usize> {
-        let mut current = Some(node);
-        for _ in 0..ANCESTOR_LIMIT {
-            let id = current?;
-            if let Some(overlay) = self.arena.kind_of::<OverlayNode>(id) {
-                return layers.index_of(overlay);
-            }
-            if Some(id) == self.root {
-                return Some(0);
-            }
-            current = self.arena.parent(id);
-        }
-        None
+        self.layer_near(layers, node, None)
+    }
+
+    /// As `layer_of`, where many nodes are asked of: `seen` is as in `window_among`.
+    pub(crate) fn layer_among(
+        &self,
+        layers: &Layers,
+        node: NodeId,
+        seen: &mut HashMap<NodeId, Option<usize>>,
+    ) -> Option<usize> {
+        self.layer_near(layers, node, Some(seen))
+    }
+
+    fn layer_near(
+        &self,
+        layers: &Layers,
+        node: NodeId,
+        seen: Option<&mut HashMap<NodeId, Option<usize>>>,
+    ) -> Option<usize> {
+        let layer = self.arena.nearest(node, seen, |id| {
+            let overlay = self.arena.kind_of::<OverlayNode>(id);
+            overlay
+                .map(|overlay| layers.index_of(overlay))
+                .or((Some(id) == self.root).then_some(Some(0)))
+        });
+        layer.flatten()
     }
 
     pub fn open_overlay(&mut self, overlay: NodeOf<OverlayNode>) {
@@ -652,6 +666,12 @@ impl Document {
     /// The open layers, bottom to top, as facts a listener decides over.
     pub fn open_layers(&self) -> Vec<OpenLayer> {
         let layers = self.layers();
+        let top_level = |window| match self.stands_alone(window) {
+            true => window,
+            false => WindowId::MAIN,
+        };
+        let front = self.context().map(|ctx| ctx.windows().front());
+        let front = front.map_or(WindowId::MAIN, top_level);
         layers
             .iter()
             .filter_map(|layer| {
@@ -664,7 +684,17 @@ impl Document {
                 Some(OpenLayer {
                     overlay: overlay.id(),
                     parent,
-                    window: layer.window,
+                    reach: match top_level(layer.window) == front {
+                        false => BackReach::Elsewhere,
+                        true if node
+                            .window
+                            .as_ref()
+                            .is_some_and(|window| window.id == front) =>
+                        {
+                            BackReach::Window
+                        }
+                        true => BackReach::Within,
+                    },
                     inert_below: node.inert_below,
                     takes_input: node.takes_input(),
                 })

@@ -245,7 +245,7 @@ fn PlaneFace(handle: ColorAreaHandle) -> NodeId {
                 texel_centres(image.width(), image.height()),
                 &image,
                 Color32::WHITE,
-                Radius::Md.px(),
+                Radius::Control.px(),
                 true,
             );
             let centre = pos2(
@@ -256,7 +256,7 @@ fn PlaneFace(handle: ColorAreaHandle) -> NodeId {
         }) as Draw
     });
     view! {
-        <FocusRing focused radius=Radius::Md offset=Stroke::Focus>
+        <FocusRing focused radius=Radius::Control offset=Stroke::Focus>
             <Frame height={Size::Custom(AREA_HEIGHT)}>
                 <Drawing draw />
             </Frame>
@@ -327,7 +327,7 @@ pub fn ColorSwatch(color: Prop<Color32>, width: Size, height: Size) -> NodeId {
     let draw = Prop::dynamic(move || {
         let color = color.get();
         Rc::new(move |painter: &Painter, rect: Rect| {
-            let radius = Radius::Md.px();
+            let radius = Radius::Row.px();
             if color.alpha() < u8::MAX {
                 checkerboard(painter, rect);
             }
@@ -357,13 +357,13 @@ fn SwatchFace(color: Color32, handle: ChoiceOptionHandle) -> NodeId {
     let room = use_tap_height();
     view! {
         <Frame width=room height=room align=Align2::CENTER>
-            <Frame border={ring} focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
+            <Frame border={ring} focus={focused} focus_offset=Stroke::Focus radius=Radius::Row>
                 <Frame
                     width=SWATCH_SIZE
                     height=SWATCH_SIZE
                     fill={ColorRole::custom(color)}
                     border={Border::new(ColorRole::Custom(OUTLINE_DARK.into()))}
-                    radius=Radius::Sm
+                    radius=Radius::Inner
                 />
             </Frame>
         </Frame>

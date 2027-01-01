@@ -1,4 +1,3 @@
-use be_sdk_beui::Fit;
 use be_type_map::MapContent;
 
 use be_sdk_beui::Loaded;
@@ -7,7 +6,7 @@ use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Vec2};
-use be_sdk_beui::{Creation, Editor, EditorExt, ZoomBar};
+use be_sdk_beui::{Creation, Editor, ZoomBar};
 use uuid::Uuid;
 
 pub(crate) mod canvas;
@@ -17,9 +16,10 @@ pub(crate) mod state;
 pub(crate) mod tiles;
 pub(crate) mod toolbar;
 
+use crate::geo::WORLD_POINTS;
 use canvas::MapCanvas;
 use sidebar::MapInspector;
-use state::{MapState, WORLD_POINTS};
+use state::MapState;
 use toolbar::MapToolbar;
 
 const STAGE: &str = "stage";
@@ -70,8 +70,6 @@ fn MapEditor(editor: Editor) -> NodeId {
         });
     });
 
-    editor.keep_fitted(|| Some(Fit::World));
-
     view! {
         <Docking>
             <DockSplit>
@@ -80,7 +78,7 @@ fn MapEditor(editor: Editor) -> NodeId {
                         <MapCanvas state={state} />
                     </DockTab>
                 </DockPane>
-                <DockPane chrome=true>
+                <DockPane>
                     <DockTab title="Inspector">
                         <MapInspector state={state} />
                     </DockTab>
@@ -90,7 +88,6 @@ fn MapEditor(editor: Editor) -> NodeId {
                 id=TOOLBAR
                 parent=STAGE
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::Start)}
-                chrome=true
             >
                 <MapToolbar state={state} />
             </DockBar>
@@ -98,7 +95,6 @@ fn MapEditor(editor: Editor) -> NodeId {
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Beside(DockEdge::Top, DockAlign::End)}
-                chrome=true
             >
                 <ZoomBar editor />
             </DockBar>

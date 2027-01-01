@@ -1,3 +1,3 @@
 use super::*;
 
-mod a_view_is_handed_once_until_its_editor_opens_again;
+mod how_an_editor_is_shown_is_handed_once_until_it_opens_again;

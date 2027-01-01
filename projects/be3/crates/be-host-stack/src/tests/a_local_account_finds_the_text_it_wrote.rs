@@ -3,8 +3,6 @@ use be_block_content::ChildChange;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// A local account's search indexes what it writes on the device (projects/be3/guides/blocks/client.md, Saving and the outbox),
 /// with no server to catch up from.
 #[test]
@@ -43,10 +41,10 @@ fn a_local_account_finds_the_text_it_wrote() {
         ChildChange::Add(note)
     )));
     flush();
-    let ask = SearchAsk {
+    let ask = Search {
         text: "ripen".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the text it wrote, with its snippet", |shared| {

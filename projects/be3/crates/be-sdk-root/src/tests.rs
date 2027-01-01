@@ -5,7 +5,6 @@ use be_lib_ui_types::{ImeArea, Keyboard};
 use super::*;
 
 mod a_frame_says_whether_the_keyboard_went_where_something_asked;
-mod a_press_or_escape_takes_back_an_active_child_and_a_release_does_not;
 mod a_surface_drawn_in_layers_on_two_displays_is_described_in_one_window;
 mod a_surface_shown_in_pieces_names_its_focus_in_the_one_window_showing_it;
 mod a_surface_that_moves_what_takes_a_press_its_own_way_changes_no_layer;
@@ -50,6 +49,7 @@ fn shown_at(origin: (f32, f32), raster: f32) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }

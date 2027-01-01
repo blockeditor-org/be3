@@ -99,7 +99,37 @@ mod web {
         };
         let target: &web_sys::EventTarget = window.as_ref();
         let (moved, released, cancelled) = (Rc::clone(&driver), Rc::clone(&driver), driver);
+        let another = Rc::clone(&moved);
+        let first = Rc::new(std::cell::Cell::new(None));
+        let lifted = {
+            let first = Rc::clone(&first);
+            move |event: &web_sys::PointerEvent| {
+                if first.get() == Some(crate::drags::pointer_of(Some(event))) {
+                    first.set(None);
+                }
+            }
+        };
+        let let_go = lifted.clone();
         let listeners = vec![
+            // A second finger puts down what the first carries, as natively.
+            crate::dom::listen(
+                target,
+                "pointerdown",
+                true,
+                move |event: web_sys::PointerEvent| {
+                    if event.pointer_type() != "touch" {
+                        return;
+                    }
+                    if event.is_primary() {
+                        first.set(Some(crate::drags::pointer_of(Some(&event))));
+                    } else if let Some(first) = first.get()
+                        && another.carrying()
+                    {
+                        another.release(first, true, FLAT);
+                        beui_reactive::flush();
+                    }
+                },
+            ),
             crate::dom::listen(
                 target,
                 "pointermove",
@@ -116,6 +146,7 @@ mod web {
                 "pointerup",
                 true,
                 move |event: web_sys::PointerEvent| {
+                    lifted(&event);
                     if released.carrying() {
                         released.track(point(&event), FLAT);
                         released.release(crate::drags::pointer_of(Some(&event)), false, FLAT);
@@ -128,6 +159,7 @@ mod web {
                 "pointercancel",
                 true,
                 move |event: web_sys::PointerEvent| {
+                    let_go(&event);
                     if cancelled.carrying() {
                         cancelled.release(crate::drags::pointer_of(Some(&event)), true, FLAT);
                         beui_reactive::flush();

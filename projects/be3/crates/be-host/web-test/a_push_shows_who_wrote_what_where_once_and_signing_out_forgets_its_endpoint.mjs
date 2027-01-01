@@ -54,9 +54,8 @@ export default async function (test) {
     }, "the server holding Dev's endpoint");
 
     // Dev makes a chat, Roadmap, and shares it with Ada, who opens it.
-    await press(test, "#dock.files.pin.child.file-tree.new");
-    await press(test, "#picker.new.every");
-    await press(test, "#picker.lost.27821013-ef15-4549-b70b-da531a44edd4/main");
+    await press(test, 'TreeItem "My files" > Button "New here"');
+    await press(test, "#picker.new.27821013-ef15-4549-b70b-da531a44edd4/main");
     await test.drive("wait", 'TextInput "Name" value="Chat"');
     await press(test, 'TextInput "Name" value="Chat"');
     await test.drive("key", "ctrl+a");
@@ -74,11 +73,11 @@ export default async function (test) {
     await press(test, 'Button "Ada (ada@localhost)"');
     await test.drive("wait", "#share.add");
     await press(test, "#share.add");
-    await test.drive("wait", 'Label value="ada@localhost"');
+    await test.drive("wait", 'Label value="ada@localhost');
     await press(test, "#share.close");
     // The share reaches Ada's files from the server.
     await ada.drive("wait", 'TreeItem "Roadmap"');
-    await press(ada, 'TreeItem "Roadmap"');
+    await press(ada, '#file-tree.files > TreeItem "Roadmap"');
     await ada.drive("wait", "#chat.draft");
 
     // With Dev's tab closed, Dev is not connected, so what Ada writes is pushed to Dev.
@@ -164,7 +163,7 @@ export default async function (test) {
     await press(test, "#account.options.Dev");
     await test.drive("wait", 'MenuItem "Log out"');
     await press(test, 'MenuItem "Log out"');
-    await test.drive("wait", 'Heading "No accounts yet"');
+    await test.drive("wait", "#welcome.device");
     await test.until(
         async () => !(await test.endpoints()).some((held) => held.address === endpoint.address),
         "the server forgetting Dev's endpoint once Dev signed out",

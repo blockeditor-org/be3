@@ -1,5 +1,7 @@
-use be_block_model::{Anchor, BlockRef, Change, Document, Edit, List, Misread, Model, ObjectId};
-use be_wasm_schema::Schema;
+use be_block_model::{
+    Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Misread, Model, ObjectId,
+};
+use be_wasm_schema::{Schema, UnknownVariant};
 use uuid::Uuid;
 
 use crate::database::{DatabaseRow, DatabaseValue};
@@ -82,8 +84,10 @@ pub struct DatabaseRelationOptions {
     pub inverse: String,
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+/// One a later build adds is kept as it is and drawn as the plain one: it is no more than a look,
+/// so it locks nothing, and is never `#[schema(critical)]`.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum ChoiceColor {
     #[default]
     #[schema(default)]
@@ -96,6 +100,8 @@ pub enum ChoiceColor {
     Red,
     Pink,
     Purple,
+    #[schema(unknown)]
+    Later(UnknownVariant),
 }
 
 impl ChoiceColor {
@@ -111,7 +117,7 @@ impl ChoiceColor {
         Self::Purple,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::Gray => "gray",
             Self::Blue => "blue",
@@ -122,6 +128,7 @@ impl ChoiceColor {
             Self::Red => "red",
             Self::Pink => "pink",
             Self::Purple => "purple",
+            Self::Later(_) => "a newer version's color",
         }
     }
 
@@ -132,8 +139,9 @@ impl ChoiceColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq, Schema)]
-#[schema(unfrozen, grows)]
+/// As `ChoiceColor`, of one a later build adds.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq, Schema)]
+#[schema(unfrozen)]
 pub enum ChoiceIcon {
     #[default]
     #[schema(default)]
@@ -150,6 +158,8 @@ pub enum ChoiceIcon {
     Urgent,
     Flag,
     Star,
+    #[schema(unknown)]
+    Later(UnknownVariant),
 }
 
 impl ChoiceIcon {
@@ -169,7 +179,7 @@ impl ChoiceIcon {
         Self::Star,
     ];
 
-    pub fn name(self) -> &'static str {
+    pub fn name(&self) -> &'static str {
         match self {
             Self::None => "none",
             Self::Backlog => "backlog",
@@ -184,6 +194,7 @@ impl ChoiceIcon {
             Self::Urgent => "urgent",
             Self::Flag => "flag",
             Self::Star => "star",
+            Self::Later(_) => "of a newer version",
         }
     }
 
@@ -253,7 +264,14 @@ impl DatabaseField {
 
     /// The default, unless the field was changed to hold something else since it was chosen.
     pub fn default_value(&self) -> Option<&DatabaseValue> {
-        let fits = |value: &&DatabaseValue| match (self.field_type, value) {
+        let FieldDefault::Value(value) = self.default.as_ref()?;
+        Some(value).filter(|value| self.suits(value))
+    }
+
+    /// Whether the value is one of the field's own, rather than text that was typed where it does not
+    /// parse, one from before the field's type changed, or a choice that is gone.
+    pub fn suits(&self, value: &DatabaseValue) -> bool {
+        match (self.field_type, value) {
             (DatabaseFieldType::Enum, DatabaseValue::Enum(option)) => {
                 self.option(*option).is_some()
             }
@@ -270,9 +288,7 @@ impl DatabaseField {
                         DatabaseValue::LocalDateTime(_)
                     )
             ),
-        };
-        let FieldDefault::Value(value) = self.default.as_ref()?;
-        Some(value).filter(fits)
+        }
     }
 }
 
@@ -283,13 +299,12 @@ pub enum FieldDefault {
     Value(DatabaseValue),
 }
 
+/// The fields of a canvas's components, which are in no table. A table holds its own
+/// (`Database::fields`).
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 pub struct DatabaseSchema {
     pub fields: List<SchemaField>,
-    /// The text field that names a row, once the first of them might become another: until then,
-    /// and once it is no text field, it is the first (`title_field`).
-    pub title: Option<Uuid>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -325,89 +340,182 @@ pub struct EnumOption {
     pub misread: Option<Misread>,
 }
 
-impl DatabaseSchema {
-    pub fn fields(&self) -> Vec<DatabaseField> {
-        self.fields
-            .iter()
-            .map(|field| DatabaseField {
-                id: field.id.as_uuid(),
-                inverse: None,
-                name: field.name.clone(),
-                field_type: field.field_type,
-                enum_options: field
-                    .enum_options
-                    .iter()
-                    .map(|option| DatabaseEnumOption {
-                        id: option.id.as_uuid(),
-                        name: option.name.clone(),
-                        color: option.color,
-                        icon: option.icon,
-                        closed: option.closed,
-                        misread: option.misread,
-                    })
-                    .collect(),
-                // As they were set, which two people may have done at once to bounds that cross.
-                number_options: DatabaseNumberOptions {
-                    minimum: field.minimum,
-                    maximum: field.maximum,
-                    step: field.step,
-                    scale: field.scale,
-                }
-                .normalized(),
-                block_type: field.block_type,
-                relation_options: DatabaseRelationOptions {
-                    database: field.links_to.map(|database| database.0),
-                    multiple: field.multiple,
-                    inverse: field.inverse.clone(),
-                },
-                default: field.default.clone(),
-                misread: field.misread,
-            })
-            .collect()
+impl SchemaField {
+    /// The field as it is shown, held under `id`.
+    pub fn read(&self, id: ObjectId) -> DatabaseField {
+        DatabaseField {
+            id: id.as_uuid(),
+            inverse: None,
+            name: self.name.clone(),
+            field_type: self.field_type,
+            enum_options: self
+                .enum_options
+                .iter()
+                .map(|option| DatabaseEnumOption {
+                    id: option.id.as_uuid(),
+                    name: option.name.clone(),
+                    color: option.color.clone(),
+                    icon: option.icon.clone(),
+                    closed: option.closed,
+                    misread: option.misread,
+                })
+                .collect(),
+            // As they were set, which two people may have done at once to bounds that cross.
+            number_options: DatabaseNumberOptions {
+                minimum: self.minimum,
+                maximum: self.maximum,
+                step: self.step,
+                scale: self.scale,
+            }
+            .normalized(),
+            block_type: self.block_type,
+            relation_options: DatabaseRelationOptions {
+                database: self.links_to.map(|database| database.0),
+                multiple: self.multiple,
+                inverse: self.inverse.clone(),
+            },
+            default: self.default.clone(),
+            misread: self.misread,
+        }
     }
 
-    pub fn title_field(&self) -> Option<Uuid> {
-        let texts = || {
-            let texts = self.fields.iter();
-            let texts = texts.filter(|field| field.field_type == DatabaseFieldType::String);
-            texts.map(|field| field.id.as_uuid())
+    pub fn rename(field: Uuid, name: impl Into<String>) -> Edit {
+        Self::NAME
+            .set(ObjectId::from_uuid(field), &name.into())
+            .into()
+    }
+
+    /// The rows keep their cells of it, which undoing this shows again.
+    pub fn remove(field: Uuid) -> Edit {
+        Change::remove(ObjectId::from_uuid(field)).into()
+    }
+
+    pub fn set_minimum(field: Uuid, minimum: Option<f64>) -> Edit {
+        Self::MINIMUM
+            .set(ObjectId::from_uuid(field), &minimum)
+            .into()
+    }
+
+    pub fn set_maximum(field: Uuid, maximum: Option<f64>) -> Edit {
+        Self::MAXIMUM
+            .set(ObjectId::from_uuid(field), &maximum)
+            .into()
+    }
+
+    pub fn set_step(field: Uuid, step: Option<f64>) -> Edit {
+        Self::STEP.set(ObjectId::from_uuid(field), &step).into()
+    }
+
+    pub fn set_scale(field: Uuid, scale: DatabaseNumberScale) -> Edit {
+        Self::SCALE.set(ObjectId::from_uuid(field), &scale).into()
+    }
+
+    pub fn set_block_type(field: Uuid, block_type: Option<Uuid>) -> Edit {
+        Self::BLOCK_TYPE
+            .set(ObjectId::from_uuid(field), &block_type)
+            .into()
+    }
+
+    pub fn set_links_to(field: Uuid, database: Option<Uuid>) -> Edit {
+        Self::LINKS_TO
+            .set(ObjectId::from_uuid(field), &database.map(BlockRef))
+            .into()
+    }
+
+    pub fn set_multiple(field: Uuid, multiple: bool) -> Edit {
+        Self::MULTIPLE
+            .set(ObjectId::from_uuid(field), &multiple)
+            .into()
+    }
+
+    pub fn set_inverse(field: Uuid, name: impl Into<String>) -> Edit {
+        Self::INVERSE
+            .set(ObjectId::from_uuid(field), &name.into())
+            .into()
+    }
+
+    pub fn set_default(field: Uuid, value: Option<DatabaseValue>) -> Edit {
+        Self::DEFAULT
+            .set(ObjectId::from_uuid(field), &value.map(FieldDefault::Value))
+            .into()
+    }
+
+    pub fn add_option(field: Uuid, name: impl Into<String>) -> (Uuid, Edit) {
+        let option = EnumOption {
+            name: name.into(),
+            ..EnumOption::default()
         };
-        let named = self
-            .title
-            .filter(|title| texts().any(|text| text == *title));
-        named.or_else(|| texts().next())
+        let (id, change) =
+            Self::ENUM_OPTIONS.insert(ObjectId::from_uuid(field), Anchor::End, &option);
+        (id.as_uuid(), change.into())
     }
 
-    pub fn field_named(&self, name: &str) -> Option<DatabaseField> {
-        let name = name.trim();
-        self.fields()
-            .into_iter()
-            .find(|field| field.name.trim().eq_ignore_ascii_case(name))
+    pub fn move_option(field: Uuid, option: Uuid, after: Option<Uuid>) -> Edit {
+        let option = ObjectId::from_uuid(option);
+        Self::ENUM_OPTIONS
+            .move_into(ObjectId::from_uuid(field), after_id(after), option)
+            .into()
+    }
+}
+
+impl EnumOption {
+    pub fn rename(option: Uuid, name: impl Into<String>) -> Edit {
+        Self::NAME
+            .set(ObjectId::from_uuid(option), &name.into())
+            .into()
     }
 
-    pub fn add_field(name: impl Into<String>, field_type: DatabaseFieldType) -> (Uuid, Edit) {
+    pub fn remove(option: Uuid) -> Edit {
+        Change::remove(ObjectId::from_uuid(option)).into()
+    }
+
+    pub fn set_color(option: Uuid, color: ChoiceColor) -> Edit {
+        Self::COLOR.set(ObjectId::from_uuid(option), &color).into()
+    }
+
+    pub fn set_icon(option: Uuid, icon: ChoiceIcon) -> Edit {
+        Self::ICON.set(ObjectId::from_uuid(option), &icon).into()
+    }
+
+    pub fn set_closed(option: Uuid, closed: bool) -> Edit {
+        Self::CLOSED
+            .set(ObjectId::from_uuid(option), &closed)
+            .into()
+    }
+}
+
+fn after_id(after: Option<Uuid>) -> Anchor {
+    after.map_or(Anchor::Start, |after| {
+        Anchor::After(ObjectId::from_uuid(after))
+    })
+}
+
+/// What holds fields in an order: a table, or the schema of a canvas's components.
+pub trait HoldsFields: Root {
+    const HELD: FieldRef<Self, List<SchemaField>>;
+
+    /// `change` to the fields, which may put another text field first, with what has the rows go on
+    /// being named by the one they are.
+    fn keeping_title(_: &Document<Self>, change: Change) -> Edit {
+        change.into()
+    }
+
+    fn fields_of(content: &Document<Self>) -> Vec<DatabaseField> {
+        read_fields(&content.field(ObjectId::ROOT, Self::HELD))
+    }
+
+    fn add_field(name: impl Into<String>, field_type: DatabaseFieldType) -> (Uuid, Edit) {
         let field = SchemaField {
             name: name.into(),
             field_type,
             ..SchemaField::default()
         };
-        let (id, change) = Self::FIELDS.insert(ObjectId::ROOT, Anchor::End, &field);
+        let (id, change) = Self::HELD.insert(ObjectId::ROOT, Anchor::End, &field);
         (id.as_uuid(), change.into())
     }
 
-    /// The rows keep their cells of it, which undoing this shows again.
-    pub fn remove_field(field: Uuid) -> Edit {
-        Change::remove(ObjectId::from_uuid(field)).into()
-    }
-
-    pub fn rename_field(field: Uuid, name: impl Into<String>) -> Edit {
-        SchemaField::NAME
-            .set(ObjectId::from_uuid(field), &name.into())
-            .into()
-    }
-
-    pub fn set_field_type(
-        content: &DatabaseSchemaContent,
+    fn set_field_type(
+        content: &Document<Self>,
         field: Uuid,
         field_type: DatabaseFieldType,
     ) -> Edit {
@@ -415,135 +523,54 @@ impl DatabaseSchema {
         Self::keeping_title(content, retyped)
     }
 
-    /// `change`, which may put another text field first, and the title set to what it is before.
-    fn keeping_title(content: &DatabaseSchemaContent, change: Change) -> Edit {
-        let schema = content.root();
-        let title = schema
-            .title_field()
-            .filter(|title| schema.title != Some(*title));
-        let kept = title.map(|title| Self::TITLE.set(ObjectId::ROOT, &Some(title)));
-        kept.into_iter().chain([change]).collect()
-    }
-
-    pub fn set_minimum(field: Uuid, minimum: Option<f64>) -> Edit {
-        SchemaField::MINIMUM
-            .set(ObjectId::from_uuid(field), &minimum)
-            .into()
-    }
-
-    pub fn set_maximum(field: Uuid, maximum: Option<f64>) -> Edit {
-        SchemaField::MAXIMUM
-            .set(ObjectId::from_uuid(field), &maximum)
-            .into()
-    }
-
-    pub fn set_step(field: Uuid, step: Option<f64>) -> Edit {
-        SchemaField::STEP
-            .set(ObjectId::from_uuid(field), &step)
-            .into()
-    }
-
-    pub fn set_scale(field: Uuid, scale: DatabaseNumberScale) -> Edit {
-        SchemaField::SCALE
-            .set(ObjectId::from_uuid(field), &scale)
-            .into()
-    }
-
-    pub fn set_block_type(field: Uuid, block_type: Option<Uuid>) -> Edit {
-        SchemaField::BLOCK_TYPE
-            .set(ObjectId::from_uuid(field), &block_type)
-            .into()
-    }
-
-    pub fn set_links_to(field: Uuid, database: Option<Uuid>) -> Edit {
-        SchemaField::LINKS_TO
-            .set(ObjectId::from_uuid(field), &database.map(BlockRef))
-            .into()
-    }
-
-    pub fn set_multiple(field: Uuid, multiple: bool) -> Edit {
-        SchemaField::MULTIPLE
-            .set(ObjectId::from_uuid(field), &multiple)
-            .into()
-    }
-
-    pub fn set_inverse(field: Uuid, name: impl Into<String>) -> Edit {
-        SchemaField::INVERSE
-            .set(ObjectId::from_uuid(field), &name.into())
-            .into()
-    }
-
-    pub fn add_enum_option(field: Uuid, name: impl Into<String>) -> (Uuid, Edit) {
-        let option = EnumOption {
-            name: name.into(),
-            ..EnumOption::default()
-        };
-        let (id, change) =
-            SchemaField::ENUM_OPTIONS.insert(ObjectId::from_uuid(field), Anchor::End, &option);
-        (id.as_uuid(), change.into())
-    }
-
-    pub fn rename_enum_option(option: Uuid, name: impl Into<String>) -> Edit {
-        EnumOption::NAME
-            .set(ObjectId::from_uuid(option), &name.into())
-            .into()
-    }
-
-    pub fn set_option_color(option: Uuid, color: ChoiceColor) -> Edit {
-        EnumOption::COLOR
-            .set(ObjectId::from_uuid(option), &color)
-            .into()
-    }
-
-    pub fn set_option_icon(option: Uuid, icon: ChoiceIcon) -> Edit {
-        EnumOption::ICON
-            .set(ObjectId::from_uuid(option), &icon)
-            .into()
-    }
-
-    pub fn set_option_closed(option: Uuid, closed: bool) -> Edit {
-        EnumOption::CLOSED
-            .set(ObjectId::from_uuid(option), &closed)
-            .into()
-    }
-
-    pub fn set_default(field: Uuid, value: Option<DatabaseValue>) -> Edit {
-        SchemaField::DEFAULT
-            .set(ObjectId::from_uuid(field), &value.map(FieldDefault::Value))
-            .into()
-    }
-
-    pub fn move_field(content: &DatabaseSchemaContent, field: Uuid, after: Option<Uuid>) -> Edit {
-        let anchor = after.map_or(Anchor::Start, |after| {
-            Anchor::After(ObjectId::from_uuid(after))
-        });
-        let moved = Self::FIELDS.move_into(ObjectId::ROOT, anchor, ObjectId::from_uuid(field));
+    fn move_field(content: &Document<Self>, field: Uuid, after: Option<Uuid>) -> Edit {
+        let field = ObjectId::from_uuid(field);
+        let moved = Self::HELD.move_into(ObjectId::ROOT, after_id(after), field);
         Self::keeping_title(content, moved)
     }
 
-    pub fn move_enum_option(field: Uuid, option: Uuid, after: Option<Uuid>) -> Edit {
-        let anchor = after.map_or(Anchor::Start, |after| {
-            Anchor::After(ObjectId::from_uuid(after))
-        });
-        SchemaField::ENUM_OPTIONS
-            .move_into(
-                ObjectId::from_uuid(field),
-                anchor,
-                ObjectId::from_uuid(option),
-            )
-            .into()
+    /// The edit that has the fields name the block `new` where they name `old`.
+    fn fields_relinked(document: &Document<Self>, old: Uuid, new: Uuid) -> Edit {
+        let mut edit = Edit::default();
+        for field in document.referencing::<SchemaField>(old) {
+            if field.links_to == Some(BlockRef(old)) {
+                let field = field.id.as_uuid();
+                edit.0.extend(SchemaField::set_links_to(field, Some(new)).0);
+            }
+            if field.default == Some(FieldDefault::Value(DatabaseValue::Block(old))) {
+                let block = Some(FieldDefault::Value(DatabaseValue::Block(new)));
+                edit.0.push(SchemaField::DEFAULT.set(field.id, &block));
+            }
+        }
+        edit
     }
+}
 
-    pub fn defaults(&self) -> Vec<(Uuid, DatabaseValue)> {
-        self.fields()
-            .iter()
-            .filter_map(|field| Some((field.id, field.default_value()?.clone())))
-            .collect()
-    }
+pub fn read_fields(fields: &List<SchemaField>) -> Vec<DatabaseField> {
+    fields.iter().map(|field| field.read(field.id)).collect()
+}
 
-    pub fn remove_enum_option(option: Uuid) -> Edit {
-        Change::remove(ObjectId::from_uuid(option)).into()
-    }
+/// The text field that names a row: the one `named`, or else the first.
+pub fn title_field(fields: &[DatabaseField], named: Option<Uuid>) -> Option<Uuid> {
+    let texts = || {
+        let texts = fields.iter();
+        let texts = texts.filter(|field| field.field_type == DatabaseFieldType::String);
+        texts.map(|field| field.id)
+    };
+    let named = named.filter(|title| texts().any(|text| text == *title));
+    named.or_else(|| texts().next())
+}
+
+/// What a new row has in the fields.
+pub fn defaults(fields: &[DatabaseField]) -> Vec<(Uuid, DatabaseValue)> {
+    let fields = fields.iter();
+    fields
+        .filter_map(|field| Some((field.id, field.default_value()?.clone())))
+        .collect()
+}
+
+impl HoldsFields for DatabaseSchema {
+    const HELD: FieldRef<Self, List<SchemaField>> = Self::FIELDS;
 }
 
 impl Root for DatabaseSchema {
@@ -553,17 +580,7 @@ impl Root for DatabaseSchema {
         let ChildChange::Replace { old, new } = change else {
             return None;
         };
-        let mut edit = Edit::default();
-        for field in document.referencing(ObjectId::ROOT, Self::FIELDS, old) {
-            if field.links_to == Some(BlockRef(old)) {
-                let field = field.id.as_uuid();
-                edit.0.extend(Self::set_links_to(field, Some(new)).0);
-            }
-            if field.default == Some(FieldDefault::Value(DatabaseValue::Block(old))) {
-                let block = Some(FieldDefault::Value(DatabaseValue::Block(new)));
-                edit.0.push(SchemaField::DEFAULT.set(field.id, &block));
-            }
-        }
+        let edit = Self::fields_relinked(document, old, new);
         (!edit.0.is_empty()).then_some(edit)
     }
 }

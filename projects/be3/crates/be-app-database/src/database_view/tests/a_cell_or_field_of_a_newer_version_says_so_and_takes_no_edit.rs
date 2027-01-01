@@ -1,4 +1,4 @@
-use be_block_model::{BlockRef, Document, List, Map, Model};
+use be_block_model::{Document, List, Map, Model};
 use be_type_database::database_view::{FilterCondition, ViewFilter};
 use be_wasm_schema::Schema;
 
@@ -7,9 +7,11 @@ use super::*;
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
 struct NewerDatabase {
-    schema: Option<BlockRef>,
     prefix: String,
     rows: List<NewerRow>,
+    fields: List<NewerField>,
+    title: Option<Uuid>,
+    view: List<DatabaseView>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -34,12 +36,6 @@ enum NewerValue {
     Date(i64),
     LocalDateTime(i64),
     Duration(u32),
-}
-
-#[derive(Clone, Debug, Default, Model, PartialEq)]
-#[schema(unfrozen)]
-struct NewerSchema {
-    fields: List<NewerField>,
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -78,14 +74,12 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         let name = name.to_owned();
         (ObjectId::from_uuid(id), NewerField { name, field_type })
     };
-    let schema = Document::new(&NewerSchema {
-        fields: List::with_ids([
-            field(name, "Name", NewerFieldType::String),
-            field(spent, "Spent", NewerFieldType::Number),
-            field(total, "Total", NewerFieldType::Formula),
-            field(done, "Done", NewerFieldType::Boolean),
-        ]),
-    });
+    let fields = List::with_ids([
+        field(name, "Name", NewerFieldType::String),
+        field(spent, "Spent", NewerFieldType::Number),
+        field(total, "Total", NewerFieldType::Formula),
+        field(done, "Done", NewerFieldType::Boolean),
+    ]);
     let text = |text: &str| NewerValue::String(text.to_owned());
     let row = |id, values: Vec<(Uuid, NewerValue)>| {
         let values = values.into_iter().collect();
@@ -95,7 +89,6 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
         )
     };
     let database = Document::new(&NewerDatabase {
-        schema: Some(BlockRef(SCHEMA)),
         prefix: "BE".to_owned(),
         rows: List::with_ids([
             row(
@@ -112,14 +105,19 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
                 vec![(name, text("Ship it")), (spent, NewerValue::Number(3.0))],
             ),
         ]),
+        fields,
+        title: None,
+        view: Database::default().view,
     });
     let mut fixture = holding(
-        DatabaseSchemaContent::from_bytes(&schema.to_bytes()).expect("the schema reads"),
         DatabaseContent::from_bytes(&database.to_bytes()).expect("the database reads"),
         vec![name, spent, total, done],
         true,
     );
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Spreadsheet));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Spreadsheet,
+    ));
     fixture.settle();
     let before = fixture.database();
 
@@ -164,15 +162,16 @@ fn a_cell_or_field_of_a_newer_version_says_so_and_takes_no_edit() {
             condition,
             ..ViewFilter::default()
         };
-        let schema = fixture
-            .harness
-            .content::<DatabaseSchemaContent>(Some(fixture.schema));
-        filter.matches(&fixture.database().rows[0], &schema.root().fields())
+        let database = fixture.database();
+        filter.matches(&database.rows[0], &database.fields())
     };
     assert!(shown(FilterCondition::IsSet));
     assert!(!shown(FilterCondition::IsEmpty));
 
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
     let line = format!("database-view.list.row.{}", fixture.row(0).as_uuid());
     fixture.harness.click(&line);

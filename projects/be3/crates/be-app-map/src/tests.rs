@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::root::MapRoot;
 
 mod a_block_dragged_over_the_map_shows_its_marker_and_becomes_a_point_there;
+mod a_map_a_finger_throws_runs_on_and_a_tap_stops_it;
 mod a_map_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_map_on_a_phone_on_its_side_shows_its_inspector_beside_it;
 mod a_map_on_a_phone_shows_its_inspector_below_it;
@@ -23,6 +24,7 @@ mod labels_hold_still_between_frames;
 mod labels_stay_while_deeper_tiles_load;
 mod overlapping_labels_keep_the_larger_one;
 mod reloading_fetches_the_tiles_again;
+mod the_inspector_shows_the_region_and_the_point_selected;
 mod the_sidebar_captures_the_preview_region;
 mod the_whole_world_button_redraws_in_the_run_it_is_clicked;
 mod tiles_from_the_tile_source_are_drawn;
@@ -50,9 +52,8 @@ fn sized(editor: BeuiTest<MapRoot>) -> BeuiTest<MapRoot> {
     holding(editor, MapContent::default())
 }
 
-/// `editor` in the camera the host gives the map, showing `content`.
-fn holding(editor: BeuiTest<MapRoot>, content: MapContent) -> BeuiTest<MapRoot> {
-    let mut editor = editor.in_viewport();
+/// `editor`, showing `content`.
+fn holding(mut editor: BeuiTest<MapRoot>, content: MapContent) -> BeuiTest<MapRoot> {
     let mut tiles = be_worker_map_tiles::Tiles::default();
     editor.serve_worker(be_worker_map::TILES, move |job| Ok(tiles.run(job)));
     editor.store().register(be_type_map::registrations());

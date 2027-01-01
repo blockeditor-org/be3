@@ -39,6 +39,9 @@ pub enum Material {
     /// What lies between the pieces a frame holds: its fill shows there where they are not glass,
     /// and where they are, whatever is behind them all.
     Seam,
+    /// What lies behind the round corners of a piece that has others beside it: their fill where they
+    /// are not glass, so that no `Seam` fills those, and where they are, whatever is behind them all.
+    Behind,
     /// The line between two pieces of the pane it lies in, which it cuts.
     Cut,
 }
@@ -71,7 +74,7 @@ fn plus(light: [f32; 3], more: [f32; 3]) -> [f32; 3] {
 }
 
 impl Material {
-    pub const ALL: [Material; 9] = [
+    pub const ALL: [Material; 10] = [
         Material::Plate,
         Material::Bar,
         Material::Chrome,
@@ -80,6 +83,7 @@ impl Material {
         Material::Panel,
         Material::Danger,
         Material::Seam,
+        Material::Behind,
         Material::Cut,
     ];
 
@@ -94,6 +98,7 @@ impl Material {
             Material::Panel => "panel",
             Material::Danger => "danger",
             Material::Seam => "seam",
+            Material::Behind => "behind",
             Material::Cut => "cut",
         }
     }
@@ -108,9 +113,14 @@ impl Material {
             (Material::Seam | Material::Cut, _) => ColorRole::Border,
             (Material::Danger, true) => ColorRole::DangerSoft,
             (Material::Chrome | Material::Panel, true) => ColorRole::State(StateShade::Hover),
-            (Material::Bar | Material::Chrome | Material::Panel | Material::Danger, _) => {
-                ColorRole::Surface
-            }
+            (
+                Material::Bar
+                | Material::Chrome
+                | Material::Panel
+                | Material::Danger
+                | Material::Behind,
+                _,
+            ) => ColorRole::Surface,
         }
     }
 
@@ -127,7 +137,7 @@ impl Material {
         match self {
             _ if !has_glass(kind) => None,
             Material::None => None,
-            Material::Seam => Some(EffectPart::Gap),
+            Material::Seam | Material::Behind => Some(EffectPart::Gap),
             _ => {
                 let look = self.look(kind, hovered, background, over_page);
                 Some(EffectPart::Pane {
@@ -257,20 +267,48 @@ pub(crate) fn page_edge(beside: Beside) -> Prop<Option<Effect>> {
     })
 }
 
-/// How strong what is not available is drawn on glass, where a muted colour hardly differs from any
-/// other that can be read there (`held`), and the colour it has. On e-paper, where nothing is half
-/// drawn, it is muted.
-pub(crate) fn unavailable(disabled: Memo<bool>) -> (Memo<TextColor>, Memo<f32>) {
+/// The colour of what a control says, `ink` while it can be used, and how strong that is drawn. What is
+/// not available is half drawn, as a muted colour hardly differs on glass from any other that can be
+/// read there (`held`). On e-paper, where nothing is half drawn, it is muted.
+pub(crate) fn unavailable(
+    disabled: Memo<bool>,
+    ink: impl Fn() -> TextColor + 'static,
+) -> (Memo<TextColor>, Memo<f32>) {
     let lined = use_theme().lined;
     let color = create_memo(move || match (disabled.get(), lined.get()) {
         (true, true) => TextColor::Muted,
-        _ => TextColor::Default,
+        (true, false) => TextColor::Default,
+        (false, _) => ink(),
     });
     let strength = create_memo(move || match (disabled.get(), lined.get()) {
         (true, true) | (false, _) => 1.0,
         (true, false) => UNAVAILABLE,
     });
     (color, strength)
+}
+
+/// The ink of a list's or menu's row: whether it warns of `danger`, its label's colour, and how
+/// strongly that, its shortcut and its icons are drawn. One that can't be done
+/// now is fainter, but not what says why. A `note` only says something, and is to be read.
+pub(crate) fn row_ink(
+    note: bool,
+    disabled: Memo<bool>,
+    danger: Prop<bool>,
+) -> (Memo<bool>, Memo<TextColor>, Memo<f32>) {
+    let danger = create_memo(move || danger.get() && !disabled.get());
+    let (ink, strength) = unavailable(disabled, move || match danger.get() {
+        true => TextColor::Danger,
+        false => TextColor::Default,
+    });
+    let color = create_memo(move || match note {
+        true => TextColor::Muted,
+        false => ink.get(),
+    });
+    let strength = create_memo(move || match note {
+        true => 1.0,
+        false => strength.get(),
+    });
+    (danger, color, strength)
 }
 
 const UNAVAILABLE: f32 = 0.5;
@@ -297,9 +335,9 @@ pub const fn has_glass(kind: ThemeKind) -> bool {
 }
 
 /// The brightest a dark theme's glass that is written on gets over any page, and the darkest a
-/// light one's does.
+/// light one's does, with a control's fill seen through on it and another on that.
 const DARK_AT_MOST: f32 = 0.157;
-const LIGHT_AT_LEAST: f32 = 0.39;
+const LIGHT_AT_LEAST: f32 = 0.357;
 /// The least contrast text may have to be read, and an icon to be seen (WCAG's AA).
 pub const READABLE: f32 = 4.5;
 pub const SEEN: f32 = 3.0;
@@ -350,7 +388,7 @@ fn encoded(part: f32, toward: f32) -> u8 {
 /// where the panel is not glass.
 #[component]
 pub(crate) fn PanelFace(
-    #[prop(default = Radius::Lg)] radius: Prop<Radius>,
+    #[prop(default = Radius::Panel)] radius: Prop<Radius>,
     #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
     #[prop(default = Beak::new())] pointer: Beak,
@@ -365,7 +403,7 @@ pub(crate) fn PanelFace(
         <Pane
             @node_ref={&pointer.frame(BEAK)}
             material=Material::Panel
-            border={Border::DEFAULT}
+            border=Border::EDGE
             corners=CornerSet::ALL
             radius
             padding
@@ -417,7 +455,7 @@ pub(crate) fn PanelCover(
         true => Material::Panel.fill(false),
         false => ColorRole::None,
     });
-    let (fill, _, outline) = filled(role, border, theme);
+    let (fill, _, outline) = filled(role, false, border, theme);
     let glass = matches!(Ground::here(), Ground::Panel);
     let effect = Prop::dynamic(move || {
         (glass && has_glass(theme.kind.get())).then_some(Effect {
@@ -473,7 +511,7 @@ pub fn Pane(
         material => material.fill(hover.get()),
     });
     let around = fill.clone();
-    let (fill, palette, border) = filled(fill, border, theme);
+    let (fill, palette, border) = filled(fill, false, border, theme);
     let effect = Prop::dynamic(move || {
         if solid.get() {
             return None;

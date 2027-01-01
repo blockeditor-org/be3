@@ -21,7 +21,7 @@ fn a_replacement_heard_before_the_merge_it_was_numbered_after_stands() {
     assert_eq!(texts(&sim.content(0)), ["sealed", "elsewhere"], "merged");
     let mut replacement = ChecklistContent::default();
     replacement.apply(&add("replacement"));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     let sealed = sim.late_seals.as_mut().expect("held back");
     // Only the merge: the replacement's own seal, still on its way, would put it right.

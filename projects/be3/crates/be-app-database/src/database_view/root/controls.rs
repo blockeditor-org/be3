@@ -3,9 +3,10 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_database::{ChoiceMark, choice_glyph};
 use be_type_database::database_schema::DatabaseField;
+use beui::Direction;
 use uuid::Uuid;
 
-pub const MARK: TextSize = TextSize::Sm;
+pub const MARK: TextSize = TextSize::Small;
 
 #[component]
 pub fn ChoicePicker(
@@ -44,7 +45,7 @@ pub fn ChoicePicker(
     let clear_id = format!("{picker_id}.clear");
     let option_id = picker_id.clone();
     view! {
-        <Toolbar spacing=Space::None>||
+        <List direction=Direction::Horizontal spacing=Space::None>
             <Button
                 label={label}
                 disabled={disabled}
@@ -62,7 +63,7 @@ pub fn ChoicePicker(
                             shown.with(|shown| shown.as_ref().map(|shown| shown.name.clone()).unwrap_or_default())
                         });
                         let glyph = create_memo(move || {
-                            shown.with(|shown| shown.as_ref().map(|shown| choice_glyph(shown.icon)).unwrap_or_default()).to_owned()
+                            shown.with(|shown| shown.as_ref().map(|shown| choice_glyph(&shown.icon)).unwrap_or_default()).to_owned()
                         });
                         view! {
                             <MenuItem
@@ -81,6 +82,6 @@ pub fn ChoicePicker(
                     />
                 }}
             />
-        </Toolbar>
+        </List>
     }
 }

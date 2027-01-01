@@ -1,22 +1,24 @@
-use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
+use be_sdk_beui::beui::styled::DragEnd;
+use be_sdk_beui::beui::{CursorIcon, Key, KeyPress, Modifiers, PointerPress, Pos2};
 use be_sdk_beui::reactive::{Get, Set, untrack};
 use be_type_infinite_canvas::{
-    CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
+    CanvasArrowhead, CanvasEntity, CanvasPoint, CanvasProfile, CanvasSample, CanvasShape,
+    CanvasTransform,
 };
+use std::collections::HashSet;
 use uuid::Uuid;
 
 use crate::freehand::Ink;
 use crate::geometry::*;
 use crate::raster::PixelTool;
 
-use super::entities::{LEAST_EMBEDDED, embedded_side};
-use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool};
+use super::state::{CanvasCommand, CanvasState, Gesture, TextEntry, Tool, frame_of, laid_out_size};
 
 impl CanvasState {
     pub(crate) fn cursor(&self) -> CursorIcon {
         match self.tool.get() {
             Tool::Text => CursorIcon::Text,
-            Tool::Select | Tool::Lasso => self.select_cursor(),
+            Tool::Cursor => self.select_cursor(),
             _ => CursorIcon::Crosshair,
         }
     }
@@ -43,8 +45,7 @@ impl CanvasState {
         {
             return CursorIcon::Grab;
         }
-        let (resize, _) = self.selection_handles();
-        match resize_handle_at(frame, world, scale, resize, HANDLE_REACH) {
+        match resize_handle_at(frame, world, scale, HANDLE_REACH) {
             Some((handle, _)) => match (handle.x, handle.y) {
                 (0, _) => CursorIcon::ResizeVertical,
                 (_, 0) => CursorIcon::ResizeHorizontal,
@@ -53,24 +54,6 @@ impl CanvasState {
             },
             None => CursorIcon::Default,
         }
-    }
-
-    pub(crate) fn live_child_at(&self, world: CanvasPoint) -> Option<Uuid> {
-        let scale = self.scale();
-        self.entities
-            .near_untracked(WorldRect::from_points(world, world))
-            .into_iter()
-            .rev()
-            .find_map(|entity| {
-                (entity.shape == CanvasShape::Editor
-                    && !entity.hidden
-                    && self.embeds(entity.id)
-                    && !self.shows_preview(entity.id)
-                    && embedded_side(&entity) * scale >= LEAST_EMBEDDED
-                    && direct_editor_layout(&entity)
-                        .is_some_and(|layout| layout.content.contains(world)))
-                .then_some(entity.id)
-            })
     }
 
     pub(crate) fn press(&self, press: PointerPress) {
@@ -91,32 +74,12 @@ impl CanvasState {
             clicks: self.clicks_at(press, world),
             ..press
         };
-        let before = self.chosen();
-        self.press_at(press, world);
-        let made = self.chosen();
-        // The press that gives a child the frame is handed on to it, which ends it here as one
-        // called off does: that takes nothing back.
-        let hands_on = made.editor.is_some() && made.editor != before.editor;
-        self.note_choice((!hands_on).then_some((before, made)));
+        let caught = self.camera.is_some_and(|camera| camera.grab(press));
+        self.press_at(press, world, caught);
     }
 
-    fn press_at(&self, press: PointerPress, world: CanvasPoint) {
-        if let Some(child) = self.live_child_at(world) {
-            if self.takes_frame(child) {
-                self.focus_editor(Some(child));
-            }
-            return;
-        }
+    fn press_at(&self, press: PointerPress, world: CanvasPoint, caught: bool) {
         self.hold_pointer(true);
-        if let Some(focused) = self.focused_editor.get_untracked() {
-            let inside = self
-                .entities
-                .get_untracked(focused)
-                .is_some_and(|entity| entity_bounds(&entity).contains(world));
-            if !inside {
-                self.focus_editor(None);
-            }
-        }
         let tool = match press.pen.is_some_and(|pen| pen.eraser) {
             true if self.profile.get_untracked() == CanvasProfile::Raster => {
                 Tool::Pixel(PixelTool::Eraser)
@@ -124,12 +87,12 @@ impl CanvasState {
             true => Tool::Eraser,
             false => self.tool_for(press),
         };
-        if press.clicks >= 2 && tool.selects() && self.double_press(press, world) {
+        if press.clicks >= 2 && tool == Tool::Cursor && self.double_press(press, world) {
             self.begin_gesture(None);
             return;
         }
         match tool {
-            Tool::Select | Tool::Lasso => self.press_select(press, world, tool == Tool::Lasso),
+            Tool::Cursor | Tool::Box | Tool::Lasso => self.press_select(press, world, tool, caught),
             Tool::Line
             | Tool::Arrow
             | Tool::Rectangle
@@ -150,10 +113,11 @@ impl CanvasState {
             }
             Tool::Pen => {
                 let ink = press.pen.is_none().then(|| Ink::new(press.pos, press.time));
+                let pressure = ink.map_or_else(|| pen_pressure(press), |ink| ink.pressure());
                 self.begin_gesture(Some(Gesture::Pen {
                     id: Uuid::new_v4(),
-                    points: vec![world],
-                    pressures: vec![ink.map_or_else(|| pen_pressure(press), |ink| ink.pressure())],
+                    samples: vec![CanvasSample::new(world, pressure)],
+                    zoom: self.scale(),
                     predicted: None,
                     ink,
                 }));
@@ -163,16 +127,64 @@ impl CanvasState {
         }
     }
 
+    /// The one thing selected, if it shows a block, and its handle at `at`.
+    fn block_handle_at(
+        &self,
+        at: CanvasPoint,
+        touch: bool,
+    ) -> Option<(CanvasEntity, ResizeHandle)> {
+        self.selected_block()?;
+        let entity = self.selected_entities().first()?.clone();
+        let (frame, scale) = (selection_frame_of(self)?, self.scale());
+        let (handle, _) = resize_handle_at(frame, at, scale, handle_reach(frame, scale, touch))?;
+        Some((entity, handle))
+    }
+
+    /// Gives the box of `entity` the shape of its block, moving `handle`.
+    fn fit_to_block(&self, entity: CanvasEntity, handle: ResizeHandle) {
+        let child = self.peek_child(entity.id);
+        // Until there is a picture, what size it has is not known.
+        if entity.is_locked() || !child.available {
+            return;
+        }
+        let size = laid_out_size(&child);
+        let held = entity.transform();
+        let wanted = match handle.y {
+            0 => CanvasPoint::new(held.size.y * size.x / size.y, held.size.y),
+            _ => CanvasPoint::new(held.size.x, held.size.x * size.y / size.x),
+        };
+        let grown = CanvasPoint::new(wanted.x - held.size.x, wanted.y - held.size.y);
+        if grown.x.abs().max(grown.y.abs()) < 0.5 {
+            return;
+        }
+        let moved = CanvasPoint::new(
+            grown.x * handle.x as f32 / 2.0,
+            grown.y * handle.y as f32 / 2.0,
+        );
+        let moved = rotate(moved, held.rotation);
+        let center = CanvasPoint::new(held.center.x + moved.x, held.center.y + moved.y);
+        let mut fitted = entity.clone();
+        fitted.set_transform(CanvasTransform::new(center, wanted, held.rotation));
+        self.record_update(vec![entity], vec![fitted]);
+    }
     fn double_press(&self, press: PointerPress, world: CanvasPoint) -> bool {
+        if press.clicks == 2
+            && let Some((entity, handle)) = self.block_handle_at(world, press.touch)
+        {
+            self.fit_to_block(entity, handle);
+            return true;
+        }
         let hit = self
             .entity_at(world)
             .and_then(|id| self.entities.get_untracked(id));
-        if let Some(entity) = &hit
-            && entity.group_id.is_some()
-            && entity.group_id != self.entered_group.get_untracked()
-        {
-            self.enter_group(entity.id);
+        if hit.as_ref().is_some_and(|hit| self.enter_group(hit.id)) {
             return true;
+        }
+        if let Some(block) = hit.as_ref().and_then(embedded) {
+            if press.clicks == 2 {
+                self.open_referenced_block(block);
+            }
+            return press.clicks == 2;
         }
         match self.written_at(world) {
             Some(entity)
@@ -202,12 +214,173 @@ impl CanvasState {
                     _ => Tool::Pen,
                 }
             }
-            Tool::Pen if press.touch && self.has_pen() => Tool::Select,
+            Tool::Pen if press.touch && self.has_pen() => Tool::Cursor,
             tool => tool,
         }
     }
 
-    fn press_select(&self, press: PointerPress, world: CanvasPoint, lasso: bool) {
+    /// What a press with a select tool begins: the one place that says so. Box and lasso select drag
+    /// around things whatever they are pressed on; the cursor moves and resizes what it is on. A finger
+    /// does so once it drags (`settle_finger`), as it may yet tap or be held, and picks nothing if it
+    /// `caught` the canvas as that ran on.
+    fn press_select(&self, press: PointerPress, world: CanvasPoint, tool: Tool, caught: bool) {
+        let additive = press.modifiers.shift;
+        match tool {
+            Tool::Box => return self.begin_box(press, world, false),
+            Tool::Lasso => {
+                return self.begin_gesture(Some(Gesture::Lasso {
+                    points: vec![world],
+                    additive,
+                }));
+            }
+            _ => {}
+        }
+        if self.editable() && self.press_handle(press, world) {
+            return;
+        }
+        if press.touch {
+            self.begin_gesture(Some(Gesture::Finger {
+                start: world,
+                press,
+                caught,
+            }));
+        } else if self.entity_at(world).is_some() {
+            self.pick(world, additive);
+            match additive {
+                true => self.begin_gesture(None),
+                false => self.begin_move(world, press.modifiers.alt),
+            }
+        } else if !additive && self.within_selected(world) {
+            self.begin_move(world, press.modifiers.alt);
+        } else {
+            self.begin_box(press, world, false);
+        }
+    }
+
+    fn begin_box(&self, press: PointerPress, world: CanvasPoint, held: bool) {
+        self.begin_gesture(Some(Gesture::SelectBox {
+            start: world,
+            current: world,
+            pointer: world,
+            from_center: press.modifiers.alt,
+            additive: press.modifiers.shift,
+            held,
+        }));
+    }
+
+    /// Whether `at` is within the frame around what is selected.
+    fn within_selected(&self, at: CanvasPoint) -> bool {
+        selection_frame_of(self).is_some_and(|frame| frame.contains(at))
+    }
+
+    /// Selects what is at `at` alone, or as well, or what was selected no more.
+    pub(crate) fn pick(&self, at: CanvasPoint, additive: bool) {
+        let hit = self.entity_at(at);
+        self.leave_groups_without(hit);
+        match hit {
+            Some(id) => self.select(id, additive),
+            None if !additive => self.clear_selection(),
+            None => {}
+        }
+    }
+
+    /// What the cursor's finger does as it lifts where it landed: a tap on the one text selected
+    /// writes there.
+    pub(crate) fn tap(&self, at: CanvasPoint, press: PointerPress) {
+        let hit = self.entity_at(at);
+        let additive = press.modifiers.shift;
+        let writes = hit.filter(|id| {
+            let alone = |selection: &HashSet<Uuid>| selection.len() == 1 && selection.contains(id);
+            let entity = self.entities.get_untracked(*id);
+            !additive
+                && self.selection.with_untracked(alone)
+                && entity
+                    .is_some_and(|entity| !entity.is_locked() && entity.shape == CanvasShape::Text)
+        });
+        match writes {
+            Some(id) => self.edit_text_at(id, TextEntry::At(press.pos)),
+            None if hit.is_none() && self.within_selected(at) => {}
+            None => self.pick(at, additive),
+        }
+    }
+
+    /// Has the cursor's finger drag, now that it has moved away from where it landed: what can be
+    /// moved there, or else the canvas.
+    pub(crate) fn settle_finger(&self) {
+        let Some(Gesture::Finger {
+            start,
+            press: landed,
+            caught,
+        }) = self.gesture.get_untracked()
+        else {
+            return;
+        };
+        let hit = self.entity_at(start);
+        let hit = hit.and_then(|id| self.entities.get_untracked(id));
+        let moves = !caught
+            && self.editable()
+            && match hit {
+                Some(entity) if entity.is_locked() => false,
+                Some(entity) if self.is_selected(entity.id) => true,
+                Some(entity) if self.covers_view(frame_of(&entity)) => false,
+                Some(_) => {
+                    self.pick(start, false);
+                    true
+                }
+                None => selection_frame_of(self)
+                    .filter(|_| self.selection_has_unlocked())
+                    .is_some_and(|frame| frame.contains(start) && !self.covers_view(frame)),
+            };
+        if moves {
+            return self.begin_move(start, landed.modifiers.alt);
+        }
+        self.begin_gesture(self.camera.map(|_| Gesture::Pan));
+    }
+
+    /// Lets the canvas go that a finger panned, unless its pan was called off before.
+    pub(crate) fn throw(&self, end: DragEnd) {
+        let pans = |gesture: &Option<Gesture>| matches!(gesture, Some(Gesture::Pan));
+        if let Some(camera) = self.camera.filter(|_| self.gesture.with_untracked(pans)) {
+            camera.throw(end);
+        }
+    }
+
+    /// Whether all that shows is within `frame`, but for a rim narrower than a finger: what is as
+    /// large is a surface to a finger, which has nowhere beside it to move the canvas from.
+    fn covers_view(&self, frame: SelectionFrame) -> bool {
+        let view = self.visible_world();
+        let view = view.expand(-TOUCH_HANDLE_REACH / self.scale());
+        let corners = [
+            view.left_top(),
+            view.right_top(),
+            view.right_bottom(),
+            view.left_bottom(),
+        ];
+        let within = |corner: Pos2| frame.contains(CanvasPoint::new(corner.x, corner.y));
+        corners.into_iter().all(within)
+    }
+
+    /// Whether `id`, or a group that holds it, is selected.
+    fn is_selected(&self, id: Uuid) -> bool {
+        self.selection_of(id).is_some_and(|id| {
+            self.selection
+                .with_untracked(|selected| selected.contains(&id))
+        })
+    }
+
+    /// The cursor's finger was held still: from here on it drags a box, whatever it is on but a
+    /// handle.
+    pub(crate) fn hold_still(&self, press: PointerPress) {
+        let waits = |gesture: &Option<Gesture>| matches!(gesture, Some(Gesture::Finger { .. }));
+        let begun = self.gesture.with_untracked(waits);
+        if let Some(world) = self.world_at(press.pos).filter(|_| begun) {
+            self.begin_box(press, world, true);
+        }
+    }
+
+    /// Begins to drag what the press is on of the handles of what is selected. Answers whether it is
+    /// on one.
+    fn press_handle(&self, press: PointerPress, world: CanvasPoint) -> bool {
         if let Some(path) = self.selected_path() {
             let reach = match press.touch {
                 true => TOUCH_HANDLE_REACH,
@@ -215,12 +388,11 @@ impl CanvasState {
             };
             if let Some(grip) = path_grip_at(&path, world, self.scale(), reach) {
                 self.grip_path(path, grip, world, press.modifiers);
-                return;
+                return true;
             }
         }
         let frame = selection_frame_of(self);
         let has_unlocked = self.selection_has_unlocked() && self.selected_path().is_none();
-        let (resize, scale_editors) = self.selection_handles();
         let scale = self.scale();
         let reach = frame.map_or(HANDLE_REACH, |frame| {
             handle_reach(frame, scale, press.touch)
@@ -228,7 +400,7 @@ impl CanvasState {
         let handle = has_unlocked
             .then_some(frame)
             .flatten()
-            .and_then(|frame| resize_handle_at(frame, world, scale, resize, reach));
+            .and_then(|frame| resize_handle_at(frame, world, scale, reach));
         let rotate = has_unlocked
             && self.selection_allows_rotation()
             && frame
@@ -240,18 +412,12 @@ impl CanvasState {
                 frame,
                 start_angle: (world.y - center.y).atan2(world.x - center.x),
                 current: world,
-                originals: self.selected_unlocked(),
+                originals: self.selected_members_unlocked(),
                 snap_angle: press.modifiers.shift,
             }));
-            return;
+            return true;
         }
         if let (Some(frame), Some((handle, _))) = (frame, handle) {
-            let default_preserve_aspect_ratio = self.selection_defaults_to_proportional();
-            let scale_text = press.modifiers.alt;
-            let force_preserve_aspect_ratio = self.selection_forces_proportional() || scale_editors;
-            let preserve_aspect_ratio = scale_text
-                || force_preserve_aspect_ratio
-                || default_preserve_aspect_ratio != press.modifiers.shift;
             let at = frame.point(CanvasPoint::new(
                 handle.x as f32 * 0.5,
                 handle.y as f32 * 0.5,
@@ -261,69 +427,14 @@ impl CanvasState {
                 frame,
                 current: at,
                 grab: CanvasPoint::new(at.x - world.x, at.y - world.y),
-                originals: self.selected_unlocked(),
-                default_preserve_aspect_ratio,
-                force_preserve_aspect_ratio,
-                preserve_aspect_ratio,
-                scale_text,
-                scale_editors,
+                originals: self.selected_members_unlocked(),
+                shift: press.modifiers.shift,
+                scale_text: press.modifiers.alt,
                 snapped: self.snaps.get_untracked(),
             }));
-            return;
+            return true;
         }
-        if let Some(id) = self.entity_at(world) {
-            let entity = self
-                .entities
-                .get_untracked(id)
-                .expect("the hit entity is one of the canvas entities");
-            if entity.shape == CanvasShape::Editor {
-                let content = direct_editor_layout(&entity)
-                    .is_some_and(|layout| layout.content.contains(world));
-                if content && self.takes_frame(entity.id) {
-                    self.focus_editor(Some(id));
-                    self.begin_gesture(None);
-                    return;
-                }
-            }
-            let retap = press.touch
-                && !entity.is_locked()
-                && entity.shape == CanvasShape::Text
-                && self.selection.get_untracked().len() == 1
-                && self.selection.get_untracked().contains(&id);
-            self.note_retap(retap.then_some((id, press.pos)));
-            if entity.group_id != self.entered_group.get_untracked() {
-                self.leave_group();
-            }
-            if press.modifiers.shift {
-                self.select(id, true);
-                self.begin_gesture(None);
-            } else {
-                self.select(id, false);
-                self.begin_move(world, press.modifiers.alt);
-            }
-            return;
-        }
-        if !self.selection.get_untracked().is_empty()
-            && !press.modifiers.shift
-            && frame.is_some_and(|frame| frame.contains(world))
-        {
-            self.begin_move(world, press.modifiers.alt);
-            return;
-        }
-        self.leave_group();
-        self.begin_gesture(Some(match lasso {
-            true => Gesture::Lasso {
-                points: vec![world],
-                additive: press.modifiers.shift,
-            },
-            false => Gesture::SelectBox {
-                start: world,
-                current: world,
-                pointer: world,
-                from_center: press.modifiers.alt,
-                additive: press.modifiers.shift,
-            },
-        }));
+        false
     }
 
     fn grip_path(
@@ -333,7 +444,7 @@ impl CanvasState {
         world: CanvasPoint,
         modifiers: Modifiers,
     ) {
-        let last = path.points.len().saturating_sub(1);
+        let last = path.points().len().saturating_sub(1);
         let (path, index) = match grip {
             PathGrip::Point(index) => (path, index),
             PathGrip::Middle(index) => (split_segment(path, index), index + 1),
@@ -372,14 +483,12 @@ impl CanvasState {
             return;
         };
         self.note_context_position(Some(world));
-        let frame = selection_frame_of(self);
-        let inside = frame.is_some_and(|frame| frame.contains(world));
-        let selected = !self.selection.get_untracked().is_empty();
-        if !(selected && inside) {
-            match self.entity_at(world) {
-                Some(id) => self.select(id, false),
-                None => self.clear_selection(),
-            }
+        let kept = match self.entity_at(world) {
+            Some(id) => self.is_selected(id),
+            None => self.within_selected(world),
+        };
+        if !kept {
+            self.pick(world, false);
         }
     }
 
@@ -392,7 +501,14 @@ impl CanvasState {
         };
         self.note_pointer(world, press.pointer);
         let modifiers = press.modifiers;
+        self.settle_finger();
         match self.gesture.get_untracked() {
+            Some(Gesture::Pan) => {
+                if let Some(camera) = self.camera {
+                    camera.drag(press);
+                }
+                return;
+            }
             Some(Gesture::Erase { .. }) => {
                 self.erase_toward(world, modifiers.alt);
                 return;
@@ -462,7 +578,7 @@ impl CanvasState {
                 }
             }
             // The board carries a move (`lift_move`).
-            Gesture::Move { .. } => {}
+            Gesture::Move { .. } | Gesture::Finger { .. } | Gesture::Pan => {}
             Gesture::Bend { current, grab, .. } => {
                 *current = CanvasPoint::new(world.x + grab.x, world.y + grab.y);
             }
@@ -488,22 +604,17 @@ impl CanvasState {
             Gesture::Resize {
                 current,
                 grab,
-                default_preserve_aspect_ratio,
-                force_preserve_aspect_ratio,
-                preserve_aspect_ratio,
+                shift,
                 scale_text,
                 ..
             } => {
                 *current = CanvasPoint::new(world.x + grab.x, world.y + grab.y);
                 *scale_text = modifiers.alt;
-                *preserve_aspect_ratio = *scale_text
-                    || *force_preserve_aspect_ratio
-                    || *default_preserve_aspect_ratio != modifiers.shift;
+                *shift = modifiers.shift;
             }
             Gesture::Erase { .. } | Gesture::Raster { .. } => {}
             Gesture::Pen {
-                points,
-                pressures,
+                samples,
                 predicted: tail,
                 ink,
                 ..
@@ -513,12 +624,11 @@ impl CanvasState {
                     Some(ink) => ink.sample(press.pos, press.time),
                     None => pen_pressure(press),
                 };
-                if points
+                if samples
                     .last()
-                    .is_none_or(|last| distance(*last, world) > pen_step)
+                    .is_none_or(|last| distance(last.at(), world) > pen_step)
                 {
-                    points.push(world);
-                    pressures.push(pressure);
+                    samples.push(CanvasSample::new(world, pressure));
                 }
             }
         });
@@ -529,21 +639,11 @@ impl CanvasState {
             self.pointer.set(None);
         }
         self.hold_pointer(false);
-        self.note_choice(None);
-        let retapped = self.take_retap();
         // The board drops or puts down a move it carries.
         if self.carries() {
             return;
         }
-        let gesture = self.take_gesture();
-        if let (Some((id, at)), Some(Gesture::Move { start, current, .. })) = (retapped, &gesture)
-            && start == current
-        {
-            self.commit_writes();
-            self.edit_text_at(id, TextEntry::At(at));
-            return;
-        }
-        if let Some(gesture) = gesture {
+        if let Some(gesture) = self.take_gesture() {
             self.finish_gesture(gesture);
         }
         self.commit_writes();
@@ -556,8 +656,6 @@ impl CanvasState {
             return;
         }
         self.begin_gesture(None);
-        self.take_retap();
-        self.choose_again();
     }
 
     pub(crate) fn key(&self, press: KeyPress) -> bool {
@@ -572,18 +670,14 @@ impl CanvasState {
                 Some(Gesture::Erase { .. } | Gesture::Raster { .. })
             ) {
                 self.begin_gesture(None);
-            } else if self.focused_editor.get_untracked().is_some() {
-                self.focus_editor(None);
-            } else if let Some(group) = self.leave_group() {
-                self.select_group(group);
-            } else {
+            } else if !self.leave_group() {
                 self.begin_gesture(None);
                 self.put_down_tool();
             }
             return true;
         }
         // While the board carries the selection, its keys are the carry's and the rest wait.
-        if self.focused_editor.get_untracked().is_some() || self.carries() {
+        if self.carries() {
             return false;
         }
         let modifiers = press.modifiers;
@@ -594,7 +688,10 @@ impl CanvasState {
             Key::ArrowDown => Some((0.0, 1.0)),
             _ => None,
         };
-        if let Some((x, y)) = nudge {
+        let selected = !self
+            .selection
+            .with_untracked(|selection| selection.is_empty());
+        if let Some((x, y)) = nudge.filter(|_| selected) {
             let before = self.selected_unlocked();
             let amount = match modifiers.shift {
                 true => 10.0,
@@ -605,8 +702,7 @@ impl CanvasState {
                 .iter()
                 .cloned()
                 .map(|mut entity| {
-                    entity.transform.center.x += x * amount;
-                    entity.transform.center.y += y * amount;
+                    entity.shift(CanvasPoint::new(x * amount, y * amount));
                     match snapped {
                         true => super::state::moved_to_whole_units(entity),
                         false => entity,
@@ -617,10 +713,18 @@ impl CanvasState {
             return true;
         }
         if press.key == Key::Enter && self.selection.get_untracked().len() == 1 {
-            self.edit_selected();
+            self.open_selected();
             return true;
         }
-        if matches!(press.key, Key::Delete | Key::Backspace)
+        // Plain, it is the eraser's.
+        let hundred = press.key != Key::Zero || modifiers.command();
+        self.delete_key(press) || hundred && self.camera.is_some_and(|camera| camera.key(press))
+    }
+
+    /// Whether `press` deletes what is selected, which it then does: on the canvas and in the layers.
+    pub(crate) fn delete_key(&self, press: KeyPress) -> bool {
+        if press.pressed
+            && matches!(press.key, Key::Delete | Key::Backspace)
             && self.tool.get_untracked().selects()
             && !self.selection.get_untracked().is_empty()
         {
@@ -650,7 +754,8 @@ impl CanvasState {
                 text.placeholder = "Text".into();
                 text
             }
-            Tool::Select
+            Tool::Cursor
+            | Tool::Box
             | Tool::Lasso
             | Tool::Pen
             | Tool::Eraser
@@ -664,7 +769,8 @@ impl CanvasState {
         if tool == Tool::Arrow {
             entity.style.end_arrowhead = CanvasArrowhead::Arrow;
         }
-        self.add_entity(entity);
+        let at = entity.transform().center;
+        self.add_entity(entity, at);
         self.put_down_tool();
     }
 }
@@ -672,10 +778,7 @@ impl CanvasState {
 const LASSO_STEP: f32 = 4.0;
 
 fn selection_frame_of(state: &CanvasState) -> Option<SelectionFrame> {
-    super::state::selection_frame(
-        &untrack(|| state.selected_entities()),
-        &state.selection.get_untracked(),
-    )
+    super::state::selection_frame(&untrack(|| state.selected_members()))
 }
 
 fn pen_pressure(press: PointerPress) -> f32 {

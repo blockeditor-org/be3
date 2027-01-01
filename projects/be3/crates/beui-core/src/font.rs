@@ -6,7 +6,7 @@ use foldhash::fast::FixedState;
 use beui_text_layout::Galley;
 use beui_text_layout::rich::{RichLayout, Shaper};
 use beui_types::Color32;
-use beui_types::{FontFamily, FontId, TextAlign, TextLayout};
+use beui_types::{FontFamily, FontId, TextAlign, TextLayout, Weight};
 use beui_types::{Piece, RichOptions, SpanStyle};
 
 const LINE_HEIGHT_RATIO: f32 = 1.15;
@@ -28,7 +28,7 @@ struct GalleyKey {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct Shaping {
     line: u32,
-    pub bold: bool,
+    pub weight: Weight,
     pub italic: bool,
 }
 
@@ -41,7 +41,7 @@ impl Shaping {
                 .round()
                 .max(1.0)
                 .to_bits(),
-            bold: font.bold,
+            weight: font.weight,
             italic: font.italic,
         }
     }

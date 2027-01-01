@@ -13,13 +13,14 @@ use beui_components_unstyled::{
 };
 use beui_view::reactive::*;
 
-use crate::text::{Text, TextColor, use_text_room};
+use crate::text::{Icon, Text, TextColor, Weight, use_text_room};
 use crate::theme::{mark_border, use_tap_height, use_theme};
+use crate::tooltip::Tooltip;
 use beui_view::types::{Align, Align2, Direction};
 
 pub(crate) const OPTION_SPACING: Space = Space::Sm;
 const MARK_SPACING: Space = Space::Md;
-const MARK_BOX: Size = Size::Custom(18.0);
+pub(crate) const MARK_BOX: Size = Size::Custom(18.0);
 const MARK_DOT: Size = Size::Custom(8.0);
 const OPTION_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Sm);
 const SEGMENT_PADDING: Padding = Padding::symmetric(Space::Lg, Space::Xs);
@@ -33,6 +34,9 @@ pub(super) fn ChoiceLine<T>(
     selected: Binding<Option<T>>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = Direction::Horizontal)] direction: Direction,
+    /// Whether the options are places, each opened by a press, Enter or Space.
+    #[prop(default = false)]
+    opens: bool,
     spacing: Space,
     #[prop(children)] face: RenderFn<ChoiceOptionHandle, NodeId>,
 ) -> NodeId
@@ -54,7 +58,7 @@ where
         Direction::Vertical => 0.0,
     };
     let buttons = options.build_keyed(move |option, _| {
-        let label = option.label();
+        let (label, glyph) = (option.label(), option.glyph());
         let button = view! {
             <ChoiceOption
                 value={option.value().clone()}
@@ -62,6 +66,7 @@ where
                     true => label.get(),
                     false => String::new(),
                 }}
+                glyph
             >|handle: ChoiceOptionHandle| {
                 face.call(handle)
             }</ChoiceOption>
@@ -73,8 +78,12 @@ where
             <ListItem shrink>{button}</ListItem>
         }
     });
+    let kind = match opens {
+        true => ChoiceKind::Tabs,
+        false => ChoiceKind::Radio,
+    };
     view! {
-        <Choice api values selected kind=ChoiceKind::Radio direction label>
+        <Choice api values selected kind direction label follow={!opens}>
             <List direction spacing children={buttons} />
         </Choice>
     }
@@ -99,7 +108,7 @@ pub(super) fn OptionFace(handle: ChoiceOptionHandle) -> NodeId {
             fill={fill_color}
             focus={focused}
             focus_offset=Stroke::Hairline
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=OPTION_PADDING
@@ -161,6 +170,7 @@ fn background(active: bool, hovered: bool) -> ColorRole {
 pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
     let ChoiceOptionHandle {
         label,
+        glyph,
         selected,
         hovered,
         focused,
@@ -176,13 +186,29 @@ pub(super) fn SegmentFace(handle: ChoiceOptionHandle) -> NodeId {
             fill={fill_color}
             focus={focused}
             focus_offset=Stroke::Hairline
-            radius=Radius::Sm
+            radius=Radius::Row
             align={Align2::new(Align::Stretch, Align::Center)}
             padding=SEGMENT_PADDING
         >
-            <Text overflow=Overflow::Ellipsis color={label_color} align=TextAlign::Center>
-                {label}
-            </Text>
+            {match glyph {
+                Some(glyph) => view! {
+                    <Tooltip label>
+                        <Text color={label_color} align=TextAlign::Center>
+                            <Icon glyph />
+                        </Text>
+                    </Tooltip>
+                },
+                None => view! {
+                    <Text
+                        weight=Weight::Medium
+                        overflow=Overflow::Ellipsis
+                        color={label_color}
+                        align=TextAlign::Center
+                    >
+                        {label}
+                    </Text>
+                },
+            }}
         </Frame>
     }
 }

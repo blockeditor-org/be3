@@ -7,6 +7,7 @@ use crate::host::Stop;
 #[test]
 fn a_command_that_takes_too_long_is_stopped_with_all_it_began() {
     let host = host("too-long");
+    fs::create_dir_all(&host.state).unwrap();
     let mut command = Command::new("sh");
     // Its child holds the pipes too, so reading them ends only once both are gone.
     command.args(["-c", "echo begun; sleep 1000 & sleep 1000"]);

@@ -199,7 +199,6 @@ fn said(input: &Input) -> String {
         | Input::ScrollEnded
         | Input::Zoom(_)
         | Input::Touchpad(_)
-        | Input::FingerTap(_)
         | Input::Back(_) => format!("{input:?}"),
     }
 }

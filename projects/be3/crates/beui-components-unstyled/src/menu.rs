@@ -1,5 +1,5 @@
 use crate::actions::{
-    Action, MenuNode, action_checked, action_disabled, action_glyph, action_label,
+    Action, MenuNode, action_checked, action_detail, action_disabled, action_glyph, action_label,
 };
 use crate::anchored::popup_area;
 use crate::back_slide::{BackSlideApi, PageMove};
@@ -16,7 +16,7 @@ use crate::typeahead::Typeahead;
 use beui_view::measure::window_rect;
 use beui_view::primitives::*;
 use beui_view::reactive::*;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -89,10 +89,10 @@ pub struct MenuRowHandle {
     pub depth: Prop<Option<usize>>,
     pub expanded: Prop<Option<bool>>,
     pub toggle: Callback<()>,
-    pub pointed: ReadSignal<bool>,
+    /// Whether the pointer or the keys went to it last, one item of its list.
+    pub highlighted: Memo<bool>,
     /// Whether it is pressed, or its page slides over it.
     pub active: Prop<bool>,
-    pub focused: ReadSignal<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -140,6 +140,14 @@ impl TakesTestId for MenuItem {
 impl MenuItem {
     fn is_row(&self) -> bool {
         matches!(self.kind, Kind::Row | Kind::Note)
+    }
+
+    /// What it says, of a [`MenuNote`], out of its menu.
+    pub(crate) fn note(&self) -> Option<MenuRowHandle> {
+        (self.kind == Kind::Note).then(|| MenuRowHandle {
+            detail: self.detail.into_prop(),
+            ..quiet_handle(MenuRowKind::Note, self.label.into_prop())
+        })
     }
 
     fn opens(&self) -> bool {
@@ -191,6 +199,7 @@ pub fn MenuItem(
     let label = action_label(action.as_ref(), label);
     let glyph = action_glyph(action.as_ref(), glyph);
     let disabled = action_disabled(action.as_ref(), disabled);
+    let detail = action_detail(action.as_ref(), detail);
     let checked = action_checked(action.as_ref(), checked);
     let radio = radio || action.as_ref().is_some_and(Action::is_radio);
     let shortcut = match (&shortcut, action.as_ref().and_then(Action::shortcut_label)) {
@@ -399,6 +408,13 @@ struct MenuContentRoot {
     /// The keyboard among the list's own node (`Focus::Root`, first) and its items; `None`
     /// is `Focus::Away`.
     roving: Roving<Focus>,
+    /// The item highlighted.
+    lit: Selector<Option<Focus>>,
+    /// Where the keyboard was sent by a press rather than keys or a pointer over it, in a sheet,
+    /// which highlights nothing.
+    unlit: Signal<Option<Focus>>,
+    /// Where the pointer is while a submenu stays open beside another row.
+    crossed: Signal<Option<Focus>>,
     page: Signal<Option<Opened>>,
     /// What the page open slides on, where pages do, and its move while it does.
     slide: ComponentRef<BackSlideApi>,
@@ -457,6 +473,14 @@ impl MenuContentRoot {
         self.parent.leave();
     }
 
+    /// Has the keyboard at `at` without the person having gone there.
+    fn send(self, at: Focus) {
+        set_focus(self, at);
+        let pages = self.sub.get().is_none();
+        self.unlit
+            .set(Some(at).filter(|_| pages && !focus_visible()));
+    }
+
     fn is_open(self, page: &Opened) -> bool {
         self.page.with_untracked(|open| open.as_ref() == Some(page))
     }
@@ -469,7 +493,7 @@ impl MenuContentRoot {
         }
         self.page.set(None);
         if self.active.get_untracked() {
-            set_focus(self, page.row(self));
+            self.send(page.row(self));
         }
     }
 }
@@ -488,9 +512,9 @@ impl MenuContentRoot {
 /// opened it. Escape closes one submenu level at a time. Typing letters moves to
 /// the next enabled item whose label starts with them (`Typeahead`).
 ///
-/// The pointer highlights a row as it reaches it, but a submenu opens only once
-/// the pointer has stayed on its row for `SUBMENU_DELAY`, and an open submenu
-/// gives way to another row after the same delay. While the pointer heads for the
+/// The pointer highlights a row as it reaches it, which stays so as it leaves, but
+/// a submenu opens only once the pointer has stayed on its row for `SUBMENU_DELAY`,
+/// and an open submenu gives way to another row after the same delay. While the pointer heads for the
 /// open submenu (each move stays inside the triangle from where it was to the
 /// submenu's near edge) the rows it crosses wait for it to rest `SUBMENU_GRACE`.
 #[component]
@@ -544,6 +568,27 @@ pub fn MenuContent(
             ..RovingOptions::default()
         },
     );
+    let unlit = create_signal(None);
+    let crossed = create_signal(None);
+    // While the keyboard is in a submenu the row it is of is highlighted, and once it is nowhere
+    // in the menu what was, of the menu itself: a submenu's has gone back to its row.
+    let lit = create_memo(move |before: Option<&Option<Focus>>| {
+        if let Some(crossed) = crossed.get() {
+            return Some(crossed);
+        }
+        match roving.focused() {
+            Some(Focus::Root) => None,
+            Some(at) => Some(at).filter(|at| unlit.get() != Some(*at)),
+            None => {
+                let open = rows.with(|rows| {
+                    let rows = rows.borrow();
+                    rows.iter().position(|row| row.submenu.open.get())
+                });
+                let before = || before.copied().flatten().filter(|_| !parent.is_some());
+                open.map(Focus::Row).or_else(before)
+            }
+        }
+    });
     let state = MenuContentRoot {
         rows,
         items: store(items.clone()),
@@ -551,6 +596,9 @@ pub fn MenuContent(
         back: NodeRef::new(),
         page_content: NodeRef::new(),
         roving,
+        lit: create_selector(move || lit.get()),
+        unlit,
+        crossed,
         page,
         slide: ComponentRef::new(),
         moves: create_signal(None),
@@ -597,7 +645,12 @@ pub fn MenuContent(
         if focus_now != Focus::Away {
             page.set(None);
         }
-        set_focus(state, focus_now);
+        match focus_now {
+            Focus::Away => set_focus(state, focus_now),
+            // The pointer has sent it to an item already.
+            _ if untrack(|| roving.focused()).is_some() => {}
+            _ => state.send(focus_now),
+        }
     });
     let root_is_stop = roving.is_tab_stop(&Focus::Root);
     let root_tab_stop = create_memo(move || root_is_stop.get() && page.with(Option::is_none));
@@ -710,14 +763,11 @@ fn MenuBackRow(
     face: RenderFn<MenuRowHandle, NodeId>,
 ) -> NodeId {
     let leave = Callback::new(move |()| state.leave());
-    let pointed = Pointed::default();
-    let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
-        watched.watch(state, Focus::Back, handle.pointed);
+        watch_leaving(state, Focus::Back, handle.pointed);
         face.call(MenuRowHandle {
-            pointed: handle.pointed,
+            highlighted: state.lit.memo(|| Some(Focus::Back)),
             active: handle.active.into_prop(),
-            focused: handle.focused,
             mark: create_memo(|| MenuMark::Back),
             ..quiet_handle(MenuRowKind::Back, title.into_prop())
         })
@@ -730,7 +780,7 @@ fn MenuBackRow(
             label={title}
             face={entry}
             on_click={leave}
-            on_hover_move={move |press: PointerPress| pointed.moved(state, Focus::Back, &press)}
+            on_point={move |press: PointerPress| pointer_at(state, Focus::Back, &press)}
             on_key={move |press: KeyPress| key(state, Focus::Back, press)}
             on_text={move |text: String| typeahead(state, Focus::Back, &text)}
         />
@@ -740,10 +790,6 @@ fn MenuBackRow(
         bind_test_id(built, test_id);
     }
     built
-}
-
-fn quiet() -> ReadSignal<bool> {
-    create_signal(false).read_only()
 }
 
 fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
@@ -766,14 +812,15 @@ fn quiet_handle(kind: MenuRowKind, label: Prop<String>) -> MenuRowHandle {
         depth: Prop::Static(None),
         expanded: Prop::Static(None),
         toggle: Callback::default(),
-        pointed: quiet(),
+        highlighted: create_memo(|| false),
         active: Prop::Static(false),
-        focused: quiet(),
     }
 }
 
 /// `item`'s handle, in a list whose rows leave room for marks if `marks`.
 fn item_handle(
+    state: MenuContentRoot,
+    at: Focus,
     kind: MenuRowKind,
     item: &Rc<MenuItem>,
     handle: &CompositeEntryHandle,
@@ -806,9 +853,8 @@ fn item_handle(
         depth: item.depth.into_prop(),
         expanded: item.expanded.into_prop(),
         toggle: Callback::new(move |()| toggled.toggle()),
-        pointed: handle.pointed,
+        highlighted: state.lit.memo(move || Some(at)),
         active: handle.active.into_prop(),
-        focused: handle.focused,
     }
 }
 
@@ -916,12 +962,17 @@ fn MenuTile(
     let at = Focus::Tile(index, tile);
     let test_id = item.test_id.clone();
     let shown = item.clone();
-    let pointed = Pointed::default();
-    let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
-        watched.watch(state, at, handle.pointed);
+        watch_leaving(state, at, handle.pointed);
         let kind = MenuRowKind::Tile;
-        face.call(item_handle(kind, &shown, &handle, Prop::Static(false)))
+        face.call(item_handle(
+            state,
+            at,
+            kind,
+            &shown,
+            &handle,
+            Prop::Static(false),
+        ))
     };
     let chosen = item.clone();
     let built = view! {
@@ -937,7 +988,7 @@ fn MenuTile(
             expanded={item.expanded}
             face={entry}
             on_click={move || choose(state, &chosen)}
-            on_hover_move={move |press: PointerPress| pointed.moved(state, at, &press)}
+            on_point={move |press: PointerPress| pointer_at(state, at, &press)}
             on_key={move |press: KeyPress| key(state, at, press)}
             on_text={move |text: String| typeahead(state, at, &text)}
         />
@@ -973,10 +1024,8 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
     let opens = Opened(item.clone());
     let page_open = create_memo(move || state.page.with(|page| page.as_ref() == Some(&opens)));
     let shown = item.clone();
-    let pointed = Pointed::default();
-    let watched = pointed.clone();
     let entry = move |handle: CompositeEntryHandle| {
-        watched.watch(state, at, handle.pointed);
+        watch_leaving(state, at, handle.pointed);
         let kind = match shown.kind {
             Kind::Note => MenuRowKind::Note,
             _ => MenuRowKind::Row,
@@ -984,7 +1033,7 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
         face.call(MenuRowHandle {
             active: Prop::dynamic(move || handle.active.get() || page_open.get()),
             has_submenu: has_children.into_prop(),
-            ..item_handle(kind, &shown, &handle, state.glyphs.into_prop())
+            ..item_handle(state, at, kind, &shown, &handle, state.glyphs.into_prop())
         })
     };
     let chosen = item.clone();
@@ -1014,7 +1063,7 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
                         choose(state, &chosen);
                     }
                 }}
-                on_hover_move={move |press: PointerPress| pointed.moved(state, at, &press)}
+                on_point={move |press: PointerPress| pointer_at(state, at, &press)}
                 on_key={move |press: KeyPress| key(state, at, press)}
                 on_text={move |text: String| typeahead(state, at, &text)}
             />
@@ -1024,7 +1073,8 @@ fn MenuRow(state: MenuContentRoot, index: usize, face: RenderFn<MenuRowHandle, N
                 let sub = sub.get_untracked();
                 let level = Level {
                     items: children.clone(),
-                    active: open.into_prop(),
+                    // The keyboard is there until the pointer takes it back to a row beside it.
+                    active: Prop::dynamic(move || open.get() && state.roving.focused().is_none()),
                     focus_first: true,
                     title: None,
                     parent: MenuParent(Some(Callback::new(move |()| {
@@ -1069,29 +1119,16 @@ fn choose(state: MenuContentRoot, item: &MenuItem) {
     }
 }
 
-/// An item's button's `pointed`: the pointer moved onto it, not an item that
-/// arrived under a resting pointer (a submenu opening there).
-#[derive(Clone, Default)]
-struct Pointed(Rc<Cell<Option<ReadSignal<bool>>>>);
-
-impl Pointed {
-    fn watch(&self, state: MenuContentRoot, at: Focus, pointed: ReadSignal<bool>) {
-        self.0.set(Some(pointed));
-        let mut was_pointed = false;
-        create_effect(move || {
-            let pointing = pointed.get();
-            if was_pointed && !pointing {
-                leave(state, at);
-            }
-            was_pointed = pointing;
-        });
-    }
-
-    fn moved(&self, state: MenuContentRoot, at: Focus, press: &PointerPress) {
-        if !press.touch && self.0.get().is_some_and(|pointed| pointed.get_untracked()) {
-            pointer_at(state, at, press);
+/// Hears the pointer leave the item at `at`, as its button's `pointed` says.
+fn watch_leaving(state: MenuContentRoot, at: Focus, pointed: ReadSignal<bool>) {
+    let mut was_pointed = false;
+    create_effect(move || {
+        let pointing = pointed.get();
+        if was_pointed && !pointing {
+            leave(state, at);
         }
-    }
+        was_pointed = pointing;
+    });
 }
 
 fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
@@ -1110,10 +1147,16 @@ fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
         intent.over = Some(at);
         (from, entered, intent.pending)
     };
+    let open = open_row(state);
+    // The highlight is the pointer's at once, but the keyboard waits with a submenu open beside
+    // another row.
+    match open.is_some_and(|open| Focus::Row(open) != at) {
+        true => state.crossed.set(Some(at)),
+        false => set_focus(state, at),
+    }
     if !entered && pending != Some(at) {
         return;
     }
-    let open = open_row(state);
     if open.is_some_and(|open| Focus::Row(open) == at) {
         cancel_intent(state);
         return;
@@ -1123,15 +1166,9 @@ fn pointer_at(state: MenuContentRoot, at: Focus, press: &PointerPress) {
     let delay = match (open, heading) {
         (Some(_), true) => SUBMENU_GRACE,
         (Some(_), false) => SUBMENU_DELAY,
-        (None, _) if cascades(state, at) => {
-            if entered {
-                focus_on(state, at);
-            }
-            SUBMENU_DELAY
-        }
+        (None, _) if cascades(state, at) => SUBMENU_DELAY,
         (None, _) => {
             cancel_intent(state);
-            focus_on(state, at);
             return;
         }
     };
@@ -1250,7 +1287,10 @@ fn open_submenu(state: MenuContentRoot, index: usize) -> bool {
                 false => state.page.set(Some(opened)),
             }
         }
-        (true, false) => submenu.set(true),
+        (true, false) => {
+            set_focus(state, Focus::Away);
+            submenu.set(true);
+        }
     }
     true
 }
@@ -1271,14 +1311,12 @@ fn close_sibling_submenus(state: MenuContentRoot, index: Option<usize>) {
 }
 
 fn hover(state: MenuContentRoot, at: Focus) {
+    focus_on(state, at);
     if let Focus::Row(index) = at
         && cascades(state, at)
     {
-        close_sibling_submenus(state, Some(index));
         open_submenu(state, index);
-        return;
     }
-    focus_on(state, at);
 }
 
 fn leave(state: MenuContentRoot, at: Focus) {
@@ -1294,18 +1332,7 @@ fn leave(state: MenuContentRoot, at: Focus) {
     if waiting {
         cancel_intent(state);
     }
-    let open = match at {
-        Focus::Row(index) => state
-            .rows
-            .value()
-            .borrow()
-            .get(index)
-            .is_some_and(|row| row.submenu.open.get_untracked()),
-        _ => false,
-    };
-    if !open && focus_of(state) == at {
-        set_focus(state, Focus::Root);
-    }
+    state.crossed.set(None);
 }
 
 fn focus_on(state: MenuContentRoot, at: Focus) {
@@ -1317,12 +1344,9 @@ fn focus_on(state: MenuContentRoot, at: Focus) {
     set_focus(state, at);
 }
 
-/// Where the keyboard is in the list, read untracked.
-fn focus_of(state: MenuContentRoot) -> Focus {
-    untrack(|| state.roving.focused()).unwrap_or(Focus::Away)
-}
-
 fn set_focus(state: MenuContentRoot, at: Focus) {
+    state.unlit.set(None);
+    state.crossed.set(None);
     state.roving.focus(match at {
         Focus::Away => None,
         at => Some(at),
@@ -1347,7 +1371,7 @@ fn stop_disabled(rows: Stored<RefCell<Vec<Row>>>, at: Focus) -> bool {
 
 /// One item of a menu (a row, a tile, a page's back row): a `CompositeEntry` on its list's
 /// `Roving`, read as a menu item, a checkbox or a radio item by `checked` and `radio`. It
-/// hears the pointer move over it (`on_hover_move`), for the submenu delay and grace
+/// hears the pointer move over it (`on_point`), for the submenu delay and grace
 /// (`heading_into`), and what is typed (`on_text`), for the menu's typeahead.
 #[component]
 pub fn MenuEntry<K>(
@@ -1367,7 +1391,7 @@ pub fn MenuEntry<K>(
     on_click: Callback<()>,
     on_key: Callback<KeyPress, bool>,
     on_text: Callback<String>,
-    on_hover_move: Callback<PointerPress>,
+    on_point: Callback<PointerPress>,
     #[prop(children)] face: Option<Render<CompositeEntryHandle, NodeId>>,
 ) -> NodeId
 where
@@ -1393,7 +1417,7 @@ where
             on_click
             on_key
             on_text
-            on_hover_move
+            on_point
             face
         />
     }
@@ -1523,10 +1547,17 @@ fn first_focus(state: MenuContentRoot, focus_first: bool) -> Focus {
         return Focus::Row(index);
     }
     let stops = Stops::of(state);
-    stops
-        .stops
-        .iter()
-        .find(|stop| **stop != Focus::Back)
+    // A note does nothing when pressed: the keys reach it from the first row that does.
+    let notes = |stop: &Focus| match stop {
+        Focus::Row(index) => items
+            .get(*index)
+            .is_some_and(|item| item.kind == Kind::Note),
+        _ => false,
+    };
+    let after_back = || stops.stops.iter().filter(|stop| **stop != Focus::Back);
+    after_back()
+        .find(|stop| !notes(stop))
+        .or_else(|| after_back().next())
         .or(stops.stops.first())
         .copied()
         .unwrap_or(Focus::Root)

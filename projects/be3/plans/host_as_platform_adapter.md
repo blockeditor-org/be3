@@ -58,8 +58,7 @@ Where it stands:
 
 The root (be-root, over be-sdk-root, be-sdk-beui-root and be-sdk-app-host) holds the compositor:
 app views and the children they place, anchored views, the desktop's floating windows
-(be-sdk-window-stack), the camera of pan-and-zoom editors
-(projects/be3/decisions/a_roots_camera_is_the_host_camera_for_its_editors.md), the palette, the focus and F6
+(be-sdk-window-stack), the palette, the focus and F6
 between surfaces, routing input (Input, below), pacing and settling its apps, grafting their
 accessibility trees, and every piece of the host's UI: the lock screen, onboarding and accounts,
 dialogs, toasts, the menu and the host panels. These moved, and be-host's own copies of them
@@ -165,16 +164,14 @@ place. The host hands the root the platform's raw input for each window in the w
 sets what the root asks of the window (`frame-done`'s cursor, pointer lock, every sample, input
 method area, fullscreen).
 
-Each layer declares its hit area, its gesture area (where its placer's camera takes wheel, pinch
-and pan-drag first), the presses it claims while modifiers are held (its app's
+Each layer declares its hit area, the presses it claims while modifiers are held (its app's
 `frame-report.claims`), whether it captures presses (a scrim, a popup), whether it is only to be looked
 at (`inert`: it takes no press and no keyboard, and is not read), whether a press focuses it, and its
 placer. The router's rules are be-lib-input-router's (its crate docs): one hit test against the last
-committed list, gesture claims and press claims outermost first (projects/be3/guides/pan_and_zoom.md,
-Gestures), each surface told the modifiers held before a press or a wheel reaches it, a press holding
+committed list, press claims outermost first, each surface told the modifiers held before a press or a wheel reaches it, a press holding
 the pointer until every button lifts, keys to the focus but the chords the root intercepts (be-host
 keeps no list of them), a key's release where its press went, the pointer lock only for the focused
-surface, a press handed to its placer (`pan_drag()`), and drag and drop between surfaces as a session
+surface, and drag and drop between surfaces as a session
 the router owns.
 
 After a resize, input is routed against the list drawn at the old size until the next frame

@@ -22,6 +22,9 @@ pub struct BlockInfo {
     pub parent: Option<BlockParent>,
     pub references: Vec<Uuid>,
     pub access: AccessLevel,
+    /// Edits of the block are refused for now though `access` would allow them, as ones made here
+    /// were discarded. It may still be shared.
+    pub edits_refused: bool,
     pub metadata: BlockMetadata,
     pub locked: bool,
     pub deleted: bool,
@@ -45,6 +48,7 @@ impl BlockInfo {
             parent: Some(parent),
             references: Vec::new(),
             access: AccessLevel::Manage,
+            edits_refused: false,
             metadata: BlockMetadata::default(),
             locked: false,
             deleted: false,
@@ -68,6 +72,11 @@ impl BlockInfo {
 
     pub fn no_access(&self) -> bool {
         !self.access.can_view()
+    }
+
+    /// Whether an edit of the block is taken now.
+    pub fn can_edit(&self) -> bool {
+        self.access.can_edit() && !self.edits_refused
     }
 
     /// Whether the block opens. One this account may only join opens as a Join member, with
@@ -110,13 +119,20 @@ impl BlockInfo {
         self.metadata.contains(&be_block_content::ARTIFACT)
     }
 
+    /// What it is called and drawn with: the icon chosen for it, else its type's.
     pub fn label(&self, types: &dyn be_sdk_ui::BlockTypes) -> be_sdk_ui::BlockLabel {
-        be_sdk_ui::BlockLabel::new(
+        let label = be_sdk_ui::BlockLabel::new(
             types,
             self.block_type,
             self.name().as_deref(),
             self.named_by_hand(),
-        )
+        );
+        let chosen = self.metadata.get(&be_block_content::ICON);
+        let chosen = chosen.and_then(|icon| beui_lucide::named(&icon));
+        be_sdk_ui::BlockLabel {
+            icon: chosen.or(label.icon),
+            ..label
+        }
         .reached(self.reach())
         .deleted(self.deleted)
     }
@@ -129,6 +145,7 @@ impl BlockInfo {
             parent: self.parent,
             references: self.references.clone(),
             access: self.access,
+            edits_refused: self.edits_refused,
             metadata: be_sdk_api::BlockMetadata {
                 defined: self.metadata.defined.clone(),
                 derived: self.metadata.derived.clone(),
@@ -150,6 +167,7 @@ impl BlockInfo {
             parent: info.parent,
             references: info.references,
             access: info.access,
+            edits_refused: info.edits_refused,
             metadata: BlockMetadata {
                 defined: info.metadata.defined,
                 derived: info.metadata.derived,
@@ -339,6 +357,12 @@ impl GraphState {
         self.known.borrow().get(&id).cloned()
     }
 
+    /// Whether `id` may be edited, once it is listed.
+    pub(crate) fn can_edit(&self, id: Uuid) -> Option<bool> {
+        let known = self.known.borrow();
+        known.get(&id).map(BlockInfo::can_edit)
+    }
+
     pub(crate) fn access(&self, id: Uuid) -> AccessLevel {
         let known = self.known.borrow();
         known.get(&id).map_or(AccessLevel::None, |info| info.access)
@@ -411,17 +435,6 @@ fn order(blocks: &Ready<Vec<BlockInfo>>) -> Result<Vec<Uuid>, &Pending> {
 
 /// The blocks a query lists (`Editor::blocks`).
 pub type BlockList = Live<Ready<Vec<BlockInfo>>>;
-
-/// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"): words, `"quoted
-/// phrases"`, the last word a prefix, over everything the account views or within a block's tree.
-/// `Editor::search` answers it again whenever a name or an index it read changes.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct Search {
-    pub text: String,
-    pub within: Option<Uuid>,
-    /// The types whose blocks are found by name; of any, for none.
-    pub types: Vec<Uuid>,
-}
 
 #[cfg(test)]
 mod tests;

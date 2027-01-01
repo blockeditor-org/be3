@@ -1,11 +1,9 @@
 use super::*;
-use crate::{CanvasRasterAnchor, MAX_RASTER_PALETTE_COLORS};
+use crate::CanvasRasterAnchor;
 
 #[test]
 fn raster_layers_fill_resize_and_keep_a_paint_made_during_a_resize() {
-    let blank = CanvasContent::default();
-    assert_eq!(Canvas::palette_in(&blank).len(), 16);
-    let (blank, id) = raster_layer(&blank, 32, 32);
+    let (blank, id) = raster_layer(&CanvasContent::default(), 32, 32);
     let raster = Canvas::raster(&blank, id).expect("a raster layer");
     assert_eq!((raster.width(), raster.height()), (32, 32));
     assert_eq!(raster.rgba_bytes().len(), 32 * 32 * 4);
@@ -78,18 +76,4 @@ fn raster_layers_fill_resize_and_keep_a_paint_made_during_a_resize() {
             .is_empty(),
         "clearing a clear layer changes nothing"
     );
-
-    let many: Vec<CanvasPixel> = (0..40)
-        .map(|red| CanvasPixel::new(red, 0, 0, 255))
-        .collect();
-    let palette = canvas_run(
-        &cleared,
-        InfiniteCanvasOperation::SetPalette {
-            colors: [vec![RED, RED], many].concat(),
-        },
-    );
-    let colors = Canvas::palette_in(&palette);
-    assert_eq!(colors.len(), MAX_RASTER_PALETTE_COLORS);
-    assert_eq!(colors[0], RED);
-    assert_ne!(colors[1], RED, "a repeated colour is kept once");
 }

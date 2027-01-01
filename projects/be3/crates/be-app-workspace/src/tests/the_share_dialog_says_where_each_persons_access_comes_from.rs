@@ -101,4 +101,5 @@ fn the_share_dialog_says_where_each_persons_access_comes_from() {
     fixture
         .test
         .snapshot("the_share_dialog_says_where_each_persons_access_comes_from");
+    fixture.test.snapshot_looks("the_share_dialog");
 }

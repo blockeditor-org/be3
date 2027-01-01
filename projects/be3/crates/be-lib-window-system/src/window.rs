@@ -4,6 +4,8 @@ use be_lib_geometry::Vec2;
 use be_lib_ui_types::PreferenceLayer;
 use be_lib_ui_types::window::WindowRequests;
 
+use crate::app::SafeArea;
+
 /// A colour as the window system takes one: sRGB red, green, blue and alpha, not premultiplied.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub struct Rgba(pub [u8; 4]);
@@ -21,6 +23,14 @@ pub struct CursorPixels {
     pub height: u32,
     pub hotspot: (u32, u32),
     pub rgba: std::sync::Arc<[u8]>,
+}
+
+/// The shape of a window's icon: how much of each pixel it covers, row by row, `side` pixels
+/// square. The platform chooses its colours, and what it stands on.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Icon {
+    pub side: u32,
+    pub coverage: std::sync::Arc<[u8]>,
 }
 
 /// Whether the theme behind a phone's status and navigation bars is light or dark.
@@ -110,6 +120,8 @@ pub struct Appearance {
     pub readiness: Readiness,
     pub clear_color: Rgba,
     pub title: Option<String>,
+    /// What stands for the window beside its title where the system lists it.
+    pub icon: Option<Icon>,
     pub notice: Option<String>,
     pub system_bars: SystemBars,
 }
@@ -120,6 +132,7 @@ impl Default for Appearance {
             readiness: Readiness::Ready,
             clear_color: Rgba::BLACK,
             title: None,
+            icon: None,
             notice: None,
             system_bars: SystemBars::default(),
         }
@@ -161,6 +174,11 @@ struct Reported {
     preferences: std::cell::Cell<Option<PreferenceLayer>>,
     refresh: std::cell::Cell<Option<std::time::Duration>>,
     refreshed: std::cell::Cell<Option<Refreshed>>,
+    utc_offset: std::cell::Cell<Option<i32>>,
+    /// The offset last reported, which is reported again only once it changes.
+    zone: std::cell::Cell<Option<i32>>,
+    shown: std::cell::Cell<Option<std::time::Instant>>,
+    covered: std::cell::Cell<Option<SafeArea>>,
 }
 
 /// A refresh of the display, and how word of it came to the thread that draws.
@@ -199,6 +217,15 @@ impl WindowReports {
         self.0.origin.take()
     }
 
+    /// The window's edges are covered by `area` from now on, which its content keeps clear of.
+    pub fn covered(&self, area: SafeArea) {
+        self.0.covered.set(Some(area));
+    }
+
+    pub fn take_covered(&self) -> Option<SafeArea> {
+        self.0.covered.take()
+    }
+
     pub fn refreshes_every(&self, interval: std::time::Duration) {
         self.0.refresh.set(Some(interval));
     }
@@ -215,6 +242,15 @@ impl WindowReports {
 
     pub fn take_refreshed(&self) -> Option<Refreshed> {
         self.0.refreshed.take()
+    }
+
+    /// The display showed what was last presented `at`.
+    pub fn shown(&self, at: std::time::Instant) {
+        self.0.shown.set(Some(at));
+    }
+
+    pub fn take_shown(&self) -> Option<std::time::Instant> {
+        self.0.shown.take()
     }
 
     pub fn keyboard_attached(&self, attached: bool) {
@@ -241,14 +277,29 @@ impl WindowReports {
         self.0.touchscreen.take()
     }
 
+    /// Where the device is, its time is `seconds` ahead of UTC. A platform says so of the main
+    /// window as each frame starts, which costs nothing where it is as it was.
+    pub fn utc_offset(&self, seconds: i32) {
+        if self.0.zone.replace(Some(seconds)) != Some(seconds) {
+            self.0.utc_offset.set(Some(seconds));
+        }
+    }
+
+    /// The offset, if it changed.
+    pub fn take_utc_offset(&self) -> Option<i32> {
+        self.0.utc_offset.take()
+    }
+
     pub fn pending(&self) -> bool {
         self.0.fullscreen.get().is_some()
             || self.0.size.get().is_some()
             || self.0.scale.get().is_some()
             || self.0.origin.get().is_some()
+            || self.0.covered.get().is_some()
             || self.0.keyboard.get().is_some()
             || self.0.touchscreen.get().is_some()
             || self.0.preferences.get().is_some()
+            || self.0.utc_offset.get().is_some()
     }
 
     pub fn take_fullscreen(&self) -> Option<bool> {

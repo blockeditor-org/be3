@@ -33,7 +33,7 @@ impl Step {
             false => (self.redo(), self.undo()),
         };
         let taken = |change: &Change| match change {
-            Change::Remove { object } | Change::RemoveIf { object, .. } => Some(*object),
+            Change::Remove { object, .. } | Change::RemoveIf { object, .. } => Some(*object),
             _ => None,
         };
         let tops: Vec<ObjectId> = edit.0.iter().filter_map(taken).collect();
@@ -68,12 +68,13 @@ impl Step {
             .into_iter()
             .filter_map(|change| match taken(&change) {
                 Some(object) if whole.contains(&object) => {
-                    (!holds_added(object)).then_some(Change::Remove { object })
+                    (!holds_added(object)).then(|| document.removal(object, &[]))
                 }
                 // Someone else's edit may come before it in the order yet.
                 Some(object) if tree.same_subtree(&left, object) => Some(Change::RemoveIf {
                     object,
                     expected: tree.fields_of(object)?.clone(),
+                    held: tree.nested(R::kind, object),
                 }),
                 Some(_) => None,
                 None => (!inside.contains(&within(&change))).then_some(change),
@@ -171,7 +172,7 @@ fn within(change: &Change) -> ObjectId {
         | Change::PutIf { object, .. }
         | Change::Paint { object, .. }
         | Change::Reshape { object, .. }
-        | Change::Remove { object }
+        | Change::Remove { object, .. }
         | Change::RemoveIf { object, .. }
         | Change::Move { object, .. }
         | Change::Stamp { object, .. }
@@ -266,16 +267,18 @@ fn follows(done: &Change, following: &Change) -> bool {
             Change::SetIf {
                 object,
                 field,
+                list,
                 value,
                 ..
             },
             Change::SetIf {
                 object: next_object,
                 field: next_field,
+                list: next_list,
                 expected,
                 ..
             },
-        ) => object == next_object && field == next_field && value == expected,
+        ) => object == next_object && field == next_field && list == next_list && value == expected,
         (
             Change::PutIf {
                 object,

@@ -24,33 +24,22 @@ fn checklist_tree() -> TreeUpdate {
 fn frame_screens_and_reports_round_trip() {
     let mut request = view_screen(View::MAIN, 1, 2, 640, 480, 1.0);
     request.frame = Some(FrameSpec {
-        chrome: FrameChrome::Drawn,
-        content: Some(Rect::from_min_size(
-            Pos2::new(10.0, 20.0),
-            Vec2::new(300.0, 200.0),
-        )),
         top_bar: TopBar::Shown,
-        dialog: Some(DialogFrame {
-            narrow: true,
-            bottom_inset: 24.0,
-            modal: false,
-        }),
         anchor: Some(Rect::from_min_size(
             Pos2::new(40.0, -28.0),
             Vec2::new(120.0, 28.0),
         )),
+    });
+    request.shown.dialog = Some(DialogFrame {
+        narrow: true,
+        modal: false,
     });
     round_trips(&vec![request]);
 
     let frames = LayoutCommit {
         reports: vec![FrameReport {
             screen: ScreenId(1),
-            content: Some(Insets {
-                left: 0.0,
-                top: 40.0,
-                right: 0.0,
-                bottom: 0.0,
-            }),
+            holds_content: true,
             painted: vec![Rect::from_min_size(
                 Pos2::new(0.0, 0.0),
                 Vec2::new(640.0, 40.0),
@@ -65,10 +54,6 @@ fn frame_screens_and_reports_round_trip() {
             )],
             marks: Vec::new(),
             marks_painted: Vec::new(),
-            drawing: vec![Rect::from_min_size(
-                Pos2::new(0.0, 0.0),
-                Vec2::new(640.0, 400.0),
-            )],
             claims: vec![PressClaim {
                 modifiers: Modifiers {
                     logo: true,
@@ -94,11 +79,6 @@ fn frame_screens_and_reports_round_trip() {
                     blue: 0,
                     alpha: 160,
                 },
-            }),
-            laid_view: Some(crate::ViewFrame {
-                view: Rect::from_min_size(Pos2::new(-40.0, 12.0), Vec2::new(800.0, 600.0)),
-                scale: 0.5,
-                placed: true,
             }),
             backdrop: Some(crate::accessibility::Color {
                 red: 16,

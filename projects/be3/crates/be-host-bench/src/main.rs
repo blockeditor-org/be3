@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use be_block_content::BlockContent;
 use be_block_keys::RecoveryPhrase;
 use be_tool_drive::Driven;
-use be_type_infinite_canvas::{CanvasContent, CanvasEntity, CanvasShape};
+use be_type_infinite_canvas::{Canvas, CanvasContent, CanvasEntity, CanvasShape};
 use beui_layer_drive::Reply;
 use beui_paint_format::Painting;
 use beui_paint_snapshot::Snapshot;
@@ -15,6 +15,7 @@ mod cores;
 mod desktop;
 mod documents;
 mod drags;
+mod embeds;
 mod fresh;
 mod gestures;
 mod glass;
@@ -39,7 +40,7 @@ const LONG: Duration = Duration::from_secs(600);
 /// The server takes `be_server::log::MAX_ENTRIES_PER_MINUTE` messages a minute of an import.
 const SENDING: Duration = Duration::from_secs(1_800);
 /// Back from a folder's page over the files.
-const FILES_BACK: &str = "#dock.files.back";
+const FILES_BACK: &str = "#dock.editors.back";
 const BLOCK: &str = "#workspace.block";
 const SHAPE: &str = "infinite-canvas.entity.";
 /// Puts the text's caret at its start, which scrolls it to the top (select all, then Left), and
@@ -74,10 +75,13 @@ fn main() -> ExitCode {
         [gestures, latency] if gestures == "gestures" => run(latency, gestures::measure),
         [board] if board == "board" => board::measure(LATENCY),
         [board, latency] if board == "board" => board::measure(latency),
+        [embeds] if embeds == "embeds" => embeds::measure(LATENCY),
         [starts] if starts == "starts" => run(LATENCY, starts::measure),
         [fresh] if fresh == "fresh" => run(LATENCY, fresh::measure),
         [letters] if letters == "letters" => run(LATENCY, letters::measure),
-        [recorder] if recorder == "recorder" => run(LATENCY, recorder::measure),
+        [recorder] if recorder == "recorder" => {
+            run(LATENCY, recorder::measure).and_then(|()| run(LATENCY, recorder::drawn))
+        }
         [desktop] if desktop == "desktop" => run(LATENCY, desktop::measure),
         [glass] if glass == "glass" => run(LATENCY, glass::measure),
         [sheets] if sheets == "sheets" => run(LATENCY, sheets::measure),
@@ -180,23 +184,23 @@ fn first_device(
     be_tool_bench::time("first.start", started.elapsed());
     host.add_account(server, url)?;
     let phrase = host.save_phrase()?;
-    host.click("Button \"Personal\"")?;
     host.wait("Pane \"Files\"")?;
     host.run(&["settle"])?;
+    // That no browser opened to sign in with, which covers the page's New.
+    host.click("Button \"Dismiss\"")?;
     host.files_does("new")?;
-    host.click("ListBoxOption \"Folder\"")?;
+    host.click("Button \"Folder\"")?;
     host.wait("TextInput \"Name\" value=\"Folder\" focused")?;
     host.run(&["key", "Enter"])?;
     host.run(&["wait", "not", "TextInput \"Name\""])?;
-    let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
+    let folder = host.row_button("Folder", "more")?;
     host.click(&folder)?;
-    host.click("#file-tree.zoom-in")?;
+    host.click("#file-tree.more")?;
+    host.click("#file-tree.open-page")?;
     host.wait(FILES_BACK)?;
-    host.click("Button \"Close tab\"")?;
-    host.run(&["wait", "not", "Tab \"Folder\""])?;
     host.run(&["hurry", "off"])?;
 
-    host.add("Canvas", "canvas")?;
+    host.add("Canvas", "canvas", "1 item")?;
     let canvas = host.place("#infinite-canvas.canvas")?;
     let at = |x: f32, y: f32| (canvas.0 + canvas.2 * x, canvas.1 + canvas.3 * y);
     host.click("#infinite-canvas.dock.tool.Rectangle")?;
@@ -211,11 +215,11 @@ fn first_device(
     host.click("#infinite-canvas.dock.tool.Pen")?;
     let stroke = draw_stroke(&mut host, settings.points, at(0.1, 0.6), at(0.9, 0.7))?;
     host.run(&["pen", "leave"])?;
-    host.click("#infinite-canvas.dock.tool.Select")?;
+    host.click("#infinite-canvas.dock.tool.Cursor")?;
     host.paint("canvas.paint", &settings.out.join("first-canvas.paint"))?;
     host.close_tab("Canvas", "canvas.close")?;
 
-    host.add("Text", "text")?;
+    host.add("Text", "text", "2 items")?;
     host.click("#text.surface")?;
     host.within(LONG, &["clipboard", &text(settings.text_bytes)])?;
     let pasting = Instant::now();
@@ -228,7 +232,7 @@ fn first_device(
 
     let export = host.export("first.export", &settings.out.join("first.block"))?;
     let canvas = host.reopen(
-        "TreeItem \"Canvas\"",
+        "#file-tree.page > TreeItem \"Canvas\"",
         "Canvas",
         "#infinite-canvas.canvas",
         "first.reopened.canvas",
@@ -236,7 +240,7 @@ fn first_device(
         &[],
     )?;
     let text = host.reopen(
-        "TreeItem \"The quick brown fox",
+        "#file-tree.page > TreeItem \"The quick brown fox",
         "Text",
         "#text.surface",
         "first.reopened.text",
@@ -327,24 +331,22 @@ fn second_device(
     let signing_in = Instant::now();
     host.add_account(server, url)?;
     be_tool_bench::time("second.sign-in", signing_in.elapsed());
-    let recovering = Instant::now();
-    host.recover(phrase)?;
-    be_tool_bench::time("second.recover", recovering.elapsed());
     let opening = Instant::now();
-    host.click("Button \"Personal\"")?;
+    host.recover(phrase)?;
     host.within(LONG, &["wait", "Pane \"Files\""])?;
     host.run(&["settle"])?;
     be_tool_bench::time("second.open-organization", opening.elapsed());
     be_tool_bench::time("second.total", started.elapsed());
     host.run(&["hurry", "off"])?;
     if !host.shown(FILES_BACK)? {
-        let folder = host.row_button("TreeItem \"Folder\"", ".more")?;
+        let folder = host.row_button("Folder", "more")?;
         host.click(&folder)?;
-        host.click("#file-tree.zoom-in")?;
+        host.click("#file-tree.more")?;
+        host.click("#file-tree.open-page")?;
         host.wait(FILES_BACK)?;
     }
     let canvas = host.reopen(
-        "TreeItem \"Canvas\"",
+        "#file-tree.page > TreeItem \"Canvas\"",
         "Canvas",
         "#infinite-canvas.canvas",
         "second.reopened.canvas",
@@ -352,7 +354,7 @@ fn second_device(
         &[],
     )?;
     let text = host.reopen(
-        "TreeItem \"The quick brown fox",
+        "#file-tree.page > TreeItem \"The quick brown fox",
         "Text",
         "#text.surface",
         "second.reopened.text",
@@ -396,6 +398,8 @@ fn text(bytes: usize) -> String {
 
 struct Host {
     driven: Option<Driven>,
+    /// What each thread had spent as the gesture measured now began.
+    threads: std::collections::BTreeMap<String, Duration>,
 }
 
 impl Host {
@@ -431,6 +435,7 @@ impl Host {
         })?;
         Ok(Self {
             driven: Some(driven),
+            threads: Default::default(),
         })
     }
 
@@ -439,7 +444,6 @@ impl Host {
     fn signs_in(&mut self, server: &server::Server) -> Result<Vec<String>, String> {
         self.add_account(server, &server.url)?;
         let phrase = self.save_phrase()?;
-        self.click("Button \"Personal\"")?;
         self.wait("Pane \"Files\"")?;
         self.run(&["settle"])?;
         self.run(&["hurry", "off"])?;
@@ -449,22 +453,31 @@ impl Host {
         Ok(phrase)
     }
 
-    /// The button that does `action` for the files' page: on it, pinned in its dock's row, or in More, which
-    /// this opens.
+    /// Goes into the folder `folder`, whose page lists what it holds.
+    fn goes_into(&mut self, folder: &str) -> Result<(), String> {
+        let row = self.row_button(folder, "row")?;
+        self.click(&row)?;
+        self.wait(&format!("Button \"New in {folder}\""))
+    }
+
+    /// Has the files list what the folder `folder` among My files holds under its row.
+    fn unfolds(&mut self, folder: &str) -> Result<(), String> {
+        let chevron = self.row_button(folder, "chevron")?;
+        self.click(&chevron)
+    }
+
+    /// The button that does `action` for the files: on them, pinned in the bar of the page on show or
+    /// else the sidebar's, or in More, which this opens.
     fn files_button(&mut self, action: &str) -> Result<String, String> {
-        self.wait("#file-tree.filter")?;
+        self.wait("#file-tree.search")?;
         let on_page = format!("#file-tree.{action}");
         if self.shown(&format!("{on_page} "))? {
             return Ok(on_page);
         }
-        let phone = self.shown("#dock.switch")?;
-        let row = if phone { "#dock" } else { "#dock.files" };
-        let pinned = format!("{row}.pin.child.file-tree.{action}");
-        if self.shown(&format!("{pinned} "))? {
-            return Ok(pinned);
+        if action == "new" {
+            return self.row_button("TreeItem \"My files\"", ".add");
         }
-        self.click(&format!("{row}.menu"))?;
-        Ok(format!("{row}.menu.child.file-tree.{action}"))
+        Ok(format!("#dock.pin.child.file-tree.{action}"))
     }
 
     fn files_does(&mut self, action: &str) -> Result<(), String> {
@@ -475,9 +488,7 @@ impl Host {
     /// Adds a block of the type `label` to My files, open in a tab.
     fn adds(&mut self, label: &str) -> Result<(), String> {
         self.files_does("new")?;
-        self.click("#picker.search")?;
-        self.run(&["type", label])?;
-        self.click(&format!("ListBoxOption \"{label}\""))?;
+        self.click(&format!("Button \"{label}"))?;
         self.wait(&format!("TextInput \"Name\" value=\"{label}\" focused"))?;
         self.run(&["key", "Enter"])?;
         self.within(LONG, &["wait", &format!("Tab \"{label}\"")])
@@ -629,30 +640,42 @@ impl Host {
         }
     }
 
-    fn row_button(&mut self, row: &str, suffix: &str) -> Result<String, String> {
+    fn row_button(&mut self, name: &str, part: &str) -> Result<String, String> {
         let tree = self.run(&["tree"])?;
-        tree.lines()
-            .skip_while(|line| !line.contains(row))
-            .take(6)
-            .find_map(|line| {
-                let id = line.split_whitespace().find(|word| word.starts_with('#'))?;
-                id.ends_with(suffix).then(|| id.to_owned())
-            })
-            .ok_or_else(|| format!("{row} has no button {suffix} in\n{tree}"))
+        let row = format!("TreeItem \"{name}\"");
+        let (mut among, mut within) = (false, "");
+        for line in tree.lines() {
+            if line.contains("TreeItem ") {
+                among = line.contains(&row);
+            }
+            let ids = line
+                .split_whitespace()
+                .filter(|word| word.starts_with("#file-tree."));
+            for id in ids {
+                if matches!(id, "#file-tree.files" | "#file-tree.page") {
+                    within = id;
+                }
+                let recent = id.starts_with("#file-tree.recent.");
+                if among && !recent && id.ends_with(&format!(".{part}")) {
+                    return Ok(format!("{within} > {id}"));
+                }
+            }
+        }
+        Err(format!("the row {name} has no {part} in\n{tree}"))
     }
 
     fn add_account(&mut self, server: &server::Server, url: &str) -> Result<(), String> {
-        self.click("Button \"Add account\"")?;
-        self.click("#account.custom")?;
-        self.click("TextInput \"Server address\"")?;
+        self.click("#welcome.sign-in")?;
+        self.click("#account.server")?;
         self.run(&["type", url])?;
-        self.click("#account.confirm")?;
+        self.click("#account.continue")?;
         self.wait("#account.browser-code")?;
         let tree = self.run(&["tree"])?;
         let code = tree
             .lines()
-            .find(|line| line.contains("#account.browser-code"))
-            .and_then(value)
+            .skip_while(|line| !line.contains("#account.browser-code"))
+            .filter_map(value)
+            .find(|value| value.contains('-'))
             .ok_or_else(|| format!("the sign-in shows no code:\n{tree}"))?;
         server.approve(&code)?;
         self.run(&["wait", "not", "#account.browser-code"])?;
@@ -660,18 +683,25 @@ impl Host {
     }
 
     fn save_phrase(&mut self) -> Result<Vec<String>, String> {
-        self.wait("Label value=\"1. ")?;
+        self.wait("#recovery.copy")?;
         let tree = self.run(&["tree"])?;
-        let phrase: Vec<String> = tree
-            .lines()
-            .find(|line| line.contains("value=\"1. "))
-            .and_then(value)
-            .ok_or_else(|| format!("the recovery phrase is not shown:\n{tree}"))?
-            .replace("\\n", " ")
-            .split_whitespace()
-            .filter(|word| !word.ends_with('.'))
-            .map(str::to_owned)
+        let shown = tree.lines().filter_map(value);
+        let shown = shown.filter(|value| value.starts_with("1. ") || value.starts_with("7. "));
+        let phrase: Vec<String> = shown
+            .flat_map(|column| {
+                let column = column.replace("\\n", " ");
+                let words = column
+                    .split_whitespace()
+                    .filter(|word| !word.ends_with('.'));
+                words.map(str::to_owned).collect::<Vec<_>>()
+            })
             .collect();
+        if phrase.len() != 12 {
+            return Err(format!("the recovery words are not shown:\n{tree}"));
+        }
+        self.click("#recovery.written")?;
+        self.wait("#recovery.done")?;
+        let tree = self.run(&["tree"])?;
         let asked: Vec<usize> = tree
             .lines()
             .filter_map(|line| {
@@ -683,26 +713,26 @@ impl Host {
             self.click(&format!("TextInput \"Word {position}\""))?;
             self.run(&["type", &phrase[position - 1]])?;
         }
-        self.click("Button \"I saved them\"")?;
+        self.click("#recovery.done")?;
         Ok(phrase)
     }
 
     fn recover(&mut self, phrase: &[String]) -> Result<(), String> {
-        self.click("TextInput \"Recovery phrase\"")?;
+        self.click("#unlock.words")?;
         self.run(&["type", &phrase.join(" ")])?;
-        self.click("Button \"Unlock\"")?;
-        self.wait("Button \"Personal\"")
+        self.click("#unlock.unlock")
     }
 
-    fn add(&mut self, label: &str, metric: &str) -> Result<(), String> {
+    /// Makes a `label` in the folder whose page is open, in which the sidebar then counts `items`.
+    fn add(&mut self, label: &str, metric: &str, items: &str) -> Result<(), String> {
         self.files_does("new")?;
-        let item = format!("ListBoxOption \"{label}\"");
+        let item = format!("Button \"{label}");
         self.wait(&item)?;
         let started = Instant::now();
         self.run(&["--no-settle", "click", &item])?;
         self.wait(&format!("Pane \"{label}\""))?;
         be_tool_bench::time(&format!("{metric}.tab-open"), started.elapsed());
-        self.wait(&format!("TreeItem \"{label}\""))?;
+        self.wait(&format!("TreeItem \"Folder\" description=\"{items}\""))?;
         be_tool_bench::time(&format!("{metric}.in-files"), started.elapsed());
         self.run(&["wait", "not", "#editor.loading"])?;
         be_tool_bench::time(&format!("{metric}.loaded"), started.elapsed());
@@ -779,8 +809,9 @@ impl Host {
 
     fn export(&mut self, metric: &str, path: &Path) -> Result<Vec<u8>, String> {
         self.click(FILES_BACK)?;
-        let folder = self.row_button("TreeItem \"Folder\"", ".more")?;
+        let folder = self.row_button("Folder", "more")?;
         self.click(&folder)?;
+        self.click("#file-tree.more")?;
         self.click("#file-tree.export")?;
         self.wait("#file-tree.export.block")?;
         let started = Instant::now();
@@ -793,7 +824,8 @@ impl Host {
             .map_err(|error| format!("could not read the export {}: {error}", path.display()))?;
         be_tool_bench::count(&format!("{metric}-bytes"), bytes.len() as u64);
         self.click(&folder)?;
-        self.click("#file-tree.zoom-in")?;
+        self.click("#file-tree.more")?;
+        self.click("#file-tree.open-page")?;
         self.wait(FILES_BACK)?;
         Ok(bytes)
     }
@@ -932,9 +964,7 @@ fn drawn_stroke(export: &[u8]) -> Result<Vec<(f32, f32)>, String> {
         .ok_or("the export holds no canvas")?;
     let canvas = CanvasContent::decode(content)
         .map_err(|error| format!("the exported canvas does not decode: {error:?}"))?;
-    let strokes: Vec<CanvasEntity> = canvas
-        .root()
-        .entities()
+    let strokes: Vec<CanvasEntity> = Canvas::entities(&canvas)
         .into_iter()
         .filter(|entity| entity.shape == CanvasShape::Freehand)
         .collect();
@@ -944,15 +974,8 @@ fn drawn_stroke(export: &[u8]) -> Result<Vec<(f32, f32)>, String> {
             strokes.len()
         ));
     };
-    if stroke.pressures.len() != stroke.points.len() {
-        return Err(format!(
-            "the stroke holds {} points but {} pressures",
-            stroke.points.len(),
-            stroke.pressures.len()
-        ));
-    }
     Ok(stroke
-        .world_points()
+        .world_stroke()
         .iter()
         .map(|point| (point.x, point.y))
         .collect())

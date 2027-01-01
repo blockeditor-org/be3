@@ -174,6 +174,50 @@ impl Harness {
         .organization(Some(self.organization))
     }
 
+    /// The organization every account of a server has of its own.
+    pub fn personal(&self) -> Uuid {
+        let listed = crate::accounts::organizations(self.url.clone(), self.token.clone());
+        (runtime().block_on(listed).expect("the organizations load"))
+            .into_iter()
+            .find(|organization| organization.kind == be_block_protocol::OrganizationKind::Personal)
+            .expect("registering joined the personal organization")
+            .id
+    }
+
+    /// What another device of this account opens of `block`, in the personal organization.
+    pub fn elsewhere<C: be_block_content::BlockContent>(&self, block: Uuid) -> Option<C> {
+        let config = self.outside_config().organization(Some(self.personal()));
+        runtime().block_on(async {
+            let peer = be_block_client::Peer::connect(config, be_block_store::MemoryStore::new())
+                .await
+                .expect("another device signs in");
+            peer.open(block).await.expect("the block opens")
+        })
+    }
+
+    /// Saves `content` in the block of its type `block`, which lies at the top of the account's
+    /// personal organization, as another device of it does.
+    pub fn save_elsewhere<C: be_block_content::BlockContent>(
+        &self,
+        block: Uuid,
+        content: &C,
+    ) -> be_block_commit::CommitId {
+        let config = self.outside_config().organization(Some(self.personal()));
+        runtime().block_on(async {
+            let peer = be_block_client::Peer::connect(config, be_block_store::MemoryStore::new())
+                .await
+                .expect("another device signs in");
+            (peer
+                .ensure::<C>(block, be_block_graph::BlockParent::Root)
+                .await)
+                .expect("the block is there");
+            let head = peer.newest_head(block).await.expect("its head is known");
+            (peer.save(block, content, head).await).expect("the content is saved");
+            let head = peer.newest_head(block).await.expect("its head is known");
+            head.expect("it has one")
+        })
+    }
+
     /// Offline, has this device hold no version of `block`, as one it listed but never read.
     pub fn lose(&self, block: Uuid) {
         crate::with_shared_mut(|shared| shared.seen.out_of_reach.insert(block));
@@ -224,6 +268,13 @@ impl Drop for Harness {
         }
         let _ = std::fs::remove_dir_all(&self.directory);
     }
+}
+
+/// Lets the caller's thread start waits on the real clock, as a host's does: a core that waits for
+/// its apps does (`Core::leaves`).
+pub fn waits_on_the_clock() -> tokio::runtime::EnterGuard<'static> {
+    static CLOCK: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    CLOCK.get_or_init(runtime).enter()
 }
 
 fn runtime() -> tokio::runtime::Runtime {
@@ -438,20 +489,7 @@ pub fn save_locally<C: be_block_content::BlockContent>(
     block: Uuid,
     content: &C,
 ) {
-    let directory = &config.data_dir;
-    let peer = be_block_client::Peer::local(
-        be_block_client::PeerConfig::new(
-            String::new(),
-            be_block_keys::RecoverySecret::from_bytes(config.identity),
-            be_block_client::Credentials::Token(String::new()),
-        )
-        .organization(Some(config.organization))
-        .refs(crate::refs_in(directory).expect("the refs open")),
-        config.account,
-        config.organization,
-        be_block_store::FileStore::open(directory.join("be-objects")).expect("the objects open"),
-    )
-    .expect("the account opens");
+    let peer = crate::worker::local(config).expect("the account opens");
     runtime().block_on(async {
         (peer
             .ensure::<C>(block, be_block_graph::BlockParent::Root)
@@ -460,4 +498,15 @@ pub fn save_locally<C: be_block_content::BlockContent>(
         let head = peer.newest_head(block).await.expect("its head is known");
         (peer.save(block, content, head).await).expect("the content is saved");
     });
+}
+
+/// What `block` holds in such an account.
+pub fn saved_locally<C: be_block_content::BlockContent>(
+    config: &crate::Config,
+    block: Uuid,
+) -> Option<C> {
+    let peer = crate::worker::local(config).expect("the account opens");
+    runtime()
+        .block_on(peer.open(block))
+        .expect("the block opens")
 }

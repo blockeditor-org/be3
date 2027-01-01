@@ -29,6 +29,8 @@ pub(super) struct By {
 pub(super) struct LineCursors {
     pub selections: Vec<Selected>,
     pub carets: Vec<usize>,
+    /// One of the carets is on the line with nothing selected.
+    pub rests: bool,
     /// Where the input method's anchor stands: the first caret of all, if it is on the line.
     pub anchor: Option<usize>,
     /// The handles, and the carets of others and of what is dragged.
@@ -40,6 +42,18 @@ impl LineCursors {
         let own = self.selections.iter();
         let mut own = own.filter(|selected| selected.by.color.is_none());
         own.any(|selected| selected.range.contains(&byte))
+    }
+
+    /// Whether a caret is in the line, `len` bytes long, or a selection holds a part of it: one that
+    /// holds it whole, or ends at its edge, is not in it.
+    pub fn within(&self, len: usize) -> bool {
+        let own = self.selections.iter();
+        let mut own = own.filter(|selected| selected.by.color.is_none());
+        self.rests
+            || own.any(|Selected { range, .. }| {
+                let end = range.end.min(len);
+                range.start < end && end - range.start < len
+            })
     }
 }
 
@@ -88,6 +102,10 @@ impl TextCursors {
                 .or_default()
                 .others
                 .push((byte, kind));
+        }
+        for range in told.selections.iter().filter(|range| range.is_empty()) {
+            let (line, _) = place(range.start);
+            cursors.ends.entry(line).or_default().rests = true;
         }
         let own = By {
             place: 0,

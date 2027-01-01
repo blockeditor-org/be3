@@ -64,20 +64,11 @@ impl PaintTools for PaintVerifier {
             viewport,
             region,
             pixels_per_point,
-            escaped,
             everything,
         } = check;
         let old = verify::Seen::of(previous, moved.map(|moved| moved.from));
         let new = verify::Seen::of(retained, moved.map(|moved| moved.to()));
         let changes = verify::changes(&old, &new, moved);
-        if escaped {
-            return match everything || changes.needed.is_empty() || !region.is_empty() {
-                true => Vec::new(),
-                false => vec![PaintFailure::EscapedUndamaged {
-                    needed: format!("{:?}", changes.needed),
-                }],
-            };
-        }
         if !everything && moved.is_none() && self.detect_over_repaint.get() {
             let area = |region: &beui_types::geometry::Region| {
                 region
@@ -102,7 +93,7 @@ impl PaintTools for PaintVerifier {
             .into_iter()
             .map(|(rect, why)| (rect.intersect(viewport), why))
             .filter(|(rect, _)| !verify::covered(*rect, region, pixels_per_point))
-            .map(|(rect, why)| PaintFailure::Outside {
+            .map(|(rect, why)| PaintFailure {
                 rect,
                 why: format!("{why:?}"),
                 node: why.node(),

@@ -103,8 +103,8 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
         })
     });
     view! {
-        <Page>
-            <Section grouped=true title={move || name_of(editor, owner)} description={description}>
+        <Page title={move || name_of(editor, owner)} description={description}>
+            <Section grouped=true>
                 <ForEach
                     value={here}
                     key={|(kind, _): &(Uuid, Uuid)| *kind}
@@ -115,7 +115,7 @@ pub(super) fn BlockSettingsView(editor: Editor, owner: Uuid) -> NodeId {
                     let kind = entry.with_untracked(|(kind, _)| *kind);
                     let block = create_memo(move || entry.with(|(_, block)| *block));
                     let changes = create_memo(move || match EDIT_KINDS.contains(&kind) {
-                        true => editor.access(owner).get().can_edit(),
+                        true => editor.can_edit(owner).get(),
                         false => manages.get(),
                     });
                     view! {

@@ -1,6 +1,6 @@
 use super::*;
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 use be_type_example_counter::CounterContent;
 
 /// A canvas of a counter at each of `at`, and how many of them it embeds once it is seen at a
@@ -12,10 +12,14 @@ fn counters(at: &[CanvasPoint]) -> impl FnMut(f32) -> usize + use<> {
         .zip(1..)
         .map(|(at, id)| {
             let mut embedded = entity(Uuid::from_u128(id));
-            embedded.shape = CanvasShape::Editor;
+            embedded.shape = CanvasShape::Block;
             let block = Uuid::from_u128(1_000 + id);
             embedded.block = Some(block);
-            embedded.transform = CanvasTransform::new(*at, CanvasPoint::new(200.0, 160.0), 0.0);
+            embedded.set_transform(CanvasTransform::new(
+                *at,
+                CanvasPoint::new(200.0, 160.0),
+                0.0,
+            ));
             (
                 embedded,
                 BlockInfo::new(block, block_type, BlockParent::Root),
@@ -26,7 +30,7 @@ fn counters(at: &[CanvasPoint]) -> impl FnMut(f32) -> usize + use<> {
     let size = editor.rect().size();
     move |scale: f32| {
         let center = pos2(size.x / 2.0, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size * scale), scale);
+        look(&mut editor, center, scale);
         editor.run();
         editor.settle();
         editor.children().len()

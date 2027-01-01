@@ -8,15 +8,18 @@ fn on_e_paper_a_press_beside_a_sheet_closes_it_and_nothing_beneath_hears_it() {
         epaper: true,
         ..Options::default()
     });
+    // Which the tree leaves out while the sheet is up.
+    let (x, y, across, down) = host.place("#file-tree.host-menu");
+    let beside = format!("{:.0},{:.0}", x + across / 2.0, y + down / 2.0);
     let menu = row_menu(&mut host, "My files");
     tap(&mut host, &menu);
-    host.wait("#file-tree.section.add");
-    tap(&mut host, "#dock.files.menu");
-    host.gone("#file-tree.section.add");
+    host.wait("#file-tree.more");
+    tap(&mut host, &beside);
+    host.gone("#file-tree.more");
     host.run(&["settle"]);
     let tree = host.tree();
     assert!(
-        !tree.contains("#dock.files.menu.child"),
+        !tree.contains("#host.menu.settings"),
         "the button beneath the press opened its menu\n{tree}"
     );
     host.close();

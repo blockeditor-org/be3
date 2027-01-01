@@ -51,11 +51,49 @@ pub enum FontFamily {
     Icons,
 }
 
+/// How heavy text is, each a weight of the font's own where it has one (`beui-font-skrifa`).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
+pub enum Weight {
+    #[default]
+    Regular,
+    Medium,
+    Semibold,
+    Bold,
+}
+
+impl Weight {
+    pub const ALL: [Weight; 4] = [
+        Weight::Regular,
+        Weight::Medium,
+        Weight::Semibold,
+        Weight::Bold,
+    ];
+
+    /// As a font's `wght` axis and CSS's `font-weight` number it.
+    pub const fn number(self) -> u16 {
+        match self {
+            Weight::Regular => 400,
+            Weight::Medium => 500,
+            Weight::Semibold => 600,
+            Weight::Bold => 700,
+        }
+    }
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Weight::Regular => "regular",
+            Weight::Medium => "medium",
+            Weight::Semibold => "semibold",
+            Weight::Bold => "bold",
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct FontId {
     pub size: f32,
     pub family: FontFamily,
-    pub bold: bool,
+    pub weight: Weight,
     pub italic: bool,
 }
 
@@ -64,7 +102,7 @@ impl FontId {
         Self {
             size,
             family,
-            bold: false,
+            weight: Weight::Regular,
             italic: false,
         }
     }
@@ -81,8 +119,8 @@ impl FontId {
         Self::new(size, FontFamily::Icons)
     }
 
-    pub fn bold(self, bold: bool) -> Self {
-        Self { bold, ..self }
+    pub fn weight(self, weight: Weight) -> Self {
+        Self { weight, ..self }
     }
 
     pub fn italic(self, italic: bool) -> Self {
@@ -405,7 +443,7 @@ pub struct RichOptions {
 pub struct FontPatch {
     pub size: Option<f32>,
     pub family: Option<FontFamily>,
-    pub bold: Option<bool>,
+    pub weight: Option<Weight>,
     pub italic: Option<bool>,
 }
 
@@ -414,7 +452,7 @@ impl FontPatch {
         FontId {
             size: self.size.unwrap_or(base.size),
             family: self.family.unwrap_or(base.family),
-            bold: self.bold.unwrap_or(base.bold),
+            weight: self.weight.unwrap_or(base.weight),
             italic: self.italic.unwrap_or(base.italic),
         }
     }
@@ -425,7 +463,7 @@ impl From<FontId> for FontPatch {
         Self {
             size: Some(font.size),
             family: Some(font.family),
-            bold: Some(font.bold),
+            weight: Some(font.weight),
             italic: Some(font.italic),
         }
     }

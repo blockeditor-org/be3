@@ -1,7 +1,7 @@
 use super::*;
 
 /// The frames the window, the apps and the root's passes ran for each of three keys typed into
-/// the files' filter, until each settled, on seams `setup` makes, with drive's `holds
+/// the switcher's search, until each settled, on seams `setup` makes, with drive's `holds
 /// within-frame` when `within`; and how many calls its rounds held back.
 fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
     let mut running = in_host_with(setup, true);
@@ -15,7 +15,8 @@ fn frames(setup: Setup, within: bool) -> (Vec<String>, usize) {
     }
     opened(&mut running);
     let host = &mut running.host;
-    host.drive(&["click", "SearchInput \"Search files\""]);
+    host.drive(&["click", "#file-tree.search"]);
+    host.drive(&["wait", "#picker.search"]);
     host.drive(&["synced"]);
     host.drive(&["clock", "stop"]);
     host.drive(&["step", "on"]);

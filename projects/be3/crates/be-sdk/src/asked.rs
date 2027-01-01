@@ -114,6 +114,13 @@ impl Refused for be_sdk_api::Stepped {
     }
 }
 
+/// Whether something was done (`Editor::changes_made`).
+impl Refused for bool {
+    fn refused(_: OpError) -> Self {
+        false
+    }
+}
+
 impl Refused for FileSave {
     fn refused(error: OpError) -> Self {
         FileSave::Failed(Failure::from(error).to_string())

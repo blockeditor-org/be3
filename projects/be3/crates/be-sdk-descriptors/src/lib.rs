@@ -5,53 +5,6 @@
 use be_wasm_ops::ids::BlockTypeId;
 use be_wasm_schema::Schema;
 
-/// How an editor takes input where it is shown.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
-pub enum InteractionMode {
-    #[default]
-    Live,
-    Preview,
-    Playback,
-}
-
-/// Which gestures over a pan-and-zoom editor's content move the host's camera.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
-pub enum PanMode {
-    /// The wheel, a pinch or two-finger drag, and a middle- or space-drag.
-    #[default]
-    #[schema(default)]
-    TwoFinger,
-    /// No gesture: only the editor's own controls move the view.
-    None,
-    /// Also a plain drag or one finger. The press goes to the editor, which calls
-    /// `pan_drag` when it pressed on nothing of its own.
-    OneFinger,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen)]
-pub struct EditorCapabilities {
-    pub rotation: bool,
-    pub preserve_aspect_ratio: bool,
-    /// The content has a view of its own, a camera the host owns.
-    pub pan_and_zoom: bool,
-    /// How far past its fitted size the host lets the view zoom; 32 when none.
-    pub max_zoom: Option<u32>,
-    pub pan: PanMode,
-}
-
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-#[schema(unfrozen, closed)]
-pub enum ResizeMode {
-    #[default]
-    Both,
-    None,
-    Horizontal,
-    Vertical,
-}
-
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen)]
 pub struct ChildOperations {
@@ -86,14 +39,13 @@ pub struct BlockTypeDescriptor {
     pub early: bool,
 }
 
-/// Where a picker lists a template: among every block, among the ones
-/// offered first, among the games, or as a template to start from.
+/// Where a picker lists a template: among the kinds, among the games, or as a
+/// template to start from.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
 #[schema(unfrozen, closed)]
 pub enum TemplateCategory {
     #[default]
     Regular,
-    Important,
     Game,
     Template,
 }
@@ -145,16 +97,6 @@ impl Edits {
             Self::Type(block_type) => Some(block_type),
             Self::Any | Self::Nothing => None,
         }
-    }
-}
-
-impl ResizeMode {
-    pub fn horizontal(self) -> bool {
-        matches!(self, Self::Horizontal | Self::Both)
-    }
-
-    pub fn vertical(self) -> bool {
-        matches!(self, Self::Vertical | Self::Both)
     }
 }
 

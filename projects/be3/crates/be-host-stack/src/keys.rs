@@ -132,6 +132,11 @@ impl KeyState {
         }
     }
 
+    /// Whether what was asked of the keys last failed.
+    pub fn failed(&self) -> bool {
+        self.error.is_some()
+    }
+
     pub fn replacing(&self) -> bool {
         self.setup.as_ref().is_some_and(|setup| setup.replacing)
     }
@@ -166,15 +171,21 @@ impl KeyState {
             return;
         };
         let words = setup.phrase.words();
-        let matches = typed.len() == setup.checked.len()
-            && setup
-                .checked
-                .iter()
-                .zip(typed)
-                .all(|(position, word)| words[*position].eq_ignore_ascii_case(word.trim()));
-        if !matches {
-            self.error =
-                Some("Those words do not match the phrase. Check them and try again.".into());
+        let wrong: Vec<String> = (setup.checked.iter().enumerate())
+            .filter(|(index, position)| {
+                !(typed.get(*index))
+                    .is_some_and(|word| words[**position].eq_ignore_ascii_case(word.trim()))
+            })
+            .map(|(_, position)| (position + 1).to_string())
+            .collect();
+        if !wrong.is_empty() {
+            let (last, others) = wrong
+                .split_last()
+                .map_or(("", &[][..]), |(last, others)| (last.as_str(), others));
+            self.error = Some(match others.is_empty() {
+                true => format!("Word {last} isn’t right."),
+                false => format!("Words {} and {last} aren’t right.", others.join(", ")),
+            });
             return;
         }
         self.save_recovery(server_url, token, identity, saved);

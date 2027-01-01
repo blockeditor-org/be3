@@ -12,9 +12,9 @@ use be_type_infinite_canvas::{CanvasColor, CanvasEntity, CanvasFill, CanvasShape
 use uuid::Uuid;
 
 use super::canvas::palette;
-use super::paint::{PLACEHOLDER, drawn_bounds, resolve_color, with_opacity};
+use super::paint::{Palette, drawn_bounds, frame_fill, resolve_color, with_opacity};
 use super::state::CanvasState;
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::{WorldRect, entity_bounds, point, unturned};
 
 /// The most points a line's stand-in goes through.
 const LINE_POINTS: usize = 8;
@@ -27,6 +27,7 @@ enum Look {
     Diamond,
     Line(Box<[Pos2]>),
     Text,
+    Frame,
     /// A block's card or picture, in the colour of its thumbhash.
     Block(Option<Uuid>),
 }
@@ -47,14 +48,13 @@ pub(crate) struct StandIn {
 impl StandIn {
     /// None for an entity that draws nothing of its own.
     pub(crate) fn of(entity: &CanvasEntity) -> Option<Self> {
-        if entity.hidden {
+        if entity.is_hidden() {
             return None;
         }
         let style = entity.style;
-        let size = Vec2::new(entity.transform.size.x, entity.transform.size.y);
-        let center = pos2(entity.transform.center.x, entity.transform.center.y);
-        let mut rect = Rect::from_center_size(center, size);
-        let mut rotation = entity.transform.rotation;
+        let mut rect = unturned(entity);
+        let size = rect.size();
+        let rotation = entity.transform().rotation;
         let look = match entity.shape {
             CanvasShape::Rectangle => Look::Box {
                 radius: style.corner_radius,
@@ -64,24 +64,29 @@ impl StandIn {
             },
             CanvasShape::Diamond => Look::Diamond,
             CanvasShape::Path | CanvasShape::Freehand => {
-                let points = entity.world_points();
+                let points = match entity.shape {
+                    CanvasShape::Freehand => {
+                        entity.world_stroke().iter().map(|at| at.at()).collect()
+                    }
+                    _ => entity
+                        .world_points()
+                        .iter()
+                        .map(|at| at.at())
+                        .collect::<Vec<_>>(),
+                };
                 let last = points.len().checked_sub(1)?;
                 let step = last.div_ceil(LINE_POINTS - 1).max(1);
                 let kept = (0..last).step_by(step).chain([last]);
-                Look::Line(
-                    kept.map(|index| pos2(points[index].x, points[index].y))
-                        .collect(),
-                )
+                Look::Line(kept.map(|index| point(points[index])).collect())
             }
             CanvasShape::Text => Look::Text,
-            CanvasShape::Image | CanvasShape::Block => Look::Block(entity.block),
-            CanvasShape::Editor => {
-                rect = entity_bounds(entity).rect();
-                rotation = 0.0;
-                Look::Block(entity.block)
-            }
+            CanvasShape::Block => Look::Block(entity.block),
             // A raster not decoded yet is drawn by nothing: it may be empty where others show.
-            CanvasShape::Raster | CanvasShape::Frame => return None,
+            CanvasShape::Raster | CanvasShape::Group => return None,
+            CanvasShape::Frame => {
+                rect = entity_bounds(entity).rect();
+                Look::Frame
+            }
         };
         Some(Self {
             look,
@@ -95,7 +100,8 @@ impl StandIn {
         })
     }
 
-    fn draw(&self, painter: &Painter, auto: Color32, block: Option<Color32>) {
+    fn draw(&self, painter: &Painter, palette: &Palette, block: Option<Color32>) {
+        let auto = palette.auto;
         let stroke = with_opacity(resolve_color(self.stroke, auto), self.opacity);
         let fill = self
             .fill
@@ -150,8 +156,12 @@ impl StandIn {
                 );
                 painter.rect_filled(line, 0.0, with_opacity(stroke, 0.4));
             }
+            Look::Frame => {
+                let fill = frame_fill(self.fill, palette);
+                painter.rect_filled(self.rect, 0.0, fill);
+            }
             Look::Block(_) => {
-                let color = block.unwrap_or(PLACEHOLDER);
+                let color = block.unwrap_or(palette.surface);
                 painter.rect_filled(self.rect, 0.0, with_opacity(color, self.opacity));
             }
         }
@@ -171,7 +181,7 @@ pub(crate) fn StandIns(state: CanvasState, of: Memo<Vec<Rc<StandIn>>>) -> Canvas
     let theme = use_theme();
     let draw = create_memo(move || {
         let (of, corner) = (of.get(), bounds.get().min.to_vec2());
-        let auto = palette(&theme).auto;
+        let palette = palette(&theme);
         let blocks: Vec<Option<Color32>> = of
             .iter()
             .map(|stand_in| match stand_in.look {
@@ -182,7 +192,7 @@ pub(crate) fn StandIns(state: CanvasState, of: Memo<Vec<Rc<StandIn>>>) -> Canvas
         Drawn(Rc::new(move |painter: &Painter, _rect| {
             let painter = painter.transformed(-corner, 1.0);
             for (stand_in, block) in of.iter().zip(&blocks) {
-                stand_in.draw(&painter, auto, *block);
+                stand_in.draw(&painter, &palette, *block);
             }
         }))
     });

@@ -40,9 +40,9 @@ pub(crate) fn DockSwitchPanel(handle: DockSwitchHandle) -> NodeId {
     view! {
         <Frame
             width=PANEL_WIDTH
-            radius=Radius::Lg
+            radius=Radius::Panel
             fill=ColorRole::Surface
-            border={Border::DEFAULT}
+            border=Border::EDGE
             padding=PANEL_PADDING
         >
             <Collection

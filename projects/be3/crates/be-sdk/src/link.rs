@@ -151,9 +151,7 @@ impl Link {
         if let Some(wanted) = host.take_search_watch() {
             let parent = self.instance;
             reconcile(&mut self.searches, wanted, |search| {
-                let found = under(parent, || {
-                    blocks::search(search.text.clone(), search.within, search.types.clone())
-                });
+                let found = under(parent, || blocks::search(search.clone()));
                 follow(host, found, move |host, results| {
                     host.set_search(search.clone(), results);
                 })

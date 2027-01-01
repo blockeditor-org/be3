@@ -99,7 +99,7 @@ impl CanvasRaster {
         u16::try_from(self.pixels.bounds().height).unwrap_or(MAX_RASTER_SIZE)
     }
 
-    pub fn rgba_bytes(&self) -> &[u8] {
+    pub fn rgba_bytes(&self) -> Vec<u8> {
         self.pixels.bytes()
     }
 
@@ -177,19 +177,6 @@ pub fn default_raster_palette() -> Vec<CanvasPixel> {
         CanvasPixel::new(242, 194, 156, 255),
     ]
     .to_vec()
-}
-
-pub(crate) fn normalized_palette(colors: &[CanvasPixel]) -> Vec<CanvasPixel> {
-    let mut palette = Vec::with_capacity(colors.len().min(MAX_RASTER_PALETTE_COLORS));
-    for &color in colors {
-        if palette.len() == MAX_RASTER_PALETTE_COLORS {
-            break;
-        }
-        if !palette.contains(&color) {
-            palette.push(color);
-        }
-    }
-    palette
 }
 
 pub(crate) type Cells = Vec<(i32, i32, [u8; 4])>;

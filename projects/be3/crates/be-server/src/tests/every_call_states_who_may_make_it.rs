@@ -46,9 +46,12 @@ fn query_case(query: &Query) -> &'static str {
         Query::Blocks { contents: true, .. } => "blocks (contents)",
         Query::List { .. } => "list",
         Query::Tree { .. } => "tree",
+        Query::Journal(_) => "journal",
+        Query::HeldForGood { .. } => "held-for-good",
         Query::History { .. } => "history",
         Query::BlockLog { .. } => "block-log",
         Query::LogRedactions(_) => "log-redactions",
+        Query::Taken(_) => "taken",
         Query::Log { log: Some(_), .. } => "log (block)",
         Query::Log { log: None, .. } => "log (organization)",
         Query::Access(_) => "access",
@@ -82,8 +85,11 @@ const QUERIES: &[&str] = &[
     "list",
     "tree",
     "history",
+    "journal",
+    "held-for-good",
     "block-log",
     "log-redactions",
+    "taken",
     "log (block)",
     "log (organization)",
     "access",
@@ -589,6 +595,8 @@ impl TestClient {
                 held: None,
             })
             .await;
+        calls.read(Query::Journal(block)).await;
+        calls.read(Query::HeldForGood { block, after: None }).await;
         calls.read(Query::History { block, since: None }).await;
         calls
             .write(Op::Append {
@@ -615,6 +623,7 @@ impl TestClient {
                 be_block_protocol::LogRedactionsQuery { block, after: 0 },
             ]))
             .await;
+        calls.read(Query::Taken(vec![block])).await;
         calls
             .read(Query::Log {
                 log: Some(block),

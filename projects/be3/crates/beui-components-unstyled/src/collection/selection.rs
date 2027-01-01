@@ -54,7 +54,7 @@ impl SelectionRoot {
                 popup: menus.popup,
             }),
             select_all: Callback::new(move |()| root.select_all()),
-            done: Callback::new(move |()| root.rest()),
+            done: Callback::new(move |()| root.selecting.set(false)),
         }
     }
 
@@ -73,7 +73,7 @@ pub struct CollectionSelectionHandle {
     /// Whether what is selected has a menu, for a [`CollectionSelectionMenuButton`].
     pub has_menu: Memo<bool>,
     pub select_all: Callback<()>,
-    /// Lets go of what is selected, as Escape and back do.
+    /// Ends it, as Escape and back do, with what is selected left so.
     pub done: Callback<()>,
 }
 

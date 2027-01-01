@@ -9,9 +9,9 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     // The picker's row that makes one.
-    await press("#picker.lost.506689a0-b393-49d9-baab-eb6c7c41f449/main");
+    await press("#picker.new.506689a0-b393-49d9-baab-eb6c7c41f449/main");
     await drive("wait", 'Pane "Canvas"');
     // In a browser the field's focus is the page's, which a click gives it.
     await drive("wait", 'TextInput "Name" value="Canvas"');
@@ -22,7 +22,7 @@ export default async function (test) {
     await press("#infinite-canvas.dock.block");
     // The picker's row that makes one.
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
-    await drive("wait", "GenericContainer #infinite-canvas.entity.");
+    await drive("wait", 'Link "Text" #infinite-canvas.entity.');
     const tree = await drive("tree");
     const close = tree
         .split("\n")
@@ -31,7 +31,9 @@ export default async function (test) {
         .find((word) => word.startsWith("#dock.tab.") && word.endsWith(".close"));
     await press(close);
     await drive("wait", "not", 'Tab "Canvas"');
-    await press('TreeItem "Canvas"', "right");
+    // The files' own row, not the one of what was closed.
+    await press('#file-tree.files > TreeItem "Canvas" description="1 item"', "right");
+    await press("#file-tree.more");
     await press("#file-tree.open-with");
     await press("#file-tree.open-with.777b1dfa-5369-402e-b22d-7eb56877ad4d");
     await drive("wait", "#block-debug.preview");

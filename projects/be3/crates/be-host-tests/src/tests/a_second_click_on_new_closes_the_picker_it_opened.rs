@@ -4,15 +4,15 @@ use super::*;
 fn a_second_click_on_new_closes_the_picker_it_opened() {
     let mut host = HostTest::start(Options::default());
     host.click("TreeItem \"My files\"");
-    let new = "#dock.files.pin.child.file-tree.new";
+    let new = &add_to_my_files_button(&mut host);
     host.click(new);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.click(new);
     assert!(
-        !host.shown("#picker.search"),
+        !host.shown("#picker.page"),
         "a second click on New closes what it opened rather than closing it and loading it again"
     );
     host.click(new);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.close();
 }

@@ -10,6 +10,7 @@ fn a_tab_a_joined_dock_stands_in_for_is_reported_where_its_window_is() {
     let rect = Rect::from_min_size(Pos2::new(700.0, 100.0), Vec2::new(200.0, 100.0));
     state.open_window(rect, vec![tab(2)]);
     let stage = DockSpecNode::Pane(DockSpecPane {
+        first_page_of: None,
         key: "stage".to_owned(),
         entries: vec![DockSpecEntry::Tab(tab(5))],
         active: 0,

@@ -4,7 +4,7 @@ use be_wasm_schema::{Decode, Encode, Schema};
 
 use crate::stored::{decode, encode};
 use crate::{
-    Anchor, Change, Encoded, Items, Misread, Model, Object, ObjectId, Place, Shape, Tree, Value,
+    Anchor, Change, Encoded, Items, Misread, Model, Object, ObjectId, Place, Reading, Shape, Value,
     schema,
 };
 
@@ -30,10 +30,10 @@ pub trait Field: Sized {
 
     fn shape() -> Shape;
 
-    fn read(tree: &Tree, value: &Value) -> Self;
+    fn read(reading: Reading<'_>, value: &Value) -> Self;
 
-    fn reread(self, tree: &Tree, value: &Value) -> Self {
-        Self::read(tree, value)
+    fn reread(self, reading: Reading<'_>, value: &Value) -> Self {
+        Self::read(reading, value)
     }
 
     fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value;
@@ -79,10 +79,11 @@ impl<T: Register> Field for T {
     fn shape() -> Shape {
         Shape::Register {
             accepts: schema::accepts::<T>,
+            placed: false,
         }
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Register(bytes) => decode(bytes).unwrap_or_default(),
             _ => T::default(),
@@ -91,6 +92,47 @@ impl<T: Register> Field for T {
 
     fn write(&self, _owner: ObjectId, _field: u16, _out: &mut Vec<(ObjectId, Object)>) -> Value {
         Value::Register(encode(self))
+    }
+}
+
+/// A register whose value means something only in the list its object is in, as a position within
+/// what holds the object does. So it goes with the list: a write names the list it was made for
+/// (`FieldRef::set_in_list`) and is refused once the object is in another, a move to another list brings
+/// the value the object has there (`Change::placing`), both landing or neither, and a merge takes
+/// the value from a side that has the object in the list the merge has it in.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Placed<T>(pub T);
+
+impl<T: Register> ReadWhole for Placed<T> {}
+
+impl<T: Register> Field for Placed<T> {
+    type Stored = T;
+
+    fn from_stored(stored: T) -> Self {
+        Self(stored)
+    }
+
+    fn blank() -> Value {
+        T::blank()
+    }
+
+    fn unset() -> Option<Vec<u8>> {
+        T::unset()
+    }
+
+    fn shape() -> Shape {
+        Shape::Register {
+            accepts: schema::accepts::<T>,
+            placed: true,
+        }
+    }
+
+    fn read(reading: Reading<'_>, value: &Value) -> Self {
+        Self(T::read(reading, value))
+    }
+
+    fn write(&self, owner: ObjectId, field: u16, out: &mut Vec<(ObjectId, Object)>) -> Value {
+        self.0.write(owner, field, out)
     }
 }
 
@@ -120,7 +162,7 @@ impl Field for Count {
         Shape::Count
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         match value {
             Value::Count(count) => Self(*count),
             _ => Self(0),
@@ -228,16 +270,19 @@ impl<T: Model> Field for List<T> {
         Shape::List(T::kind)
     }
 
-    fn read(tree: &Tree, value: &Value) -> Self {
+    fn read(reading: Reading<'_>, value: &Value) -> Self {
         let Value::List(ids) = value else {
             return Self::default();
         };
+        if reading.leaves_out::<T>() {
+            return Self::default();
+        }
         Self {
             items: ids
                 .iter()
                 .map(|id| Item {
                     id: *id,
-                    value: T::read(tree, *id),
+                    value: T::read(reading, *id),
                 })
                 .collect(),
         }
@@ -293,6 +338,7 @@ impl<M, F: Register> FieldRef<M, F> {
         Change::Set {
             object,
             field: self.index,
+            list: None,
             value: encode(value),
         }
     }
@@ -302,6 +348,7 @@ impl<M, F: Register> FieldRef<M, F> {
         Change::SetIf {
             object,
             field: self.index,
+            list: None,
             expected: encode(expected),
             value: encode(value),
         }
@@ -314,6 +361,18 @@ impl<M, F: Register> FieldRef<M, F> {
         object
             .fields
             .set(usize::from(self.index), Value::Register(encode(value)));
+    }
+}
+
+impl<M, T: Register> FieldRef<M, Placed<T>> {
+    /// Sets this field of `object` for as long as it is in `list`.
+    pub fn set_in_list(self, list: Place, object: ObjectId, value: &T) -> Change {
+        Change::Set {
+            object,
+            field: self.index,
+            list: Some(list),
+            value: encode(value),
+        }
     }
 }
 
@@ -345,12 +404,15 @@ impl<M, T: Model> FieldRef<M, List<T>> {
         }
     }
 
+    /// Moves `object` here. One with `Placed` fields has the value of each in this list told
+    /// (`Change::placing`), or it moves only within the list it is in.
     pub fn move_into(self, owner: ObjectId, anchor: Anchor, object: ObjectId) -> Change {
         Change::Move {
             object,
             place: self.of(owner),
             anchor,
             client: crate::local_client(),
+            placed: BTreeMap::new(),
         }
     }
 
@@ -439,7 +501,7 @@ where
         }
     }
 
-    fn read(_tree: &Tree, value: &Value) -> Self {
+    fn read(_reading: Reading<'_>, value: &Value) -> Self {
         let Value::Map(entries) = value else {
             return Self::default();
         };

@@ -1,7 +1,7 @@
 use super::*;
 use crate::presence::CanvasCursor;
 use be_sdk_beui::be_block_content::presence::PresenceKind;
-use be_sdk_beui::beui::{Rect, Vec2};
+use be_sdk_beui::beui::Vec2;
 
 /// The name over a frame is the canvas's own, so it is as large as the person has text, on the
 /// screen, though what lies on the canvas keeps its size.
@@ -18,10 +18,13 @@ fn a_frames_name_grows_with_the_persons_text_and_is_pressed_where_it_shows() {
     );
     editor.presence_visible(true);
     let band = editor.content_rect().expect("the canvas reports its stage");
-    editor.set_view(Rect::from_center_size(band.center(), band.size()), 1.0);
+    look(&mut editor, band.center(), 1.0);
     editor.settle();
     let shown = |editor: &BeuiTest<CanvasRoot>| {
-        editor.rect_of(&format!("infinite-canvas.backdrop.{}", Uuid::from_u128(2)))
+        editor.rect_of(&format!(
+            "infinite-canvas.frame-name.{}",
+            Uuid::from_u128(2)
+        ))
     };
     let usual = shown(&editor);
 

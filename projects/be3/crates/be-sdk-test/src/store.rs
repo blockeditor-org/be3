@@ -173,7 +173,6 @@ struct Inner {
     /// The block a test means by none: the latest an editor was opened on.
     own: Option<Uuid>,
     editors: BTreeMap<EditorId, Running>,
-    organization: Uuid,
     module: Module,
     executor: Executor,
     host: Connection,
@@ -265,7 +264,6 @@ impl Default for Inner {
             own: None,
             editors: BTreeMap::new(),
             account: Uuid::nil(),
-            organization: Uuid::nil(),
             executor: module.executor(),
             module,
             host: Connection::new(Side::Host),
@@ -690,7 +688,10 @@ impl Inner {
                 let resume = match (local, head) {
                     (None, None) => Resume::Empty,
                     (Some(local), Some(head)) if local == head => Resume::UpToDate,
-                    (_, Some(head)) => Resume::FastForward { to: head },
+                    (_, Some(head)) => Resume::FastForward {
+                        to: head,
+                        unanswered: Vec::new(),
+                    },
                     (Some(local), None) => Resume::Publish { from: local },
                 };
                 reply.send(&mut self.host, &Ok(resume));
@@ -935,7 +936,6 @@ impl Inner {
     }
 
     fn open(&mut self, block: Uuid) {
-        let organization = self.organization;
         let Some(held) = self.blocks.get_mut(&block) else {
             return;
         };
@@ -956,7 +956,6 @@ impl Inner {
             Opening {
                 block,
                 content_type,
-                organization,
                 account: self.own.unwrap_or_default(),
                 client: THIS_DEVICE,
                 tag: TAG,
@@ -1204,7 +1203,13 @@ impl Inner {
             if let Some(held) = self.blocks.get_mut(&block) {
                 held.revision += 1;
             }
-            return self.change(block, Change::Replace(bytes));
+            return self.change(
+                block,
+                Change::Replace {
+                    bytes,
+                    restores: false,
+                },
+            );
         }
         self.close(block);
         let head = self.write_written(content_type, bytes, parts);
@@ -1260,7 +1265,7 @@ impl Inner {
             self.graph.get(&block),
         ) {
             (Some(host), _) => host.editable(),
-            (None, Some(info)) => info.access.can_edit(),
+            (None, Some(info)) => info.can_edit(),
             (None, None) => true,
         }
     }
@@ -1395,12 +1400,6 @@ pub(crate) struct Outgoing {
 pub struct ContentStore(Rc<RefCell<Inner>>);
 
 impl ContentStore {
-    pub(crate) fn new(organization: Uuid) -> Self {
-        let store = Self::default();
-        store.0.borrow_mut().organization = organization;
-        store
-    }
-
     pub fn own(&self, block: Uuid, block_type: Uuid) {
         let mut inner = self.0.borrow_mut();
         inner.own = Some(block);
@@ -2162,6 +2161,7 @@ impl ContentStore {
             parent: Some(parent),
             references: Vec::new(),
             access: be_sdk_api::AccessLevel::Manage,
+            edits_refused: false,
             metadata: be_sdk_api::BlockMetadata {
                 defined,
                 ..be_sdk_api::BlockMetadata::default()

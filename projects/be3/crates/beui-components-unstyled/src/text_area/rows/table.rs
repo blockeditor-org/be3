@@ -135,7 +135,7 @@ pub(super) fn delimiter_height(inputs: &RowInputs) -> f32 {
 fn font_of(inputs: &RowInputs, row: TableRow, style: SynHlStyle) -> FontId {
     match row {
         TableRow::Delimiter => delimiter_font(inputs),
-        _ => style_font(style, inputs.options.body_size).bold(style.bold),
+        _ => style_font(style, inputs.options.body_size),
     }
 }
 

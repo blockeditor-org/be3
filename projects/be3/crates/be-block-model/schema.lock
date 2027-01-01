@@ -37,6 +37,9 @@ struct Bounds
   3 width
   4 height
 
+struct Boxed
+  1 title
+
 struct Branch
   1 label
   2 weight
@@ -106,6 +109,7 @@ struct Change#Move
   2 place
   3 anchor
   4 client
+  5 placed
 
 struct Change#MoveRange
   1 place
@@ -132,10 +136,12 @@ struct Change#PutIf
 
 struct Change#Remove
   1 object
+  2 held
 
 struct Change#RemoveIf
   1 object
   2 expected
+  3 held
 
 struct Change#Reshape
   1 object
@@ -153,12 +159,14 @@ struct Change#Set
   1 object
   2 field
   3 value
+  4 list
 
 struct Change#SetIf
   1 object
   2 field
   3 expected
   4 value
+  5 list
 
 struct Change#Stamp
   1 object
@@ -207,6 +215,11 @@ struct Column
 struct Corner
   1 x
   2 y
+
+struct Crate
+  1 shows
+  2 notes
+  3 shelves
 
 struct CroppedPicture
   1 pixels
@@ -277,6 +290,7 @@ struct FuzzCard
   1 text
   2 under
   3 note
+  4 at
 
 struct FuzzColumn
   1 name
@@ -285,6 +299,10 @@ struct FuzzColumn
 struct Gauge
   1 size
   2 label
+
+struct Held
+  1 title
+  2 boxes
 
 struct Item
   frozen from 3
@@ -301,6 +319,9 @@ struct Kept
 struct KeptField
   1 bytes
   2 misread
+
+struct Layer
+  1 pixels
 
 struct Layers
   1 back
@@ -515,6 +536,10 @@ struct Shelf
   3 owner
   4 under
 
+struct Shelves
+  1 upper
+  2 lower
+
 struct Signs
   1 names
   2 now
@@ -538,11 +563,25 @@ struct StoredCells
   3 top
   4 width
   5 height
-  6 cells
+  6 tiles
+  7 flat
+
+struct StoredFlat
+  1 column
+  2 row
+  3 rows
+
+struct StoredTile
+  1 column
+  2 row
+  3 cells
 
 enum StrokeStyle
   1 Solid
   2 Dashed
+
+struct Tag
+  1 about
 
 struct Tagged
   1 text
@@ -551,6 +590,11 @@ struct Tagged
 
 enum Theme
   1 Light
+
+struct Thing
+  1 name
+  2 at
+  3 inside
 
 struct Trace
   1 points

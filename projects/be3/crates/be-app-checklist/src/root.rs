@@ -1,14 +1,14 @@
 use be_sdk_beui::Loaded;
-use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::beui::{NodeId, Vec2};
 use be_sdk_beui::{Creation, Editor};
 use be_type_checklist::ChecklistContent;
 use uuid::Uuid;
 
 mod ui;
 
-use ui::Checklist;
+use ui::{Checklist, ChecklistPreview};
 
 pub struct ChecklistRoot;
 
@@ -26,6 +26,15 @@ impl be_sdk_beui::BeuiRoot for ChecklistRoot {
                     <Checklist editor={editor} />
                 </Loaded>
             </Root>
+        }
+    }
+
+    #[component]
+    fn Preview(editor: Editor) -> NodeId {
+        view! {
+            <Loaded>
+                <ChecklistPreview editor={editor} />
+            </Loaded>
         }
     }
 

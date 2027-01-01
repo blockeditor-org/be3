@@ -7,12 +7,12 @@ use be_sdk_api::ops::Outcome;
 use be_sdk_api::ops::Reply;
 use be_sdk_api::ops::Started;
 use be_sdk_api::shell_types::{ActionRun, ChildCreation, ShellMessage};
-use be_sdk_api::shell_types::{DialogRequest, EditorEvent, SurfaceEvent};
+use be_sdk_api::shell_types::{DialogRequest, DragEnd, EditorEvent, SurfaceEvent};
 use be_sdk_api::{
-    AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FitArea,
-    FrameChrome, FrameReport, HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact,
-    OpenBlock, OpenCreation, ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput,
-    TopBar, View, ViewId, ViewTarget, ViewportMetrics,
+    AppInput, BlockTypeDescriptor, Catalog, ChildId, EditorContext, EditorState, FrameReport,
+    HelloAccepted, InputBatch, LayoutCommit, MenuEntry, OpenArtifact, OpenBlock, OpenCreation,
+    ScreenId, ScreenRequest, SurfaceFormat, SurfaceSpec, TimedInput, TopBar, View, ViewId,
+    ViewportMetrics,
 };
 use be_sdk_api::{Opening, OpeningKind};
 use be_sdk_app_host::{
@@ -28,7 +28,7 @@ use be_sdk_beui::testing::ShownPresence;
 use be_sdk_beui::toolkit::Toolkit;
 use be_sdk_beui::{
     AppEditor, BeuiRoot, ChildMode, ChildPlacement, ChildStatus, EditorInstanceId, Occluder,
-    OwnedEditor, PeerPresence, ViewChange,
+    OwnedEditor, PeerPresence,
 };
 use be_wasm_sandbox_api::held::embed::Call as HeldCall;
 use beui::native::Document;
@@ -65,10 +65,6 @@ mod desk;
 
 const SIZE: Vec2 = Vec2::new(800.0, 600.0);
 const HOST_ROUNDS: usize = 8;
-const MINIMUM_ZOOM: f32 = 1.0 / 64.0;
-/// The deepest the host zooms an editor whose manifest names no `max_zoom`, as be-host does.
-const MAXIMUM_ZOOM: f32 = 32.0;
-
 /// The grant the app holds the editor by.
 const GRANT: &str = "editor";
 
@@ -160,9 +156,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     /// The last frame left some of its input to the next.
     input_waiting: bool,
     recording: Recording,
-    viewport: Option<Viewport>,
-    /// The deepest the viewport zooms: the `max_zoom` the app's manifest gives the editor.
-    max_zoom: f32,
     children: Vec<ChildPlacement>,
     /// The highest `keyboard-ask` a child placed carried, as `take_keyboard_asks` last read.
     keyboard_ask: u64,
@@ -178,7 +171,6 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     insets: be_sdk_api::Insets,
     /// What the host says of the editor.
     context: EditorContext,
-    exited: bool,
     /// Whether the app closed the editor (`close`).
     closed: bool,
     requests: Vec<(Option<OpId>, Call)>,
@@ -188,6 +180,7 @@ pub struct BeuiTest<A: BeuiRoot + AppEditor> {
     // Each preview's `opened` with its reply, by op, as the comment above says.
     #[allow(clippy::type_complexity)]
     preview_asks: Vec<(OpId, Reply<Result<Uuid, be_sdk_api::Failure>>)>,
+    gaining: Result<u32, be_sdk_api::Failure>,
     /// The commits of the previews the editor dropped.
     closed_previews: Vec<[u8; 32]>,
     answers: Vec<EditorAnswer>,
@@ -405,7 +398,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         )));
         beui::native::fail_unsettled_layout(true);
         beui::native::time_frames(false);
-        host.set_capabilities(capabilities::<A>());
         let preview = matches!(adopted, Some(Adopted::Preview(_)));
         let block = block_of(&open);
         let wakes = Arc::new(Wakes::default());
@@ -414,7 +406,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         app.waker().install(move || woken.wake());
         let store = SHARED_STORE
             .with(|shared| shared.borrow_mut().take())
-            .unwrap_or_else(|| ContentStore::new(host.organization_id()));
+            .unwrap_or_default();
         let instance = store.next_instance();
         app.adopt::<A>(instance, host.clone(), adopted);
         let known = host.clone();
@@ -446,29 +438,17 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             kind: open.clone(),
             context: context.clone(),
         };
-        let framed = |chrome, dialog| be_sdk_api::FrameSpec {
-            chrome,
-            content: None,
-            top_bar: TopBar::Hidden,
-            dialog,
-            anchor: None,
-        };
         let frame = match &open {
             OpeningKind::Block(_) | OpeningKind::Join(_) if !preview => {
-                Some(framed(FrameChrome::Drawn, None))
+                Some(be_sdk_api::FrameSpec::default())
             }
-            OpeningKind::Picker(_) | OpeningKind::Rename(_) => {
-                Some(framed(FrameChrome::None, None))
-            }
-            OpeningKind::Creation(_) | OpeningKind::Export(_) => Some(framed(
-                FrameChrome::None,
-                Some(be_sdk_api::DialogFrame {
-                    modal: true,
-                    ..be_sdk_api::DialogFrame::default()
-                }),
-            )),
             _ => None,
         };
+        // An Export dialog is a dialog over the whole host.
+        let dialog = matches!(open, OpeningKind::Export(_)).then_some(be_sdk_api::DialogFrame {
+            modal: true,
+            narrow: false,
+        });
         // A headless editor is given no screen.
         let headless = matches!(
             open,
@@ -514,7 +494,10 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             fit: false,
             card: false,
             anchor_space: None,
-            shown: be_sdk_api::EditorShown::default(),
+            shown: be_sdk_api::EditorShown {
+                dialog,
+                ..be_sdk_api::EditorShown::default()
+            },
             docks: Vec::new(),
             output: None,
             tree: Default::default(),
@@ -523,8 +506,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             input_waiting: false,
             recording: Recording::default(),
             insets: Default::default(),
-            viewport: None,
-            max_zoom: max_zoom::<A>(),
             children: Vec::new(),
             keyboard_ask: 0,
             views_children: Vec::new(),
@@ -534,11 +515,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             said: EditorState::default(),
             reported: 0,
             context,
-            exited: false,
             closed: false,
             requests: Vec::new(),
             revision_previews: BTreeMap::new(),
             preview_asks: Vec::new(),
+            gaining: Ok(0),
             closed_previews: Vec::new(),
             answers: Vec::new(),
             fetches: crate::fetches::Fetches::default(),
@@ -636,15 +617,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         })
     }
 
-    /// Hands the editor the part of its world the host's camera shows, with its screen asked
-    /// for again: what goes to it next, held for the frame it comes with.
-    fn reframed(&mut self, view: be_sdk_api::ViewFrame) -> Inbound {
-        self.shown.view_frame = Some(view);
-        let screens = self.screens();
-        self.wire.send([AppCall::Screens(screens)]);
-        Inbound::Frames(self.outbound())
-    }
-
     pub fn block_id(&self) -> Option<Uuid> {
         block_of(&self.opened)
     }
@@ -725,19 +697,27 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         std::mem::take(&mut self.answers)
     }
 
-    pub fn with_top_bar(self, closable: bool) -> Self {
-        self.with_bar(closable, TopBar::Shown)
+    pub fn with_top_bar(self) -> Self {
+        self.with_bar(TopBar::Shown)
     }
 
     pub fn without_top_bar(self) -> Self {
-        self.with_bar(false, TopBar::Hidden)
+        self.with_bar(TopBar::Hidden)
+    }
+
+    /// Shown with no frame of its own, as a view that isn't a live block's is.
+    pub fn unframed(mut self) -> Self {
+        self.frame = None;
+        self.place();
+        self.run();
+        self
     }
 
     /// In a phone's layout, pressed with a finger.
     pub fn on_phone(mut self) -> Self {
         self.main_pointer(be_sdk_api::MainPointer::Coarse);
         self.shown.on_phone = true;
-        self.with_bar(false, TopBar::Hidden)
+        self.with_bar(TopBar::Hidden)
     }
 
     pub fn in_tab(mut self, tab: Option<Rect>) -> Self {
@@ -748,12 +728,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
-    fn with_bar(mut self, closable: bool, top_bar: TopBar) -> Self {
+    fn with_bar(mut self, top_bar: TopBar) -> Self {
         self.frame = Some(be_sdk_api::FrameSpec {
-            chrome: FrameChrome::Drawn,
-            content: closable.then_some(Rect::from_min_size(Pos2::ZERO, self.size)),
             top_bar,
-            dialog: None,
             anchor: None,
         });
         self.place();
@@ -808,26 +785,8 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.run_action(id);
     }
 
-    pub fn set_chrome(&mut self, chrome: FrameChrome) {
-        let frame = self
-            .frame
-            .as_mut()
-            .expect("only an editor's frame has chrome");
-        frame.chrome = chrome;
-        self.place();
-        self.run();
-    }
-
     pub fn dismiss(&mut self) {
         self.surface(SurfaceEvent::Dismiss);
-        self.run();
-    }
-
-    pub fn set_dialog(&mut self, dialog: be_sdk_api::DialogFrame) {
-        if let Some(frame) = &mut self.frame {
-            frame.dialog = Some(dialog);
-        }
-        self.place();
         self.run();
     }
 
@@ -904,50 +863,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// The host asks for the details of `child`, from the child's bar.
     pub fn child_details(&mut self, child: ChildId) {
         self.surface(SurfaceEvent::ChildDetails(child));
-    }
-
-    pub fn set_view(&mut self, view: Rect, scale: f32) {
-        let rect = self.rect();
-        let band = self.band(rect);
-        if let Some(viewport) = &mut self.viewport {
-            viewport.show(view, scale, band, rect.min);
-        }
-        let reframed = self.reframed(camera_view(view, scale));
-        self.inbox.push(reframed);
-    }
-
-    /// Shows the editor at `place` of its placer's frame, at the scale the size it told fits there,
-    /// as a root does a child with no frame of its own: taking that frame, giving it on to a child of
-    /// its own or having no part in it, as `chrome` says.
-    pub fn place_in(&mut self, place: Rect, chrome: FrameChrome) {
-        self.frame = Some(be_sdk_api::FrameSpec {
-            chrome,
-            content: (chrome != FrameChrome::None).then_some(place),
-            ..Default::default()
-        });
-        let told = self.intrinsic_size().unwrap_or(place.size());
-        let reframed = self.reframed(be_sdk_api::ViewFrame {
-            view: place,
-            scale: (place.width() / told.x).min(place.height() / told.y),
-            placed: true,
-        });
-        self.inbox.push(reframed);
-    }
-
-    /// Zooms the editor's view about its middle as a pinch does, read with the next frame.
-    pub fn pinch_view(&mut self, factor: f32) {
-        let rect = self.rect();
-        let middle = self.band(rect).center();
-        self.pinch_view_at(factor, middle);
-    }
-
-    fn pinch_view_at(&mut self, factor: f32, at: Pos2) {
-        let at = Pos2::ZERO + (at - self.rect().min);
-        self.viewport
-            .as_mut()
-            .expect("only an editor in a viewport has a view to zoom")
-            .pinches
-            .push((factor, at));
     }
 
     pub fn drag_block(&mut self, position: Pos2, block_id: Uuid, block_type: Uuid, dropped: bool) {
@@ -1032,14 +947,13 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         };
         self.surface(SurfaceEvent::Drag(Some(drag)));
         if dropped {
-            self.drag_ended(true);
+            self.drag_ended(DragEnd::Taken);
         }
     }
 
-    /// Ends the drag of what the editor dragged out of itself, as the host does once it was put
-    /// down or, `taken`, landed on another editor.
-    pub fn drag_ended(&mut self, taken: bool) {
-        self.surface(SurfaceEvent::DragEnded { taken });
+    /// Ends the drag of what the editor dragged out of itself, as the host does.
+    pub fn drag_ended(&mut self, end: DragEnd) {
+        self.surface(SurfaceEvent::DragEnded(end));
     }
 
     /// Drags `files`, each a name and its bytes, over the editor as the host does with files
@@ -1158,6 +1072,21 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         });
     }
 
+    /// Makes the editor's block one of `block_type`, shown by `icon` and `color`.
+    pub fn of_kind(&mut self, block_type: Uuid, icon: beui::icons::Glyph, color: [u8; 3]) {
+        self.host.set_block_type(block_type);
+        self.block_types(vec![BlockTypeDescriptor {
+            block_type,
+            display_name: String::new(),
+            color: Some(color),
+            icon_codepoint: icon.as_str().to_owned(),
+            children: Default::default(),
+            press: Default::default(),
+            plain_file: false,
+            early: false,
+        }]);
+    }
+
     pub fn catalog(&mut self, catalog: Catalog) {
         self.shown_catalog = Some(catalog.clone());
         self.wire.send([AppCall::BlockTypes(catalog)]);
@@ -1181,39 +1110,12 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self
     }
 
-    pub fn exited(&self) -> bool {
-        self.exited
-    }
-
     /// For a benchmark: from here on its frames are timed and their painting is not checked against
     /// painting from scratch, which costs a frame many times what it does itself.
     pub fn timed(self) -> Self {
         beui_core::paint_tools::install_paint_tools(None);
         beui::native::time_frames(true);
         self
-    }
-
-    pub fn in_viewport(mut self) -> Self {
-        self.viewport = Some(Viewport::new(self.max_zoom));
-        self.run();
-        self
-    }
-
-    pub fn in_moved_viewport(mut self, zoom: f32, pan: Vec2) -> Self {
-        self.viewport = Some(Viewport {
-            zoom,
-            pan,
-            moved: true,
-            ..Viewport::new(self.max_zoom)
-        });
-        self.run();
-        self
-    }
-
-    /// How many presses the editor gave its host to pan the view with (`Editor::pan_drag`), which
-    /// this only counts: what the pointer does after that is the host's.
-    pub fn pan_drags(&self) -> usize {
-        self.viewport.as_ref().map_or(0, |held| held.pan_drags)
     }
 
     pub fn wants_another_frame(&self) -> bool {
@@ -1242,15 +1144,9 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         &self.occluders
     }
 
-    fn band(&self, rect: Rect) -> Rect {
-        self.content_rect()
-            .filter(|content| content.is_positive())
-            .unwrap_or(rect)
-    }
-
     pub fn content_rect(&self) -> Option<Rect> {
-        let report = self.report.as_ref()?;
-        Some(report.content?.inside(self.rect()))
+        let holds_content = self.report.as_ref()?.holds_content;
+        holds_content.then(|| self.editor().placed().current())
     }
 
     pub fn presence_visible(&mut self, visible: bool) {
@@ -1283,27 +1179,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// came, spoke or went, as be-host does (`editor-event.member`).
     pub fn hear_member(&mut self, event: be_sdk_api::blocks::MemberEvent) {
         self.tell(vec![EditorEvent::Member(event)]);
-        self.run();
-    }
-
-    /// Tells the editor its embed was resized to `size`, as the host does when a person
-    /// resizes the embed in the block that holds it (`Editor::resized`). The window keeps
-    /// its size, which `set_size` changes.
-    pub fn resize_embed(&mut self, size: Vec2) {
-        let size = be_sdk_api::Vec2 {
-            x: size.x,
-            y: size.y,
-        };
-        self.shown.size = Some(size);
-        self.place();
-        self.run();
-    }
-
-    /// Has the host show the editor on a canvas, as the root shows a child in a world its placer
-    /// pans (`editor-shown.on-canvas`).
-    pub fn lay_on_canvas(&mut self) {
-        self.shown.on_canvas = true;
-        self.place();
         self.run();
     }
 
@@ -1372,6 +1247,32 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             text_scale: beui::TextScale::of_body(points),
             ..preferences
         });
+    }
+
+    /// Paints what it shows wide on a white ground and on e-paper, and on a phone in a light theme
+    /// and with large text, each as `name` and the look. Then it is as it was.
+    pub fn snapshot_looks(&mut self, name: &str) {
+        let before = self.size;
+        let preferences = self.document().preferences().current();
+        let phone = Vec2::new(390.0, 844.0);
+        for (look, size, theme, text) in [
+            ("light", before, be_sdk_api::ThemeKind::Light, 1.0),
+            ("e_paper", before, be_sdk_api::ThemeKind::EPaper, 1.0),
+            ("phone_light", phone, be_sdk_api::ThemeKind::Light, 1.0),
+            ("phone_large_text", phone, be_sdk_api::ThemeKind::Dark, 1.5),
+        ] {
+            self.set_size(size);
+            self.set_preferences(be_sdk_api::Preferences {
+                theme,
+                text_scale: beui::TextScale::new(text),
+                ..Default::default()
+            });
+            self.settle();
+            self.snapshot(&format!("{name}_{look}"));
+        }
+        self.set_size(before);
+        self.set_preferences(preferences);
+        self.settle();
     }
 
     pub fn set_preferences(&mut self, preferences: be_sdk_api::Preferences) {
@@ -1471,16 +1372,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         if !frames.is_empty() {
             inbox.push(Inbound::Frames(frames));
         }
-        let rect = self.rect();
-        let band = self.band(rect);
-        let intrinsic = self.intrinsic_size();
-        if let Some((view, scale)) = self
-            .viewport
-            .as_mut()
-            .and_then(|viewport| viewport.place(band, rect.min, intrinsic))
-        {
-            inbox.push(self.reframed(camera_view(view, scale)));
-        }
         self.clock += FRAME_INTERVAL;
         if !events.is_empty() {
             let now = self.clock.as_micros() as u64;
@@ -1555,19 +1446,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             self.committed(roundtrip(commit, "the app's frame"));
         }
         self.hear();
-        let intrinsic = self.intrinsic_size();
-        let band = self.band(rect);
-        let drawn = self
-            .frame
-            .is_none_or(|frame| frame.chrome == FrameChrome::Drawn);
-        let placed = self.viewport.as_mut().and_then(|viewport| {
-            viewport.settle(&mut self.calls, band, rect.min, intrinsic, drawn);
-            viewport.place(band, rect.min, intrinsic)
-        });
-        if let Some((view, scale)) = placed {
-            let framed = self.reframed(camera_view(view, scale));
-            self.inbox.push(framed);
-        }
     }
 
     fn committed(&mut self, commit: LayoutCommit) {
@@ -1792,6 +1670,15 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                         let (op, outcome) = reply.answer(&file);
                         self.editor_wire.answer(op, outcome);
                     }
+                    // The test's store refuses no change.
+                    HostCall::ChangesMade { reply, .. } => {
+                        let (op, outcome) = reply.answer(&true);
+                        self.editor_wire.answer(op, outcome);
+                    }
+                    HostCall::CountGaining { reply, .. } => {
+                        let (op, outcome) = reply.answer(&self.gaining);
+                        self.editor_wire.answer(op, outcome);
+                    }
                     call => {
                         let op = call.op();
                         self.requests.push((Some(op), call));
@@ -1822,12 +1709,7 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
 
     /// What the editor told its host (`shell.tell`).
     fn told_host(&mut self, messages: Vec<ShellMessage>) {
-        for message in messages {
-            if message == ShellMessage::LeaveFrame {
-                self.exited = true;
-            }
-            self.calls.push(message);
-        }
+        self.calls.extend(messages);
     }
 
     /// Takes the shell messages `pick` accepts, in the order the editor told them; the rest wait.
@@ -1865,9 +1747,23 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
     /// in the order it reported them.
     pub fn take_reported_failures(&mut self) -> Vec<String> {
         self.take_shell_messages(|call| match call {
-            ShellMessage::ReportFailure(message) => Some(message.clone()),
+            ShellMessage::Notify(notice) if notice.failure => Some(notice.message.clone()),
             _ => None,
         })
+    }
+
+    /// What the editor had the host say with something to do (`Editor::offer`), in order.
+    pub fn take_offers(&mut self) -> Vec<be_sdk_api::shell_types::EditorNotice> {
+        self.take_shell_messages(|call| match call {
+            ShellMessage::Notify(notice) if notice.offer.is_some() => Some(notice.clone()),
+            _ => None,
+        })
+    }
+
+    /// The person takes what the notice `id` offers.
+    pub fn take_up_offer(&mut self, id: u64) {
+        self.surface(SurfaceEvent::NoticeTaken(id));
+        self.run();
     }
 
     /// How often the editor had the host try again what it could not list
@@ -1883,6 +1779,11 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .into_iter()
             .map(|text| String::from_utf8_lossy(&text.data).into_owned())
             .collect()
+    }
+
+    /// How many people gain access by any move asked of from now on, or why that can't be told.
+    pub fn set_gaining(&mut self, people: Result<u32, be_sdk_api::Failure>) {
+        self.gaining = people;
     }
 
     pub fn placed_picker(&self) -> Option<ChildPlacement> {
@@ -1916,7 +1817,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             .expect("the editor placed a picker to report on")
             .child;
         self.report_children(|placement, status| {
-            status.interaction = be_sdk_beui::InteractionMode::Live;
             if placement.child == picker {
                 report(status);
             }
@@ -2087,13 +1987,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
                 parent,
                 name,
             }) => Some((*child, *parent, name.clone())),
-            _ => None,
-        })
-    }
-
-    pub fn take_view_changes(&mut self) -> Vec<ViewChange> {
-        self.take_shell_messages(|call| match call {
-            ShellMessage::ChangeView(change) => Some(*change),
             _ => None,
         })
     }
@@ -2396,17 +2289,6 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
         self.perform(frames);
     }
 
-    /// Zooms the editor's view as the host does for a pinch on it, without the pinch
-    /// reaching the editor (a `pinch` gesture is the pinch itself).
-    pub fn zoom_view(&mut self, pos: Pos2, factor: f32) {
-        self.steps.push(format!(
-            "drive pinch {} {factor}",
-            Target::point(pos).word(1.0)
-        ));
-        self.pinch_view_at(factor, pos);
-        self.run();
-    }
-
     /// Gives where the device predicts the pointer goes next, painting the frame that takes
     /// it; `in_one_frame` gives it with the samples it follows.
     pub fn predict(&mut self, pos: Pos2) {
@@ -2635,21 +2517,6 @@ fn roundtrip<T: be_wasm_schema::Encode + for<'any> be_wasm_schema::Decode<'any>>
         .unwrap_or_else(|| panic!("{what} could not be read back"))
 }
 
-/// What `A`'s manifest says its editor can do, as be-sdk hands it the editor it opens
-/// (`Toolkit::capabilities`): its first editor's, which a root several editors share is given
-/// alike.
-fn capabilities<A: AppEditor>() -> be_sdk_descriptors::EditorCapabilities {
-    let manifest =
-        be_sdk_manifest::ManifestDocument::parse(A::MANIFEST).expect("the app's manifest parses");
-    let editor = A::EDITORS[0];
-    match manifest.editors.0.iter().find(|(name, _)| *name == editor) {
-        Some((_, document)) => document.capabilities,
-        // A host component is no editor: it has no frame to be capable of anything in.
-        None if is_host(&manifest, editor) => be_sdk_descriptors::EditorCapabilities::default(),
-        None => panic!("the app's manifest names no editor {editor:?}"),
-    }
-}
-
 /// The files `A`'s manifest says its block is made of, as the host's file chooser offers them.
 pub fn files_made_of<A: AppEditor>() -> be_sdk_api::FileFilter {
     let manifest =
@@ -2665,164 +2532,6 @@ pub fn files_made_of<A: AppEditor>() -> be_sdk_api::FileFilter {
         name: files.name,
         extensions: files.extensions,
         mime_types: files.mime_types,
-    }
-}
-
-/// Whether `manifest` names `name` among its host components.
-fn is_host(manifest: &be_sdk_manifest::ManifestDocument, name: &str) -> bool {
-    manifest.hosts.0.iter().any(|(host, _)| host == name)
-}
-
-/// The deepest the host zooms the editor `A`: its manifest's `max_zoom`, or be-host's default.
-/// A root several editors share must be given the same by each.
-fn max_zoom<A: AppEditor>() -> f32 {
-    let manifest =
-        be_sdk_manifest::ManifestDocument::parse(A::MANIFEST).expect("the app's manifest parses");
-    let zooms: Vec<f32> = A::EDITORS
-        .iter()
-        .filter(|editor| !is_host(&manifest, editor))
-        .map(|editor| {
-            let (_, document) = manifest
-                .editors
-                .0
-                .iter()
-                .find(|(name, _)| name == editor)
-                .unwrap_or_else(|| panic!("the app's manifest names no editor {editor:?}"));
-            document
-                .capabilities
-                .max_zoom
-                .map_or(MAXIMUM_ZOOM, |zoom| zoom as f32)
-        })
-        .collect();
-    let Some(&first) = zooms.first() else {
-        // A host component's root, which is never zoomed.
-        return MAXIMUM_ZOOM;
-    };
-    assert!(
-        zooms.iter().all(|zoom| *zoom == first),
-        "the editors {:?} share a root but not a max_zoom",
-        A::EDITORS
-    );
-    first
-}
-
-struct Viewport {
-    zoom: f32,
-    max_zoom: f32,
-    pan: Vec2,
-    moved: bool,
-    /// The pinches read since it last settled, each by how much and about where.
-    pinches: Vec<(f32, Pos2)>,
-    world: Option<Vec2>,
-    fitted: Option<FitArea>,
-    sent: Option<(Rect, f32)>,
-    pan_drags: usize,
-}
-
-impl Viewport {
-    fn new(max_zoom: f32) -> Self {
-        Self {
-            zoom: 1.0,
-            max_zoom,
-            pan: Vec2::ZERO,
-            moved: false,
-            pinches: Vec::new(),
-            world: None,
-            fitted: None,
-            sent: None,
-            pan_drags: 0,
-        }
-    }
-
-    fn show(&mut self, view: Rect, scale: f32, region: Rect, origin: Pos2) {
-        let scale = scale.max(f32::EPSILON);
-        self.zoom = scale;
-        self.pan = view.center() + origin.to_vec2() - region.center();
-        self.world = Some(view.size() / scale);
-        self.moved = true;
-        self.sent = Some((view, scale));
-    }
-
-    fn content(&self, region: Rect, intrinsic: Option<Vec2>) -> Vec2 {
-        self.world.unwrap_or_else(|| {
-            intrinsic
-                .unwrap_or(Vec2::ZERO)
-                .max(region.size())
-                .max(Vec2::new(1.0, 1.0))
-        })
-    }
-
-    fn place(
-        &mut self,
-        region: Rect,
-        origin: Pos2,
-        intrinsic: Option<Vec2>,
-    ) -> Option<(Rect, f32)> {
-        let size = self.content(region, intrinsic) * self.zoom;
-        let center = region.center() + self.pan;
-        let view = Rect::from_min_size(center - size * 0.5, size).translate(-origin.to_vec2());
-        let sent = (view, self.zoom);
-        if self.sent == Some(sent) {
-            return None;
-        }
-        self.sent = Some(sent);
-        Some(sent)
-    }
-
-    fn settle(
-        &mut self,
-        sent: &mut Vec<ShellMessage>,
-        region: Rect,
-        origin: Pos2,
-        intrinsic: Option<Vec2>,
-        drawn: bool,
-    ) {
-        let mut changes = Vec::new();
-        sent.retain(|call| match call {
-            ShellMessage::ChangeView(change) => {
-                changes.push(*change);
-                false
-            }
-            _ => true,
-        });
-        for (factor, at) in std::mem::take(&mut self.pinches) {
-            self.zoom_at(factor, at + origin.to_vec2(), region);
-        }
-        for change in changes {
-            match change {
-                ViewChange::KeepFitted(area) => self.fitted = area,
-                ViewChange::Fit => self.moved = false,
-                ViewChange::Pan(by) => {
-                    self.pan += by;
-                    self.moved = true;
-                }
-                ViewChange::Zoom(factor) => self.zoom_at(factor, region.center(), region),
-                ViewChange::Show(ViewTarget { world, at, scale }) => {
-                    let scale = scale.unwrap_or(self.zoom);
-                    self.zoom = scale.clamp(MINIMUM_ZOOM, self.max_zoom);
-                    self.pan = at - world.to_vec2() * self.zoom
-                        + origin.to_vec2()
-                        + self.content(region, intrinsic) * (self.zoom * 0.5)
-                        - region.center();
-                    self.moved = true;
-                }
-                ViewChange::PanDrag => self.pan_drags += 1,
-            }
-        }
-        if let Some(area) = self.fitted.filter(|_| drawn && !self.moved) {
-            let content = self.content(region, intrinsic);
-            let (scale, centre) = area.fit(content, region.size());
-            self.zoom = scale.clamp(MINIMUM_ZOOM, self.max_zoom);
-            self.pan = (content * 0.5 - centre.to_vec2()) * self.zoom;
-        }
-    }
-
-    fn zoom_at(&mut self, factor: f32, anchor: Pos2, region: Rect) {
-        let zoom = (self.zoom * factor).clamp(MINIMUM_ZOOM, self.max_zoom);
-        let anchor = anchor - region.center();
-        self.pan = anchor - (anchor - self.pan) * (zoom / self.zoom);
-        self.zoom = zoom;
-        self.moved = true;
     }
 }
 
@@ -2847,11 +2556,6 @@ fn available_status(
         frame: Default::default(),
         answer: None,
         available: true,
-        active: false,
-        taken_back: None,
-        interaction: be_sdk_beui::InteractionMode::Preview,
-        capabilities: be_sdk_beui::EditorCapabilities::default(),
-        resize: be_sdk_beui::ResizeMode::None,
         error: None,
         reopens: false,
         creation: None,
@@ -2864,14 +2568,5 @@ fn available_status(
         rung: 0,
         unresponsive: false,
         notice: None,
-    }
-}
-
-/// The part of its world an editor is told its host's camera shows.
-fn camera_view(view: Rect, scale: f32) -> be_sdk_api::ViewFrame {
-    be_sdk_api::ViewFrame {
-        view,
-        scale,
-        placed: false,
     }
 }

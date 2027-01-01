@@ -21,6 +21,7 @@ fn commits_kept_decoded_hold_no_more_than_they_may() {
                 change: None,
                 sealed_through: None,
                 ordered: None,
+                unanswered: Vec::new(),
                 log_through: None,
                 rest: Default::default(),
             };

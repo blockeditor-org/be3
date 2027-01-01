@@ -78,7 +78,7 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   deleted shows no row, unless the deletion's key is worth saying: "deleted
   with an old key".
 - **Attachments** (projects/be3/decisions/chat_attachments_are_references.md). Attach opens
-  the picker (`pick_block`, with templates, never the chat itself): an
+  the picker (`pick_block`, never the chat itself): an
   existing block it picks (`linked`) is a reference, left where it is with its
   own access; a block made in the picker is made in the chat, as is an image
   pasted into the composer (`TextInput`'s `on_image_paste`, `create_child`).
@@ -91,9 +91,9 @@ replica neither reads nor keeps the log, and each editor reads what it shows.
   from `drafts` to `carried` (`ChatContent::send`), by whichever of this
   account's editors is open, so one that closed before its append was
   answered leaves it to the next; a message may be attachments alone, which
-  has no text to edit. Each shows as a `BlockLink` under the message, typed
+  has no text to edit. Each shows as a `BlockRow` under the message, typed
   from the chat's children and references; one this account cannot read shows
-  a lock and "No access", not a link. The editor shows this account's
+  a lock and "No access", not a button. The editor shows this account's
   `drafts_of` as chips when it opens, so they survive a reload, and drops a
   chip whose block left the drafts. Removing a made chip takes the block out
   of `drafts` (`drop_draft`, which deletes it) only while it is still the
@@ -131,8 +131,10 @@ folded apart from the chat's own by their places in the chat they were
 written in, so an imported edit, reaction, deletion or reply names only
 imported messages, and none of the chat's own names one of them. The editor
 shows it above the chat's own messages, read-only, under "Imported by
-{importer} from an export", with no verdict on when a message arrived (the
-file's word). An entry that may not be history here (`Bad`: not the log's
+{importer} from an export", or, where its first run was written in this chat itself
+(`History::block`: what an account on one device wrote before it was attached to another;
+client.md, "Attaching a local account"), "Added by {importer} from an account on one device", with no
+verdict on when a message arrived (the file's word). An entry that may not be history here (`Bad`: not the log's
 leading run at the place its importer signed, or not appended by the chat's
 creator) is hidden. An export carries the history ahead of the chat's own
 messages, so history can hold runs from several chats (imported, exported

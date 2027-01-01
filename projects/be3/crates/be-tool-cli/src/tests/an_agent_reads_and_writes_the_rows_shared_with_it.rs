@@ -124,7 +124,7 @@ async fn an_agent_reads_and_writes_the_rows_shared_with_it() {
         .await
         .unwrap()
         .into_iter()
-        .find(|entry| entry.label() == "Notes" && entry.kind() == "database view")
+        .find(|entry| entry.label() == "Notes" && entry.kind() == "database")
         .expect("the owner sees the database the agent made");
     assert_eq!(notes.parent, BlockParent::Block(agents));
 

@@ -4,7 +4,7 @@ use be_block_graph::BlockParent;
 use be_block_store::MemoryStore;
 use be_server::Running;
 use be_type_database::database::{Database, DatabaseContent};
-use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
+use be_type_database::database_schema::{DatabaseFieldType, HoldsFields, SchemaField};
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
@@ -13,11 +13,12 @@ use crate::cli::{self, Invocation, Outcome};
 use crate::session::Settings;
 use crate::tracker::{Assignment, Body, RowView, Tracker};
 
+mod a_block_goes_only_where_its_parent_lets_go_of_it;
+mod a_block_in_a_folder_only_its_owner_reads_is_not_downloaded;
 mod a_block_only_its_owner_reads_is_not_downloaded;
 mod a_cell_of_a_newer_version_says_so_and_is_not_written_over;
 mod a_choice_option_takes_a_colour_an_icon_and_closes_rows;
 mod a_csv_export_is_imported_as_rows_with_pages;
-mod a_database_in_a_view_only_its_owner_reads_is_not_downloaded;
 mod a_database_moved_to_another_workspace_takes_its_prefix_along;
 mod a_deployed_be_hosts_a_block_with_its_releases_app;
 mod a_deployed_be_reads_a_block_through_its_releases_type_module;
@@ -30,6 +31,7 @@ mod a_manifest_says_which_of_its_types_count_what_is_unread;
 mod a_manifest_says_which_of_its_types_have_a_plain_file;
 mod a_merged_pull_request_closes_rows_without_a_done_status;
 mod a_new_row_takes_each_choice_fields_default;
+mod a_page_deleted_or_moved_leaves_its_row_without_one;
 mod a_page_saved_elsewhere_keeps_both_changes;
 mod a_pull_request_moves_the_rows_it_names;
 mod a_reader_sees_edits_a_session_journaled_before_they_are_committed;
@@ -54,6 +56,7 @@ mod agent_credentials_are_read_as_one_json_bundle;
 mod an_agent_reads_and_writes_the_rows_shared_with_it;
 mod an_edited_page_keeps_what_someone_else_changed_meanwhile;
 mod an_import_links_rows_to_each_other_by_their_old_ids;
+mod an_uploaded_table_is_found_by_its_prefix_with_its_content_unread;
 mod arguments_parse_into_commands;
 mod be_reads_a_block_type_from_the_type_module_staged_beside_it;
 mod be_signs_in_with_only_an_injected_authorization_header;
@@ -243,18 +246,17 @@ async fn database(
     prefix: &str,
     fields: &[(&str, DatabaseFieldType, &[&str])],
 ) -> (Uuid, Vec<Uuid>) {
-    let mut schema = DatabaseSchemaContent::default();
+    let mut content = DatabaseContent::default();
     let mut ids = Vec::new();
     for (field, field_type, options) in fields {
-        let (id, edit) = DatabaseSchema::add_field(*field, *field_type);
-        schema.apply(&edit);
+        let (id, edit) = Database::add_field(*field, *field_type);
+        content.apply(&edit);
         for option in *options {
-            schema.apply(&DatabaseSchema::add_enum_option(id, *option).1);
+            content.apply(&SchemaField::add_option(id, *option).1);
         }
         ids.push(id);
     }
     let database = Uuid::new_v4();
-    let schema_id = Uuid::new_v4();
     let parent = peer
         .children(BlockParent::Root)
         .await
@@ -272,20 +274,19 @@ async fn database(
     )
     .await
     .unwrap();
-    peer.create_block(
-        schema_id,
-        DatabaseSchemaContent::CONTENT_TYPE,
-        BlockParent::Block(database),
-        &BlockMetadata::default(),
-        false,
-    )
-    .await
-    .unwrap();
-    peer.save(schema_id, &schema, None).await.unwrap();
-    let mut content = DatabaseContent::new(&Database::with_schema(schema_id));
     content.apply(&Database::set_prefix(prefix));
     peer.save(database, &content, None).await.unwrap();
     (database, ids)
+}
+
+async fn edit_table(tracker: &Tracker<MemoryStore>, table: Uuid, edit: &be_block_content::Edit) {
+    let peer = tracker.peer();
+    let content = peer.open::<DatabaseContent>(table).await.unwrap();
+    let mut content = content.unwrap();
+    let head = peer.local_head(table);
+    content.apply(edit);
+    peer.save(table, &content, head).await.unwrap();
+    tracker.invalidate().await;
 }
 
 async fn board(tracker: &Tracker<MemoryStore>) -> Board {
@@ -312,24 +313,12 @@ async fn board(tracker: &Tracker<MemoryStore>) -> Board {
         ],
     )
     .await;
-    let schema = peer
-        .open::<DatabaseContent>(issues)
-        .await
-        .unwrap()
-        .unwrap()
-        .root()
-        .schema
-        .unwrap()
-        .into();
-    let mut content = peer
-        .open::<DatabaseSchemaContent>(schema)
-        .await
-        .unwrap()
-        .unwrap();
-    let head = peer.local_head(schema);
-    content.apply(&DatabaseSchema::set_links_to(fields[2], Some(projects)));
-    peer.save(schema, &content, head).await.unwrap();
-    tracker.invalidate().await;
+    edit_table(
+        tracker,
+        issues,
+        &SchemaField::set_links_to(fields[2], Some(projects)),
+    )
+    .await;
     Board {
         database: issues,
         status: fields[1],

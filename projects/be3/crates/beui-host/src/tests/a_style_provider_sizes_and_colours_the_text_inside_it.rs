@@ -12,7 +12,7 @@ fn a_style_provider_sizes_and_colours_the_text_inside_it() {
         view! {
             <List spacing=4.0>
                 <TextStyleProvider
-                    style={TextStyle::new().size(TextSize::Sm).color(TextColor::Muted)}
+                    style={TextStyle::new().size(TextSize::Small).color(TextColor::Muted)}
                 >
                     <List spacing=4.0>
                         <Text @node_ref=&inherited>"Inherited"</Text>

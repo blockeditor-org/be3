@@ -109,8 +109,7 @@ impl super::State {
         let Some(root) = self.dialog_root(tab) else {
             return false;
         };
-        let mode = self.mode.get();
-        self.state.with(|state| state.is_shown(root, mode))
+        super::DockTabDriver::shown(self, root)
     }
 
     fn modal_child(&self, holder: TabId) -> Option<TabId> {
@@ -328,7 +327,7 @@ fn DockDialogView(dock: State, tab: TabId, parent: TabId) -> NodeId {
     let scope = dock.open_scope();
     let body = scope.context().run(|| {
         let control = dock.tab_control(tab);
-        provide_context(control);
+        control.provide();
         provide_context(Modality(create_memo(|| false)));
         content.call()
     });

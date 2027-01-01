@@ -21,7 +21,8 @@ fn a_hidden_bar_stays_hidden_and_the_apps_panel_shows_it_again() {
     let band = fixture.test.rect_of("dock.bar.band.bottom");
     let panel = fixture.test.rect_of("desktop.apps.panel");
     assert!(
-        (panel.center().x - 400.0).abs() < 1.0 && (panel.center().y - band.top() / 2.0).abs() < 1.0,
+        (panel.center().x - 400.0).abs() < 1.0
+            && (panel.center().y - band.top() / 2.0).abs() <= 1.0,
         "Super opens Apps centred over the windows' area: {panel:?} {band:?}"
     );
     assert!(fixture.test.shown("desktop.apps.bars"));

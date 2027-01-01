@@ -44,7 +44,13 @@ fn a_child_only_something_damaged_names_leaves_and_takes_that_with_it() {
     sim.open(0);
     let misread = |sim: &Sim<FolderContent>| sim.devices[0].status.misread;
     let held = renamed.encode();
-    assert!(sim.change(0, Change::Replace(held.clone())));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: held.clone(),
+            restores: false
+        }
+    ));
     assert_eq!(misread(&sim), Some(Misread::Damaged));
     // One that takes its place would be listed nowhere.
     let replace = Change::Child(ChildChange::Replace { old, new });

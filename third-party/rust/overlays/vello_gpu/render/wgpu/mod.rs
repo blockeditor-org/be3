@@ -340,6 +340,15 @@ impl Renderer {
             .retain(|_, (_, used)| core::mem::take(used));
     }
 
+    // beui: a window's layers may each be as large as it, and go once nothing shows in one, but
+    // not with the renderer, which a frame would then make again.
+    /// Lets go of the textures layers are drawn in, which the next scene with one makes again.
+    pub fn forget_layers(&mut self) {
+        let size = self.scene_preparer.layers_config.min_texture_size;
+        self.resources
+            .forget_layers(&self.device, &self.programs, size);
+    }
+
     /// Render a `scene` directly into an atlas layer.
     ///
     /// This renders the scene's content into the specified atlas layer, which can then
@@ -452,7 +461,7 @@ impl Renderer {
             |id, image, region| texture_bindings.encode_paint(id, image, region, view.texture()),
         )?;
         self.resources
-            .prepare_intermediate_textures(&self.device, &self.programs, &schedule);
+            .prepare_intermediate_textures(&self.device, &self.programs, encoder, &schedule);
         // TODO: For the time being, we upload the entire alpha buffer as one big chunk. As a future
         // refinement, we could have a bounded alpha buffer, and break draws when the alpha
         // buffer fills.

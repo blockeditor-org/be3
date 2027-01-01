@@ -1,5 +1,5 @@
 use be_block_model::{Document, List, Misread, Model, ObjectId};
-use be_type_infinite_canvas::{CanvasHue, CanvasTone};
+use be_type_infinite_canvas::{CanvasArea, CanvasHue, CanvasTone};
 
 use super::*;
 
@@ -14,8 +14,8 @@ struct RuinedCanvas {
 #[schema(unfrozen)]
 struct RuinedEntity {
     shape: Option<CanvasShape>,
-    center: CanvasPoint,
-    size: CanvasPoint,
+    position: CanvasPoint,
+    area: CanvasArea,
     stroke_color: String,
 }
 
@@ -25,7 +25,7 @@ fn a_damaged_color_of_a_shape_is_chosen_again() {
     let id = Uuid::from_u128(1);
     let entity = RuinedEntity {
         shape: Some(CanvasShape::Rectangle),
-        size: CanvasPoint::new(180.0, 120.0),
+        area: CanvasArea::centered(CanvasPoint::default(), CanvasPoint::new(180.0, 120.0)),
         stroke_color: "crimson".to_owned(),
         ..RuinedEntity::default()
     };
@@ -44,7 +44,7 @@ fn a_damaged_color_of_a_shape_is_chosen_again() {
     editor.run();
     let [moved] = entities(&editor).try_into().unwrap();
     assert_eq!(moved.misread, Some(Misread::Damaged));
-    assert!(moved.transform.center.x > 0.0);
+    assert!(moved.transform().center.x > 0.0);
 
     editor.click("infinite-canvas.style");
     editor.click("infinite-canvas.stroke.Red");

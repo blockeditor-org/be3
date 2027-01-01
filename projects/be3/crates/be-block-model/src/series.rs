@@ -3,7 +3,7 @@ use std::ops::Deref;
 use crate::field::{Field, Register};
 use crate::stored::{decode_item, encode_series_item};
 use crate::{
-    Change, Encoded, FieldRef, Object, ObjectId, Pos, ReadWhole, SeqOp, Sequence, Shape, Tree,
+    Change, Encoded, FieldRef, Object, ObjectId, Pos, ReadWhole, Reading, SeqOp, Sequence, Shape,
     Value,
 };
 
@@ -82,11 +82,11 @@ impl<T: Register> Field for Series<T> {
         }
     }
 
-    fn read(tree: &Tree, value: &Value) -> Self {
-        Self::default().reread(tree, value)
+    fn read(reading: Reading<'_>, value: &Value) -> Self {
+        Self::default().reread(reading, value)
     }
 
-    fn reread(mut self, _tree: &Tree, value: &Value) -> Self {
+    fn reread(mut self, _reading: Reading<'_>, value: &Value) -> Self {
         let Value::Series(sequence) = value else {
             return Self::default();
         };

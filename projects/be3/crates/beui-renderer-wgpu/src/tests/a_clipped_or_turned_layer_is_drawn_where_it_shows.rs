@@ -22,6 +22,7 @@ fn a_clipped_or_turned_layer_is_drawn_where_it_shows() {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     };

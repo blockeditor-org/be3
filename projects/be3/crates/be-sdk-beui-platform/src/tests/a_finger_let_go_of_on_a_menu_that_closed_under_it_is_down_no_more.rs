@@ -9,7 +9,9 @@ use super::*;
 fn a_finger_let_go_of_on_a_menu_that_closed_under_it_is_down_no_more() {
     let _root = RootScope::new();
     let mut surface = launched(Windowed::new(move |_| {
-        let items = view! { <MenuItem label="Item" /> };
+        let items = view! {
+            <MenuItem label="Item" />
+        };
         view! {
             <ContextMenu items>
                 <Frame />

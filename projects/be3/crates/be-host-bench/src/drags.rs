@@ -112,12 +112,14 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.within(LONG, &["wait", &format!("TreeItem \"{FOLDER}\"")])?;
     host.within(LONG, &["hurry", "on"])?;
     host.within(LONG, &["settle"])?;
+    host.unfolds(FOLDER)?;
     for (block, shows) in [
         ("Small text", "Label value=\"The quick brown"),
         ("Large text", "Label value=\"The quick brown"),
         ("Large canvas", SHAPE),
     ] {
-        host.run(&["click", &format!("TreeItem \"{block}\"")])?;
+        let row = host.row_button(block, "row")?;
+        host.click(&row)?;
         host.within(LONG, &["wait", &format!("Tab \"{block}\"")])?;
         host.within(LONG, &["wait", shows])?;
     }

@@ -1,7 +1,6 @@
 use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::{
-    AccessLevel, BlockInfo, OpenRequest, PagePlace, ShellRequest, ShowBlock, ShowRequest,
-    Unreadable,
+    AccessLevel, BlockInfo, OpenRequest, PagePlace, ShellRequest, ShowRequest, Unreadable,
 };
 
 use super::*;
@@ -41,7 +40,7 @@ fn what_is_shown_of_a_block_an_update_loses_says_so_where_it_can_be_read() {
         let mut open = OpenRequest::of(block, block_type);
         change(&mut info, &mut open);
         fixture.test.store().add_block(info);
-        let shown = ShowRequest::Block(ShowBlock { open, from: None });
+        let shown = ShowRequest::Block(open);
         fixture.host.request(ShellRequest::Show(shown));
         fixture.settle();
         fixture.test.settle();

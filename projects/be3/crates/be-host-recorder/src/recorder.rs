@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
@@ -7,14 +7,16 @@ use std::{
     time::{Duration, Instant},
 };
 
+use be_host_root::keeper::WindowFrame;
 use be_sdk_api::{
     AppInput, Input, ScreenId,
     host::__args::{HOST_INPUT, HOST_LAYOUT, HostLayoutArgs},
 };
 use be_wasm_host::tape::{self, Answer, Call, Called, Loading, Tape, Wake};
-use be_wasm_ops::{Carried, FrameHead, MethodId, OpId, OpKind, Secrecy, secrecy};
+use be_wasm_ops::{FrameHead, MethodId, OpId, Secrecy, method_id, secrecy};
 
 use crate::{
+    frames::{self, Windows},
     hash::Hash,
     large::{self, Key, Larges},
     log::{Entry, Given, Header, before_memory},
@@ -34,6 +36,8 @@ const WAITS: [(usize, Duration); 3] = [
 const BEHIND: usize = 4 << 20;
 /// The name of the root, through which every other guest hears the person.
 pub(crate) const ROOT: &str = "root";
+/// What a guest calls for each picture it presents.
+pub(crate) const PRESENT: MethodId = method_id("be3:gpu/host@0.1.0#present");
 
 pub(crate) fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
     held.lock().unwrap_or_else(PoisonError::into_inner)
@@ -96,6 +100,9 @@ pub(crate) struct Guests {
     larges_waiting: AtomicUsize,
     most: AtomicUsize,
     steps: AtomicUsize,
+    /// How many frames of the host's windows were written, and the bytes they took.
+    frames: AtomicUsize,
+    framed: AtomicUsize,
     /// The longest a guest waited for its memory to be copied, in microseconds.
     held: AtomicUsize,
     /// How many of `WAITS` the thread was asked for since it last wrote.
@@ -161,6 +168,8 @@ struct Log {
     /// The imports called since the last entry, which answered nothing.
     passed: u64,
     steps: u64,
+    /// Of the root, what its host's windows show.
+    windows: Windows,
     /// When its last step began, by its wall clock.
     stepped: Duration,
     /// And when it was last in front (`Recorded::front`).
@@ -178,8 +187,6 @@ struct Log {
     asked: bool,
     /// What `last` begins with, until that is written.
     copied: Option<Vec<u8>>,
-    /// The standing calls it has open, each by the frame that started it, without what that carried.
-    open: BTreeMap<OpId, Vec<u8>>,
     left_out: Option<LeftOut>,
     /// Nothing more is kept of it, and only what reports are of is still written.
     gone: bool,
@@ -229,7 +236,12 @@ impl Log {
     /// Goes on in a new file, after `copied`, which holds the guest's memory as it is now, and
     /// answers the large frames its files name no more.
     fn go_on(&mut self, mut copied: Vec<u8>, at: Duration) -> BTreeSet<Key> {
-        Entry::Open(self.open.values().cloned().collect()).write(&mut copied);
+        // What they go on from.
+        for (times, frame) in self.windows.values() {
+            if let Some(whole) = frames::written(*times, frame, None) {
+                Entry::Framed(whole.into()).write(&mut copied);
+            }
+        }
         if self.begun {
             self.ends.push(self.written.len());
             self.part += 1;
@@ -295,6 +307,7 @@ impl Guest {
             memory_limit: loading.memory_limit,
             at: loading.at,
             from: None,
+            presents: 0,
         };
         header.write(&mut log.written);
         log.settled = log.written.len();
@@ -385,6 +398,8 @@ impl Guests {
             larges_waiting: AtomicUsize::new(0),
             most: AtomicUsize::new(0),
             steps: AtomicUsize::new(0),
+            frames: AtomicUsize::new(0),
+            framed: AtomicUsize::new(0),
             held: AtomicUsize::new(0),
             asked: AtomicU8::new(0),
         }
@@ -489,6 +504,87 @@ impl Guests {
         let (gone, settled) = self.larges.let_go(larges);
         self.wrote_large(settled);
         gone
+    }
+
+    /// The root that runs, if it is recorded, between two of its steps, where `write` writes so
+    /// many frames, settled with what came before.
+    fn beside_root(&self, writes: &dyn Writes, write: impl FnOnce(&Guest, &mut Log) -> usize) {
+        let guests = self.all();
+        let root = guests.iter().rfind(|guest| guest.header.path.is_empty());
+        let Some(root) = root.filter(|root| root.name == ROOT) else {
+            return;
+        };
+        let mut log = lock(&root.log);
+        if !log.records() || log.ended {
+            return;
+        }
+        if self.waiting.load(Ordering::Relaxed) >= BEHIND {
+            // The next frame says what changed since the last that was written.
+            return;
+        }
+        let (settled, rested) = (log.is_settled(), log.rests.is_some());
+        let before = log.written.len();
+        let frames = write(root, &mut log);
+        let added = log.written.len() - before;
+        if added == 0 {
+            return;
+        }
+        // Nothing is copied while a window changes.
+        log.rests = rested.then(Instant::now);
+        if settled {
+            self.settle(&mut log);
+        }
+        drop(log);
+        self.frames.fetch_add(frames, Ordering::Relaxed);
+        self.framed.fetch_add(added, Ordering::Relaxed);
+        self.wait(writes);
+    }
+
+    /// The host's `windows` show this in the frame made `at` and `due` then.
+    pub(crate) fn framed(
+        &self,
+        at: Instant,
+        due: Option<Instant>,
+        windows: Vec<WindowFrame>,
+        writes: &dyn Writes,
+    ) {
+        self.beside_root(writes, |root, log| {
+            let since = |at: Instant| at.saturating_duration_since(root.began);
+            let times = (since(at), due.map(since));
+            let mut before = std::mem::take(&mut log.windows);
+            let mut wrote = 0;
+            for frame in windows {
+                let held = before.remove(&frame.window);
+                let written = frames::written(times, &frame, held.as_ref().map(|(_, frame)| frame));
+                let times = match (&written, held) {
+                    (None, Some((held, _))) => held,
+                    _ => times,
+                };
+                if let Some(written) = written {
+                    log.write(&Entry::Framed(written.into()));
+                    wrote += 1;
+                }
+                log.windows.insert(frame.window, (times, frame));
+            }
+            for window in before.into_keys() {
+                log.write(&Entry::Framed(frames::closed(window, times.0).into()));
+            }
+            wrote
+        });
+    }
+
+    /// The display showed `at` the frame made `of` then.
+    pub(crate) fn shown(&self, of: Instant, at: Instant, writes: &dyn Writes) {
+        self.beside_root(writes, |root, log| {
+            let since = |at: Instant| at.saturating_duration_since(root.began);
+            let (of, at) = (since(of), since(at));
+            // One that changed nothing was not written.
+            let own = log.windows.get(&None);
+            if own.is_some_and(|((made, _), _)| *made >= of) {
+                log.write(&Entry::Shown { of, at });
+            }
+            0
+        });
     }
 
     /// Each guest that runs and is recorded no more, and why.
@@ -651,6 +747,14 @@ impl Guests {
         )
     }
 
+    /// Frames of the host's windows written, and the bytes those took.
+    pub(crate) fn frames(&self) -> (usize, usize) {
+        (
+            self.frames.load(Ordering::Relaxed),
+            self.framed.load(Ordering::Relaxed),
+        )
+    }
+
     /// The longest a guest waited for its memory to be copied.
     pub(crate) fn held(&self) -> Duration {
         Duration::from_micros(self.held.load(Ordering::Relaxed) as u64)
@@ -688,8 +792,7 @@ impl tape::Recorder for Recorder {
             calling: None,
             input: None,
             screens: BTreeSet::new(),
-            opened: Vec::new(),
-            closed: Vec::new(),
+            presents: 0,
         }))
     }
 }
@@ -713,9 +816,8 @@ struct Recording {
     input: Option<OpId>,
     /// The screens it laid out last.
     screens: BTreeSet<ScreenId>,
-    /// The standing calls it opened in its step, and those over since its last ended (`Log::open`).
-    opened: Vec<(OpId, Vec<u8>)>,
-    closed: Vec<OpId>,
+    /// How many times it presented.
+    presents: u64,
 }
 
 impl Recording {
@@ -831,8 +933,6 @@ impl Tape for Recording {
                 self.in_front();
             }
         }
-        self.closed
-            .extend(frames.iter().filter_map(|frame| over(frame)));
         let given = frames.iter().map(|frame| self.given(frame));
         self.write(&Entry::Delivered(given.collect()));
     }
@@ -853,6 +953,7 @@ impl Tape for Recording {
         if !self.private {
             self.hash.called(called);
             self.calling = Some(called.import);
+            self.presents += u64::from(called.import == PRESENT);
         }
         None
     }
@@ -898,19 +999,7 @@ impl Tape for Recording {
             _ => {}
         }
         match secrecy(frame) {
-            Secrecy::Open => {
-                self.hash.sent(frame);
-                match FrameHead::of(frame) {
-                    Ok(
-                        head @ FrameHead::Start {
-                            op,
-                            kind: OpKind::Standing | OpKind::Watched,
-                            ..
-                        },
-                    ) => self.opened.push((op, head.frame(&Carried::default()))),
-                    _ => self.closed.extend(over(frame)),
-                }
-            }
+            Secrecy::Open => self.hash.sent(frame),
             Secrecy::Ahead => self.hide(),
             Secrecy::Held => {
                 // Nothing said that one would come: it was typed or pasted as anything else is,
@@ -948,10 +1037,6 @@ impl Tape for Recording {
             return false;
         }
         let mut log = lock(&self.guest.log);
-        log.open.extend(self.opened.drain(..));
-        for op in self.closed.drain(..) {
-            log.open.remove(&op);
-        }
         log.rests = Some(Instant::now());
         log.asked && log.is_settled() && log.records()
     }
@@ -961,10 +1046,16 @@ impl Tape for Recording {
         let at = started - self.guest.began;
         let from = Some(at);
         let header = self.guest.header.clone();
-        // With room for its header and the calls it has open (`Log::go_on`), so that it is not
-        // moved to add them.
+        // With room for its header and the windows' frames (`Log::go_on`), so that it is not moved to
+        // add them.
         let mut copied = Vec::with_capacity(memory.len() + (64 << 10));
-        Header { from, ..header }.write(&mut copied);
+        let presents = self.presents;
+        Header {
+            from,
+            presents,
+            ..header
+        }
+        .write(&mut copied);
         before_memory(&mut copied, memory.len());
         copied.extend_from_slice(memory);
         let mut log = lock(&self.guest.log);
@@ -1012,14 +1103,6 @@ fn is_of_the_person(input: &Input) -> bool {
             | Input::Predicted(_)
             | Input::PointersCancelled
     )
-}
-
-/// The op that `frame` ends, if it ends one.
-fn over(frame: &[u8]) -> Option<OpId> {
-    match FrameHead::of(frame) {
-        Ok(FrameHead::Complete { op, .. } | FrameHead::Cancel { op }) => Some(op),
-        _ => None,
-    }
 }
 
 pub(crate) fn nanos(time: Duration) -> u64 {

@@ -36,8 +36,7 @@ fn a_block_placed_in_several_places_gets_an_editor_in_each() {
         first
             .kept
             .iter()
-            .all(|child| child.takes_input(&HashMap::default())
-                == (child.placement.mode == ChildMode::Live))
+            .all(|child| child.previewed() == (child.placement.mode == ChildMode::Preview))
     );
 
     // Placed again, each place keeps its editor; another place, naming another editor or not,
@@ -52,7 +51,7 @@ fn a_block_placed_in_several_places_gets_an_editor_in_each() {
         vec![
             at(1, small, ChildMode::Live, None),
             at(4, small, ChildMode::Live, Some(Uuid::from_bytes([3; 16]))),
-            at(6, small, ChildMode::Passive, None),
+            at(6, small, ChildMode::Live, None),
         ],
         &[],
     );

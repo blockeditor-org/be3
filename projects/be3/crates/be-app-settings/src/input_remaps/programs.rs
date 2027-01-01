@@ -318,7 +318,7 @@ pub(super) fn ProgramDialog(
                 <Disclosure
                     title="Match a pattern instead"
                     detail={summary}
-                    size=TextSize::Base
+                    size=TextSize::Body
                     open={patterns}
                     @test_id={"input-remaps.programs.patterns"}
                 >

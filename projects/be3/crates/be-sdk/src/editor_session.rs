@@ -237,23 +237,14 @@ impl EditorSession {
         if shown.hidden {
             self.release();
         }
-        if let Some(frame) = shown
-            .view_frame
-            .filter(|_| held.view_frame != shown.view_frame)
-        {
-            self.host.set_view(frame);
-        }
         if held.presenting != shown.presenting {
             self.host.set_presenting(shown.presenting);
-        }
-        if held.on_canvas != shown.on_canvas {
-            self.host.set_on_canvas(shown.on_canvas);
         }
         if held.on_phone != shown.on_phone {
             self.host.set_on_phone(shown.on_phone);
         }
-        if let Some(size) = shown.size.filter(|_| held.size != shown.size) {
-            self.host.resized(size);
+        if held.dialog != shown.dialog {
+            self.host.set_dialog(shown.dialog);
         }
         self.tell_visible();
         self.tell_looking();
@@ -274,11 +265,10 @@ impl EditorSession {
             }
             SurfaceEvent::ChildDetails(child) => self.host.push_child_details(child),
             SurfaceEvent::ChildFocused(child) => self.host.push_child_focus(child),
+            SurfaceEvent::NoticeTaken(id) => self.host.take_offer(id),
             SurfaceEvent::Docks(updates) => self.host.receive_dock_updates(updates),
             SurfaceEvent::Drag(drag) => self.host.drag_heard(DragHeard::Over(drag)),
-            SurfaceEvent::DragEnded { taken } => {
-                self.host.drag_heard(DragHeard::Ended { taken });
-            }
+            SurfaceEvent::DragEnded(end) => self.host.drag_heard(DragHeard::Ended(end)),
         }
     }
 
@@ -789,11 +779,7 @@ impl EditorSession {
             pixels: self
                 .placement(view)
                 .map_or([0, 0], |placement| [placement.width, placement.height]),
-            spec: self
-                .views
-                .get(&view)
-                .and_then(|state| state.frame)
-                .unwrap_or_default(),
+            frame: state.and_then(|state| state.frame),
             describe: state
                 .filter(|_| shown.placement.reports())
                 .map(|state| state.epoch),
@@ -842,9 +828,6 @@ impl EditorSession {
             ViewPlacement::Dock => framed,
             _ => false,
         };
-        if frames {
-            self.host.set_chrome(context.spec.chrome);
-        }
         // One docked whole is in its placer's tab, which has the frame; the views of its own tabs
         // each say theirs.
         let own_tabs = || {
@@ -853,10 +836,8 @@ impl EditorSession {
             })
         };
         if frames || (view.is_main() && framed && !own_tabs()) {
-            self.host.set_frame_anchor(context.spec.anchor);
-        }
-        if view.is_main() {
-            self.host.set_placed_content(context.spec.content);
+            self.host
+                .set_frame_anchor(context.frame.and_then(|frame| frame.anchor));
         }
         context
     }
@@ -882,9 +863,6 @@ impl EditorSession {
         // docks).
         frame.loading |= self.opening();
         self.asks.append(&mut frame.asks);
-        if let Some(delay) = self.host.take_frame_request(view) {
-            frame.repaint_after = Some(frame.repaint_after.map_or(delay, |held| held.min(delay)));
-        }
         let (mut placed, mut occluders) = self.host.end_view(view);
         if let Some(anchored) = self.views.get(&view).and_then(|state| state.anchored) {
             let from = anchored.rect.min.to_vec2();
@@ -902,15 +880,9 @@ impl EditorSession {
             Some(fitted) => self.fitted(view, fitted),
             None => self.used(view, content),
         }
-        let reported_content = self
-            .host
-            .take_content(view)
-            .map(|reported| reported.intersect(content))
-            .filter(|reported| reported.is_positive());
-        let reported_content = match self.views.get(&view) {
-            Some(state) if holds_content_anyway(state) => Some(reported_content.unwrap_or(content)),
-            _ => reported_content,
-        };
+        let reported = self.host.take_content(view);
+        let holds_content = self.views.get(&view).is_some_and(holds_content_anyway)
+            || reported.is_some_and(|reported| reported.intersect(content).is_positive());
         if let (Some(actions), Some(state)) = (frame.actions.take(), self.views.get_mut(&view)) {
             state.actions = actions;
             self.restated = true;
@@ -930,21 +902,18 @@ impl EditorSession {
             state.report = reports.then(|| {
                 Rc::new(FrameReport {
                     screen,
-                    content: reported_content
-                        .map(|reported| be_sdk_api::Insets::between(host, reported)),
+                    holds_content,
                     painted: frame.painted.clone(),
                     floating: frame.floating.clone(),
                     floating_painted: frame.floating_painted.clone(),
                     marks: frame.marks.clone(),
                     marks_painted: frame.marks_painted.clone(),
-                    drawing: frame.drawing.clone(),
                     claims: frame.claims.clone(),
                     keeps_focus: frame.keeps_focus.clone(),
                     // Merged above, and taken in as the report is sent (`frame_reports`).
                     description: None,
                     anchored: state.anchored,
                     scrim: frame.scrim,
-                    laid_view: self.host.view_frame(),
                     backdrop: frame.backdrop,
                 })
             });

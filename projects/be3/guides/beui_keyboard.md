@@ -16,7 +16,8 @@ Guide](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/); each
 control's exact keys are in its code and tests. The patterns that span them:
 
 - Buttons and everything pressable activate on the release of Space or Enter;
-  Escape or losing focus cancels, and key repeats do not activate again.
+  Escape or losing focus cancels, as does a drag that pans while Space is held, and key
+  repeats do not activate again.
 - A group (tabs, radio group, segmented control, collection, treemap,
   calendar grid, time list, dock tab bar) is one Tab stop, at the selected item,
   with arrows inside it; the composites among them build their items as
@@ -26,6 +27,14 @@ control's exact keys are in its code and tests. The patterns that span them:
 - In a collection Ctrl+Enter (Command+Enter), as a middle click, opens the item beside what is
   shown. In one that selects several, Shift with a key that moves the focus selects as far as it
   went, Ctrl+Space adds the item or takes it out and Ctrl+A selects them all (projects/be3/guides/beui/overlays.md, "Collections").
+- A grid of cells (`DataGrid`) is one Tab stop too, with a spreadsheet's keys, all in
+  `beui-components-unstyled`'s `data_grid/keys.rs`: the arrows go over the cells, with Ctrl to the
+  end of what is filled and with Shift selecting; Ctrl+Space and Shift+Space select a column or a
+  row; typing goes into the cell over what it held, F2 into what it holds, and Enter, Tab and, over
+  what it held, the arrows go on to another cell. Enter goes down, typing or not, to the column the
+  Tabs before it began in. Ctrl+D and Ctrl+R copy the first cells selected down or across, and
+  Ctrl+Shift+D goes on with a series over the blank ones. Alt+Down opens the column's menu,
+  Shift+F10 the cells'. Tab leaves the grid unless a cell is typed in.
 - A toolbar or dock bar keeps every control a Tab stop and adds arrow focus
   (`unstyled::Toolbar`); a control that uses the arrows, such as a
   text input, keeps them.
@@ -39,8 +48,8 @@ control's exact keys are in its code and tests. The patterns that span them:
   holds the sheet; a key never closes it (Escape does).
 - A single-line text input with no `on_submit` leaves Enter to what is around
   it: a dialog runs its confirm action on an Enter nothing took, unless that
-  action is disabled or destructive. A multiline area takes Tab to indent;
-  Escape then Tab leaves it.
+  action is disabled or destructive. A multiline area takes Tab to indent (an
+  item of a list with what is nested under it); Escape then Tab leaves it.
 - In a multiline text area Up and Down move through the rows on screen, so a
   wrapped line takes one press per row, keeping the column they started from
   (projects/be3/guides/beui/text.md, Text areas); Home and End go to the source line's ends,
@@ -175,7 +184,8 @@ view! { <Button icon_only=true action={group.clone()} /> <MenuItem action={group
 ```
 
 Controls with an `action` prop take its label, glyph, disabled state,
-shortcut and `checked`/`radio` state from it. `register` adds
+shortcut and `checked`/`radio` state from it, and a menu's row says its `why` while it
+is not `enabled`. `register` adds
 it to the nearest `ActionScope` until the registering scope goes. An action is
 a key listener: `action_scope(&node_ref)` listens in the bubble phase at that
 node, so its actions answer only while the focus is inside it, innermost
@@ -236,8 +246,20 @@ reactive effect over the registry, the focus and each action's label, enabled
 and checked state), and runs one asked for by id (`Actions::request_in`, `ctx.actions()`)
 whether or not a driver is attached. It, `styled::SearchList` (inline, no
 overlay), `styled::SearchResults` and `Select` are built on `unstyled::SearchList`, whose field keeps
-the keyboard: Up, Down, Page Up, Page Down, Home and End (Left and Right too in a grid) move the
-highlight and Enter chooses it. With Shift, or while nothing matches, those keys are the field's. A menu is described once as
+the keyboard: Up, Down, Page Up and Page Down move the highlight and Enter chooses it. Left and
+Right move it too where the highlighted row has others laid out beside it, and stop at its row's
+ends; Up and Down keep the column the walk began in. Once something is typed Left and Right are the
+caret's, until Up, Down or the pointer moves the highlight again. Home and End, those keys with
+Shift, and all of them while nothing matches are the field's.
+
+A list and a menu have one highlight, in one colour (`highlight`, a hover's), which the pointer and
+the keys both move and Enter takes. The pointer moves it only as it moves itself
+(`CompositeEntry`'s `on_point`): one that rests lights nothing while the keys walk on, and what it
+leaves stays highlighted. The row a submenu is open of stays so while the keyboard is in that. What
+is chosen of several is told by its mark, not by a colour. In a menu's sheet a press highlights
+nothing.
+
+A menu is described once as
 `MenuNode`s; `<MenuNodes nodes />` renders it, and `add_to_menu` adds to the
 enclosing `menu_scope()`, which an editor frame opens around its editor's view and
 hands its host. A scope, not the document: one document holds every editor an app
@@ -410,10 +432,12 @@ in it from its tool bar (`TextAreaState::type_on`). Otherwise it is
 `Keyboard::Shown { asks }`, where `asks` counts the presses that focused a field
 or landed on the focused one, so either reopens a keyboard the person closed;
 focus the program moves by itself does not. Nor does a page or window that gets the
-system's focus back with the count it had. The web's hidden textarea keeps the
+system's focus back with the count it had. be3:root counts anew what its surfaces ask
+(`numbered`), as two documents' counts say nothing of each other. The web's hidden textarea keeps the
 page's focus throughout, for a real keyboard and the clipboard, with
 `inputmode="none"` unless the keyboard is `Shown`: a browser brings one up for
-any text focused after the page's first press. An app's view passes its editor's answer
+any text focused after the page's first press. Whether it is up is judged by how much of
+the page shows (`beui_web_input::room::Room`). An app's view passes its editor's answer
 on as `Interactive`'s `keyboard`, replacing the document's own. beui's own
 on-screen keyboard is in projects/be3/guides/beui/space.md, The on-screen keyboard.
 

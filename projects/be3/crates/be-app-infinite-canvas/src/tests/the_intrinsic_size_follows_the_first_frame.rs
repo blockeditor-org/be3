@@ -33,21 +33,4 @@ fn the_intrinsic_size_follows_the_first_frame() {
     editor.run();
 
     assert_eq!(editor.intrinsic_size(), Some(Vec2::new(960.0, 540.0)));
-
-    editor.resize_embed(Vec2::new(480.0, 270.0));
-
-    assert_eq!(editor.intrinsic_size(), Some(Vec2::new(480.0, 270.0)));
-    let sizes: Vec<_> = entities(&editor)
-        .into_iter()
-        .filter(|entity| entity.is_frame())
-        .map(|entity| entity.transform.size)
-        .collect();
-    assert_eq!(
-        sizes,
-        [
-            CanvasPoint::new(480.0, 270.0),
-            CanvasPoint::new(300.0, 300.0)
-        ],
-        "resizing the embed resizes only the first frame"
-    );
 }

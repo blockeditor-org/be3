@@ -113,6 +113,12 @@
     "url": "https://static.rust-lang.org/dist/clippy-{version}-{file}.tar.xz",
     "version": "1.98.0"
   },
+  "firefox": {
+    "about": "The Firefox the pinned Playwright drives, its own build of it: the revision of firefox its browsers.json names, for the Ubuntu CI's runners have (projects/monorepo/buck/tools).",
+    "license": "MPL-2.0",
+    "url": "https://cdn.playwright.dev/builds/firefox/{version}/firefox-ubuntu-24.04.zip",
+    "version": "1543"
+  },
   "getopts": {
     "about": "getopts, under the apps' libtest (third-party/libtest): the version rust-src's library/Cargo.lock names, with the same checksum.",
     "license": "MIT OR Apache-2.0",
@@ -170,7 +176,7 @@
     "version": "15.5"
   },
   "node": {
-    "about": "Node, which the browser tests run Playwright on (projects/monorepo/buck/tools).",
+    "about": "Node, which the browser tests run Playwright on, and projects/monorepo/buck/node's programs (projects/monorepo/buck/tools).",
     "check": {
       "node": "22"
     },
@@ -179,7 +185,7 @@
     "version": "22.23.4"
   },
   "playwright": {
-    "about": "Playwright's two packages, which the browser tests drive Chromium with (projects/monorepo/buck/tools). A new version names its own chrome-headless-shell in its browsers.json.",
+    "about": "Playwright's two packages, which the browser tests drive Chromium and Firefox with (projects/monorepo/buck/tools). A new version names its own chrome-headless-shell and firefox in its browsers.json.",
     "check": {
       "npm": "playwright"
     },
@@ -195,7 +201,7 @@
     "about": "The build server's storage as projects/monorepo/servers/build runs it: buck2's release build of //projects/monorepo/crates/be-tool-re-storage:bin, pinned with ./scripts/deps pin (projects/monorepo/guides/build_server.md, Deploying). Its version is the day it was built.",
     "license": "MIT",
     "url": null,
-    "version": "2026-12-29"
+    "version": "2026-12-31"
   },
   "rust-nightly": {
     "about": "The nightly cargo and rustc buckify plans the workspace with: --unit-graph is nightly-only (projects/monorepo/buck/rust).",
@@ -287,6 +293,15 @@
     "license": "MIT AND BSD-3-Clause",
     "url": null,
     "version": "152.2.0"
+  },
+  "three": {
+    "about": "three.js, which the city game draws with and its checks build the city with (projects/citygame). The page loads this version from a public CDN, index.html names it.",
+    "check": {
+      "npm": "three"
+    },
+    "license": "MIT",
+    "url": "https://registry.npmjs.org/three/-/three-{version}.tgz",
+    "version": "0.160.0"
   },
   "ubuntu-snapshot": {
     "about": "The snapshot of Ubuntu's archive the sysroots' packages come from (third-party/sysroot): its package indexes, which the snapshot's dists/SUITE/InRelease lists. The packages themselves are resolved from them into third-party/sysroot/packages.bzl.",

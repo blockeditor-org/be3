@@ -60,7 +60,9 @@ impl SelectableState {
 /// Puts what `state` has selected on the clipboard, if anything.
 pub fn copy_selection(state: SelectableState) {
     match state {
-        SelectableState::Native(state) => native::copy_selection(state),
+        SelectableState::Native(state) => {
+            native::copy_selection(state);
+        }
         SelectableState::Browser(state) => browser::copy_selection(state),
     }
 }

@@ -7,7 +7,7 @@ mod surface;
 use be_lib_stable_hash::{HashMap, HashSet};
 use std::error::Error;
 
-use be_lib_window_system::app::{SafeArea, Setup, Waker};
+use be_lib_window_system::app::{Setup, Waker};
 use be_lib_window_system::window::WindowState;
 use be_sdk::accesskit::{ActionRequest, Affine, TreeUpdate};
 use be_sdk::driver::{Damage, Driver, Ran, Regions, Surface, Surfaces};
@@ -247,7 +247,7 @@ impl ModuleRunner {
                     size: region.rect.size() * ratio,
                     scale_factor: region.scale_factor,
                     ratio,
-                    spec: region.spec,
+                    frame: region.frame,
                     docked: region.docked,
                     fit: region.fit,
                     insets: Sides::new(
@@ -828,7 +828,9 @@ impl ModuleRunner {
                 glyph: action.glyph.clone().unwrap_or_default(),
                 shortcut: action.shortcut,
                 enabled: action.enabled,
+                why: action.why.clone(),
                 checked: action.checked,
+                marked: action.marked,
                 live: action.live,
             });
         }
@@ -873,7 +875,6 @@ impl ModuleRunner {
             None => held.clear(),
         }
         let anchored = escaped::report(held, region.view.id, ratio);
-        let backdrop = backdrop.filter(|_| !report.shows_through);
         // From the corner of what is drawn of it.
         let effects: Vec<EffectSlab> = (report.effects.into_iter())
             .map(|slab| slab.scaled(ratio.recip()).translated(-region.visible))
@@ -899,7 +900,6 @@ impl ModuleRunner {
             floating_painted: report.floating_painted.into_iter().map(to_region).collect(),
             marks: report.marks.into_iter().map(to_region).collect(),
             marks_painted: report.marks_painted.into_iter().map(to_region).collect(),
-            drawing: report.drawing.into_iter().map(to_region).collect(),
             claims: report
                 .claims
                 .into_iter()
@@ -923,6 +923,8 @@ impl ModuleRunner {
             fitted,
             backdrop,
             loading: report.loading,
+            failed: report.failed,
+            empty: report.empty,
             effects,
             ..Frame::default()
         }
@@ -1108,10 +1110,9 @@ impl Regions for ModuleRunner {
         active: Option<ViewRef>,
         regions: &[ShownView],
     ) -> Result<Ran, Option<Stopped>> {
-        self.runner.windows()[0]
-            .reports
-            .system_preferences(be_sdk::host_preferences().into());
-        be_sdk_beui_platform_api::set_utc_offset(be_sdk::host_utc_offset());
+        let reports = &self.runner.windows()[0].reports;
+        reports.system_preferences(be_sdk::host_preferences().into());
+        reports.utc_offset(be_sdk::host_utc_offset());
         let ratio = self.ratio(regions);
         self.ratio = ratio;
         let hosting = match regions.iter().any(|region| region.windows) {
@@ -1130,10 +1131,7 @@ impl Regions for ModuleRunner {
             beui_core::timer::pin_wall_clock(Some((now, be_sdk::wall_clock())));
         }
         self.describe_views(regions);
-        let Some(frame) = self
-            .runner
-            .frame(&mut HostPlatform(used), SafeArea::default())
-        else {
+        let Some(frame) = self.runner.frame(&mut HostPlatform(used)) else {
             return Err(self.stopped());
         };
         self.match_windows(ratio, regions, active);

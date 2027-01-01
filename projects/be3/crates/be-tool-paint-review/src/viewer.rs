@@ -1,11 +1,11 @@
 use beui::Overflow;
-use beui::canvas::{Canvas, CanvasItem, Interactive, PanZoom, PanZoomHandle, PanZoomView};
+use beui::canvas::{Camera, Canvas, CanvasItem, Interactive, PanZoom};
 use beui::icons::{ICON_CHEVRON_LEFT, ICON_CHEVRON_RIGHT};
 use beui::reactive::*;
 use beui::styled::*;
 use beui::{
-    Align, Align2, CursorIcon, Direction, ImageFit, NodeId, PointerPress, Rect, TextAlign, Vec2,
-    pos2,
+    Align, Align2, CursorIcon, Direction, ImageFit, NodeId, PointerPress, Pos2, Rect, TextAlign,
+    Vec2, pos2,
 };
 
 use crate::Shortcuts;
@@ -162,7 +162,7 @@ fn StatusBadge(status: Status) -> NodeId {
             padding=BADGE_PADDING
             @test_id={"paint_review.status"}
         >
-            <Text size=TextSize::Sm color={color(status)} align=TextAlign::Center>
+            <Text size=TextSize::Detail color={color(status)} align=TextAlign::Center>
                 <Icon glyph={glyph(status).to_owned()} />
                 {label(status).to_owned()}
             </Text>
@@ -277,9 +277,14 @@ fn Stage(review: Review) -> NodeId {
             })
         })
     });
-    let camera = review.camera;
-    let fit_request = create_trigger();
-    let centering = create_memo(move || (review.open.get(), content.get()));
+    let camera = Camera::new(move || {
+        let size = content.get()?;
+        Some(Rect::from_min_size(Pos2::ZERO, size).expand(FIT_MARGIN / 2.0))
+    });
+    create_effect(move || {
+        review.open.track();
+        camera.keep(None);
+    });
 
     let image_of = move |slot: usize| {
         create_memo(move || match slots.with(|slots| slots[slot].clone()) {
@@ -307,172 +312,140 @@ fn Stage(review: Review) -> NodeId {
         false => first_size.get().x,
     });
     let second_x = create_memo(move || split_x.get().min(second_size.get().x));
+    let scale = camera.scale();
+    // The press is in the handle's own points, the handle centred on the split.
+    // Each drag's `local` is measured against the handle where the last step
+    // moved it, so this adds only how far the pointer is from its centre now:
+    // the split lands under the pointer however many steps the drag took.
+    let drag = move |press: PointerPress| {
+        let Some(content) = content.get_untracked() else {
+            return;
+        };
+        let x = split_x.get_untracked()
+            + (press.local.x - HANDLE_WIDTH / 2.0) / scale.get_untracked().max(0.01);
+        split.set((x / content.x.max(1.0)).clamp(0.0, 1.0));
+    };
+    let press = beui::styled::Press::new().on_press(drag);
+    let gesture = beui::styled::Drag::new().on_drag(drag).press(press);
 
     view! {
         <Frame fill=ColorRole::Surface @test_id={"paint_review.stage"}>
-            <Container>|size: ReadSignal<Vec2>| {
-                create_effect(move || {
-                    let (_, content) = centering.get();
-                    fit_request.track();
-                    let available = size.get();
-                    if let Some(content) = content
-                        && available.x > 0.0 && available.y > 0.0 {
-                            let scale = ((available.x - FIT_MARGIN).max(1.0) / content.x)
-                                .min((available.y - FIT_MARGIN).max(1.0) / content.y)
-                                .clamp(0.05, 1.0);
-                            camera.set(PanZoomView::new(pos2(content.x / 2.0, content.y / 2.0), scale));
-                        }
-                });
-                view! {
-                    <Layers>
-                        <PanZoom
-                            view={camera}
-                            @test_id="paint_review.pan_zoom"
-                        >|handle: PanZoomHandle| {
-                            let PanZoomHandle { view, scale, focused, .. } = handle;
-                            // The press is in the handle's own points, the handle centred on the split.
-                            // Each drag's `local` is measured against the handle where the last step
-                            // moved it, so this adds only how far the pointer is from its centre now:
-                            // the split lands under the pointer however many steps the drag took.
-                            let drag = move |press: PointerPress| {
-                                let Some(content) = content.get_untracked() else {
-                                    return;
-                                };
-                                let x = split_x.get_untracked()
-                                    + (press.local.x - HANDLE_WIDTH / 2.0) / scale.get_untracked().max(0.01);
-                                split.set((x / content.x.max(1.0)).clamp(0.0, 1.0));
-                            };
-                            let press = beui::styled::Press::new().on_press(drag);
-                            let gesture = beui::styled::Drag::new().on_drag(drag).press(press);
-                            view! {
-                                <Frame focus={focused}>
-                                    <Canvas view>
-                                        <CanvasItem
-                                            x=0.0
-                                            y=0.0
-                                            width={first_width}
-                                            height={move || first_size.get().y}
-                                        >
-                                            <Picture
-                                                image={first}
-                                                source={move || {
-                                                    let width = first_size.get().x.max(1.0);
-                                                    Some(Rect::from_min_max(
-                                                        pos2(0.0, 0.0),
-                                                        pos2(first_width.get() / width, 1.0),
-                                                    ))
-                                                }}
-                                                fit=ImageFit::Fill
-                                                smooth=false
-                                            />
-                                        </CanvasItem>
-                                        <CanvasItem
-                                            x={second_x}
-                                            y=0.0
-                                            width={move || (second_size.get().x - second_x.get()).max(0.0)}
-                                            height={move || second_size.get().y}
-                                        >
-                                            <Picture
-                                                image={second}
-                                                source={move || {
-                                                    let width = second_size.get().x.max(1.0);
-                                                    Some(Rect::from_min_max(
-                                                        pos2(second_x.get() / width, 0.0),
-                                                        pos2(1.0, 1.0),
-                                                    ))
-                                                }}
-                                                fit=ImageFit::Fill
-                                                smooth=false
-                                            />
-                                        </CanvasItem>
-                                        <CanvasItem
-                                            x={move || split_x.get() - HANDLE_WIDTH / 2.0 / scale.get().max(0.01)}
-                                            y=0.0
-                                            width={move || if comparing.get() { HANDLE_WIDTH / scale.get().max(0.01) } else { 0.0 }}
-                                            height={move || content.get().map_or(0.0, |size| size.y)}
-                                        >
-                                            <Show
-                                                value={comparing}
-                                                fallback={|| view! {
-                                                    <Frame />
-                                                }}
-                                            >
-                                                <Interactive
-                                                    presses={gesture.presses()}
-                                                    on_pointer={gesture.on_pointer()}
-                                                    cursor={Some(CursorIcon::ResizeColumn)}
-                                                    @test_id="paint_review.split"
-                                                >
-                                                    <Frame
-                                                        align={Align2::new(Align::Center, Align::Stretch)}
-                                                    >
-                                                        <Frame
-                                                            width={Size::Custom(HANDLE_LINE)}
-                                                            height=Length::FILL
-                                                            fill=ColorRole::Accent
-                                                        />
-                                                    </Frame>
-                                                </Interactive>
-                                            </Show>
-                                        </CanvasItem>
-                                    </Canvas>
-                                </Frame>
-                            }
-                        }</PanZoom>
-                        <Show value={comparing}>
-                            <Frame
-                                align={Align2::new(Align::Start, Align::Start)}
-                                padding=Space::Lg
+            <Layers>
+                <PanZoom camera @test_id="paint_review.pan_zoom">
+                    <Frame focus={camera.focused()}>
+                        <Canvas view={camera.view()}>
+                            <CanvasItem
+                                x=0.0
+                                y=0.0
+                                width={first_width}
+                                height={move || first_size.get().y}
                             >
-                                <Text style=TextStyle::CAPTION>"Before"</Text>
-                            </Frame>
-                        </Show>
-                        <Show value={comparing}>
-                            <Frame align={Align2::new(Align::End, Align::Start)} padding=Space::Lg>
-                                <Text style=TextStyle::CAPTION>"After"</Text>
-                            </Frame>
-                        </Show>
-                        <Frame align=Align::Center padding=Space::Xl3>
-                            <List spacing=Space::None>
-                                <Show value={loading}>
-                                    <LoadingState
-                                        label="Loading the image"
-                                        @test_id={"paint_review.image.loading"}
-                                    />
-                                </Show>
-                                <Show value={move || !notice.with(String::is_empty)}>
-                                    <EmptyState
-                                        title={notice}
-                                        @test_id={"paint_review.image.none"}
-                                    />
-                                </Show>
-                                <Show value={failure}>|reason: ReadSignal<String>|
-                                    <Text
-                                        color=TextColor::Danger
-                                        @test_id={"paint_review.image.failed"}
+                                <Picture
+                                    image={first}
+                                    source={move || {
+                                        let width = first_size.get().x.max(1.0);
+                                        Some(Rect::from_min_max(
+                                            pos2(0.0, 0.0),
+                                            pos2(first_width.get() / width, 1.0),
+                                        ))
+                                    }}
+                                    fit=ImageFit::Fill
+                                    smooth=false
+                                />
+                            </CanvasItem>
+                            <CanvasItem
+                                x={second_x}
+                                y=0.0
+                                width={move || (second_size.get().x - second_x.get()).max(0.0)}
+                                height={move || second_size.get().y}
+                            >
+                                <Picture
+                                    image={second}
+                                    source={move || {
+                                        let width = second_size.get().x.max(1.0);
+                                        Some(Rect::from_min_max(
+                                            pos2(second_x.get() / width, 0.0),
+                                            pos2(1.0, 1.0),
+                                        ))
+                                    }}
+                                    fit=ImageFit::Fill
+                                    smooth=false
+                                />
+                            </CanvasItem>
+                            <CanvasItem
+                                x={move || split_x.get() - HANDLE_WIDTH / 2.0 / scale.get().max(0.01)}
+                                y=0.0
+                                width={move || if comparing.get() { HANDLE_WIDTH / scale.get().max(0.01) } else { 0.0 }}
+                                height={move || content.get().map_or(0.0, |size| size.y)}
+                            >
+                                <Show
+                                    value={comparing}
+                                    fallback={|| view! {
+                                        <Frame />
+                                    }}
+                                >
+                                    <Interactive
+                                        presses={gesture.presses()}
+                                        on_pointer={gesture.on_pointer()}
+                                        cursor={Some(CursorIcon::ResizeColumn)}
+                                        @test_id="paint_review.split"
                                     >
-                                        {reason}
-                                    </Text>
+                                        <Frame align={Align2::new(Align::Center, Align::Stretch)}>
+                                            <Frame
+                                                width={Size::Custom(HANDLE_LINE)}
+                                                height=Length::FILL
+                                                fill=ColorRole::Accent
+                                            />
+                                        </Frame>
+                                    </Interactive>
                                 </Show>
-                            </List>
-                        </Frame>
-                        <Frame align={Align2::new(Align::End, Align::End)} padding=Space::Lg>
-                            <List direction=Direction::Horizontal spacing=SPACING>
-                                <Button
-                                    label="Fit"
-                                    @test_id="paint_review.fit"
-                                    on_click={move || fit_request.notify()}
-                                />
-                                <Button
-                                    label="100%"
-                                    @test_id="paint_review.actual_size"
-                                    on_click={move || camera.update(|view| view.scale = 1.0)}
-                                />
-                            </List>
-                        </Frame>
-                    </Layers>
-                }
-            }</Container>
+                            </CanvasItem>
+                        </Canvas>
+                    </Frame>
+                </PanZoom>
+                <Show value={comparing}>
+                    <Frame align={Align2::new(Align::Start, Align::Start)} padding=Space::Lg>
+                        <Text style=TextStyle::CAPTION>"Before"</Text>
+                    </Frame>
+                </Show>
+                <Show value={comparing}>
+                    <Frame align={Align2::new(Align::End, Align::Start)} padding=Space::Lg>
+                        <Text style=TextStyle::CAPTION>"After"</Text>
+                    </Frame>
+                </Show>
+                <Frame align=Align::Center padding=Space::Xl2>
+                    <List spacing=Space::None>
+                        <Show value={loading}>
+                            <LoadingState
+                                label="Loading the image"
+                                @test_id={"paint_review.image.loading"}
+                            />
+                        </Show>
+                        <Show value={move || !notice.with(String::is_empty)}>
+                            <EmptyState title={notice} @test_id={"paint_review.image.none"} />
+                        </Show>
+                        <Show value={failure}>|reason: ReadSignal<String>|
+                            <Text color=TextColor::Danger @test_id={"paint_review.image.failed"}>
+                                {reason}
+                            </Text>
+                        </Show>
+                    </List>
+                </Frame>
+                <Frame align={Align2::new(Align::End, Align::End)} padding=Space::Lg>
+                    <List direction=Direction::Horizontal spacing=SPACING>
+                        <Button
+                            label="Fit"
+                            @test_id="paint_review.fit"
+                            on_click={move || camera.fit()}
+                        />
+                        <Button
+                            label="100%"
+                            @test_id="paint_review.actual_size"
+                            on_click={move || camera.zoom_to(1.0)}
+                        />
+                    </List>
+                </Frame>
+            </Layers>
         </Frame>
     }
 }

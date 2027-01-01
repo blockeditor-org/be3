@@ -23,10 +23,9 @@ pub trait Root: Model + Send + Sync + 'static {
     }
 
     /// The blocks it references besides those its fields hold as `BlockRef`s, which the document
-    /// lists itself: those within `organization`, or all. A type whose blocks have an order lists
-    /// them all here, in it.
-    fn references(document: &Document<Self>, organization: Option<Uuid>) -> Vec<Uuid> {
-        let _ = (document, organization);
+    /// lists itself. A type whose blocks have an order lists them all here, in it.
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
+        let _ = document;
         Vec::new()
     }
 
@@ -106,11 +105,7 @@ impl<R: Root> BlockContent for Document<R> {
     }
 
     fn references(&self) -> Vec<Uuid> {
-        joined(R::references(self, None), self.block_refs())
-    }
-
-    fn references_in(&self, organization: Uuid) -> Vec<Uuid> {
-        joined(R::references(self, Some(organization)), self.block_refs())
+        joined(R::references(self), self.block_refs())
     }
 
     fn describe(&self, metadata: &mut crate::BlockMetadata) {
@@ -228,15 +223,21 @@ impl<R: Root> LiveEdit for Document<R> {
             // nothing else in it reads or changes the field or its object as a whole (a
             // conditional set or put, an add, a reshape, text, a removal that compares every
             // field): a drag's frames are one write.
-            if let Change::Set { object, field, .. } = &change {
+            if let Change::Set {
+                object,
+                field,
+                list,
+                ..
+            } = &change
+            {
                 let alone = operation
                     .0
                     .iter()
                     .all(|held| !reads_field(held, *object, *field));
                 if alone {
                     operation.0.retain(|held| {
-                        !matches!(held, Change::Set { object: o, field: f, .. }
-                            if o == object && f == field)
+                        !matches!(held, Change::Set { object: o, field: f, list: l, .. }
+                            if o == object && f == field && l == list)
                     });
                 }
             }
@@ -353,7 +354,7 @@ impl<R: Root> Undo for Document<R> {
             .filter_map(|change| R::child_edit(self, change, 0))
             .flat_map(|edit| edit.0)
             .filter_map(|change| match change {
-                Change::Remove { object } => Some(object),
+                Change::Remove { object, .. } => Some(object),
                 _ => None,
             })
             .collect();
@@ -366,7 +367,7 @@ impl<R: Root> Undo for Document<R> {
 fn reads_field(change: &Change, object: ObjectId, field: u16) -> bool {
     match change {
         Change::Set { .. } => false,
-        Change::Remove { object: o } | Change::RemoveIf { object: o, .. } => *o == object,
+        Change::Remove { object: o, .. } | Change::RemoveIf { object: o, .. } => *o == object,
         Change::SetIf {
             object: o,
             field: f,
@@ -422,6 +423,9 @@ fn reads_field(change: &Change, object: ObjectId, field: u16) -> bool {
             field: f,
             ..
         } => *o == object && *f == field,
+        Change::Move {
+            object: o, placed, ..
+        } if *o == object && placed.contains_key(&field) => true,
         Change::Insert { place, .. }
         | Change::Move { place, .. }
         | Change::MoveRange { place, .. } => place.object == object && place.field == field,

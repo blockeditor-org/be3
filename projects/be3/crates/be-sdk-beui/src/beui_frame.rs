@@ -1,4 +1,3 @@
-use beui::canvas::{Canvas, CanvasItem};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -9,12 +8,11 @@ use beui::NodeId;
 use beui::dock::TabId;
 use beui::icons::{
     ICON_DOWNLOAD, ICON_INFO, ICON_PENCIL_LINE, ICON_RADIO_TOWER, ICON_REDO_2, ICON_SHARE_2,
-    ICON_TERMINAL, ICON_UNDO_2, ICON_X,
+    ICON_TERMINAL, ICON_UNDO_2,
 };
-use beui::native::{Embed, EmbedSlot};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{Key, KeyAt, KeyPhase, Pos2, Rect, Vec2, WindowId, pos2};
+use beui::{Key, Rect, WindowId};
 
 use crate::chrome::ChromeRoot;
 use crate::docked::DockedTabs;
@@ -29,7 +27,6 @@ const PALETTE: Chord = Chord::ctrl(Key::P).shift();
 pub struct FrameBar {
     pub shown: bool,
     pub framed: bool,
-    pub closable: bool,
     pub docked: bool,
 }
 
@@ -46,7 +43,6 @@ pub fn phone_layout() -> Memo<bool> {
 pub struct BeuiFrame {
     content: Rc<Cell<Option<NodeId>>>,
     bar: Signal<FrameBar>,
-    exit: Rc<Cell<bool>>,
     menu: Rc<RefCell<Vec<MenuNode>>>,
     listed: OwnedSignal<Vec<MenuNode>>,
     _bar: OwnedSignal<FrameBar>,
@@ -58,7 +54,6 @@ impl Default for BeuiFrame {
         Self {
             content: Rc::default(),
             bar: owned_bar.handle(),
-            exit: Rc::new(Cell::new(false)),
             menu: Rc::default(),
             listed: OwnedSignal::new(Vec::new()),
             _bar: owned_bar,
@@ -73,10 +68,6 @@ impl BeuiFrame {
 
     pub fn bar(&self) -> Signal<FrameBar> {
         self.bar
-    }
-
-    pub fn exit(&self) -> Rc<Cell<bool>> {
-        self.exit.clone()
     }
 
     pub(crate) fn listed(&self) -> ReadSignal<Vec<MenuNode>> {
@@ -94,7 +85,6 @@ pub(crate) fn FrameChrome(
     view: Rc<dyn Fn() -> beui::styled::Root>,
 ) -> beui::styled::Root {
     let bar = chrome.bar;
-    let exit_writer = chrome.exit.clone();
     let published = Rc::clone(&chrome.menu);
     let listed = chrome.listed.handle();
     let content_slot_writer = chrome.content.clone();
@@ -104,8 +94,6 @@ pub(crate) fn FrameChrome(
     // document.
     let items = menu_scope();
     beui::styled::provide_frame_anchor(editor.frame_anchor().signal());
-    let placed = editor.placed_content();
-    beui::dock::provide_dock_shows_through(create_memo(move || placed.get().is_some()));
     let palette = create_signal(false);
     let host_palette = Toolkit::of(editor).host_palette();
     let opener = Action::new(
@@ -139,30 +127,11 @@ pub(crate) fn FrameChrome(
         shown_in,
         in_sight: create_memo(move || seen.in_sight(editor)),
     });
-    let escaping = exit_writer.clone();
-    on_key(
-        KeyAt::Window,
-        KeyPhase::Bubble,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            if escaped {
-                escaping.set(true);
-            }
-            escaped
-        },
-    );
     let root: Rc<Cell<Option<beui::styled::Root>>> = Rc::default();
     let rooted = Rc::clone(&root);
-    let notices = state(editor).notices;
-    let area = NodeRef::new();
-    let block = editor.block_id();
     let frame = view! {
         <Layers>
-            <PlacedHole editor />
-            <List @node_ref=&area spacing=Space::None>
+            <List spacing=Space::None>
                 <FrameMenu
                     editor
                     joined
@@ -172,7 +141,6 @@ pub(crate) fn FrameChrome(
                     items
                     published
                     listed
-                    on_exit={move || exit_writer.set(true)}
                 />
                 <CommandPalette open={palette} shown_in />
                 <ListItem grow=1.0>
@@ -188,18 +156,6 @@ pub(crate) fn FrameChrome(
                 </ListItem>
             </List>
             <Pickers editor />
-            <Toasts
-                anchor=area
-                toasts={notices}
-                on_dismiss={move |id: u64| notices.update(|shown| shown.retain(|toast| toast.id != id))}
-                on_action={move |(id, key): (u64, String)| {
-                    notices.update(|shown| shown.retain(|toast| toast.id != id));
-                    if key == VERSION_HISTORY {
-                        let history = editor.history(block).current();
-                        editor.show_history(block, history.and_then(|it| it.restarted_at));
-                    }
-                }}
-            />
         </Layers>
     };
     // The one that hears picks, so that each reaches the menu it was made in. It hears those kept
@@ -257,7 +213,9 @@ fn menu_entries(nodes: &[MenuNode], actions: &mut Vec<be_sdk_api::Action>) -> Ve
                         glyph: glyph_name(action.glyph().get()),
                         shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
                         enabled: action.enabled().get(),
+                        why: action.why().get(),
                         checked: action.checked().map(|checked| checked.get()),
+                        marked: action.marked().get(),
                         live: false,
                     });
                 }
@@ -299,20 +257,18 @@ struct Watched {
     history: Memo<Option<BlockHistory>>,
 }
 
-/// The notice undo shows when it reaches a session restart.
-const UNDO_STOPPED: u64 = 1;
-/// The notice that edits of the block were lost.
-const EDITS_LOST: u64 = 2;
-const VERSION_HISTORY: &str = "history";
-
 impl Watched {
     fn info(&self) -> Option<BlockInfo> {
+        self.listed().ok()?.into_iter().next()
+    }
+
+    fn listed(&self) -> Ready<Vec<BlockInfo>> {
         let mut list = self.list.borrow_mut();
         let list = list.get_or_insert_with(|| {
             self.editor
                 .blocks(BlockQuery::Block(self.editor.block_id()))
         });
-        list.get().ok()?.into_iter().next()
+        list.get()
     }
 
     fn is_session(&self) -> bool {
@@ -322,7 +278,7 @@ impl Watched {
     }
 
     fn can_edit(&self) -> bool {
-        self.info().is_none_or(|info| info.access.can_edit())
+        self.info().is_none_or(|info| info.can_edit())
     }
 
     fn can_manage(&self) -> bool {
@@ -360,10 +316,6 @@ impl Watched {
         history.restarted_at.filter(|_| !history.can_undo)
     }
 
-    fn tell(&self, toast: Toast) {
-        self.editor.notify(toast);
-    }
-
     fn finger_tap(&self, fingers: usize) -> bool {
         match fingers {
             2 => self.try_step(false),
@@ -383,14 +335,9 @@ impl Watched {
             false => history.can_undo,
         };
         if !redo && self.stopped_at().is_some() {
-            self.tell(Toast {
-                id: UNDO_STOPPED,
-                message: "Can't undo past here".to_owned(),
-                actions: vec![ToastAction {
-                    key: VERSION_HISTORY.to_owned(),
-                    label: "Version history".to_owned(),
-                }],
-                ..Toast::default()
+            let (editor, stopped) = (self.editor, self.stopped_at());
+            editor.offer("Can't undo past here", "Version history", move || {
+                editor.show_history(editor.block_id(), stopped);
             });
             return true;
         }
@@ -423,12 +370,9 @@ struct FrameActions {
     /// Only while this device hosts the block (projects/be3/guides/blocks/hosted.md, "Hosting"), so the
     /// palette lists it only then too.
     keep_hosting: ReadSignal<Option<Action>>,
-    close: Action,
     /// `editor.export.<name>` for each exporter the editor declares (`BeuiRoot::exporters`),
     /// which shows the block's Export dialog.
     exports: Vec<Action>,
-    /// Zoom in, out, to 100% and fit, while the manifest declares `pan_and_zoom` (`zoom.rs`).
-    _zoom: Option<crate::ZoomActions>,
 }
 
 /// The frame's actions on the block's content, for an editor that holds it.
@@ -437,8 +381,7 @@ struct ContentActions {
     undo: Action,
     redo: Action,
     rename: Action,
-    /// None for a local account, which has no server to share through.
-    share: Option<Action>,
+    share: Action,
 }
 
 /// `editor.export.<name>` for each exporter `editor` declares, labelled as its manifest names
@@ -486,8 +429,6 @@ fn frame_actions(
     watched: Stored<Watched>,
     state: ReadSignal<BarState>,
     live: Memo<bool>,
-    closable: Memo<bool>,
-    on_exit: Callback<()>,
 ) -> FrameActions {
     let id = editor.block_id();
     let can = |read: fn(&BarState) -> bool| create_memo(move || live.get() && state.with(read));
@@ -509,10 +450,7 @@ fn frame_actions(
         });
         keep_hosting.set(action);
     });
-    let zoom = Toolkit::of(editor)
-        .capabilities()
-        .pan_and_zoom
-        .then(|| crate::zoom::register(editor, live));
+    crate::zoom::register(editor, live);
     let content = (!joined).then(|| ContentActions {
         undo: Action::new("editor.undo", "Undo", move || {
             untrack(|| watched.with(|watched| watched.try_step(false)));
@@ -537,14 +475,11 @@ fn frame_actions(
         .glyph(ICON_PENCIL_LINE)
         .enabled(can(|state| state.can_rename))
         .register(),
-        // A local account has no server to share through, so it is offered no Share.
-        share: editor.offers_share().then(|| {
-            Action::new("editor.share", "Share", move || editor.share(id))
-                .glyph(ICON_SHARE_2)
-                .pin(Pin::Label)
-                .enabled(can(|state| state.can_share))
-                .register()
-        }),
+        share: Action::new("editor.share", "Share", move || editor.share(id))
+            .glyph(ICON_SHARE_2)
+            .pin(Pin::Label)
+            .enabled(can(|state| state.can_share))
+            .register(),
     });
     FrameActions {
         content,
@@ -552,17 +487,13 @@ fn frame_actions(
             Toolkit::of(editor).show_details()
         })
         .glyph(ICON_INFO)
+        .enabled(crate::sections::files_section(editor, id).is_none())
         .register(),
         keep_hosting: keep_hosting.read_only(),
-        close: Action::new("editor.close", "Close", move || on_exit.call(()))
-            .glyph(ICON_X)
-            .enabled(closable)
-            .register(),
         exports: match joined {
             true => Vec::new(),
             false => export_actions(editor, live),
         },
-        _zoom: zoom,
     }
 }
 
@@ -576,31 +507,13 @@ pub(crate) fn FrameMenu(
     items: Memo<Vec<MenuNode>>,
     published: Rc<RefCell<Vec<MenuNode>>>,
     listed: Signal<Vec<MenuNode>>,
-    on_exit: Callback<()>,
 ) -> NodeId {
     let on_phone = editor.on_phone().signal();
     let shown = create_memo(move || bar.get().shown && !on_phone.get());
-    let closable = create_memo(move || bar.get().closable);
     let watched = store(Watched {
         editor,
         list: RefCell::new(None),
         history: editor.history(editor.block_id()).signal(),
-    });
-    let told_lost = Cell::new(false);
-    create_effect(move || {
-        let lost = watched.with(|watched| watched.history().lost_edits);
-        if lost && !told_lost.replace(true) {
-            untrack(|| {
-                watched.with(|watched| {
-                    watched.tell(Toast {
-                        id: EDITS_LOST,
-                        message: "Some edits were lost".to_owned(),
-                        sticky: true,
-                        ..Toast::default()
-                    })
-                })
-            });
-        }
     });
     let docked = create_memo(move || bar.get().docked);
     let session = create_memo(move || docked.get() && watched.with(Watched::is_session));
@@ -610,22 +523,40 @@ pub(crate) fn FrameMenu(
         create_memo(move || shown.get() || (on_phone.get() && framed.get()) || docked.get());
     let live = create_memo(move || !session.get() && menued.get());
     let answering = create_memo(move || live.get() || framed.get());
+    // Each editor of the block the person opened comes to tell of it, not one placed in another,
+    // once it knows the block's name or that it cannot be had.
+    let lost = create_memo(move || {
+        let named = watched.with(|watched| watched.listed() != Err(Pending::Loading));
+        let lost = watched.with(|watched| watched.history().lost_edits);
+        lost.filter(|_| answering.get() && named)
+    });
+    create_effect(move || {
+        if let Some(lost) = lost.get() {
+            untrack(|| {
+                let types = editor.block_types().get();
+                let named = watched.with(Watched::info);
+                let name = named.map(|info| info.label(types.as_ref()).name);
+                editor.report_failure_once(
+                    format!("edits of {} lost since {:?}", editor.block_id(), lost.since),
+                    match name {
+                        Some(name) => format!("Some edits to “{name}” were lost."),
+                        None => "Some edits were lost.".to_owned(),
+                    },
+                );
+            });
+        }
+    });
     let own_history = state(editor).own_history;
     let state = create_signal(BarState::default());
-    let actions = frame_actions(
-        editor,
-        joined,
-        watched,
-        state.read_only(),
-        answering,
-        closable,
-        on_exit,
-    );
+    let actions = frame_actions(editor, joined, watched, state.read_only(), answering);
     let tapped = move |fingers: usize| {
         answering.get_untracked() && untrack(|| watched.with(|watched| watched.finger_tap(fingers)))
     };
     tabs.hear_taps(tapped);
     on_finger_tap(tapped);
+    let refused = move || editor.touch_ignored();
+    tabs.hear_refused(refused);
+    on_finger_refused(refused);
     create_effect(move || {
         if answering.get() {
             state.set(watched.with(Watched::read));
@@ -635,9 +566,7 @@ pub(crate) fn FrameMenu(
         content,
         details,
         keep_hosting,
-        close,
         exports,
-        _zoom: _,
     } = actions;
     let menu = create_memo(move || {
         if !menued.get() {
@@ -654,9 +583,12 @@ pub(crate) fn FrameMenu(
             return tidy_menu(listed);
         }
         let of_block = content.iter().flat_map(|content| {
-            [&content.rename, &content.undo, &content.redo]
-                .into_iter()
-                .chain(&content.share)
+            [
+                &content.rename,
+                &content.undo,
+                &content.redo,
+                &content.share,
+            ]
         });
         let of_block = of_block.chain([&palette]).map(MenuNode::action).collect();
         let mut parts = [of_block, items.get()];
@@ -676,9 +608,6 @@ pub(crate) fn FrameMenu(
         if let Some(keep_hosting) = keep_hosting.get() {
             listed.push(MenuNode::action(&keep_hosting));
         }
-        if closable.get() {
-            listed.push(MenuNode::action(&close));
-        }
         tidy_menu(listed)
     });
     let toolkit = Toolkit::of(editor);
@@ -692,50 +621,4 @@ pub(crate) fn FrameMenu(
     view! {
         <List spacing=Space::None />
     }
-}
-
-#[component]
-fn PlacedHole(editor: Editor) -> NodeId {
-    let placed = editor.placed_content().signal();
-    view! {
-        <Container>|size: ReadSignal<Vec2>| {
-            let strips = create_memo(move || hole_strips(size.get(), placed.get()));
-            view! {
-                <Canvas>
-                    <ForEach value={vec![0usize, 1, 2, 3]}>|strip: usize| {
-                        let rect = create_memo(move || strips.get()[strip]);
-                        let x = create_memo(move || rect.get().min.x);
-                        let y = create_memo(move || rect.get().min.y);
-                        let width = create_memo(move || rect.get().width().max(0.0));
-                        let height = create_memo(move || rect.get().height().max(0.0));
-                        view! {
-                            <CanvasItem x={x} y={y} width={width} height={height} pointer=false>
-                                <Embed slot={EmbedSlot::new()} />
-                            </CanvasItem>
-                        }
-                    }</ForEach>
-                </Canvas>
-            }
-        }</Container>
-    }
-}
-
-fn hole_strips(size: Vec2, placed: Option<Rect>) -> [Rect; 4] {
-    let Some(placed) = placed else {
-        return [Rect::ZERO; 4];
-    };
-    let frame = Rect::from_min_size(Pos2::ZERO, size);
-    let placed = placed.intersect(frame);
-    [
-        Rect::from_min_max(frame.min, pos2(frame.max.x, placed.min.y)),
-        Rect::from_min_max(pos2(frame.min.x, placed.max.y), frame.max),
-        Rect::from_min_max(
-            pos2(frame.min.x, placed.min.y),
-            pos2(placed.min.x, placed.max.y),
-        ),
-        Rect::from_min_max(
-            pos2(placed.max.x, placed.min.y),
-            pos2(frame.max.x, placed.max.y),
-        ),
-    ]
 }

@@ -3,6 +3,7 @@ use std::collections::{HashMap, VecDeque};
 use std::rc::{Rc, Weak};
 
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::moving::{Done, take_back};
 use be_sdk_beui::{Editor, EditorExt, OwnHistory, Stepped};
 use uuid::Uuid;
 
@@ -108,6 +109,37 @@ impl History {
             }
             acts.done = acts.acts.len();
         });
+    }
+
+    /// Keeps what was done as one act, and says what it was with Undo beside it.
+    pub(crate) fn did(&self, done: Done) {
+        let (history, act) = (*self, done.changes.clone());
+        self.changed(done.changes.clone());
+        done.tell(self.editor, move || history.take_back(&act));
+    }
+
+    /// Takes `act` back, unless it was already: as the last one a step does, and another on its own,
+    /// with what was done after it left.
+    fn take_back(&self, act: &[Uuid]) {
+        // The pages it was done in are closed.
+        if !self.acts.is_alive() {
+            return take_back(self.editor, act);
+        }
+        let (at, last) = self.acts.with_untracked(|acts| {
+            let at = acts.acts.iter().position(|kept| kept == act);
+            (at.filter(|at| *at < acts.done), acts.done.checked_sub(1))
+        });
+        match at {
+            None => {}
+            at if at == last => self.step(false),
+            Some(at) => {
+                self.acts.update(|acts| {
+                    acts.acts.remove(at);
+                    acts.done -= 1;
+                });
+                take_back(self.editor, act);
+            }
+        }
     }
 
     pub(crate) fn step(&self, redo: bool) {

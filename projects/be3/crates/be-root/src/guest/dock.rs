@@ -14,7 +14,7 @@ use be_lib_ui_types::effect::EffectSlab;
 use be_lib_ui_types::{ScreenInputState, WatchedScreen};
 use be_root_desk::{Around, Desk};
 use be_sdk_api::ChildDocks;
-use be_sdk_api::shell_types::ActionOf;
+use be_sdk_api::shell_types::{ActionOf, DragEnd};
 use be_sdk_api::{
     AnchorSpace, ChildContent, ChildId, ChildLayer, ChildMode, ChildPlacement, DockMessage,
     DockTabPath, DockUpdate, EditorInstanceId, HostTransform, Insets, Occluder, TopBar,
@@ -29,9 +29,10 @@ use beui::dock::{
     DockBarControl, DockHostSlot, DockPaneControl, DockTabControl, dock_menu, dock_opening,
     dock_page_top, use_dock_bar, use_dock_pane, use_dock_tab,
 };
-use beui::dock_host::styled::DockDisplay;
+use beui::dock_host::styled::{DockDisplay, DockHostLayout};
+use beui::drag::{CarryId, DragPoint, Driver};
 use beui::native::{Embed, EmbedSlot};
-use beui::{Direction, Sides, Vec2, WindowId};
+use beui::{Direction, PointerId, Sides, Vec2, WindowId};
 
 use super::*;
 use crate::{DOCK_LAYER, DOCK_SURFACE, dock_surface};
@@ -56,15 +57,23 @@ pub(super) struct RootDock {
     /// How far down each body the page starts it holds, once it holds one
     /// (`Children::take_page_tops`).
     page_tops: Signal<HashMap<ChildId, f32>>,
+    layout: DockHostLayout,
+    /// What an app's editor drags out of itself, carried over it as a tab to open (`Opens`).
+    opening: Option<(u64, CarryId)>,
     /// Where its corner is on the desktop.
     at: Pos2,
     /// What it last had the host watch the pointer and fingers at.
     watched: WatchedScreen,
-    /// While something of it keeps the keyboard, the layer that had it before
-    /// (`keyboard_over_bodies`).
-    trapped: Option<Option<LayerId>>,
+    /// While something of it keeps the keyboard, the layer that had it before and the body of its
+    /// focused tab as it took it (`keyboard_over_bodies`).
+    trapped: Option<(Option<LayerId>, Option<ChildId>)>,
+    /// Whether a field of its own had its focus when that was last asked.
+    typed: bool,
     /// What each window shows of its surface.
     pieces: Vec<Piece>,
+    /// How far down the host's window what covers its pages there reaches (`over_pages`), as its
+    /// last frame placed them.
+    over_pages: f32,
     /// The screens its bodies ask for as its last frame placed them, and the session's app and
     /// editor.
     asks: Option<(u64, EditorInstanceId, Rc<[be_sdk_api::ScreenRequest]>)>,
@@ -127,16 +136,13 @@ fn root_body(body: &Body, rect: Rect, corner: Vec2, bounds: Bounds) -> RootBody 
             content: ChildContent::DockTab(body.path.clone()),
             rect,
             clip: rect,
-            own_frame: false,
             top_bar: TopBar::Hidden,
             corner_radii: [0.0; 4],
             layer: ChildLayer::Below,
             mode: ChildMode::Live,
             intrinsic: None,
             fit: None,
-            rotation: 0.0,
             opacity: 1.0,
-            follows_view: false,
             dialog: None,
             docks: None,
             anchor: None,
@@ -177,6 +183,7 @@ impl Held {
                 || declaration.dialog(path).is_some()
                 || declaration.tabs.iter().any(|tab| tab.tab == *path)
                 || (declaration.closed.iter()).any(|closed| closed.tab == *path)
+                || (declaration.lifted.iter()).any(|lifted| lifted.tab == *path)
         });
         let shows = || self.bodies.borrow().iter().any(|body| body.path == *path);
         if !declared && !shows() {
@@ -194,9 +201,23 @@ impl Held {
             there.extend(declaration.dialogs.iter().map(|dialog| &dialog.tab));
             there.extend(declaration.bars.iter().map(|bar| &bar.tab));
             there.extend(declaration.closed.iter().map(|closed| &closed.tab));
+            there.extend(declaration.lifted.iter().map(|lifted| &lifted.tab));
         }
         self.ids.borrow_mut().retain(|path, _| there.contains(path));
     }
+}
+
+/// How far down the display `shown` what covers its pages at its top reaches, as a page itself is
+/// told (`ChildPlacement::insets`). `bodies` are a dock's whose corner is at `corner`.
+fn over_pages(bodies: &[RootBody], shown: &DisplayShown, corner: Pos2) -> f32 {
+    let area = shown.area();
+    let covered = bodies.iter().filter_map(|RootBody { placement, .. }| {
+        let rect = placement.rect.translate(corner.to_vec2());
+        let there = area.contains(rect.center()) && rect.top() <= shown.clear().top();
+        (there && placement.insets.top > 0.0)
+            .then(|| rect.top() + placement.insets.top - area.top())
+    });
+    covered.fold(0.0, f32::max)
 }
 
 /// What the dock is laid out over of the display `shown`: all of it while it is the only one, so
@@ -310,6 +331,11 @@ impl RootDock {
             self.watched = watching.clone();
             watch_screen(watching);
         }
+    }
+
+    /// How far down the host's window its pages there are covered.
+    pub(super) fn over_pages(&self) -> f32 {
+        self.over_pages
     }
 
     /// What its bars leave of the display `display`, on the desktop.
@@ -476,8 +502,8 @@ impl RootDock {
 
     /// Where the keyboard, now in `focused`, goes if something the dock opened over its bodies (a tab's
     /// menu, or its page's) opened or closed since this was last asked. The press that opened it left the keyboard
-    /// where it was, and as it closes that gets it back, unless a tab in another body is the dock's
-    /// focused one by then (what a row of the menu did put it there), whose body `children` are asked to
+    /// where it was, and as it closes that gets it back, unless the dock's focused tab is another by
+    /// then (what a row of the menu did put it there), whose body `children` are asked to
     /// give it. Neither gets it if the keyboard went elsewhere, or a field of the dock's own has it.
     pub(super) fn keyboard_over_bodies(
         &mut self,
@@ -490,22 +516,36 @@ impl RootDock {
             let traps = document.layers().takes_keyboard();
             (traps, document.focused_ime_area().is_some())
         });
+        let shown = self
+            .held
+            .bodies
+            .borrow()
+            .iter()
+            .find(|body| body.focused.get())
+            .map(|body| body.id);
+        let began = !std::mem::replace(&mut self.typed, types) && types;
         if traps {
             children.focus_docked(None);
             let opened = self.trapped.is_none();
-            self.trapped.get_or_insert(focused);
+            self.trapped.get_or_insert((focused, shown));
             return opened.then_some(DOCK_LAYER);
         }
-        let before = self.trapped.take()?;
+        // A field of its own that opened (a tab's name edited in it) takes it from the page that the
+        // press which opened it gave it.
+        if began {
+            children.focus_docked(None);
+            if focused != Some(DOCK_LAYER) {
+                self.trapped = None;
+                return Some(DOCK_LAYER);
+            }
+        }
+        let (before, shown_before) = self.trapped.take()?;
         // One of the dock's own that had it, as a button gone to by Tab, has it again.
         if focused != Some(DOCK_LAYER) || before == Some(DOCK_LAYER) || types {
             return None;
         }
-        let bodies = self.held.bodies.borrow();
-        let shown = bodies.iter().find(|body| body.focused.get());
-        let shown = shown.map(|body| body.id);
         let within = before.and_then(|before| children.docked_into(before));
-        if shown.is_some() && shown != within {
+        if shown.is_some() && shown != within && (shown != shown_before || before.is_none()) {
             children.focus_docked(shown);
             return None;
         }
@@ -607,6 +647,74 @@ impl RootDock {
     }
 }
 
+impl RootDock {
+    /// Whether the dock takes what an app's editor drags out of itself, numbered `lifted`, where `at` is
+    /// on the desktop.
+    fn opens_over(&mut self, lifted: u64, at: Pos2, modifiers: Modifiers) -> bool {
+        let point = DragPoint::at(at - self.at.to_vec2(), modifiers);
+        let point = point.in_window(WindowId::MAIN).by(PointerId::Arriving);
+        let (layout, held) = (self.layout, self.opening);
+        self.opening = self.surface.enter(|| {
+            let board = drag_board();
+            let carried = held
+                .map(|(_, carry)| carry)
+                .filter(|carry| board.holds(*carry));
+            let carried = carried.or_else(|| board.lift(layout.carry_lifted(lifted)?, point));
+            board.track(point, &order_of);
+            carried.map(|carry| (lifted, carry))
+        });
+        self.takes_opening()
+    }
+
+    /// Whether what `opens_over` carries is over a place of the dock's.
+    fn takes_opening(&mut self) -> bool {
+        let opening = self.opening;
+        self.surface.enter(|| {
+            let frame = opening.and_then(|(_, carry)| drag_board().frame(carry));
+            frame.is_some_and(|frame| frame.chosen.is_some())
+        })
+    }
+
+    /// Lets go of what `opens_over` carries: what became of it, `dropped` on a place of the dock's.
+    fn opens_no_more(&mut self, dropped: bool) -> DragEnd {
+        let taken = dropped && self.takes_opening();
+        let opening = self.opening.take();
+        if opening.is_some() {
+            self.surface.enter(|| {
+                drag_board().release(PointerId::Arriving, !dropped, &order_of);
+            });
+        }
+        let asked = opening.is_some_and(|(lifted, _)| self.layout.asks_for(lifted));
+        match (taken, asked) {
+            (true, true) => DragEnd::Opened,
+            (true, false) => DragEnd::Taken,
+            (false, _) => DragEnd::PutDown,
+        }
+    }
+}
+
+/// Where the board's nodes are in what is painted.
+fn order_of(node: NodeId) -> (Vec<usize>, WindowId) {
+    beui::native::with_document(|document| (document.paint_order(node), document.window_of(node)))
+}
+
+/// The root's dock as what opens what an app's editor drags out of itself.
+pub(super) struct DockOpens(pub(super) Rc<RefCell<Option<RootDock>>>);
+
+impl be_sdk_root::Opens for DockOpens {
+    fn over(&self, lifted: u64, at: Pos2, modifiers: Modifiers) -> bool {
+        let mut dock = self.0.borrow_mut();
+        dock.as_mut()
+            .is_some_and(|dock| dock.opens_over(lifted, at, modifiers))
+    }
+
+    fn end(&self, dropped: bool) -> DragEnd {
+        let mut dock = self.0.borrow_mut();
+        dock.as_mut()
+            .map_or(DragEnd::PutDown, |dock| dock.opens_no_more(dropped))
+    }
+}
+
 impl Drop for RootDock {
     fn drop(&mut self) {
         let nothing = WatchedScreen::default();
@@ -674,17 +782,20 @@ impl Root {
                 let opened = create_signal(HashSet::new());
                 let drawn = create_signal(HashMap::default());
                 let page_tops = create_signal(HashMap::default());
-                making.set(Some((heard, around, input, opened, drawn, page_tops)));
+                let layout = DockHostLayout::new();
+                making.set(Some((
+                    heard, around, input, opened, drawn, page_tops, layout,
+                )));
                 view! {
                     <Root clear_color=ColorRole::None>
-                        <SessionDesk held={desk} heard around input opened drawn page_tops />
+                        <SessionDesk layout held={desk} heard around input opened drawn page_tops />
                     </Root>
                 }
             },
         )?;
         surface.hand_tab_on();
         surface.set_safe_area(covers(shown));
-        let (heard, around, input, opened, drawn, page_tops) =
+        let (heard, around, input, opened, drawn, page_tops, layout) =
             made.get().ok_or("the root's dock was not built")?;
         Ok(RootDock {
             surface,
@@ -695,10 +806,14 @@ impl Root {
             opened,
             drawn,
             page_tops,
+            layout,
+            opening: None,
             at: whole.min,
             watched: WatchedScreen::default(),
             trapped: None,
+            typed: false,
             pieces: Vec::new(),
+            over_pages: 0.0,
             asks: None,
             slabs: Vec::new(),
             shown: None,
@@ -751,6 +866,9 @@ impl Root {
             dock.shown = Some(layer);
         }
         let (mut bodies, occluders) = dock.bodies(shown);
+        dock.over_pages = shown
+            .first()
+            .map_or(0.0, |main| over_pages(&bodies, main, dock.at));
         let raster = shown
             .first()
             .map_or(1.0, |shown| shown.size.pixels_per_point);
@@ -829,6 +947,7 @@ impl Root {
 /// The desk the session's dock is on.
 #[component]
 fn SessionDesk(
+    layout: DockHostLayout,
     held: Rc<Held>,
     heard: Trigger,
     around: Signal<Around>,
@@ -843,7 +962,7 @@ fn SessionDesk(
     let holding = Rc::clone(&held);
     let on_hold = Callback::new(move |holds| holding.holds_back.set(holds));
     view! {
-        <Desk around input on_works on_watch on_hold>
+        <Desk layout around input on_works on_watch on_hold>
             <SessionDock held heard opened drawn page_tops />
         </Desk>
     }

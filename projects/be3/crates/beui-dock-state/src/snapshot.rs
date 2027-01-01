@@ -72,6 +72,7 @@ impl DockState {
                 area: leaf.area.clone(),
                 bare: leaf.bare,
                 hide_empty_bar: leaf.hide_empty_bar,
+                first_page_of: leaf.first_page_of,
             }),
             Node::Split(split) => DockSpecNode::Split {
                 key: split.key.clone(),
@@ -183,6 +184,7 @@ impl DockState {
                 leaf.area.clone_from(&pane.area);
                 leaf.bare = pane.bare;
                 leaf.hide_empty_bar = pane.hide_empty_bar;
+                leaf.first_page_of = pane.first_page_of;
                 Node::Leaf(leaf)
             }
             DockSpecNode::Split {

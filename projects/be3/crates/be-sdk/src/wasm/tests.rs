@@ -14,7 +14,6 @@ mod a_draw_that_finds_its_screens_gone_is_answered_with_nothing_presented;
 mod a_fit_view_that_measures_new_content_asks_the_host_for_its_frame;
 mod a_hidden_editor_is_painted_only_once_it_is_shown;
 mod a_map_still_pending_when_its_buffer_is_unmapped_fails;
-mod a_pan_with_an_anchored_views_change_shows_both_in_one_frame;
 mod a_pipeline_made_asynchronously_is_ready_or_says_why_not;
 mod a_pipeline_made_without_a_layout_draws_with_the_layout_its_shaders_imply;
 mod a_pipeline_with_an_empty_vertex_slot_draws_with_the_slot_unset;
@@ -139,16 +138,13 @@ impl ViewHandler for AnchoringViews {
                             content: ChildContent::Rename(Uuid::from_bytes([9; 16])),
                             rect,
                             clip: rect,
-                            own_frame: false,
                             top_bar: TopBar::Hidden,
                             corner_radii: [0.0; 4],
                             layer: ChildLayer::Above,
-                            mode: ChildMode::Active(std::num::NonZeroU64::MIN),
+                            mode: ChildMode::Live,
                             intrinsic: None,
                             fit: None,
-                            rotation: 0.0,
                             opacity: 1.0,
-                            follows_view: false,
                             dialog: None,
                             docks: None,
                             anchor: None,

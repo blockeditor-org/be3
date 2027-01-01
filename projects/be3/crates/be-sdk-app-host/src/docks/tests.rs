@@ -37,6 +37,7 @@ fn pane() -> DockTreeNode {
         empty: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     };
     node(
         "pane",
@@ -62,6 +63,7 @@ fn tree(tabs: &[(u64, &str)]) -> Vec<DockTreeNode> {
 fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         focus: None,
         groups: Vec::new(),
         tabs: tabs
@@ -75,8 +77,8 @@ fn declaration(tabs: &[(u64, &str)]) -> DockDeclaration {
                 glyph: String::new(),
                 closable: true,
                 adds: false,
+                may_rename: false,
                 back_closes: true,
-                path: Vec::new(),
                 unread: 0,
                 side_pane_of: None,
                 group: None,
@@ -145,7 +147,6 @@ fn nested() -> Docks {
             tab: 100,
             block: OUTER_BLOCK,
         }],
-        None,
     );
     let laid_out = |instance, tabs| {
         let mut owned = OwnedTree::default();
@@ -161,7 +162,6 @@ fn nested() -> Docks {
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
     docks.heard("inner", vec![declare(INNER, Some(inner()))]);
     docks
@@ -261,8 +261,6 @@ mod a_docked_child_stays_open_while_its_placer_hosts_or_declares_its_tab;
 mod a_docked_child_that_declares_nothing_stays_a_plain_child;
 mod a_docked_child_the_root_stops_hosting_stays_docked_until_the_root_places_it;
 mod a_docks_own_bars_reach_the_root_and_come_back_to_each_level_as_its_own;
-mod a_frame_childs_bar_beside_its_content_lies_over_its_placers;
-mod a_frame_childs_bars_take_the_place_of_its_placers_and_give_it_back;
 mod a_layout_tree_reaches_each_root_that_shows_it_and_comes_back_changed;
 mod a_nested_dock_reaches_the_root_spliced_into_its_placers;
 mod a_placing_sent_before_the_root_heard_a_declaration_leaves_it_awaited_while_placed;
@@ -274,6 +272,7 @@ mod a_tab_two_levels_down_is_its_owners_view;
 mod a_tabs_picture_is_sent_once_and_named_after;
 mod an_app_the_host_and_the_root_changing_a_tree_at_random_come_to_the_same_one;
 mod an_edit_that_is_no_tree_is_refused_and_told_once;
+mod an_editor_shows_while_only_a_dock_joined_in_its_own_does;
 mod messages_about_another_apps_instances_are_ignored;
 mod moving_a_window_tells_the_apps_docked_in_it_nothing;
 mod the_outermost_instances_dock_is_hosted_by_whoever_holds_the_docks;

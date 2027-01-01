@@ -24,6 +24,7 @@ mod an_editor_closed_before_its_app_said_hello_is_never_opened;
 mod an_editor_opened_anew_is_relayed_though_it_says_the_same;
 mod one_frame_at_most_waits_in_vain_for_an_apps_first_picture;
 mod presenting_ends_when_its_editor_closes_or_its_app_stops;
+mod that_a_view_has_nothing_to_picture_goes_with_its_screen;
 mod two_editors_asking_in_turn_are_shown_their_screens_once;
 mod what_a_person_does_and_closes_at_once_reaches_the_editor_before_it_closes;
 mod what_a_picture_lies_on_is_kept_replaced_and_gone_with_it;
@@ -190,6 +191,8 @@ fn drawing(state: &State, children: Vec<ChildPlacements>, raster: f32) -> Vec<He
             sequence,
             painted: screens,
             loading: Vec::new(),
+            failed: Vec::new(),
+            empty: Vec::new(),
             effects: Vec::new(),
         }),
         input_waiting: false,
@@ -211,13 +214,12 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
     };
     be_sdk_api::FrameReport {
         screen,
-        content: None,
+        holds_content: false,
         painted: Vec::new(),
         floating: Vec::new(),
         floating_painted: Vec::new(),
         marks: Vec::new(),
         marks_painted: Vec::new(),
-        drawing: Vec::new(),
         claims: Vec::new(),
         keeps_focus: Vec::new(),
         description: Some(be_sdk_api::accessibility::Description {
@@ -227,7 +229,6 @@ fn report(screen: ScreenId) -> be_sdk_api::FrameReport {
         anchored: None,
         backdrop: None,
         scrim: None,
-        laid_view: None,
     }
 }
 

@@ -123,7 +123,6 @@ pub fn CommandPaletteList(
     items: Prop<Vec<CommandPaletteItem>>,
     query: Signal<String>,
     highlighted: Signal<Option<String>>,
-    #[prop(default = false)] gridded: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
     /// Whether what `query` finds is still on its way: until it comes, nothing found is not said
     /// and Enter chooses nothing.
@@ -163,7 +162,6 @@ pub fn CommandPaletteList(
             highlighted
             rank={ranked}
             enabled={move |key: String| listed.item(&key).is_some_and(|item| !item.disabled)}
-            gridded
             focused
             pending
             search_accessibility
@@ -191,7 +189,6 @@ pub struct CommandPaletteRowHandle {
     pub checked: Memo<Option<bool>>,
     pub disabled: Memo<bool>,
     pub highlighted: Memo<bool>,
-    pub hovered: ReadSignal<bool>,
 }
 
 /// The row of the item `key` names in the [`CommandPaletteList`] it is placed in.
@@ -223,7 +220,6 @@ pub fn CommandPaletteRow(
                 checked,
                 disabled: create_memo(move || !row.enabled.get()),
                 highlighted: row.highlighted,
-                hovered: row.hovered,
             })
         }</SearchListRow>
     }

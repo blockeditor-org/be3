@@ -8,7 +8,7 @@ fn a_find_says_whether_more_match_than_it_answers() {
         put(&mut names, id, Some(1), "Note");
     }
     let answers = |names: &Names| {
-        let found = names.find("budget", &[], |_| None);
+        let found = names.find(&search("budget", &[], FOUND), |_| None);
         (found.blocks.len(), found.more)
     };
     assert_eq!(answers(&names), (FOUND, false), "all there are");

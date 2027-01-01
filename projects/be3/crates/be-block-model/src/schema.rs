@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use be_wasm_schema::{Decode, Describer, Encode, Error, ErrorKind, ListForm, Reader, Wire, Writer};
 
-use crate::{Field, Misread, Model, ObjectId, Tree, Value, stored};
+use crate::{Field, Misread, Model, ObjectId, Reading, Tree, Value, stored};
 
 #[doc(hidden)]
 pub use be_wasm_schema;
@@ -20,6 +20,23 @@ pub struct Kind {
 }
 
 impl Kind {
+    /// The places of its `Placed` fields.
+    pub(crate) fn placed(&self) -> Vec<u16> {
+        self.fields_that(|shape| matches!(shape, Shape::Register { placed: true, .. }))
+    }
+
+    /// The places of its lists of objects of its own kind.
+    pub(crate) fn nesting(&self) -> Vec<u16> {
+        self.fields_that(|shape| matches!(shape, Shape::List(item) if item().name == self.name))
+    }
+
+    fn fields_that(&self, is: impl Fn(&Shape) -> bool) -> Vec<u16> {
+        (self.properties.iter().zip(0..))
+            .filter(|(property, _)| is(&property.shape))
+            .map(|(_, field)| field)
+            .collect()
+    }
+
     /// The ids of the fields of this kind of object and of each kind it holds, in the order a
     /// `Place` or a `Change` counts them.
     pub(crate) fn places(self) -> String {
@@ -67,6 +84,8 @@ pub enum Shape {
     Register {
         /// Why the field's type does not read a value, if it does not.
         accepts: Accepts,
+        /// A `Placed`: its value means something only in the list the object is in.
+        placed: bool,
     },
     Count,
     Text,
@@ -137,7 +156,7 @@ pub fn decode<M: Model>(value: be_wasm_schema::Value<'_>) -> Result<M, Error> {
             Misread::Newer => ErrorKind::NotUnderstood(0),
         })
     })?;
-    Ok(M::read(&tree, ObjectId::ROOT))
+    Ok(M::read(Reading::whole(&tree), ObjectId::ROOT))
 }
 
 /// What field `F`'s bytes are.
@@ -154,10 +173,17 @@ pub(crate) fn untold_default<T: Encode + for<'a> Decode<'a> + Default>() -> Opti
     (!told).then_some(default)
 }
 
+/// `example` as a document holds it: each list's example has the same id, and a document gives an
+/// object whose id is taken another.
+pub fn as_read<M: Encode + for<'a> Decode<'a>>(example: M) -> M {
+    let bytes = be_wasm_schema::encode(&example).expect("an example encodes");
+    be_wasm_schema::decode(&bytes).expect("an example reads back")
+}
+
 /// An example of field `F` for a frozen record.
 pub fn example<F: Field>(depth: u32) -> F {
     match be_wasm_schema::example::<F::Stored>(depth) {
         Some(stored) => F::from_stored(stored),
-        None => F::read(&Tree::default(), &F::blank()),
+        None => F::read(Reading::whole(&Tree::default()), &F::blank()),
     }
 }

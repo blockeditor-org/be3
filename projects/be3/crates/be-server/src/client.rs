@@ -77,9 +77,12 @@ pub(crate) fn query_rule(query: &Query) -> Rule {
         Query::Blocks {
             contents: false, ..
         }
-        | Query::List { .. } => Rule::Member,
+        | Query::List { .. }
+        | Query::Taken(_) => Rule::Member,
         Query::Tree { entry: of, .. } => block(*of, Access::View),
-        Query::History { block: of, .. } => block(*of, Access::View),
+        Query::History { block: of, .. }
+        | Query::Journal(of)
+        | Query::HeldForGood { block: of, .. } => block(*of, Access::View),
         Query::BlockLog { block: of, .. } => block(*of, Access::View),
         // Each block the caller may not view is left out of the answer.
         Query::LogRedactions(_) => Rule::Member,
@@ -241,6 +244,8 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::List { .. }
         | Query::Tree { .. }
         | Query::History { .. }
+        | Query::Journal(_)
+        | Query::HeldForGood { .. }
         | Query::Log { .. }
         | Query::BlockLog { .. }
         | Query::KeyWork
@@ -261,6 +266,7 @@ pub(crate) fn bound_may_read(query: &Query) -> bool {
         | Query::Session { .. } => true,
         // It asks of many blocks, the agent's own among others.
         Query::LogRedactions(_)
+        | Query::Taken(_)
         | Query::Access(_)
         | Query::Names(_)
         | Query::OwnerOffers
@@ -692,20 +698,12 @@ impl Client {
         }
     }
 
-    pub(crate) fn pending_pushes(&mut self) -> Vec<Push> {
+    fn pending_pushes(&mut self) -> Vec<Push> {
         let mut pushes = Vec::new();
         while let Ok(push) = self.pushes.try_recv() {
             pushes.push(push);
         }
         pushes
-    }
-
-    pub(crate) fn pending_lates(&mut self) -> Vec<Late> {
-        let mut lates = Vec::new();
-        while let Ok(late) = self.lates.try_recv() {
-            lates.push(late);
-        }
-        lates
     }
 
     pub(crate) async fn late(&mut self, late: Late) {
@@ -1184,7 +1182,12 @@ impl Client {
                                     .store
                                     .claim_browser_session(account, &issuer)
                                     .await?;
-                                connection.browser_auth.claimed(&code, &token);
+                                if !connection.browser_auth.claimed(&code, &token) {
+                                    connection.store.logout(&token).await?;
+                                    return Ok(DeviceLoginAnswer::Polled(
+                                        BrowserLoginState::Expired,
+                                    ));
+                                }
                                 token
                             }
                         };
@@ -1199,6 +1202,12 @@ impl Client {
                     }
                 },
             )),
+            DeviceLoginStep::End { code, secret } => {
+                if let Some(token) = connection.browser_auth.end(&code, &secret.0) {
+                    connection.store.logout(&token).await?;
+                }
+                Ok(DeviceLoginAnswer::Ended)
+            }
         }
     }
 
@@ -1573,6 +1582,10 @@ impl Client {
                     journals,
                 })
             }
+            Query::Taken(blocks) => {
+                few_enough_summaries(&blocks)?;
+                Page::Taken(store.taken(admitted.identity()?, blocks).await?)
+            }
             Query::List { listing, after } => Page::Listed(
                 store
                     .list_page(admitted.identity()?, listing, after)
@@ -1585,6 +1598,14 @@ impl Client {
             } => {
                 let identity = admitted.identity()?;
                 Page::Tree(store.changed_since(identity, entry, after, limit).await?)
+            }
+            Query::HeldForGood { block, after } => {
+                let organization = admitted.identity()?.organization;
+                Page::HeldForGood(store.held_for_good(organization, block, after).await?)
+            }
+            Query::Journal(block) => {
+                let organization = admitted.identity()?.organization;
+                Page::Journal(store.read_journal(organization, block).await?)
             }
             Query::History { block, since } => Page::History(
                 store

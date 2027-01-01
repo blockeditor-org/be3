@@ -18,7 +18,7 @@ use beui::reactive::{NodeId, RenderFn, Scope};
 use beui::styled::WindowHandle;
 
 use crate::beui_frame::{BeuiFrame, FrameBar, FrameChrome};
-use crate::dialog::{AppDialog, DialogControl, SettingsDialog};
+use crate::dialog::{AppDialog, SettingsDialog};
 use crate::docked::{DockedTabBody, DockedTabs};
 use crate::editor::{beside, state};
 use crate::export::{ExportDialog, ExporterSettings, keep_made, missing, named};
@@ -134,7 +134,6 @@ impl<A: BeuiRoot> BeuiApp<A> {
             _owned: owned,
             shows,
             dialog: Rc::default(),
-            dialog_control: Rc::default(),
             docked: Rc::default(),
             main_loads: crate::loading::Loads::default(),
             preview_loads: crate::loading::Loads::of_preview(),
@@ -181,7 +180,6 @@ struct Parts<A: BeuiRoot> {
     shows: Shows,
     /// The content of the dialog it shows, but for an editor.
     dialog: Rc<Cell<Option<beui::NodeId>>>,
-    dialog_control: Rc<Cell<Option<DialogControl>>>,
     docked: Rc<DockedTabs>,
     /// What the editor's frame, in every view that shows it, and the preview still wait for (`crate::loading::Loads`).
     main_loads: crate::loading::Loads,
@@ -228,14 +226,13 @@ impl<A: BeuiRoot> Parts<A> {
     /// The dialog `body` shows, in the frame its host gives it.
     fn dialog(&self, body: impl Fn() -> NodeId + 'static) -> RenderFn<WindowHandle, NodeId> {
         let dialog = Rc::clone(&self.dialog);
-        let control = Rc::clone(&self.dialog_control);
         let editor = self.editor;
         let body = Rc::new(body);
         RenderFn::new(move |_: WindowHandle| {
-            let (control, body) = (Rc::clone(&control), Rc::clone(&body));
+            let body = Rc::clone(&body);
             let node = beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::Surface>
-                    <AppDialog editor control>|| { body() }</AppDialog>
+                    <AppDialog editor>|| { body() }</AppDialog>
                 </beui::styled::Root>
             }
             .child();
@@ -296,7 +293,6 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.main_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
-            beui::reactive::provide_text_scale(state(editor).text_scale());
             tabs.provide_slot(editor, chrome.listed(), docked);
             let (chrome, view) = (Rc::clone(&chrome), Rc::clone(&view));
             let docked = Rc::clone(&tabs);
@@ -338,7 +334,9 @@ impl<A: BeuiRoot> Parts<A> {
         let loads = self.preview_loads.clone();
         RenderFn::new(move |_: WindowHandle| {
             beui::reactive::provide_context(loads.clone());
-            beui::reactive::provide_text_scale(state(editor).text_scale());
+            // The usual size, whatever the person's: a picture of it is kept, and shown to others.
+            let usual = beui::reactive::create_signal(Default::default());
+            beui::reactive::provide_text_scale(usual.read_only());
             beui::reactive::view! {
                 <beui::styled::Root clear_color=beui::styled::ColorRole::None>
                     <A::Preview editor />
@@ -394,12 +392,12 @@ impl<A: BeuiRoot> Parts<A> {
             floating_painted: document.overlay_painted_rects(window),
             marks: document.mark_rects(window),
             marks_painted: document.mark_painted_rects(window),
-            drawing: document.drawing_rects(window),
             claims: document.press_claims(window),
             keeps_focus: document.press_keeps_focus(window),
             fitted: document.fitted_window_size(window),
-            shows_through: false,
             loading: false,
+            failed: false,
+            empty: false,
             effects: slabs.map(|(_, slab)| slab).collect(),
         }
     }
@@ -411,36 +409,23 @@ impl<A: BeuiRoot> Parts<A> {
         context: &beui::native::Context,
         document: &mut Document,
         window: WindowId,
-    ) -> (Report, bool) {
+    ) -> Report {
         state(self.editor).end_frame(document, window);
         state(self.editor).fit_intrinsic(document, context);
         self.docked.measure_bars(document, context);
         let fitted = document.fitted_window_size(window);
-        let report = Report {
+        Report {
             content: chrome
                 .content()
                 .and_then(|content| document.node_rect(content)),
-            shows_through: shows_through(self.editor),
             ..Self::window_report(fitted.unwrap_or(view.size), document, window)
-        };
-        (report, chrome.exit().take())
+        }
     }
 }
 
 /// Has `editor` take in what came, inside the document, as its callbacks change what it shows.
 fn take_turn(editor: Editor, document: &mut Document) {
     beui::native::with_reactive_scope(document, || Toolkit::of(editor).begin_frame());
-}
-
-/// An editor that took its placer's frame shows the placer's world around its content.
-fn shows_through(editor: Editor) -> bool {
-    editor.placed_content().current().is_some()
-}
-
-fn steer(document: &mut Document, control: Option<DialogControl>, view: &View) {
-    if let Some(control) = control {
-        beui::native::with_reactive_scope(document, || control.frame(view.spec.dialog));
-    }
 }
 
 fn measured(
@@ -520,10 +505,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
 
     fn floated(&self, document: &mut Document, window: WindowId, size: beui::Vec2) -> Report {
         state(self.editor).end_frame(document, window);
-        Report {
-            shows_through: shows_through(self.editor),
-            ..Self::window_report(size, document, window)
-        }
+        Self::window_report(size, document, window)
     }
 
     fn before(&self, view: &View, document: &mut Document) {
@@ -539,16 +521,13 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             preview, chrome, ..
         } = &self.shows
         else {
-            steer(document, self.dialog_control.get(), view);
             return take_turn(self.editor, document);
         };
         match view.placement {
             ViewPlacement::Parent(ParentView::Main) => {
-                let spec = &view.spec;
                 chrome.bar().set(FrameBar {
-                    shown: view.chrome_drawn() && (spec.top_bar.shown() || spec.content.is_some()),
-                    framed: view.chrome_drawn(),
-                    closable: spec.content.is_some(),
+                    shown: view.frame.is_some_and(|frame| frame.top_bar.shown()),
+                    framed: view.frame.is_some(),
                     docked: view.docked,
                 });
                 take_turn(self.editor, document);
@@ -575,7 +554,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
         } = &self.shows
         else {
             state(self.editor).end_frame(document, window);
-            if self.dialog_control.get().is_some() {
+            if self.dialog.get().is_some() {
                 context.text_input().want_keyboard();
             }
             return Report {
@@ -584,20 +563,16 @@ impl<A: BeuiRoot> Shown for Parts<A> {
             };
         };
         match view.placement {
-            ViewPlacement::Parent(ParentView::Main) => {
-                let (report, exit) = self.frame_report(chrome, view, context, document, window);
-                if exit {
-                    self.toolkit.leave_frame();
-                }
-                Report {
-                    loading: self.main_loads.loading(document, window),
-                    ..report
-                }
-            }
+            ViewPlacement::Parent(ParentView::Main) => Report {
+                loading: self.main_loads.loading(document, window),
+                ..self.frame_report(chrome, view, context, document, window)
+            },
             ViewPlacement::Parent(ParentView::Preview) => {
                 state(**preview).end_frame(document, window);
                 Report {
                     loading: self.preview_loads.loading(document, window),
+                    failed: self.preview_loads.failed(),
+                    empty: self.preview_loads.empty(),
                     ..Report::default()
                 }
             }
@@ -605,7 +580,6 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 state(self.editor).end_frame(document, window);
                 Report {
                     loading: self.main_loads.loading(document, window),
-                    shows_through: shows_through(self.editor),
                     ..Self::window_report(view.size, document, window)
                 }
             }

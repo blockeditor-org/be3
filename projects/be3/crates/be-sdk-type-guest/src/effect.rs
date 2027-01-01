@@ -31,6 +31,9 @@ pub(crate) enum Effect {
         token: Token,
         parent: Option<CommitId>,
         content: Written,
+        /// History shows it as what was there before an older version was restored
+        /// (`Change::Replace::restores`).
+        before_restoring: bool,
         /// How far through its order's `run` it is marked as holding.
         sealed_through: Option<u64>,
         run: Run,
@@ -142,6 +145,8 @@ pub(crate) enum Effect {
 pub(crate) enum Answer {
     Unknown,
     Changed(bool),
+    /// `Changed::Unsure`.
+    Unsure,
     /// `Changed::Locked`.
     Locked(be_block_content::Misread),
     /// `Changed::Moved`.

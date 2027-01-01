@@ -113,7 +113,7 @@ fn the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked() 
         },
         block,
     ))
-    .with_top_bar(false);
+    .with_top_bar();
     assert_eq!(
         desktop.menu_ids(),
         MENU,

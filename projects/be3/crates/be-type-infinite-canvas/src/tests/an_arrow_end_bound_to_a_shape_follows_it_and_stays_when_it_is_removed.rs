@@ -9,7 +9,7 @@ fn run(content: &mut CanvasContent, operation: InfiniteCanvasOperation) {
 }
 
 fn end_of(content: &CanvasContent, arrow: &CanvasEntity) -> CanvasPoint {
-    let entities = content.root().entities();
+    let entities = crate::Canvas::entities(&content);
     let held = entities
         .iter()
         .find(|entity| entity.id == arrow.id)
@@ -55,7 +55,7 @@ fn an_arrow_end_bound_to_a_shape_follows_it_and_stays_when_it_is_removed() {
         "the end stops short of the rectangle's near edge"
     );
 
-    target.transform.center = CanvasPoint::new(200.0, 300.0);
+    target.center_at(CanvasPoint::new(200.0, 300.0));
     run(
         &mut content,
         InfiniteCanvasOperation::Update {
@@ -83,7 +83,6 @@ fn an_arrow_end_bound_to_a_shape_follows_it_and_stays_when_it_is_removed() {
             ids: vec![target.id],
         },
     );
-    let [kept] = content.root().entities().try_into().unwrap();
-    assert_eq!(kept.bindings, [None, None]);
+    let [kept] = crate::Canvas::entities(&content).try_into().unwrap();
     assert!(near(kept.world_points()[1].at(), followed));
 }

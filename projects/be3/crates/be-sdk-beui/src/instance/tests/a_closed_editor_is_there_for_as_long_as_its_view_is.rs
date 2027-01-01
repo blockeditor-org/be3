@@ -34,7 +34,7 @@ impl BeuiRoot for Following {
 #[test]
 fn a_closed_editor_is_there_for_as_long_as_its_view_is() {
     let mut session = session::<Following>(Uuid::new_v4());
-    frame(&mut session, None, TopBar::Hidden);
+    frame(&mut session, TopBar::Hidden);
     session.frame(&[ViewId::MAIN]);
     let app = session.host().module().expect("an editor is an app's");
     let module = app.local(Module::default);

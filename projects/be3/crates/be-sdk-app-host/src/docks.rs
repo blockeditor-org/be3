@@ -34,7 +34,6 @@ struct Placed {
     placed: bool,
     /// Its placer let it go while the tab showed (`Docks::let_go`).
     let_go: bool,
-    frame: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,7 +96,6 @@ pub struct Docks {
     hosted: HashMap<EditorInstanceId, DockHosted>,
     docked: HashSet<EditorInstanceId>,
     offscreen: HashSet<EditorInstanceId>,
-    framed: HashSet<EditorInstanceId>,
     parked: HashMap<(EditorInstanceId, u64), Parked>,
     shown_bars: HashSet<(EditorInstanceId, u64)>,
     outbox: Vec<(EditorInstanceId, DockUpdate)>,
@@ -414,20 +412,10 @@ impl Docks {
         self.apps.remove(&instance);
     }
 
-    pub fn placed(
-        &mut self,
-        placer: EditorInstanceId,
-        placed: &[DockedChild],
-        framed: Option<DockedChild>,
-    ) {
+    pub fn placed(&mut self, placer: EditorInstanceId, placed: &[DockedChild]) {
         let mut changed = self.offscreen.remove(&placer);
         let held = self.children.entry(placer).or_default();
-        let before = held.len();
-        held.retain(|child, record| {
-            !record.frame || framed.is_some_and(|framed| framed.child == *child)
-        });
-        changed |= held.len() != before;
-        for (child, record) in held.iter_mut().filter(|(_, record)| !record.frame) {
+        for (child, record) in held.iter_mut() {
             let now = placed.iter().any(|docked| docked.child == *child);
             changed |= record.placed != now;
             record.placed = now;
@@ -438,21 +426,8 @@ impl Docks {
                 block: docked.block,
                 placed: true,
                 let_go: false,
-                frame: false,
             };
             if held.insert(docked.child, record) != Some(record) {
-                changed = true;
-            }
-        }
-        if let Some(framed) = framed {
-            let record = Placed {
-                tab: framed.tab,
-                block: framed.block,
-                placed: true,
-                let_go: false,
-                frame: true,
-            };
-            if held.insert(framed.child, record) != Some(record) {
                 changed = true;
             }
         }
@@ -538,11 +513,18 @@ impl Docks {
         self.docked.contains(&instance)
     }
 
-    /// Whether a tab of `instance`'s own dock shows, or without one the tab it is docked in, though
-    /// it may have no room yet, as in a pane that opens.
+    /// Whether a tab of `instance`'s own dock shows, or one of a dock joined in it, which may stand
+    /// for all that shows of it. Without a dock, whether the tab it is docked in does, though it may
+    /// have no room yet, as in a pane that opens.
     pub fn shown(&self, instance: EditorInstanceId) -> bool {
         match self.hosted.get(&instance) {
-            Some(hosted) => !hosted.visible.is_empty(),
+            Some(hosted) => {
+                let children = self.children.get(&instance).into_iter().flatten();
+                let mut within =
+                    children.filter_map(|(child, _)| self.instance_of(instance, *child));
+                !hosted.visible.is_empty()
+                    || within.any(|child| self.joined(child) && self.shown(child))
+            }
             None => (self.placer_of(instance))
                 .is_some_and(|(placer, _, record)| self.shows_tab(placer, record.tab)),
         }
@@ -716,9 +698,6 @@ impl Docks {
     }
 
     fn prefix(&self, placer: EditorInstanceId, record: &Placed) -> Option<String> {
-        if record.frame && record.tab == ViewId::MAIN.0 {
-            return Some(dock_prefix("frame", record.block));
-        }
         let declaration = self.declared.get(&placer)?;
         let tab = declaration.tab(&DockTabPath::own(record.tab))?;
         Some(dock_prefix(&tab.key, record.block))
@@ -736,53 +715,10 @@ impl Docks {
             .iter()
             .flat_map(|(placer, children)| {
                 children
-                    .iter()
-                    .filter(|(_, record)| !record.frame)
-                    .filter_map(|(child, _)| self.instance_of(*placer, *child))
+                    .keys()
+                    .filter_map(|child| self.instance_of(*placer, *child))
             })
             .collect()
-    }
-
-    fn framed_set(&self, docked: &HashSet<EditorInstanceId>) -> HashSet<EditorInstanceId> {
-        let mut framed = HashSet::default();
-        for _ in 0..=MAX_DOCK_NESTING {
-            let next: HashSet<EditorInstanceId> = self
-                .children
-                .iter()
-                .filter(|(placer, _)| docked.contains(placer) || framed.contains(*placer))
-                .flat_map(|(placer, children)| {
-                    let within = framed.contains(placer);
-                    children
-                        .iter()
-                        .filter(move |(_, record)| {
-                            record.frame && (within || record.tab != ViewId::MAIN.0)
-                        })
-                        .filter_map(|(child, _)| self.instance_of(*placer, *child))
-                })
-                .filter(|instance| !docked.contains(instance))
-                .collect();
-            if next == framed {
-                break;
-            }
-            framed = next;
-        }
-        framed
-    }
-
-    fn frame_record(&self, instance: EditorInstanceId) -> Option<(ChildId, Placed)> {
-        if !self.joins(instance) {
-            return None;
-        }
-        let framed = self.framed.contains(&instance);
-        self.children
-            .get(&instance)?
-            .iter()
-            .find(|(_, record)| record.frame && (framed || record.tab != ViewId::MAIN.0))
-            .map(|(child, record)| (*child, *record))
-    }
-
-    fn joins(&self, instance: EditorInstanceId) -> bool {
-        self.docked.contains(&instance) || self.framed.contains(&instance)
     }
 
     fn alive(
@@ -807,7 +743,7 @@ impl Docks {
                 let shows_another = self.children.get(&placer).is_some_and(|children| {
                     children
                         .values()
-                        .any(|other| other.placed && !other.frame && other.tab == record.tab)
+                        .any(|other| other.placed && other.tab == record.tab)
                 });
                 !shows_another
                     && !record.let_go
@@ -850,21 +786,16 @@ impl Docks {
             }
             docked = self.docked_set();
         }
-        let framed = self.framed_set(&docked);
-        for instance in docked
-            .symmetric_difference(&self.docked)
-            .chain(framed.symmetric_difference(&self.framed))
-        {
+        for instance in docked.symmetric_difference(&self.docked) {
             if let Some(app) = self.apps.get(instance) {
                 self.changed.insert(app.clone());
             }
         }
         self.docked = docked;
-        self.framed = framed;
         let released: Vec<EditorInstanceId> = self
             .hosted
             .keys()
-            .filter(|instance| !self.joins(**instance))
+            .filter(|instance| !self.docked(**instance))
             .copied()
             .collect();
         for instance in released {
@@ -874,10 +805,10 @@ impl Docks {
         }
         let mut wanted: HashMap<(EditorInstanceId, ChildId), DockDeclaration> = HashMap::default();
         for (placer, children) in &self.children {
-            if self.joins(*placer) {
+            if self.docked(*placer) {
                 continue;
             }
-            for (child, _) in children.iter().filter(|(_, record)| !record.frame) {
+            for child in children.keys() {
                 if let Some(spliced) = self
                     .instance_of(*placer, *child)
                     .and_then(|instance| self.spliced(instance, 0))
@@ -950,8 +881,8 @@ impl Docks {
             for (within, record) in self.children.get(&placer.instance).into_iter().flatten() {
                 let instance = self.instance_of(placer.instance, *within);
                 let instance = instance.filter(|inner| self.declared.contains_key(inner));
-                let Some(instance) = instance
-                    .filter(|_| !record.frame && self.prefix(placer.instance, record).is_some())
+                let Some(instance) =
+                    instance.filter(|_| self.prefix(placer.instance, record).is_some())
                 else {
                     continue;
                 };
@@ -988,13 +919,10 @@ impl Docks {
         let mut declaration = self.with_menus(instance, self.declared.get(&instance)?);
         for bar in &mut declaration.bars {
             if bar.tab.is_own() && !self.shown_bars.contains(&(instance, bar.tab.tab)) {
-                bar.placement = self.lands(instance, bar);
+                bar.placement = self.last(instance, bar);
             }
         }
         for (child, record) in self.children.get(&instance).into_iter().flatten() {
-            if record.frame {
-                continue;
-            }
             let Some((of, inner)) = self
                 .instance_of(instance, *child)
                 .and_then(|inner| Some((inner, self.spliced(inner, depth + 1)?)))
@@ -1007,15 +935,6 @@ impl Docks {
             let lent = self.first_tab(of, depth + 1);
             declaration.splice(record.tab, *child, &prefix, &inner, lent);
         }
-        if let Some((child, record)) = self.frame_record(instance)
-            && let Some(prefix) = self.prefix(instance, &record)
-        {
-            let inner = (self.instance_of(instance, child))
-                .and_then(|inner| self.spliced(inner, depth + 1))
-                .unwrap_or_else(empty_declaration);
-            let host = (record.tab != ViewId::MAIN.0).then_some(record.tab);
-            declaration.splice_bars(host, child, &prefix, &inner);
-        }
         Some(declaration)
     }
 
@@ -1024,7 +943,7 @@ impl Docks {
         let first = self.trees.get(&instance)?.first_view()?;
         let mut children = self.children.get(&instance).into_iter().flatten();
         let within = children
-            .find(|(_, record)| !record.frame && record.tab == first)
+            .find(|(_, record)| record.tab == first)
             .filter(|_| depth < MAX_DOCK_NESTING)
             .and_then(|(child, _)| {
                 let inner = self.instance_of(instance, *child)?;
@@ -1034,33 +953,15 @@ impl Docks {
         Some(within.unwrap_or(DockTabPath::own(first)))
     }
 
-    /// Where `instance`'s own bar `bar` comes to lie as the root takes it in: where it last was, or
-    /// was declared. One that takes its placer's frame has its bars where the placer's of the same
-    /// key were, and those declared beside its content over it, as its tabs are: a band of their
-    /// own would move what the placer shows, in the middle of the press that took the frame.
-    fn lands(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
-        let parked = |instance: EditorInstanceId, bar: &DockBar| {
-            let parked = self.parked.get(&(instance, bar.tab.tab));
-            parked.map(|held| held.placement.clone())
-        };
-        let last = |instance: EditorInstanceId, bar: &DockBar| {
-            parked(instance, bar).unwrap_or_else(|| bar.placement.clone())
-        };
-        let taken = self.placer_of(instance).filter(|(placer, child, _)| {
-            let of = self.frame_record(*placer);
-            self.frame_record(instance).is_none() && of.is_some_and(|(of, _)| of == *child)
-        });
-        let Some((placer, ..)) = taken else {
-            return last(instance, bar);
-        };
-        let mut bars = (self.declared.get(&placer).into_iter()).flat_map(|placer| &placer.bars);
-        if let Some(same) = bars.find(|held| held.tab.is_own() && held.key == bar.key) {
-            return last(placer, same);
-        }
-        parked(instance, bar).unwrap_or_else(|| match &bar.placement {
-            DockBarPlacement::Beside(at) => DockBarPlacement::Over(at.clone()),
-            placement => placement.clone(),
-        })
+    /// Where `instance`'s own bar `bar` lies, or comes to lie as the root takes it in: where it last
+    /// was, or was declared.
+    fn last(&self, instance: EditorInstanceId, bar: &DockBar) -> DockBarPlacement {
+        let parked = (bar.tab.is_own())
+            .then(|| self.parked.get(&(instance, bar.tab.tab)))
+            .flatten();
+        parked
+            .map_or(&bar.placement, |held| &held.placement)
+            .clone()
     }
 
     /// Passes `asker`'s request up to the root.
@@ -1068,17 +969,10 @@ impl Docks {
         let mut request = request;
         let mut instance = asker;
         for _ in 0..=MAX_DOCK_NESTING {
-            let Some((placer, child, record)) = self.placer_of(instance) else {
+            let Some((placer, child, _)) = self.placer_of(instance) else {
                 return;
             };
-            let bar = matches!(
-                request,
-                DockRequest::PlaceBar(_) | DockRequest::MoveBar(_) | DockRequest::HideBar(_)
-            );
-            if record.frame && !bar {
-                return;
-            }
-            if !self.joins(placer) {
+            if !self.docked(placer) {
                 let asked = DockChildRequest { child, request };
                 self.send(placer, DockUpdate::ChildRequest(asked));
                 return;
@@ -1100,7 +994,7 @@ impl Docks {
         if matches!(hold, DockHold::Released) {
             self.let_go(root, child);
         }
-        if self.joins(root) {
+        if self.docked(root) {
             return;
         }
         let there = self.children.get(&root);
@@ -1137,13 +1031,18 @@ impl Docks {
         self.refresh();
     }
 
-    /// `placer`, whose dock another holds, let `child` go while the tab it was placed in shows:
+    /// `placer`, whose dock another holds, let `child` go while the tab it was placed in shows, or
+    /// `child`'s own dock in place of that:
     /// the tab stays without it. One let go as its tab is hidden, whose body goes with it, stays
     /// open for when the tab shows again.
     fn let_go(&mut self, placer: EditorInstanceId, child: ChildId) {
         let children = self.children.get(&placer);
         let tab = children.and_then(|children| Some(children.get(&child)?.tab));
-        if !tab.is_some_and(|tab| self.shows_tab(placer, tab)) {
+        let in_its_place = || {
+            let joined = self.instance_of(placer, child);
+            joined.is_some_and(|joined| self.shown(joined))
+        };
+        if !tab.is_some_and(|tab| self.shows_tab(placer, tab) || in_its_place()) {
             return;
         }
         let children = self.children.get_mut(&placer);
@@ -1155,22 +1054,11 @@ impl Docks {
     }
 
     fn split(&mut self, instance: EditorInstanceId, hosted: Option<DockHosted>, depth: usize) {
-        if depth > MAX_DOCK_NESTING || !self.joins(instance) {
+        if depth > MAX_DOCK_NESTING || !self.docked(instance) {
             return;
         }
-        let children: Vec<(ChildId, Placed)> = self
-            .children
-            .get(&instance)
-            .map(|children| {
-                children
-                    .iter()
-                    .map(|(child, record)| (*child, *record))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let children = self.children.get(&instance).into_iter().flatten();
         let hosts: Vec<(ChildId, u64)> = children
-            .iter()
-            .filter(|(_, record)| !record.frame)
             .map(|(child, record)| (*child, record.tab))
             .collect();
         let mut own = hosted.as_ref().map(|hosted| hosted.own(&hosts));
@@ -1185,35 +1073,24 @@ impl Docks {
             };
             self.send(instance, DockUpdate::Hosted(own));
         }
-        for (child, record) in children {
+        for (child, _) in hosts {
             let Some(inner) = self.instance_of(instance, child) else {
                 continue;
             };
-            if record.frame && !self.framed.contains(&inner) {
-                continue;
-            }
             let declaration = hosted.as_ref().and_then(|_| self.spliced(inner, depth + 1));
-            let part = match (&hosted, record.frame) {
-                (Some(hosted), true) => {
-                    let host = (record.tab != ViewId::MAIN.0).then_some(record.tab);
-                    Some(hosted.frame_child(child, host, &|bar| {
-                        declaration.as_ref()?.bar(bar).map(|bar| bar.owner.clone())
-                    }))
+            let part = hosted.as_ref().and_then(|hosted| {
+                let mut part = hosted.child(child)?;
+                if let Some(declaration) = &declaration {
+                    part.own_dock_bars(declaration);
                 }
-                (Some(hosted), false) => hosted.child(child).map(|mut part| {
-                    if let Some(declaration) = &declaration {
-                        part.own_dock_bars(declaration);
-                    }
-                    part
-                }),
-                (None, _) => None,
-            };
+                Some(part)
+            });
             self.split(inner, part, depth + 1);
         }
     }
 
     /// Keeps where `own` has `instance`'s bars, and adds to it, where they last were, those it
-    /// lacks: a child took the frame they show in, or the root has yet to hear of them.
+    /// lacks, as the root has yet to hear of them.
     fn park(&mut self, instance: EditorInstanceId, own: &mut DockHosted) {
         for bar in &own.arranged.bars {
             self.shown_bars.insert((instance, bar.bar.tab));
@@ -1239,7 +1116,7 @@ impl Docks {
                 DockPlacedBar {
                     bar: bar.tab.clone(),
                     owner: bar.owner.clone(),
-                    placement: self.lands(instance, bar),
+                    placement: self.last(instance, bar),
                     hidden: parked.is_some_and(|held| held.hidden),
                     home: bar.display.clone(),
                     display: parked.and_then(|held| held.display.clone()),
@@ -1265,7 +1142,7 @@ impl Docks {
             instance: root,
             child,
         } = child;
-        if self.joins(root) {
+        if self.docked(root) {
             return None;
         }
         let (owner, path) = self.owner_from(root, tab.through(child))?;
@@ -1285,17 +1162,6 @@ impl Docks {
             path = within;
         }
         Some((placer, path))
-    }
-}
-
-fn empty_declaration() -> DockDeclaration {
-    DockDeclaration {
-        closed: Vec::new(),
-        tabs: Vec::new(),
-        focus: None,
-        groups: Vec::new(),
-        dialogs: Vec::new(),
-        bars: Vec::new(),
     }
 }
 

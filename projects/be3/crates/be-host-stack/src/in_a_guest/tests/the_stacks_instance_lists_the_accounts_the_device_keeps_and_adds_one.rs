@@ -25,16 +25,16 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
 
     let asked = stack::ask_core(
         &mut served.connection,
-        CoreCommand::AddAccount(NewAccount::Local("Ada".to_owned())),
+        CoreCommand::AddAccount(NewAccount::Local),
     );
     served.answer(asked);
     let added = served.core(&first);
-    let [ada] = added.accounts.as_slice() else {
+    let [local] = added.accounts.as_slice() else {
         panic!("one account is kept, got {added:?}");
     };
-    assert_eq!(ada.name, "Ada");
-    assert_eq!(ada.server, None, "a local account has no server");
-    assert!(ada.current, "the account added is the one open");
+    assert_eq!(local.name, "Local account");
+    assert_eq!(local.server, None, "a local account has no server");
+    assert!(local.current, "the account added is the one open");
     assert!(added.generation > first.generation);
 
     let asked = stack::ask_core(
@@ -47,7 +47,10 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     served.answer(asked);
     let refused = served.core(&added);
     assert_eq!(
-        refused.sign_in_error.as_deref(),
+        refused
+            .sign_in_failed
+            .as_ref()
+            .map(|failed| failed.error.why.as_str()),
         Some("Enter the server’s address.")
     );
     assert_eq!(refused.signing_in, None, "nothing is being signed in to");
@@ -62,11 +65,11 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
     );
     served.answer(asked);
     let mut failed = refused.clone();
-    while failed.sign_in_error == refused.sign_in_error || failed.signing_in.is_some() {
+    while failed.sign_in_failed == refused.sign_in_failed || failed.signing_in.is_some() {
         failed = served.core(&failed);
     }
     assert!(
-        failed.sign_in_error.is_some(),
+        failed.sign_in_failed.is_some(),
         "the failed sign-in says why, got {failed:?}"
     );
     assert_eq!(failed.accounts.len(), 1, "and keeps no account");
@@ -79,7 +82,7 @@ fn the_stacks_instance_lists_the_accounts_the_device_keeps_and_adds_one() {
             .iter()
             .map(|account| account.name.as_str())
             .collect::<Vec<_>>(),
-        ["Ada"],
+        ["Local account"],
         "the account is kept on the device"
     );
     let _ = std::fs::remove_dir_all(&directory);

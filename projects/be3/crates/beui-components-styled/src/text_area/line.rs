@@ -12,10 +12,11 @@ use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::place::{AtPlace, Place};
 use crate::text::{Text, TextColor, TextSize};
+use crate::theme::use_theme;
 use crate::tokens::{CornerSet, Padding, Size, Space};
 
-const CODE_BLOCK_RADIUS: Radius = Radius::Md;
-const QUOTE_BAR_RADIUS: Radius = Radius::Xs;
+const CODE_BLOCK_RADIUS: Radius = Radius::Row;
+const QUOTE_BAR_RADIUS: Radius = Radius::Mark;
 const COPY_INSET: Space = Space::Xs;
 
 /// A line of a document: its text, and what stands behind and over it, each built only for a
@@ -91,9 +92,12 @@ fn CodeBackground(line: TextLineHandle) -> NodeId {
             !look.code_below,
         )
     });
+    // Solid on a panel too: the colours of its syntax are the theme's for it.
+    let theme = use_theme();
+    let shade = create_memo(move || theme.shade.get());
     view! {
         <Frame padding>
-            <Frame fill=ColorRole::Shade radius=CODE_BLOCK_RADIUS corners />
+            <Frame fill={ColorRole::custom(shade)} radius=CODE_BLOCK_RADIUS corners />
         </Frame>
     }
 }
@@ -110,7 +114,7 @@ fn CodeCorner(line: TextLineHandle) -> NodeId {
     view! {
         <Frame padding align={Align2::new(Align::End, Align::Start)}>
             <List direction=Direction::Horizontal spacing=COPY_INSET align=Align::Center>
-                <Text size=TextSize::Xs color=TextColor::Muted>{language}</Text>
+                <Text size=TextSize::Small color=TextColor::Muted>{language}</Text>
                 <Interactive capture_presses=true press_focus=false>
                     <AtPlace place=Place::Row>||
                         <Button

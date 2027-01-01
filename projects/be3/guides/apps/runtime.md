@@ -369,9 +369,9 @@ its own (a `v8::SharedIsolate`, locked by the thread that runs it):
   saved. After a second (`CLOSE_WAIT`) it has the window raised (`host-command.raise`), as it may
   be minimised, and asks the person to discard what is not: it closes the host all the same, as
   its menu's Close does, or says the person stays (`host-command.stay-open`), which ends what the host closed for, such as a restart. Where the
-  system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; be-host's `stopping`), nobody is
+  system stops the host (SIGTERM, SIGHUP, Ctrl-C, the end of the Windows session; `Program::stopped`), nobody is
   left to answer: the root, told so (`close-asked.stopping`), closes the host once everything is
-  saved, and the host closes by itself after `stopping::WAIT`, whatever is still unsaved. `saving.losing` counts what deleting this
+  saved, and the host closes by itself once the time the system leaves it is over (`left`), whatever is still unsaved. `saving.losing` counts what deleting this
   device's copy of the blocks would lose, which the root's failure card says. `host.open-page` opens a
   page in the person's browser with the host's own capability, as an app's link
   (`Root::take_pages`); the stack's instance hands the pages it asks to open over through
@@ -668,13 +668,13 @@ list (projects/be3/decisions/the_host_draws_the_glass_under_a_view_which_only_sa
 carries the effect's name and each pane's parameters, bytes only the view and the effect's renderer read, and the
 plain colour to show where the effect is not drawn. The host tells its root whether it draws effects, and whether only
 in software (`HostEffects`). Glass (be-lib-glass-look) is the only one yet. While a window has a slab of glass, its
-layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. A slab shows a few points
+layers are drawn bottom first into a picture (`Glazed`), be-lib-glass drawing each slab over what is there. A slab none of which shows, as a sheet's before it rises, has nothing encoded, and no picture is made or kept while no other shows (`Cut::shows`). A slab shows a few points
 past its panes, where the sides that face the middle of the window are seen (`Eye::sees`), so its damage has room for them. Glass reads
 nothing further from a pixel than `be_lib_glass::REACH`, so what changed under a slab redraws the slab within that
 (`through_glass`), but for the insides of plates, and panes that came, went or changed redraw themselves and as
 much around them (`changed_glass`). A slab that comes or goes, or starts or stops being glass, moves those over it nearer or further, which are
 redrawn whole; so is one whose most frost changes. One that is but the edge of a page
-sliding over another (`GlassLook::only`) moves none: only the strip its bevel and its side show in is drawn, and slabs over it take it for the page. The picture's copy keeps what lies under the topmost slab, and once a frame changed neither, that with the slab
+sliding over another (`GlassLook::only`) moves none: only the strip its bevel and its side show in is drawn, and slabs over it take it for the page. The picture's copy keeps what lies under the topmost slab, and once a few frames in a row changed neither, that with the slab
 (`Kept`, `Changed`): a list scrolled on a sheet draws the list alone, and a sheet that moves over a still page its glass and what is on it. `Glazier` makes the pipelines on a thread of their own when the first slab is seen,
 plain colours showing until they are ready, and lends all windows one picture and its copy, some 9 bytes a pixel, which hold what they keep until another window draws into them, let
 go of once no window that is shown lists a slab.
@@ -697,7 +697,7 @@ window's input goes to the root, which routes it between surfaces over the list'
 A frame of the root costs by what changed, not by how many apps it shows. `Children::settle`, the
 session's layers and the encoded list are made again only once something they go by was marked
 (be-sdk-root's `changes`: `changed()`, and `Kept<T>` for what is made from it). Whatever newly
-changes a placement, a screen, a dock, a camera, a window or anything else a settle or a layer reads
+changes a placement, a screen, a dock, a window or anything else a settle or a layer reads
 must mark it; what they never read (a picture, an app asking for a frame) must not. What holds such
 a thing (`Marked<T>`: an app's state, what an editor shows) marks it on `borrow_mut`, and `quietly`
 borrows it for what marks by itself or changes nothing they read. An accessibility tree says which
@@ -743,7 +743,8 @@ What a frame waits on runs before the rest (be-wasm-thread-priority): the window
 the root, and the threads of guests that draw keep what the system gave the app, and each other
 thread says as it starts that it is `normal`, or `background` where nobody waits for it. A new
 thread takes after the one that starts it, so one that says nothing runs beside the frames. Android
-is told which the first are and how long each frame worked (crates/be-host/src/frame_threads.rs).
+is told which the first are and how long each frame worked (projects/be3/guides/beui/platforms.md,
+The threads a frame works on).
 
 ### When the host asks
 
@@ -1017,10 +1018,6 @@ its screens ahead of the frame's commits, and the host keeps the closed view, sh
 frame, until the present that follows is taken in. What the view showed may have moved into another of the app's surfaces (a
 dragged dock bar settling back into its band), so it is never missing for a frame in between.
 
-A child that has taken its parent's frame does not wait on the parent to learn
-where the camera put it: the host moves it with the camera itself and asks
-both editors in the same frame (projects/be3/guides/pan_and_zoom.md).
-
 ### Unseen apps
 
 Where the system may end an app in the background with no further word (Android:
@@ -1048,7 +1045,7 @@ the stack's instance serves editors and the root acts on what they ask.
 
 An editor that answers late is shown in a later frame without holding the host
 up, its last painting drawn at the size it was painted, never stretched. What lies over its
-placer (a child that takes the frame, a dialog, a sheet, a menu), and a bar of a joined dock, of
+placer (a dialog, a sheet, a menu), and a bar of a joined dock, of
 which its placer draws nothing, changes its place with its
 picture: put elsewhere at another size, it keeps the place, clip, turn and size its picture was
 drawn for until the app drew the new size, for `LATE_PICTURE` at most, and goes to the new place at
@@ -1246,9 +1243,20 @@ begins a new file, with the header before it, and the files before the last copy
 holds each guest from the last copy made a minute before its mark, or from the one before if the last
 is newer, as that may be of when the person already reached for the strip; one of a run that ended by
 itself holds all there is. A replay links the same modules, writes the memory over theirs and goes
-on, and holds the guest's memory to each further copy it comes to. After the copy come the standing
-calls the guest had open, by the head of the frame that started each and not what it carried, for a
-replay to answer one (`Replay::open`).
+on, and holds the guest's memory to each further copy it comes to.
+
+**What each frame of a window was put together from** is in the root's recording, between the steps
+the root took before and after it (`Keeper::framed`, be-host-recorder's `frames.rs`), so it is kept,
+left out, copied and reported as that is. For each frame be-host presents that is when it was made
+and due, and for each layer, bottom first, its surface and which of its guest's presents that showed
+(counted from 1, as its recording has its calls of `present`), its size, matrix, clip, corners,
+opacity, fill and glass, and whether any of it was held on to (`Layer::held`,
+`Instance::is_behind`): an older picture, or the place one was drawn for. Only what changed since
+the window's frame before is written, so a window at rest writes nothing, and one in which a picture
+moves some tens of bytes a frame; that a window closed is written too, and after a copy of the
+root's memory come each window's last frames, whole. When a frame was shown follows by itself where
+the platform says so, which is only on a display be-host drives (DRM). The strip over the root is in
+none, nor what the root's windows show in space, where they are pictures in another root's.
 
 Each recording's header says which guest it is by the ops of the `Instance`s from the root to it
 (`tape::Heard::path`), so a replay of the root knows whose recording an instance's is.
@@ -1331,9 +1339,9 @@ Then every guest is recorded (Recording a guest), and:
   are. If the rest is too large, it holds the pictures of the oldest as the list shows them, without
   those of their apps (`small-pictures.txt`).
 
-The performance report's `recorder:` line says what recording costs. Reports are directories of
-`reports/` in the host's data directory, and stay until deleted; the file `reports/recording` is the
-switch.
+The performance report's `recorder:` line says what recording costs, the windows' frames among it.
+Reports are directories of `reports/` in the host's data directory, and stay until deleted; the file
+`reports/recording` is the switch.
 
 ## When an app stops
 

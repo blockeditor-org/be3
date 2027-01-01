@@ -90,11 +90,12 @@ the proxy adds it, so any value does. Never edit a pin by hand.
 - `pin NAME FILE PATH`: pins and uploads a file we built.
 - `check`: asks the CDN about every hosted file pinned anywhere, in one parallel curl, and names
   any it lacks. Nothing runs it on its own.
-- `mirror`: as `check`, then uploads what the CDN lacks.
+- `mirror`: as `check`, then uploads what the CDN lacks. Run it after removing an entry's
+  `hosted: false`: its pin does not change, so `lock` uploads nothing.
 - `url NAME [FILE]`: where a file is downloaded from, its SHA-256 and size, for a script.
 
 Some versions are tied to others, which the entries' `about` names: wasm-bindgen's to the
-wasm-bindgen crate in Cargo.lock, rusty-v8's to the v8 crate, chrome-headless-shell's to
-Playwright's browsers.json, getopts' to rust-src's library/Cargo.lock, Zig's and the Zig
+wasm-bindgen crate in Cargo.lock, rusty-v8's to the v8 crate, chrome-headless-shell's and
+firefox's to Playwright's browsers.json, getopts' to rust-src's library/Cargo.lock, Zig's and the Zig
 packages' to Ghostty's build. A new Ubuntu snapshot is `./scripts/deps update ubuntu-snapshot
 SNAPSHOT`, then `./scripts/verify` to resolve the packages against it.

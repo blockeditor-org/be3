@@ -10,6 +10,7 @@ fn every_block_id_a_message_carries_is_visited() {
         parent: Some(BlockParent::Block(Uuid::from_bytes([1; 16]))),
         references: vec![Uuid::from_bytes([1; 16])],
         access: AccessLevel::Edit,
+        edits_refused: false,
         metadata: crate::BlockMetadata::default(),
         locked: false,
         deleted: false,
@@ -57,6 +58,7 @@ fn every_block_id_a_message_carries_is_visited() {
             name: String::new(),
             parent: Some(BlockParent::Block(Uuid::from_bytes([1; 16]))),
             folders: Vec::new(),
+            can_edit: true,
         }],
         ..crate::SearchResults::default()
     };

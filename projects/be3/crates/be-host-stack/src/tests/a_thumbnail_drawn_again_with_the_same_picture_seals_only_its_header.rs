@@ -5,10 +5,12 @@ use be_lib_parts::{ChunkRef, Hash, LoadedPart, NodeRef, Part, PartRef, Stored};
 fn header(source: &[u8]) -> ThumbnailHeader {
     ThumbnailHeader {
         source: source.to_vec(),
-        nested: Vec::new(),
         app: "be3.canvas".to_owned(),
+        light: false,
         width: 2,
         height: 1,
+        intrinsic: None,
+        empty: false,
     }
 }
 

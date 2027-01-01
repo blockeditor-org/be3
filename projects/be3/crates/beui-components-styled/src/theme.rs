@@ -29,8 +29,8 @@ pub struct Theme {
     pub hover: Color32,
     pub pressed: Color32,
     pub border: Color32,
-    /// Around a floating window, to tell it from one beneath it.
-    pub window_edge: Color32,
+    /// Around what floats, to tell it from what is beneath it, and around what can be picked.
+    pub edge: Color32,
     /// Between two groups of a menu's rows. A dark theme's menu is as light as its `border`.
     pub menu_line: Color32,
     pub text: Color32,
@@ -40,6 +40,10 @@ pub struct Theme {
     pub accent: Color32,
     pub accent_hover: Color32,
     pub accent_active: Color32,
+    /// Filled behind text in `on_accent`: a primary button, a count, a chosen day.
+    pub accent_fill: Color32,
+    pub accent_fill_hover: Color32,
+    pub accent_fill_active: Color32,
     pub accent_soft: Color32,
     /// What is chosen: a row, a tile, a segment. `accent_soft` is only tinted.
     pub picked: Color32,
@@ -68,6 +72,15 @@ pub struct Theme {
     pub track: Color32,
     pub track_hover: Color32,
     pub knob: Color32,
+    /// What a control is filled with on a `Material::Panel`, hovered, and held down: seen through,
+    /// so that it shows whatever colour the panel has. Darker than `held` counts on, or lighter in a
+    /// dark theme, what is written there could not be read.
+    pub on_panel: Color32,
+    pub on_panel_hover: Color32,
+    pub on_panel_pressed: Color32,
+    /// A track there, which nothing is written on.
+    pub on_panel_track: Color32,
+    pub on_panel_track_hover: Color32,
     /// Whether every piece of a window is the one white, told apart by lines alone: a seam is a
     /// hairline, and a row of pieces ends in one. A chart's bars are told apart by
     /// stripes then, and the keyboard focus ring keeps a gap from the solid fill it is on or around.
@@ -102,20 +115,23 @@ impl Theme {
         surface: Color32::from_rgb(22, 26, 34),
         control: Color32::from_rgb(31, 37, 48),
         shade: Color32::from_rgb(31, 37, 48),
-        hover: Color32::from_rgb(36, 43, 56),
-        pressed: Color32::from_rgb(42, 50, 64),
+        hover: Color32::from_rgb(40, 48, 62),
+        pressed: Color32::from_rgb(49, 58, 75),
         border: Color32::from_rgb(42, 50, 64),
-        window_edge: Color32::from_rgb(74, 87, 112),
-        menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
+        edge: Color32::from_rgb(74, 87, 112),
+        menu_line: Color32::from_rgba_unmultiplied(154, 166, 186, 140),
         text: Color32::from_rgb(230, 235, 243),
-        text_muted: Color32::from_rgb(141, 153, 174),
+        text_muted: Color32::from_rgb(154, 166, 186),
         text_faint: Color32::from_rgb(42, 50, 64),
         accent: Color32::from_rgb(82, 137, 255),
         accent_hover: Color32::from_rgb(110, 159, 255),
         accent_active: Color32::from_rgb(58, 106, 212),
+        accent_fill: Color32::from_rgb(58, 106, 212),
+        accent_fill_hover: Color32::from_rgb(50, 94, 194),
+        accent_fill_active: Color32::from_rgb(42, 80, 168),
         accent_soft: Color32::from_rgb(33, 48, 84),
         picked: Color32::from_rgb(33, 48, 84),
-        picked_hover: Color32::from_rgb(44, 63, 108),
+        picked_hover: Color32::from_rgb(40, 58, 100),
         selection: Color32::from_rgb(33, 48, 84),
         on_accent: Color32::from_rgb(247, 250, 255),
         danger: Color32::from_rgb(255, 118, 117),
@@ -139,6 +155,11 @@ impl Theme {
         track: Color32::from_rgb(48, 57, 73),
         track_hover: Color32::from_rgb(62, 73, 93),
         knob: Color32::from_rgb(226, 232, 244),
+        on_panel: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+        on_panel_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
+        on_panel_track: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
+        on_panel_track_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 66),
         lined: false,
         control_outline: None,
         knob_outline: None,
@@ -153,19 +174,22 @@ impl Theme {
         kind: ThemeKind::OledDark,
         background: Color32::BLACK,
         surface: Color32::BLACK,
-        control: Color32::from_rgb(18, 20, 24),
-        shade: Color32::from_rgb(18, 20, 24),
-        hover: Color32::from_rgb(24, 27, 33),
-        pressed: Color32::from_rgb(36, 41, 50),
+        control: Color32::from_rgb(24, 27, 33),
+        shade: Color32::from_rgb(24, 27, 33),
+        hover: Color32::from_rgb(34, 39, 48),
+        pressed: Color32::from_rgb(44, 50, 62),
         border: Color32::from_rgb(40, 45, 55),
-        window_edge: Color32::from_rgb(72, 82, 102),
-        menu_line: Color32::from_rgba_unmultiplied(141, 153, 174, 153),
+        edge: Color32::from_rgb(72, 82, 102),
+        menu_line: Color32::from_rgba_unmultiplied(154, 166, 186, 140),
         text: Color32::from_rgb(230, 235, 243),
-        text_muted: Color32::from_rgb(141, 153, 174),
+        text_muted: Color32::from_rgb(154, 166, 186),
         text_faint: Color32::from_rgb(40, 45, 55),
         accent: Color32::from_rgb(82, 137, 255),
         accent_hover: Color32::from_rgb(110, 159, 255),
         accent_active: Color32::from_rgb(58, 106, 212),
+        accent_fill: Color32::from_rgb(58, 106, 212),
+        accent_fill_hover: Color32::from_rgb(50, 94, 194),
+        accent_fill_active: Color32::from_rgb(42, 80, 168),
         accent_soft: Color32::from_rgb(22, 34, 62),
         picked: Color32::from_rgb(22, 34, 62),
         picked_hover: Color32::from_rgb(32, 48, 86),
@@ -192,6 +216,11 @@ impl Theme {
         track: Color32::from_rgb(40, 46, 58),
         track_hover: Color32::from_rgb(54, 62, 78),
         knob: Color32::from_rgb(226, 232, 244),
+        on_panel: Color32::from_rgba_unmultiplied(255, 255, 255, 20),
+        on_panel_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 40),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(255, 255, 255, 30),
+        on_panel_track: Color32::from_rgba_unmultiplied(255, 255, 255, 51),
+        on_panel_track_hover: Color32::from_rgba_unmultiplied(255, 255, 255, 66),
         lined: false,
         control_outline: None,
         knob_outline: None,
@@ -206,22 +235,25 @@ impl Theme {
         kind: ThemeKind::Light,
         background: Color32::from_rgb(243, 245, 248),
         surface: Color32::WHITE,
-        control: Color32::from_rgb(234, 237, 242),
-        shade: Color32::from_rgb(234, 237, 242),
-        hover: Color32::from_rgb(228, 232, 238),
-        pressed: Color32::from_rgb(214, 219, 228),
+        control: Color32::from_rgb(230, 234, 240),
+        shade: Color32::from_rgb(230, 234, 240),
+        hover: Color32::from_rgb(221, 226, 234),
+        pressed: Color32::from_rgb(212, 218, 228),
         border: Color32::from_rgb(208, 214, 224),
-        window_edge: Color32::from_rgb(150, 160, 178),
+        edge: Color32::from_rgb(150, 160, 178),
         menu_line: Color32::from_rgb(208, 214, 224),
         text: Color32::from_rgb(24, 29, 38),
-        text_muted: Color32::from_rgb(92, 102, 120),
+        text_muted: Color32::from_rgb(86, 96, 116),
         text_faint: Color32::from_rgb(208, 214, 224),
         accent: Color32::from_rgb(37, 99, 235),
         accent_hover: Color32::from_rgb(29, 84, 210),
         accent_active: Color32::from_rgb(24, 70, 180),
+        accent_fill: Color32::from_rgb(37, 99, 235),
+        accent_fill_hover: Color32::from_rgb(29, 84, 210),
+        accent_fill_active: Color32::from_rgb(24, 70, 180),
         accent_soft: Color32::from_rgb(214, 228, 255),
         picked: Color32::from_rgb(214, 228, 255),
-        picked_hover: Color32::from_rgb(196, 214, 252),
+        picked_hover: Color32::from_rgb(202, 219, 254),
         selection: Color32::from_rgb(214, 228, 255),
         on_accent: Color32::WHITE,
         danger: Color32::from_rgb(200, 40, 40),
@@ -245,6 +277,11 @@ impl Theme {
         track: Color32::from_rgb(196, 203, 215),
         track_hover: Color32::from_rgb(178, 186, 200),
         knob: Color32::WHITE,
+        on_panel: Color32::from_rgba_unmultiplied(16, 24, 40, 20),
+        on_panel_hover: Color32::from_rgba_unmultiplied(16, 24, 40, 25),
+        on_panel_pressed: Color32::from_rgba_unmultiplied(16, 24, 40, 12),
+        on_panel_track: Color32::from_rgba_unmultiplied(16, 24, 40, 51),
+        on_panel_track_hover: Color32::from_rgba_unmultiplied(16, 24, 40, 66),
         lined: false,
         control_outline: None,
         knob_outline: Some(Color32::from_rgb(190, 197, 210)),
@@ -269,7 +306,7 @@ impl Theme {
         hover: Color32::WHITE,
         pressed: Color32::BLACK,
         border: Color32::BLACK,
-        window_edge: Color32::BLACK,
+        edge: Color32::BLACK,
         menu_line: Color32::BLACK,
         text: Color32::BLACK,
         text_muted: Color32::from_gray(80),
@@ -277,6 +314,9 @@ impl Theme {
         accent: Color32::BLACK,
         accent_hover: Color32::BLACK,
         accent_active: Color32::BLACK,
+        accent_fill: Color32::BLACK,
+        accent_fill_hover: Color32::BLACK,
+        accent_fill_active: Color32::BLACK,
         accent_soft: Color32::WHITE,
         picked: Color32::BLACK,
         picked_hover: Color32::BLACK,
@@ -303,6 +343,11 @@ impl Theme {
         track: Color32::WHITE,
         track_hover: Color32::WHITE,
         knob: Color32::WHITE,
+        on_panel: Color32::WHITE,
+        on_panel_hover: Color32::WHITE,
+        on_panel_pressed: Color32::BLACK,
+        on_panel_track: Color32::WHITE,
+        on_panel_track_hover: Color32::WHITE,
         lined: true,
         control_outline: Some(Color32::BLACK),
         knob_outline: Some(Color32::BLACK),
@@ -322,6 +367,50 @@ impl Theme {
         }
     }
 
+    /// What lies on the fill of a control, or of an area or a row that is pointed at or pressed, is
+    /// filled with: one on another is still seen, and its states told apart. On a panel, both fills
+    /// together are no more than what is written there is `held` for.
+    fn on_fill(&self) -> Self {
+        let on_panel = match self.kind {
+            ThemeKind::Dark | ThemeKind::OledDark => [10, 21, 15],
+            ThemeKind::Light => [11, 17, 6],
+            ThemeKind::EPaper => return *self,
+        };
+        Self {
+            control: self.hover,
+            shade: self.hover,
+            hover: self.pressed,
+            pressed: between(self.hover, self.pressed),
+            ..self.controls_at(on_panel)
+        }
+    }
+
+    /// As `on_fill`, on one that is pointed at or pressed. What is written over a panel can't be read
+    /// on any more of its controls' colour, so one there goes back towards the panel instead.
+    fn on_hover(&self) -> Self {
+        let (back, at) = match self.kind {
+            ThemeKind::Dark | ThemeKind::OledDark => (Color32::BLACK, [90, 180, 135]),
+            ThemeKind::Light => (Color32::WHITE, [150, 255, 200]),
+            ThemeKind::EPaper => return *self,
+        };
+        let on_fill = Self {
+            on_panel: back,
+            ..self.on_fill()
+        };
+        on_fill.controls_at(at)
+    }
+
+    fn controls_at(&self, [rest, hover, pressed]: [u8; 3]) -> Self {
+        let [red, green, blue, _] = self.on_panel.to_array();
+        let at = |alpha| Color32::from_rgba_unmultiplied(red, green, blue, alpha);
+        Self {
+            on_panel: at(rest),
+            on_panel_hover: at(hover),
+            on_panel_pressed: at(pressed),
+            ..*self
+        }
+    }
+
     const PICKED_ON_PAPER: Theme = Theme {
         kind: ThemeKind::EPaper,
         background: Color32::BLACK,
@@ -331,7 +420,7 @@ impl Theme {
         hover: Color32::BLACK,
         pressed: Color32::BLACK,
         border: Color32::WHITE,
-        window_edge: Color32::WHITE,
+        edge: Color32::WHITE,
         menu_line: Color32::WHITE,
         text: Color32::WHITE,
         text_muted: Color32::from_gray(190),
@@ -339,6 +428,9 @@ impl Theme {
         accent: Color32::WHITE,
         accent_hover: Color32::WHITE,
         accent_active: Color32::WHITE,
+        accent_fill: Color32::WHITE,
+        accent_fill_hover: Color32::WHITE,
+        accent_fill_active: Color32::WHITE,
         accent_soft: Color32::BLACK,
         picked: Color32::BLACK,
         picked_hover: Color32::BLACK,
@@ -365,6 +457,11 @@ impl Theme {
         track: Color32::BLACK,
         track_hover: Color32::BLACK,
         knob: Color32::BLACK,
+        on_panel: Color32::BLACK,
+        on_panel_hover: Color32::BLACK,
+        on_panel_pressed: Color32::BLACK,
+        on_panel_track: Color32::BLACK,
+        on_panel_track_hover: Color32::BLACK,
         lined: true,
         control_outline: Some(Color32::WHITE),
         knob_outline: Some(Color32::WHITE),
@@ -444,8 +541,10 @@ const PICKED_ON_PAPER_SYNTAX: SyntaxColors = SyntaxColors {
     ..SyntaxColors::uniform(Color::WHITE)
 };
 
-// What lies on something chosen or pressed is drawn in it.
-beui_view::types::color_palette!(pub(crate) PICKED);
+// What lies on something chosen or pressed is drawn in `PICKED`, and on a panel what lies on a
+// control's fill, which is seen through, in `ON_FILL`, or `ON_HOVER` while it is pointed at or
+// pressed.
+beui_view::types::color_palette!(pub(crate) PICKED, pub(crate) ON_FILL, pub(crate) ON_HOVER);
 
 macro_rules! color_roles {
     (roles: [$($role:ident),* $(,)?], outlines: [$($outline:ident),* $(,)?], syntax: [$($syntax:ident),* $(,)?] $(,)?) => {
@@ -566,16 +665,41 @@ impl Vars {
                 }
             }),
         );
+        for (palette, on) in [
+            (ON_FILL, Theme::on_fill as fn(&Theme) -> Theme),
+            (ON_HOVER, Theme::on_hover),
+        ] {
+            define_palette(
+                palette,
+                create_memo(move || {
+                    let (light, dark) = themes.get();
+                    let (light, dark) = (on(&light), on(&dark));
+                    let color = |var: ColorVar, of: fn(&Theme) -> Color32| {
+                        (self.of(var), SchemeColors::new(of(&light), of(&dark)))
+                    };
+                    ColorDefinitions::from_iter([
+                        color(role_vars::control, |theme| theme.control),
+                        color(role_vars::shade, |theme| theme.shade),
+                        color(role_vars::hover, |theme| theme.hover),
+                        color(role_vars::pressed, |theme| theme.pressed),
+                        color(role_vars::on_panel, |theme| theme.on_panel),
+                        color(role_vars::on_panel_hover, |theme| theme.on_panel_hover),
+                        color(role_vars::on_panel_pressed, |theme| theme.on_panel_pressed),
+                    ])
+                }),
+            );
+        }
     }
 }
 
 color_roles! {
     roles: [
-        background, surface, control, shade, hover, pressed, border, window_edge, menu_line, text, text_muted, text_faint, accent,
-        accent_hover, accent_active, accent_soft, picked, picked_hover, selection, on_accent, danger, danger_fill,
+        background, surface, control, shade, hover, pressed, border, edge, menu_line, text, text_muted, text_faint, accent,
+        accent_hover, accent_active, accent_fill, accent_fill_hover, accent_fill_active, accent_soft, picked, picked_hover, selection, on_accent, danger, danger_fill,
         danger_fill_hover, danger_fill_active, danger_soft, on_danger, warning, warning_soft, success, chart_1,
         chart_2, chart_3, chart_4, chart_5, chart_6,
-        scroll_thumb, scroll_thumb_hover, scroll_thumb_active, track, track_hover, knob, dim, scrim, scrim_soft,
+        scroll_thumb, scroll_thumb_hover, scroll_thumb_active, track, track_hover, knob, on_panel, on_panel_hover, on_panel_pressed,
+        on_panel_track, on_panel_track_hover, dim, scrim, scrim_soft,
         scrim_strong,
     ],
     outlines: [control_outline, knob_outline],
@@ -626,22 +750,6 @@ pub fn knob_border(theme: &ThemeStore) -> Memo<Option<Border>> {
     create_memo(move || outline.get().map(|_| Border::new(ColorRole::KnobOutline)))
 }
 
-/// The line around a field. One the pointer is over keeps a `lined` theme's, which a muted colour
-/// would only weaken.
-pub(crate) fn field_border(
-    theme: &ThemeStore,
-    disabled: bool,
-    focused: bool,
-    hovered: bool,
-) -> ColorRole {
-    match (focused, hovered) {
-        _ if disabled => ColorRole::Border,
-        (true, _) => ColorRole::Accent,
-        (false, true) if !theme.lined.get() => ColorRole::TextMuted,
-        (false, _) => ColorRole::Border,
-    }
-}
-
 /// The line around an empty tick box or radio mark, which is all there is to see of it: a muted
 /// colour shows on every surface, and a `lined` theme's line does. One that can't be changed has it
 /// too: that it is empty is still to be read.
@@ -650,6 +758,16 @@ pub(crate) fn mark_border(theme: &ThemeStore) -> ColorRole {
         true => ColorRole::Border,
         false => ColorRole::TextMuted,
     }
+}
+
+/// The colour half way between two that are opaque.
+fn between(one: Color32, other: Color32) -> Color32 {
+    let ([red, green, blue, _], other) = (one.to_array(), other.to_array());
+    Color32::from_rgb(
+        red.midpoint(other[0]),
+        green.midpoint(other[1]),
+        blue.midpoint(other[2]),
+    )
 }
 
 pub fn use_theme() -> ThemeStore {
@@ -701,6 +819,13 @@ pub fn define_themed_colors(definitions: ThemedDefinitions) {
     }
 }
 
+/// How much of an icon of a colour of its own is the colour of text.
+const ICON_INK: f32 = 0.2;
+
+fn icon_ink(color: Color32, text: Color) -> Color {
+    Color::from(color).mix(text, ICON_INK)
+}
+
 impl ThemeTokensStore {
     /// What `color`, which something has of its own, is drawn as: the colour of text on e-paper,
     /// which would only dither it.
@@ -708,6 +833,16 @@ impl ThemeTokensStore {
         match self.lined.get() {
             true => self.text.get(),
             false => color.into(),
+        }
+    }
+
+    /// What an icon that stands for a kind of `color` is drawn in: as much of the colour of text in
+    /// it as has the icon stand out 3:1 on every surface of the light theme too, which the colours
+    /// of kinds are not made for.
+    pub fn icon_color(&self, color: Color32) -> Color {
+        match self.lined.get() {
+            true => self.text.get(),
+            false => icon_ink(color, self.text.get()),
         }
     }
 
@@ -763,6 +898,8 @@ pub fn use_tap_height() -> Memo<Length> {
 }
 
 pub const NARROW_WIDTH: f32 = 700.0;
+/// How wide a dock shows a first page beside its panes from.
+pub const BESIDE_WIDTH: f32 = 900.0;
 pub const SHORT_HEIGHT: f32 = 500.0;
 pub const PHONE_LANDSCAPE_WIDTH: f32 = 1000.0;
 

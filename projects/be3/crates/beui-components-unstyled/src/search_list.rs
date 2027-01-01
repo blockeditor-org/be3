@@ -2,12 +2,13 @@ use std::cell::RefCell;
 use std::hash::Hash;
 
 use accesskit::{Node, Role};
+use beui_view::measure::{visible_rect, window_rect};
 use beui_view::primitives::{Frame, List};
 use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::KeyPhase;
-use beui_view::types::{Key, KeyPress};
+use beui_view::types::{Key, KeyPress, PointerPress, Pos2, Rect, vec2};
 
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, Navigation, Roving, RovingFocus, RovingLayout,
@@ -21,20 +22,25 @@ use crate::{TextAreaGeometry, TextRowHandle};
 pub struct SearchListRowHandle {
     pub highlighted: Memo<bool>,
     pub enabled: Memo<bool>,
-    pub hovered: ReadSignal<bool>,
 }
 
 struct SearchListRoot<K: 'static> {
     search: NodeRef,
+    query: Signal<String>,
     shown: Memo<Vec<K>>,
     enabled: Func<K, bool>,
     highlighted: Signal<Option<K>>,
     roving: Roving<K>,
     active: Signal<Option<NodeId>>,
+    /// The list box the rows are in, where one is placed (`SearchListOptions`).
+    options: NodeRef,
+    /// The row a press is on.
+    pressed: Stored<RefCell<Option<K>>>,
     quiet: Stored<RefCell<Option<K>>>,
     /// The row highlighted for being the first, until the person highlights one.
     first: Stored<RefCell<Option<K>>>,
-    gridded: Memo<bool>,
+    /// Whether the keys moved the highlight since something was last typed.
+    moved: StoredCell<bool>,
     highlight: Selector<Option<K>>,
     on_select: Callback<K>,
     pending: Memo<bool>,
@@ -44,6 +50,7 @@ struct SearchListRoot<K: 'static> {
 #[derive(Clone, Copy)]
 struct SearchListFieldRoot {
     search: NodeRef,
+    options: NodeRef,
     query: Signal<String>,
     focused: Memo<bool>,
     accessibility: Memo<Node>,
@@ -96,6 +103,33 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         }
     }
 
+    /// Scrolls back to where the rows start, headings and all, and to the field where it scrolls with
+    /// them.
+    fn reveal_start(&self) {
+        if let Some(options) = self.options.try_get() {
+            options.reveal_part(Rect::from_min_size(Pos2::ZERO, vec2(1.0, 0.0)));
+        }
+        if let Some(search) = self.search.try_get() {
+            search.reveal();
+        }
+    }
+
+    /// Whether where the rows start is in view and no press is on one, so better ones may come above
+    /// them.
+    fn rests_at_start(&self) -> bool {
+        let pressed = self.pressed.value();
+        let pressed = pressed.borrow();
+        if pressed
+            .as_ref()
+            .is_some_and(|key| self.shown.with_untracked(|shown| shown.contains(key)))
+        {
+            return false;
+        }
+        let options = self.options.try_get();
+        let placed = options.and_then(|options| window_rect(options).zip(visible_rect(options)));
+        placed.is_some_and(|(all, seen)| seen.is_positive() && seen.top() - all.top() < 1.0)
+    }
+
     /// Chooses the highlighted row, unless the rows are still those of the text before.
     fn submit(&self) {
         if self.pending.get_untracked() {
@@ -106,41 +140,44 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
         }
     }
 
-    /// The field's arrow, page, Home and End keys, which move the highlight through the
-    /// rows' `Roving` (a column, or rows of a grid as laid out), from the first enabled row
-    /// (the last for End) when nothing is highlighted. With Shift, or no row to go to, they are
-    /// the field's own.
+    /// The field's arrow and page keys, which move the highlight through the rows as they are laid
+    /// out (`RovingLayout::Wrapped`), from the first enabled one when nothing is highlighted. With
+    /// Shift, or no row to go to, they are the field's own, and so are Left and Right where the
+    /// highlighted row is not one of a grid, or once something is typed until the other keys move
+    /// the highlight.
     fn navigate(&self, press: KeyPress) -> bool {
         let modifiers = press.modifiers;
         if !press.pressed || modifiers.ctrl || modifiers.alt || modifiers.shift {
             return false;
         }
-        let gridded = self.gridded.get_untracked();
-        let moves = (gridded && matches!(press.key, Key::ArrowLeft | Key::ArrowRight))
-            || matches!(
-                press.key,
-                Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp | Key::Home | Key::End
-            );
-        if !moves {
-            return false;
-        }
-        let navigation = Navigation::new(match gridded {
-            true => RovingLayout::Wrapped,
-            false => RovingLayout::Column,
-        });
         let choosable = self.choosable();
-        let (Some(first), Some(last)) = (choosable.first(), choosable.last()) else {
-            return false;
-        };
         let from = self
             .highlighted
             .get_untracked()
             .filter(|key| choosable.contains(key));
-        let to = match from {
-            Some(from) => self.roving.target(&from, press.key, navigation),
-            None if press.key == Key::End => Some(last.clone()),
-            None => Some(first.clone()),
+        let moves = match press.key {
+            Key::ArrowDown | Key::ArrowUp | Key::PageDown | Key::PageUp => !choosable.is_empty(),
+            Key::ArrowLeft | Key::ArrowRight => {
+                let typed = self.query.with_untracked(|query| !query.is_empty());
+                let theirs = !typed || self.moved.get();
+                theirs
+                    && from
+                        .as_ref()
+                        .is_some_and(|from| self.roving.is_gridded(from))
+            }
+            _ => false,
         };
+        if !moves {
+            return false;
+        }
+        let to = match from {
+            Some(from) => {
+                let navigation = Navigation::new(RovingLayout::Wrapped);
+                self.roving.target(&from, press.key, navigation)
+            }
+            None => choosable.first().cloned(),
+        };
+        self.moved.set(true);
         if let Some(key) = to {
             self.highlight_theirs(key.clone());
             self.reveal(&key);
@@ -154,8 +191,10 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
 /// [`SearchListRow`] for each key.
 ///
 /// The keyboard stays in the field, which names the highlighted row as its active descendant:
-/// Up, Down, Page Up, Page Down, Home and End move the highlight, Left and Right too while the
-/// rows are `gridded`, and Enter chooses the highlighted row.
+/// Up, Down, Page Up and Page Down move the highlight, Left and Right too among rows laid out
+/// beside each other, and Enter chooses the highlighted row. The pointer moves the same highlight as
+/// it moves, and leaves it where it was. Once something is typed Left and Right move the caret,
+/// until Up or Down moves the highlight again.
 #[component]
 pub fn SearchList<K>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<SearchListApi<K>>,
@@ -164,9 +203,6 @@ pub fn SearchList<K>(
     rank: Func<String, Vec<K>>,
     enabled: Option<Func<K, bool>>,
     #[prop(default = true)] highlight_first: bool,
-    /// Whether the rows are laid out in a grid rather than a column.
-    #[prop(default = false)]
-    gridded: Prop<bool>,
     on_select: Callback<K>,
     #[prop(default = false)] focused: Prop<bool>,
     on_focus_change: Callback<bool>,
@@ -199,21 +235,30 @@ where
     );
     let state = SearchListRoot {
         search: NodeRef::new(),
+        query,
         shown,
         enabled,
         highlighted,
         roving,
         active: create_signal(None),
+        options: NodeRef::new(),
+        pressed: store(RefCell::default()),
         quiet: store(RefCell::default()),
         first: store(RefCell::default()),
-        gridded: gridded.memo(),
+        moved: StoredCell::new(false),
         highlight: create_selector(move || highlighted.get()),
         on_select,
         pending: pending.memo(),
     };
     api.fill(SearchListApi(state));
     provide_context(state);
+    create_effect(move || {
+        query.with(|_| ());
+        state.moved.set(false);
+    });
 
+    // Counts the times the rows are to be shown from the first.
+    let starts = create_signal(0_u64);
     let searched = store(RefCell::new(query.get_untracked()));
     create_effect(move || {
         let shown = shown.get();
@@ -239,6 +284,10 @@ where
             }
             let first = shown.iter().find(|key| choosable(key)).cloned();
             *state.first.value().borrow_mut() = first.clone();
+            // Another first row is of better matches, which come above those shown.
+            if requeried || (!empty && first != current && state.rests_at_start()) {
+                starts.update(|starts| *starts += 1);
+            }
             state.highlight_quietly(first);
         });
     });
@@ -271,6 +320,7 @@ where
     let said = said.unwrap_or_else(|| Prop::dynamic(counted));
     provide_context(SearchListFieldRoot {
         search: state.search,
+        options: state.options,
         query,
         focused: focused.memo(),
         accessibility: create_memo(move || {
@@ -286,6 +336,18 @@ where
         on_focus_change,
     });
     let built = face.call(shown);
+    // Once the rows are built: a first one that is none of them is shown elsewhere, by who builds it.
+    create_effect(move || {
+        if starts.get() == 0 {
+            return;
+        }
+        untrack(|| {
+            let first = state.first.value().borrow().clone();
+            if first.is_some_and(|first| state.roving.node_of(&first).is_some()) {
+                state.reveal_start();
+            }
+        });
+    });
     create_effect(move || {
         let Some(key) = highlighted.get() else {
             return;
@@ -358,7 +420,7 @@ pub fn SearchListOptions(children: Child) -> NodeId {
         node
     }));
     view! {
-        <Frame>{children}</Frame>
+        <Frame @node_ref={&root.options}>{children}</Frame>
     }
 }
 
@@ -392,9 +454,12 @@ where
     });
     let selected = selected.unwrap_or_else(|| highlighted.into_prop());
     let (hover_key, click_key) = (key.clone(), key.clone());
+    let entry = ComponentRef::new();
+    let pressed = Some(key.clone());
     let built = view! {
         <CompositeEntry
             @node_ref={&button}
+            api=entry
             roving={state.roving}
             item_key=key
             role=Role::ListBoxOption
@@ -403,28 +468,39 @@ where
             selected={move || Some(selected.get())}
             toggled
             on_click={move || state.choose(click_key.clone())}
-        >|handle: CompositeEntryHandle| {
-            let (hovered, pointed) = (handle.hovered, handle.pointed);
-            create_effect(move || {
-                if pointed.get() && enabled.get_untracked() {
-                    untrack(|| state.highlight_theirs(hover_key.clone()));
+            on_point={move |_: PointerPress| {
+                if enabled.get_untracked() {
+                    state.highlight_theirs(hover_key.clone());
                 }
-            });
-            face.call(SearchListRowHandle {
-                highlighted,
-                enabled,
-                hovered,
-            })
+            }}
+        >|_: CompositeEntryHandle| {
+            face.call(SearchListRowHandle { highlighted, enabled })
         }</CompositeEntry>
     };
     let active = state.active;
     let own = button.get();
+    let pressing = entry.get().active();
+    create_effect(move || {
+        let held = state.pressed.value();
+        let mut held = held.borrow_mut();
+        match pressing.get() {
+            true => held.clone_from(&pressed),
+            false if *held == pressed => *held = None,
+            false => {}
+        }
+    });
     create_effect(move || match highlighted.get() {
         true => active.set(Some(own)),
         false => {
             if active.get_untracked() == Some(own) {
                 active.set(None);
             }
+        }
+    });
+    // Its key may be highlighted on, with another row shown for it or none.
+    on_cleanup(move || {
+        if active.get_untracked() == Some(own) {
+            active.set(None);
         }
     });
     built

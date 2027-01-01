@@ -8,6 +8,10 @@ struct Canvas
   3 profile
   4 palette
 
+struct CanvasArea
+  1 min
+  2 size
+
 enum CanvasArrowhead
   1 None
   2 Arrow
@@ -38,24 +42,31 @@ struct CanvasComponent
 
 struct CanvasEntity
   1 id
-  2 transform
+  2 retired transform
   3 shape
   4 block
-  5 scale
-  6 points
-  7 pressures
-  8 points_frame
+  5 retired scale
+  6 retired points
+  7 retired pressures
+  8 retired points_frame
   9 bindings
   10 text
   11 placeholder
   12 text_style
   13 style
   14 hidden
-  15 group_id
+  15 retired group_id
   16 locked
   17 components
   18 retired unread
   19 misread
+  20 position
+  21 rotation
+  22 area
+  23 path
+  24 stroke
+  25 within
+  26 stretch
 
 enum CanvasFill
   1 None
@@ -88,6 +99,7 @@ struct CanvasPathPoint
   2 y
   3 handle_in
   4 handle_out
+  5 id
 
 struct CanvasPixel
   1 red
@@ -99,14 +111,15 @@ struct CanvasPoint
   1 x
   2 y
 
-struct CanvasPointsFrame
-  1 center
-  2 size
-
 enum CanvasProfile
   1 Prototyping
   2 Vector
   3 Raster
+
+struct CanvasSample
+  1 x
+  2 y
+  3 pressure
 
 enum CanvasShape
   1 Rectangle
@@ -115,11 +128,20 @@ enum CanvasShape
   4 Path
   5 Freehand
   6 Text
-  7 Image
+  7 retired Image
   8 Block
-  9 Editor
+  9 retired Editor
   10 Frame
   11 Raster
+  12 Group
+
+struct CanvasSpace
+  1 position
+  2 rotation
+
+struct CanvasStretch
+  1 by
+  2 to
 
 enum CanvasStrokeStyle
   1 Solid
@@ -178,6 +200,12 @@ struct CanvasTransform
   2 size
   3 rotation
 
+struct CanvasWithin
+  1 holder
+  2 space
+  3 hidden
+  4 locked
+
 struct Component
   1 schema
   2 values
@@ -185,18 +213,18 @@ struct Component
 
 struct Entity
   1 shape
-  2 center
-  3 size
+  2 retired center
+  3 retired size
   4 rotation
   5 block
-  6 scale
-  7 points
-  8 pressures
+  6 retired scale
+  7 retired points
+  8 retired pressures
   9 start_binding
   10 end_binding
   11 text
   12 placeholder
-  13 text_style
+  13 retired text_style
   14 stroke_color
   15 fill_color
   16 fill
@@ -211,11 +239,41 @@ struct Entity
   25 end_arrowhead
   26 seed
   27 hidden
-  28 group_id
+  28 retired group_id
   29 locked
   30 components
-  31 points_frame
+  31 retired points_frame
   32 pixels
+  33 position
+  34 area
+  35 path
+  36 stroke
+  37 children
+  38 stretch
+  39 text_weight
+  40 text_align
+  41 text_vertical_align
+  42 line_height
+  43 wrap
+
+struct LaterEntity
+  1 shape
+
+enum LaterShape
+  13 Star
+
+struct PathPoint
+  1 at
+  2 handle_in
+  3 handle_out
+
+struct PenStep
+  1 x
+  2 y
+  3 pressure
+
+struct Swatch
+  1 color
 
 struct TimedCanvas
   1 entities

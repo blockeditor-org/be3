@@ -9,8 +9,10 @@
 // workspace, and calls TEST.mjs's default export with a `test` object, which is Dev's account
 // (below) with:
 //
-//   await test.account(name)   another account, `name` (its address is name@localhost), signed
-//                               in on a page of its own browser context, so of its own storage
+//   await test.account(name, apart)   another account, `name` (its address is name@localhost),
+//                               signed in on a page of its own browser context, so of its own
+//                               storage; with `apart`, an address the test serves the server at
+//                               too, on a page whose build names that server, as a deployed one's
 //   test.serverLog             the server's log file
 //   await test.endpoints()      the push endpoints the server holds, [{ account, address }]
 //   await test.until(check, what)   check()'s first truthy answer, asked again until one comes:
@@ -377,7 +379,7 @@ try {
         temporary: directory,
     });
 
-    const account = async ({ name, email }) => {
+    const account = async ({ name, email }, apart) => {
         const slug = name.toLowerCase();
         const context = await browser.newContext({ viewport: VIEWPORT });
         await context.addInitScript(standInPushService, {
@@ -494,7 +496,19 @@ try {
         }).trim();
         // The block stack is the root's instance's, which keeps its own accounts: the page signs
         // in there, through the root.
-        await opened.page.goto(`${origin}/?dev-workspace&automation`);
+        if (apart) {
+            await context.route("**/build-info.json", async (route) => {
+                const response = await route.fetch();
+                const default_server = { name: "Server", api_url: apart, auth_url: `${origin}/auth` };
+                await route.fulfill({ response, json: { ...(await response.json()), default_server } });
+            });
+            await opened.page.goto(`${origin}/?automation`);
+            await opened.page.waitForFunction(() => globalThis.blockStarted !== undefined, null, { timeout: TIMEOUT * 1000 });
+            await opened.drive("wait", "#welcome.sign-in");
+            await opened.drive("click", "#welcome.sign-in");
+        } else {
+            await opened.page.goto(`${origin}/?dev-workspace&automation`);
+        }
         await signIn(opened.page, serverLog, invite, TIMEOUT, { name, email });
         await ready();
         return opened;
@@ -502,7 +516,7 @@ try {
 
     const test = await unlessOneEnds(account({ name: "Dev", email: "dev@localhost" }));
     Object.assign(test, {
-        account: (name) => account({ name, email: `${name.toLowerCase()}@localhost` }),
+        account: (name, apart) => account({ name, email: `${name.toLowerCase()}@localhost` }, apart),
         serverLog,
         endpoints: async () => {
             const database = new DatabaseSync(join(serverData, "metadata.sqlite"), { readOnly: true });

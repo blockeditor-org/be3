@@ -2,8 +2,8 @@ use be_sdk_type_guest::editor::EditorOperation;
 
 use super::*;
 
+mod a_childs_menu_asks_for_a_frame_as_another_apps_news_does;
 mod a_dismissal_goes_to_the_callbacks_set_or_closes_the_dialog;
-mod a_preview_is_not_drawn_through_the_frames_view;
 mod a_watched_value_that_changes_wakes_the_editor_to_draw_it;
 mod an_answer_that_comes_as_nobody_watches_is_kept_for_who_watches_next_in_the_step;
 mod an_editor_waits_for_its_content_until_it_arrives_or_is_said_not_to;
@@ -12,10 +12,6 @@ mod what_the_host_says_is_told_only_to_who_reads_what_changed;
 
 /// What a test says for the replica of the content of a block, and takes of what the editor sent it.
 impl Host {
-    pub(crate) fn set_content_of(&self, block: Uuid, content: HostContent) {
-        self.update_content(Some(block), ToEditor::Snapshot(content.snapshot()));
-    }
-
     pub(crate) fn push_content_operations(&self, operations: Vec<EditorOperation>) {
         self.update_content(None, ToEditor::Operations(operations));
     }

@@ -8,6 +8,8 @@ fn lists_an_organizations_members_and_their_roles() {
     let dev = server.account("Dev");
     let mut host = HostTest::device(&dev);
     create_organization(&mut host, "Team");
+    // Which organization is open shows in the files' sidebar, for an account in several.
+    host.wait("#file-tree.organization");
     host.run(&["settle"]);
     files_does(&mut host, "host-menu");
     host.click("#host.menu.members");

@@ -10,7 +10,7 @@ use crate::net::Http;
 use crate::tasks::{self, Tasks};
 
 /// The build service (projects/be3/guides/build_helper.md), behind the build server's Caddy.
-pub(crate) const SERVICE: &str = "http://10.0.2.2:8000/builds";
+pub(crate) const SERVICE: &str = "https://nl.be3.pfg.pw/builds";
 
 /// How many bytes of a build's log are kept to be read.
 const LOG: usize = 16 * 1024;

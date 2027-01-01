@@ -8,11 +8,7 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         let mut host = HostTest::start(Options::default());
         goes_into(&mut host, "My files");
         makes_a_folder(&mut host, "Outer");
-        let menu = row_menu(&mut host, "Outer");
-        host.click(&menu);
-        host.click("MenuItem \"Copy\"");
-        let copied = host.run(&["clipboard"]);
-        let link = copied.split_whitespace().last().expect("a link").to_owned();
+        let link = link_of(&mut host, "Outer");
         start_adding_to_my_files(&mut host, "Text");
         host.key("Enter");
         host.click("#text.surface");
@@ -20,44 +16,40 @@ fn folders_of_the_files_are_pages_gone_into_and_back_from() {
         goes_into(&mut host, "Outer");
         makes_a_folder(&mut host, "Inner");
         goes_into(&mut host, "Inner");
-        start_adding_to_my_files(&mut host, "Canvas");
-        host.key("Enter");
-        host.wait("TreeItem \"Canvas\"");
+        files_does(&mut host, "new");
+        choose_type(&mut host, "Canvas");
+        host.wait("Pane \"Canvas\"");
         host.synced();
         if phone {
             host.become_a_phone("390x844");
         } else {
             host.snapshot("folders_of_the_files_are_pages_gone_into_and_back_from");
         }
-        let back = if phone { FOLDER } else { "#dock.files.back" };
+        let back = if phone { FOLDER } else { "#dock.editors.back" };
 
-        if phone {
-            host.pause(600);
-            host.click(back);
-        }
+        let leaves = if phone { back } else { "Tab \"Inner\"" };
+        host.pause(600);
+        host.click(leaves);
         lists_what_is_in(&mut host, "Inner");
         host.click("TreeItem \"Canvas\"");
         host.wait("Pane \"Canvas\"");
         host.pause(600);
-        if phone {
-            assert!(!host.shown("SearchInput \"Search Inner\""));
-            host.click(back);
-        }
+        assert!(!host.shown("#file-tree.page"));
+        host.click(leaves);
         lists_what_is_in(&mut host, "Inner");
         host.click(back);
         lists_what_is_in(&mut host, "Outer");
         goes_into(&mut host, "Inner");
         goes_up_to(&mut host, "My files");
         lists_what_is_in(&mut host, "My files");
-        host.click("TreeItem \"Text\"");
+        host.click("#file-tree.page > TreeItem \"Text\"");
         host.wait("Pane \"Text\"");
         host.pause(600);
         host.click("Label value=\" Outer \"");
-        host.click("#text.embed.open");
+        host.click("#text.embed.0.open");
         lists_what_is_in(&mut host, "Outer");
-        goes_up_to(&mut host, "Files");
-        lists_what_is_in(&mut host, "files");
-        assert!(!host.shown(back), "nothing lies beneath them");
+        goes_up_to(&mut host, "My files");
+        lists_what_is_in(&mut host, "My files");
         host.close();
     }
 }

@@ -5,7 +5,7 @@ use beui_view::types::{Align, Direction};
 
 use crate::frame::{ColorRole, Frame};
 use crate::list::List;
-use crate::text::{Icon, Text, TextStyle};
+use crate::text::{Icon, Text, TextStyle, Weight};
 use crate::tokens::{Padding, Space};
 
 /// A bar across the top of what it speaks of, for as long as what it says is so: `title`, a
@@ -40,7 +40,7 @@ pub fn Banner(
                             align=Align::Center
                             spacing=Space::Md
                         >
-                            <Text>{title}</Text>
+                            <Text weight=Weight::Medium>{title}</Text>
                             <Show value={captioned}>
                                 <Text style=TextStyle::CAPTION>{caption}</Text>
                             </Show>

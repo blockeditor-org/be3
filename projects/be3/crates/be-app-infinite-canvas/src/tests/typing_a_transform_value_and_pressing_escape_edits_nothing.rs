@@ -5,8 +5,11 @@ use be_type_infinite_canvas::CanvasColor;
 #[test]
 fn typing_a_transform_value_and_pressing_escape_edits_nothing() {
     let mut rectangle = entity(Uuid::from_u128(1));
-    rectangle.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(120.0, 80.0), 0.0);
+    rectangle.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(120.0, 80.0),
+        0.0,
+    ));
     rectangle.style.fill = CanvasFill::Solid;
     rectangle.style.fill_color = CanvasColor::Rgba {
         red: 60,
@@ -36,14 +39,14 @@ fn typing_a_transform_value_and_pressing_escape_edits_nothing() {
     editor.key(Key::Escape, Modifiers::NONE);
 
     assert_eq!(editor.rect_of(&drawn), resting);
-    assert_eq!(entities(&editor)[0].transform.center.x, 0.0);
+    assert_eq!(entities(&editor)[0].transform().center.x, 0.0);
     assert!(
         editor.store().take_written(None).is_empty(),
         "what was typed and called off was never written"
     );
     undo(&mut editor);
     assert_eq!(
-        entities(&editor)[0].transform.size.x,
+        entities(&editor)[0].transform().size.x,
         120.0,
         "a cancelled edit leaves nothing in the undo history, so undo takes back the width"
     );
@@ -54,7 +57,7 @@ fn typing_a_transform_value_and_pressing_escape_edits_nothing() {
     let field = editor.point_of("infinite-canvas.transform.y");
     editor.drag(field, field + Vec2::new(20.0, 0.0));
 
-    assert_eq!(entities(&editor)[0].transform.center.y, 20.0);
+    assert_eq!(entities(&editor)[0].transform().center.y, 20.0);
     assert_eq!(
         editor.rect_of(&drawn).center().y - resting.center().y,
         20.0,

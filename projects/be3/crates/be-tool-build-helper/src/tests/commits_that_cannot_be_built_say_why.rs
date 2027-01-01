@@ -25,6 +25,10 @@ fn commits_that_cannot_be_built_say_why() {
     assert!(never(&gone).contains("its branch is gone"));
     assert!(never(COMMIT).contains("its branch is gone"));
 
+    // `git branch --contains` fails on a tree, which says nothing about its branches.
+    let tree = git(&host, &["rev-parse", "HEAD^{tree}"]);
+    assert!(matches!(host.allowed(&tree), Err(Refused::Later(_))));
+
     fs::remove_dir_all(directory(&host).join("origin")).unwrap();
     assert!(matches!(host.allowed(&new), Err(Refused::Later(_))));
     fs::remove_dir_all(directory(&host)).unwrap();

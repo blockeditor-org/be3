@@ -1,3 +1,4 @@
+use be_sdk_beui::beui::native::last_pointer;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Key, KeyPhase};
 use be_sdk_beui::block_menu::rename_block;
@@ -12,7 +13,10 @@ pub(crate) struct Renaming {
     editor: Editor,
     tree: FileTree,
     editing: Signal<Option<RowKey>>,
+    /// The block just made, whose row is not shown yet.
     pending: Signal<Option<Uuid>>,
+    /// The one whose first name is typed.
+    first: StoredCell<Option<Uuid>>,
     history: History,
 }
 
@@ -28,17 +32,21 @@ impl Renaming {
             tree,
             editing: create_signal(None),
             pending: create_signal(None),
+            first: StoredCell::new(None),
             history,
         };
         let (pending, outline) = (renaming.pending, tree.outline());
+        let keyboard = editor.has_keyboard();
         create_effect(move || {
-            let Some(id) = pending.get() else {
+            // The picker the block is from may have the keyboard still as its row shows: a field
+            // opened then would end at once, as left.
+            let Some(id) = pending.get().filter(|_| keyboard.get()) else {
                 return;
             };
             let placed: Vec<RowKey> = outline.with(|outline| {
                 outline
                     .iter()
-                    .filter(|row| row.id == Some(id))
+                    .filter(|row| row.id == Some(id) && matches!(row.key, RowKey::Block(_)))
                     .map(|row| row.key.clone())
                     .collect()
             });
@@ -48,17 +56,36 @@ impl Renaming {
                 .collect();
             let shown = keys.with(|keys| keys.iter().find(|key| editable.contains(key)).cloned());
             if let Some(key) = shown {
-                untrack(|| renaming.start(key));
+                // A press that brought the keyboard back is heard after it.
+                after_input(move || {
+                    if !pending.is_alive() || pending.get_untracked() != Some(id) {
+                        return;
+                    }
+                    match pressing() {
+                        true => pending.set(None),
+                        false => renaming.start(key),
+                    }
+                });
             }
         });
-        // Another block taking the keyboard is the person moving on: a new block's name is
-        // no longer asked for once its row shows. A started rename's field ends itself, as
-        // left, when its window loses the keyboard.
-        let keyboard = editor.has_keyboard();
+        // The files laid over a page close as what was made opens on it.
+        let visible = editor.visible().signal();
         create_effect(move || {
-            if !keyboard.get() && pending.with_untracked(Option::is_some) {
+            if !visible.get() {
                 pending.set(None);
             }
+        });
+        // Another block taking the keyboard is the person moving on, as is a press in the files
+        // that brings it back: a new block's name is no longer asked for once its row shows. A started rename's field ends itself, as
+        // left, when its window loses the keyboard.
+        create_effect(move || {
+            let here = keyboard.get();
+            after_input(move || {
+                let waits = pending.is_alive() && pending.with_untracked(Option::is_some);
+                if waits && (!here || pressing()) {
+                    pending.set(None);
+                }
+            });
         });
         on_key(
             KeyAt::Window,
@@ -84,29 +111,25 @@ impl Renaming {
 
     pub(crate) fn start(&self, key: RowKey) {
         if untrack(|| self.tree.find(&key)).is_some_and(|row| row.can_edit) {
+            self.first.set(self.pending.get_untracked());
             self.pending.set(None);
             self.editing.set(Some(key));
         }
     }
 
-    pub(crate) fn rename_when_shown(&self, id: Uuid, parent: Option<Uuid>) {
-        let inside = |parent: &Uuid| self.tree.root() != Some(RowKey::Block(vec![*parent]));
-        if let Some(parent) = parent.filter(inside) {
-            self.tree.toggle(&RowKey::Block(vec![parent]), false);
-        }
+    /// Has the name of `id` typed once its row shows (`FileTree::show_within`).
+    pub(crate) fn rename_when_shown(&self, id: Uuid) {
         self.editing.set(None);
         self.pending.set(Some(id));
     }
 
     pub(crate) fn rename(&self, key: &RowKey, name: &str) {
-        if let RowKey::Block(path) = key
-            && let Some(id) = path.last()
-        {
-            let was = self.editor.info(*id).get().and_then(|info| info.name());
-            if let Some(change) = rename_block(self.editor, *id, name)
-                && was.as_deref() != Some(name)
-            {
-                self.history.changed(vec![change]);
+        if let Some(id) = untrack(|| self.tree.find(key)).and_then(|row| row.id) {
+            match rename_block(self.editor, id, name) {
+                // It was called nothing to go back to, and says its name itself.
+                Some(done) if self.first.get() == Some(id) => self.history.changed(done.changes),
+                Some(done) => self.history.did(done),
+                None => {}
             }
         }
         self.finish(key);
@@ -117,4 +140,9 @@ impl Renaming {
             self.editing.set(None);
         }
     }
+}
+
+/// Whether a pointer presses in the files now.
+fn pressing() -> bool {
+    last_pointer().is_some_and(|sample| sample.pointer.is_some())
 }

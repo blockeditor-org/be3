@@ -4,11 +4,12 @@ use beui_view::primitives::*;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Color;
+pub use beui_view::types::Weight;
 use beui_view::types::{FontFamily, FontId, Overflow, TextAlign};
 use beui_view::types::{TextCaret, TextMark, TextScale};
 
 use crate::frame::ColorRole;
-use crate::material::{READABLE, SEEN, has_glass, held};
+use crate::material::{READABLE, SEEN, has_glass, held, within_panel};
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Size, Space};
 use beui_view::types::SpanBackground;
@@ -16,72 +17,89 @@ use beui_view::types::Vec2;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum TextSize {
-    Xs,
-    Sm,
-    Base,
-    Lg,
-    Xl,
-    Xl2,
-    Xl3,
-    Xl4,
-    Xl5,
+    /// A count, a shortcut, what names a mark: the least anything is.
+    Small,
+    /// A second line, the head of a section.
+    Detail,
+    Body,
+    /// What a card or a tile is called.
+    Name,
+    /// What a panel or a dialog is called.
+    Title,
+    /// What a page is called.
+    Page,
+    Hero,
+    Display,
     Custom(f32),
 }
 
 impl TextSize {
-    pub const ALL: [TextSize; 9] = [
-        TextSize::Xs,
-        TextSize::Sm,
-        TextSize::Base,
-        TextSize::Lg,
-        TextSize::Xl,
-        TextSize::Xl2,
-        TextSize::Xl3,
-        TextSize::Xl4,
-        TextSize::Xl5,
+    pub const ALL: [TextSize; 8] = [
+        TextSize::Small,
+        TextSize::Detail,
+        TextSize::Body,
+        TextSize::Name,
+        TextSize::Title,
+        TextSize::Page,
+        TextSize::Hero,
+        TextSize::Display,
     ];
 
     pub const fn px(self) -> f32 {
         match self {
-            TextSize::Xs => 10.0,
-            TextSize::Sm => 12.0,
-            TextSize::Base => TextScale::BODY,
-            TextSize::Lg => 16.0,
-            TextSize::Xl => 20.0,
-            TextSize::Xl2 => 24.0,
-            TextSize::Xl3 => 30.0,
-            TextSize::Xl4 => 36.0,
-            TextSize::Xl5 => 48.0,
+            TextSize::Small => 12.0,
+            TextSize::Detail => 13.0,
+            TextSize::Body => TextScale::BODY,
+            TextSize::Name => 16.0,
+            TextSize::Title => 18.0,
+            TextSize::Page => 26.0,
+            TextSize::Hero => 36.0,
+            TextSize::Display => 48.0,
             TextSize::Custom(px) => px,
         }
     }
 
     /// What it is drawn at where text is shown `scale` times as large (`use_text_scale`), in whole
-    /// points, which are drawn sharpest and keep every size apart from the next. A `Custom` size
-    /// says itself what it is drawn at, as text in a zoomed world does. What is large already grows
-    /// no more than text of the usual size does, as on Android: a heading twice as large would leave
-    /// no room for what it heads.
+    /// points, which are drawn sharpest and, where `scale` is no less than one, keep every size
+    /// apart from the next. A `Custom` size says itself what it is drawn at, as text in a zoomed
+    /// world does. What is large already grows no more than text of the usual size does, as on
+    /// Android: a heading twice as large would leave no room for what it heads.
     pub fn at(self, scale: TextScale) -> f32 {
         match self {
             TextSize::Custom(px) => px,
             named => {
                 let px = named.px();
-                (px + px.min(TextSize::Base.px()) * (scale.get() - 1.0)).round()
+                (px + px.min(TextSize::Body.px()) * (scale.get() - 1.0)).round()
             }
         }
     }
 
+    /// How far apart its lines are where text is shown `scale` times as large, or none for one that
+    /// leaves that to the font: a `Custom` size, and what is large and never more than a line or two.
+    /// A detail that never `wraps` is one line under a name, and close enough to be seen as one with
+    /// it.
+    pub fn line(self, scale: TextScale, wraps: bool) -> Option<f32> {
+        let ratio = match self {
+            TextSize::Detail if wraps => 1.35,
+            TextSize::Detail => 1.1,
+            TextSize::Small | TextSize::Body | TextSize::Name | TextSize::Title => 1.25,
+            TextSize::Page | TextSize::Hero | TextSize::Display | TextSize::Custom(_) => {
+                return None;
+            }
+        };
+        Some((self.at(scale) * ratio).round())
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
-            TextSize::Xs => "xs",
-            TextSize::Sm => "sm",
-            TextSize::Base => "base",
-            TextSize::Lg => "lg",
-            TextSize::Xl => "xl",
-            TextSize::Xl2 => "2xl",
-            TextSize::Xl3 => "3xl",
-            TextSize::Xl4 => "4xl",
-            TextSize::Xl5 => "5xl",
+            TextSize::Small => "small",
+            TextSize::Detail => "detail",
+            TextSize::Body => "body",
+            TextSize::Name => "name",
+            TextSize::Title => "title",
+            TextSize::Page => "page",
+            TextSize::Hero => "hero",
+            TextSize::Display => "display",
             TextSize::Custom(_) => "custom",
         }
     }
@@ -97,12 +115,6 @@ impl std::hash::Hash for TextSize {
 
 pub const ICON_SCALE: f32 = 16.0 / 14.0;
 pub const ICON_SPACING_EM: f32 = 2.0 / 9.0;
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Weight {
-    Normal,
-    Bold,
-}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Family {
@@ -204,11 +216,25 @@ pub struct TextStyle {
 
 impl TextStyle {
     pub const BODY: TextStyle = TextStyle::new();
-    pub const CAPTION: TextStyle = TextStyle::new().size(TextSize::Sm).color(TextColor::Muted);
-    pub const HEADING: TextStyle = TextStyle::new().size(TextSize::Lg).heading(2);
-    pub const TITLE: TextStyle = TextStyle::new().size(TextSize::Xl).heading(1);
-    pub const DISPLAY: TextStyle = TextStyle::new().size(TextSize::Xl5);
-    pub const CODE: TextStyle = TextStyle::new().size(TextSize::Sm).family(Family::Mono);
+    pub const CAPTION: TextStyle = TextStyle::new()
+        .size(TextSize::Detail)
+        .color(TextColor::Muted);
+    /// Over a section of a page or a panel, or a group of a menu's rows.
+    pub const SECTION: TextStyle = TextStyle::CAPTION.weight(Weight::Semibold).heading(2);
+    pub const HEADING: TextStyle = TextStyle::new()
+        .size(TextSize::Name)
+        .weight(Weight::Semibold)
+        .heading(2);
+    pub const TITLE: TextStyle = TextStyle::new()
+        .size(TextSize::Title)
+        .weight(Weight::Semibold)
+        .heading(1);
+    pub const PAGE: TextStyle = TextStyle::new()
+        .size(TextSize::Page)
+        .weight(Weight::Bold)
+        .heading(1);
+    pub const DISPLAY: TextStyle = TextStyle::new().size(TextSize::Display);
+    pub const CODE: TextStyle = TextStyle::new().size(TextSize::Small).family(Family::Mono);
 
     pub const fn new() -> Self {
         Self {
@@ -233,10 +259,6 @@ impl TextStyle {
             weight: Some(weight),
             ..self
         }
-    }
-
-    pub const fn bold(self) -> Self {
-        self.weight(Weight::Bold)
     }
 
     pub const fn family(self, family: Family) -> Self {
@@ -282,10 +304,10 @@ impl TextStyle {
     /// (`use_text_scale`).
     pub fn font(self, scale: TextScale) -> FontId {
         FontId::new(
-            self.size.unwrap_or(TextSize::Base).at(scale),
+            self.size.unwrap_or(TextSize::Body).at(scale),
             self.family.unwrap_or(Family::Sans).font(),
         )
-        .bold(self.weight == Some(Weight::Bold))
+        .weight(self.weight.unwrap_or_default())
         .italic(self.italic.unwrap_or(false))
     }
 }
@@ -299,7 +321,7 @@ pub fn use_text_room(size: impl IntoProp<Size>) -> Memo<Size> {
     let size = size.into_prop();
     let scale = use_text_scale();
     create_memo(move || {
-        let body = TextSize::Base.at(scale.get());
+        let body = TextSize::Body.at(scale.get());
         match body > ROOM_FOR {
             true => Size::Custom(size.get().px() * body / ROOM_FOR),
             false => size.get(),
@@ -403,10 +425,16 @@ pub fn Text(
     }
     let scale = use_text_scale();
     let font = create_memo(move || style.get().font(scale.get()));
+    let overflow = overflow.memo();
+    let line_height = create_memo(move || {
+        let size = style.get().size.unwrap_or(TextSize::Body);
+        size.line(scale.get(), overflow.get().wraps())
+    });
     let color = create_memo(move || ink(style.get().color.unwrap_or(TextColor::Default)));
     view! {
         <primitives::Text
             font
+            line_height
             color
             underline
             align
@@ -430,9 +458,12 @@ pub fn provide_on_glass(on: impl Fn() -> bool + 'static) {
     provide_context(OnGlass(create_memo(on)));
 }
 
-/// Says that the component's own opaque fill lies under what it holds while it is `filled`, whatever
-/// is around it.
+/// Says that a control's own fill lies under what the component holds while it is `filled`. It hides
+/// what is around it, but on a panel, where it is seen through.
 pub(crate) fn provide_on_fill(filled: impl Fn() -> bool + 'static) {
+    if within_panel() {
+        return;
+    }
     let around = use_context::<OnGlass>();
     provide_on_glass(move || !filled() && around.is_some_and(|OnGlass(on)| on.get()));
 }
@@ -491,7 +522,7 @@ fn part<T: Copy + PartialEq + 'static, U: Clone + 'static>(
 #[component]
 pub fn Mark(children: Children<SpanText>) -> primitives::Span {
     view! {
-        <Span weight=Weight::Bold color=TextColor::Accent background=ColorRole::AccentSoft>
+        <Span weight=Weight::Semibold color=TextColor::Accent background=ColorRole::AccentSoft>
             {children}
         </Span>
     }
@@ -514,8 +545,9 @@ pub fn Span(
     children: Children<SpanText>,
 ) -> primitives::Span {
     let theme = use_theme();
+    let on_panel = within_panel();
     let size = scaled_part(size, TextSize::at);
-    let bold = part(weight, |weight| weight == Weight::Bold);
+    let weight = part(weight, |weight| weight);
     let family = part(family, Family::font);
     let italic = part(italic, |italic| italic);
     let color = color_part(color, READABLE);
@@ -523,7 +555,7 @@ pub fn Span(
         None => Prop::Static(None),
         Some(fill) => Prop::dynamic(move || {
             Some(SpanBackground {
-                color: fill.get().resolve(&theme),
+                color: fill.get().resolve_fill(on_panel, &theme),
                 radius: 0.0,
                 outset: Vec2::ZERO,
             })
@@ -533,7 +565,7 @@ pub fn Span(
         <primitives::Span
             size
             family
-            bold
+            weight
             italic
             color
             underline

@@ -50,7 +50,7 @@ pub fn DisplaySettingsView(editor: Editor, settings: Settings) -> NodeId {
     let power = create_memo(move || desktop.power().get().is_some());
     let page = NodeRef::new();
     view! {
-        <Page @node_ref=&page>
+        <Page @node_ref=&page title="Display">
             <AppearanceSection editor={editor} settings={settings} read_only={read_only} />
             <Show value={move || bar.get() || offered.get()}>
                 <Section

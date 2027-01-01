@@ -1,8 +1,11 @@
 package com.be3.beui;
 
+import android.os.Bundle;
 import android.text.Editable;
 import android.text.Selection;
 import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputContentInfo;
 import android.view.inputmethod.TextAttribute;
 
 final class BeuiInputConnection extends BaseInputConnection {
@@ -178,6 +181,33 @@ final class BeuiInputConnection extends BaseInputConnection {
         return true;
     }
 
+    /** An image from the keyboard: a sticker, a GIF, a screenshot. */
+    @Override
+    public boolean commitContent(InputContentInfo content, int flags, Bundle options) {
+        if (closed || !view.takesImages()) return false;
+        if (!content.getDescription().hasMimeType("image/*")) return false;
+        boolean asks = (flags & InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0;
+        try {
+            if (asks) content.requestPermission();
+        } catch (RuntimeException refused) {
+            return false;
+        }
+        BeuiImages.read(view.getContext(), content.getContentUri(), png -> {
+            if (asks) content.releasePermission();
+            if (png != null) view.post(() -> give(png));
+        });
+        return true;
+    }
+
+    /** Pastes a picture the keyboard gave, unless something else has the focus since. */
+    private void give(byte[] png) {
+        if (closed) {
+            BeuiImages.say(view.getContext(), "The image wasn't pasted, as you had moved on");
+        } else {
+            BeuiView.nativeImageGiven(view.window, png);
+        }
+    }
+
     private void follow(int expected) {
         Editable text = getEditable();
         int anchor = Selection.getSelectionStart(text);
@@ -188,7 +218,7 @@ final class BeuiInputConnection extends BaseInputConnection {
     }
 
     private void send(int kind, long first, long second, String text) {
-        BeuiView.nativeIme(kind, first, second, text, view.nextImeSerial());
+        BeuiView.nativeIme(view.window, kind, first, second, text, view.nextImeSerial());
     }
 
     private long offset(int index) {

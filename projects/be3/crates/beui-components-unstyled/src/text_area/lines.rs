@@ -3,6 +3,8 @@ use be_lib_stable_hash::HashMap;
 use beui_view::types::Overflow;
 use std::rc::Rc;
 
+use accesskit::{Action, Node, Role};
+
 use crate::layer_stack::Overlay;
 use beui_text_editor_core::{ListMarker, SynHlStyle};
 use beui_view::reactive::NodeId;
@@ -10,7 +12,7 @@ use beui_view::reactive::OverlayAnchor;
 use beui_view::types::Align;
 use beui_view::types::Placement;
 use beui_view::types::Vec2;
-use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout};
+use beui_view::types::{FontFamily, FontId, TextAlign, TextLayout, Weight};
 
 use beui_view::primitives::*;
 use beui_view::reactive::*;
@@ -23,7 +25,7 @@ use super::hooks::{
 };
 use super::rows::{
     Inline, InlineItem, Lettering, PlacedRow, Row, RowInputs, RowKey, RowOptions, SpanKind,
-    TableColumns, TextTone, build_row, row_key, table_columns,
+    TableColumns, TextTone, block_in, build_row, row_key, table_columns,
 };
 use super::{Context, GUTTER_DIGITS, GeometryCell, Held, RowEntry};
 use beui_view::types::{Align2, Extent};
@@ -129,7 +131,7 @@ pub(super) fn scale_of(held: &Stored<Held>) -> f32 {
 #[component]
 pub(super) fn SingleLine(cx: Context) -> NodeId {
     let canvas = cx.state.canvas();
-    let model = row_model(cx, create_memo(|| 0));
+    let model = row_model(cx, create_memo(|| 0), false);
     let laid = create_signal(Vec2::ZERO);
     let geometry = GeometryCell::default();
     let holds_place = create_memo(move || model.row.with(|row| row.placeholder));
@@ -195,10 +197,16 @@ pub(super) fn SingleLine(cx: Context) -> NodeId {
 #[component]
 fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let line = create_memo(move || line.get());
-    let model = row_model(cx, line);
+    let model = row_model(cx, line, false);
     let gutter = create_memo(move || Some(cx.gutter.get()));
-    let block = create_memo(move || model.row.get().block);
     let renders = cx.block.is_some();
+    let block = create_memo(move || model.row.get().block.filter(|_| renders));
+    let stands = create_memo(move || block.get().is_some());
+    // The least a block takes, as a line of text would.
+    let least = create_memo(move || Extent {
+        min: Some(cx.row_estimate()),
+        ..Extent::INTRINSIC
+    });
     let block_ref = NodeRef::new();
     let row = NodeRef::new();
     let text = GeometryCell::default();
@@ -220,14 +228,49 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
     let width = create_signal(0.0_f32);
     let lines = view! {
         <List spacing=0.0>
-            <RowText cx model text wrap=true on_laid={move |laid: Vec2| width.set(laid.x)} />
-            <Dynamic
-                value={move || block.get().filter(|_| renders)}
-                fallback=()
-            >|index: usize| {
+            // Laid out while it is hidden, so what an input method composes in it goes on. Over a
+            // block it takes no room, so nothing moves as it shows.
+            <Frame
+                height={move || match stands.get() {
+                    true => Extent::px(0.0),
+                    false => Extent::INTRINSIC,
+                }}
+                clip={model.hidden}
+                raised={model.over}
+                opacity={move || match model.hidden.get() {
+                    true => 0.0,
+                    false => 1.0,
+                }}
+            >
+                <List spacing=0.0>
+                    <Layers>
+                        <Show value={model.over}>
+                            // Has what is pressed there, over what lies beneath.
+                            <Interactive>
+                                {match cx.over_block {
+                                    Some(face) => face.call(),
+                                    None => view! {
+                                        <Frame />
+                                    },
+                                }}
+                            </Interactive>
+                        </Show>
+                        <RowText
+                            cx
+                            model
+                            text
+                            wrap=true
+                            on_laid={move |laid: Vec2| width.set(laid.x)}
+                        />
+                    </Layers>
+                </List>
+            </Frame>
+            <Dynamic value={block} fallback=()>|index: usize| {
                 let render = cx.block.expect("a block is only shown when the area renders them");
                 view! {
-                    <Frame @node_ref=&block_ref>{render.call(index)}</Frame>
+                    <Frame @node_ref=&block_ref height=least>
+                        <BlockItem cx model index content={render.call(index)} />
+                    </Frame>
                 }
             }</Dynamic>
         </List>
@@ -245,8 +288,12 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
         });
     });
     let wrapped = cx.line.call(line);
+    let opacity = create_memo(move || {
+        cx.items
+            .map_or(1.0, |items| items.opacity(model.line.get()))
+    });
     view! {
-        <Frame @node_ref=&row>
+        <Frame @node_ref=&row opacity raised={model.over}>
             <List direction=beui_view::types::Direction::Horizontal spacing=0.0>
                 <Show value={move || cx.gutter.get() > 0.0}>
                     <Frame width=gutter>
@@ -261,6 +308,53 @@ fn AreaRow(cx: Context, line: ReadSignal<usize>) -> NodeId {
                 </ListItem>
             </List>
         </Frame>
+    }
+}
+
+/// What stands in place of a line, which a screen reader is told the name of, and opens.
+#[component]
+fn BlockItem(cx: Context, model: RowModel, index: usize, content: NodeId) -> NodeId {
+    let opens = !cx.on_widget_open.is_empty();
+    component_accessibility(create_memo(move || {
+        let mut node = Node::new(Role::Figure);
+        cx.widgets.with(|widgets| {
+            let widget = widgets.get(index);
+            node.set_label(widget.map_or("", |widget| widget.label.as_str()));
+            if let Some(widget) = widget.filter(|widget| !widget.note.is_empty()) {
+                node.set_description(widget.note.as_str());
+            }
+        });
+        node.set_selected(cx.state.line_selection(model.start.get()).is_some());
+        if opens {
+            node.add_action(Action::Click);
+        }
+        node
+    }));
+    if !opens {
+        return view! {
+            <Frame>{content}</Frame>
+        };
+    }
+    // The area takes the presses on it and has its keys.
+    view! {
+        <Interactive
+            focusable=true
+            tab_stop=false
+            press_focus=false
+            on_activate={move || cx.on_widget_open.call(index)}
+        >
+            {content}
+        </Interactive>
+    }
+}
+
+/// The words of a line drawn again, apart from the area's own rows: the name of a widget that stands
+/// in its place.
+#[component]
+pub(super) fn RowCopy(cx: Context, line: Memo<usize>) -> NodeId {
+    let model = row_model(cx, line, true);
+    view! {
+        <RowText cx model text={GeometryCell::default()} wrap=true on_laid={|_: Vec2| {}} />
     }
 }
 
@@ -422,6 +516,12 @@ pub(super) struct RowModel {
     pub line: Memo<usize>,
     /// Where its line starts in the document, which every edit above it moves.
     pub start: ReadSignal<usize>,
+    /// The cursors on it.
+    pub cursors: Memo<LineCursors>,
+    /// What stands in place of the line's text (`Row::block`) hides it.
+    pub hidden: Memo<bool>,
+    /// The line's text shows over what stands in its place.
+    pub over: Memo<bool>,
 }
 
 impl RowModel {
@@ -433,7 +533,7 @@ impl RowModel {
     }
 }
 
-fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
+fn row_model(cx: Context, line: Memo<usize>, names_block: bool) -> RowModel {
     let content = cx.state.content();
     let row = create_linked_signal(move || {
         content.track();
@@ -474,8 +574,13 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
                 columns: None,
                 collapsed: snapshot.collapsed(line),
             };
+            let look = snapshot.highlight().line_look(start);
+            let named = block_in(&widgets, start..range.end, &look).filter(|_| names_block);
+            if let Some(block) = named {
+                inputs.placeholder = Some(&widgets[block].label);
+            }
             let held = cx.held.value();
-            if let Some(table) = snapshot.highlight().line_look(start).table {
+            if let Some(table) = look.table {
                 let columns =
                     held.row_cache
                         .borrow_mut()
@@ -500,15 +605,36 @@ fn row_model(cx: Context, line: Memo<usize>) -> RowModel {
         cx.state
             .with_snapshot(|snapshot| snapshot.lines.start(line))
     });
+    let find = cx.state.find_open();
+    let cursors = create_memo(move || {
+        let line = line.get();
+        cx.cursors.of(&line, |cursors| cursors.on(line))
+    });
+    let placed = cx.state.placed();
+    let hidden = create_memo(move || {
+        let Some(len) = row.with(|row| row.block.map(|_| row.len)) else {
+            return false;
+        };
+        let within = cursors.with(|cursors| cursors.within(len));
+        cx.block.is_some() && !(within && placed.get() && (cx.focused.get() || find.get()))
+    });
+    let over = create_memo(move || {
+        let stands = cx.block.is_some() && row.with(|row| row.block.is_some());
+        stands && !hidden.get()
+    });
     RowModel {
         row: row.read_only(),
         line,
         start: start.read_only(),
+        cursors,
+        hidden,
+        over,
     }
 }
 
 fn text_font(cx: Context) -> FontId {
-    FontId::proportional(cx.font_size.get()).bold(cx.prose.get().is_some_and(|prose| prose.bold))
+    FontId::proportional(cx.font_size.get())
+        .weight(cx.prose.get().map_or(Weight::Regular, |prose| prose.weight))
 }
 
 #[component]
@@ -519,10 +645,7 @@ fn RowText(
     wrap: bool,
     on_laid: Callback<Vec2>,
 ) -> NodeId {
-    let cursors = create_memo(move || {
-        let line = model.line.get();
-        cx.cursors.of(&line, |cursors| cursors.on(line))
-    });
+    let cursors = model.cursors;
     let shown = cx.text.call(TextRowHandle {
         font: create_memo(move || text_font(cx)),
         overflow: create_memo(move || {
@@ -634,14 +757,14 @@ impl InlineKind {
 enum PieceKey {
     Text {
         text: String,
-        font: (u32, FontFamily, bool, bool),
+        font: (u32, FontFamily, Weight, bool),
         tone: TextTone,
         underline: bool,
         strikethrough: bool,
         leaf: Option<SynHlStyle>,
     },
     Space(u32, u32),
-    Blank(u32, (u32, FontFamily, bool, bool)),
+    Blank(u32, (u32, FontFamily, Weight, bool)),
     Inline(usize, InlineKind),
     /// What the input method opens beside.
     Anchor,
@@ -662,7 +785,7 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
                     font: (
                         style.font.size.to_bits(),
                         style.font.family,
-                        style.font.bold,
+                        style.font.weight,
                         style.font.italic,
                     ),
                     tone: style.tone,
@@ -676,7 +799,7 @@ fn piece_keys(row: &Row) -> Vec<PieceKey> {
                 let font = span.style.font;
                 PieceKey::Blank(
                     width.to_bits(),
-                    (font.size.to_bits(), font.family, font.bold, font.italic),
+                    (font.size.to_bits(), font.family, font.weight, font.italic),
                 )
             }
             SpanKind::Inline(index) => PieceKey::Inline(
@@ -720,7 +843,7 @@ fn RowPiece(
     let piece: TextChild = match key {
         PieceKey::Text {
             text,
-            font: (size, family, bold, italic),
+            font: (size, family, weight, italic),
             tone,
             underline,
             strikethrough,
@@ -729,7 +852,7 @@ fn RowPiece(
             text,
             style: Lettering {
                 font: FontId::new(f32::from_bits(size), family)
-                    .bold(bold)
+                    .weight(weight)
                     .italic(italic),
                 tone,
                 underline,
@@ -747,9 +870,9 @@ fn RowPiece(
             <Gap width={f32::from_bits(width)} share={f32::from_bits(share)} />
         }
         .into_child(),
-        PieceKey::Blank(width, (size, family, bold, italic)) => {
+        PieceKey::Blank(width, (size, family, weight, italic)) => {
             let font = FontId::new(f32::from_bits(size), family)
-                .bold(bold)
+                .weight(weight)
                 .italic(italic);
             view! {
                 <Blank width={f32::from_bits(width)} font={Some(font)} />
@@ -834,6 +957,7 @@ fn marker(cx: Context, model: RowModel, item: Memo<Option<InlineItem>>) -> TextM
         cx.state.set_checked(start, !shown.get_untracked());
     });
     TextMarkerHandle {
+        cx,
         state: cx.state,
         line: model.line.get_untracked(),
         kind,

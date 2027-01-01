@@ -41,8 +41,9 @@ fn a_tab_keeps_its_view_through_a_resize() {
 
     let (_, stage) = resize(&mut host, "1300x600");
     let fitted = pan_zoom_world(&mut host);
-    let said = host.place("#workspace.lost").3;
-    let clear = (stage.0, stage.1 + said, stage.2, stage.3 - said);
+    let bar = host.place("#editor.zoom_bar");
+    let top = bar.1 + bar.3;
+    let clear = (stage.0, top, stage.2, stage.1 + stage.3 - top);
     let (artwork, middle) = (centre(fitted), centre(clear));
     assert!(
         (artwork.0 - middle.0).abs() < 2.0 && (artwork.1 - middle.1).abs() < 2.0,

@@ -3,8 +3,6 @@ use be_block_content::ChildChange;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// An index whose head moves runs a standing search again (`forget_answers`): until the new
 /// answer has its snippets the one before stays shown, not complete, so a page reading in that
 /// gap never sees the hits go.
@@ -39,10 +37,10 @@ fn a_search_shows_its_answer_while_it_runs_again() {
         ChildChange::Add(note)
     )));
     flush();
-    let ask = SearchAsk {
+    let ask = Search {
         text: "ripen".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     // From the first complete answer on, every answer read holds the hit.

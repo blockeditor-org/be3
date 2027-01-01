@@ -11,7 +11,8 @@ use std::{
     time::Duration,
 };
 
-use be_block_client::{Clock, Connection, Drained, Event, Saved};
+use be_block_client::{Clock, Connection, Drained, Event, Saved, Write};
+use be_block_commit::Unanswered;
 use be_host_server::testing::{Options, Server, Transport};
 use be_sdk_type_guest::editor::{EditorMirror, FromEditor};
 use be_sdk_type_testing::tally::{Tally, TallyOp};
@@ -22,6 +23,8 @@ use tokio::{
 };
 
 use super::*;
+
+pub(super) mod attaching;
 
 /// How much one direction of a device's network carries.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -38,6 +41,10 @@ pub(super) struct Wire {
     /// What it carries to the server, and from it.
     up: watch::Sender<Carries>,
     down: watch::Sender<Carries>,
+    /// The file that `written` is told the length of, where a test asks.
+    writes: std::sync::OnceLock<std::path::PathBuf>,
+    /// How long that file was as the last message was carried to the server.
+    written: std::sync::atomic::AtomicU64,
 }
 
 impl Wire {
@@ -47,6 +54,8 @@ impl Wire {
             cuts: watch::Sender::new(0),
             up: watch::Sender::new(Carries::Everything),
             down: watch::Sender::new(Carries::Everything),
+            writes: std::sync::OnceLock::new(),
+            written: std::sync::atomic::AtomicU64::new(0),
         })
     }
 
@@ -64,19 +73,27 @@ impl Wire {
             tokio::select! {
                 biased;
                 _ = cuts.changed() => {}
-                () = carry(near_reads, far_writes, &wire.up) => {}
-                () = carry(far_reads, near_writes, &wire.down) => {}
+                () = carry(near_reads, far_writes, &wire.up, || wire.note_written()) => {}
+                () = carry(far_reads, near_writes, &wire.down, || ()) => {}
             }
         });
         Some(device)
     }
+
+    fn note_written(&self) {
+        if let Some(file) = self.writes.get() {
+            let length = std::fs::metadata(file).map_or(0, |file| file.len());
+            self.written.store(length, Ordering::SeqCst);
+        }
+    }
 }
 
-/// Carries what `from` says to `to`, as `carries` allows.
+/// Carries what `from` says to `to`, as `carries` allows, telling `carried` of each message.
 async fn carry(
     mut from: impl tokio::io::AsyncRead + Unpin,
     mut to: impl tokio::io::AsyncWrite + Unpin,
     carries: &watch::Sender<Carries>,
+    carried: impl Fn(),
 ) {
     let mut bytes = vec![0; 1 << 20];
     let mut allowed = carries.subscribe();
@@ -97,6 +114,7 @@ async fn carry(
                 *left = left.saturating_sub(1);
             }
         });
+        carried();
         if to.write_all(&bytes[..read]).await.is_err() {
             return;
         }
@@ -113,6 +131,11 @@ pub(super) enum Told {
     /// Offline, a commit adding this is made on the head it holds, beside its replica, as a
     /// definition is, and waits in its outbox. Online its editor adds it.
     Keep(i64),
+    /// Offline, it seals an edit adding this that the server never answered by itself, beside
+    /// its replica, on the head it holds.
+    KeepUnanswered(i64, Unanswered),
+    /// A copy of the edit this names, adding this, reaches the server by its connection.
+    SendLate(i64, Unanswered),
     Seal,
     Claim,
     /// It asks the server for the block's head, as news of the block has it do.
@@ -140,6 +163,7 @@ pub(super) struct Shown {
     pub(super) seal_waits: bool,
     /// The commits set aside among the unsent edits, as they could not be combined.
     pub(super) set_aside: usize,
+    pub(super) journal: Option<be_block_protocol::Journal>,
     /// How many entries its journal holds that its base, a merge, was made without.
     pub(super) past_a_merge: usize,
     /// How many entries its journal numbers between a seal and the restart that names it.
@@ -197,22 +221,28 @@ const POLLS: usize = 5_000;
 
 const STARTED: &str = "the fleet runs until nothing is ready";
 
+/// A server reached over streams in memory, and what polls it.
+fn served() -> (Server, Rounds) {
+    be_lib_build_id::install("test");
+    let rounds = Rounds::new(Run::OneAtATime);
+    rounds.poll(Polled::new());
+    let runtime = rounds.polled().handle().clone();
+    let server = Server::with(Options {
+        starts_at: Some(be_block_commit::now_milliseconds()),
+        transport: Transport::Memory {
+            runtime,
+            polling: rounds.polling(),
+            seed: 1,
+            ticks: rounds.polled().ticks(),
+        },
+        ..Options::default()
+    });
+    (server, rounds)
+}
+
 impl Fleet {
     pub(super) fn new(devices: usize) -> Self {
-        be_lib_build_id::install("test");
-        let rounds = Rounds::new(Run::OneAtATime);
-        rounds.poll(Polled::new());
-        let runtime = rounds.polled().handle().clone();
-        let server = Server::with(Options {
-            starts_at: Some(be_block_commit::now_milliseconds()),
-            transport: Transport::Memory {
-                runtime,
-                polling: rounds.polling(),
-                seed: 1,
-                ticks: rounds.polled().ticks(),
-            },
-            ..Options::default()
-        });
+        let (server, rounds) = served();
         let account = server.account("Owner").id;
         let token = server.token(account);
         let phrase = be_block_keys::RecoveryPhrase::generate();
@@ -416,6 +446,15 @@ impl Fleet {
     /// Adds `by` to the server's head from outside the block's session; false when the head
     /// moved first.
     pub(super) fn publish_elsewhere(&mut self, by: i64) -> bool {
+        self.publish_unanswered(by, None)
+    }
+
+    /// `publish_elsewhere`, of an edit the server never answered, which the commit says.
+    pub(super) fn publish_unanswered(
+        &mut self,
+        by: i64,
+        unanswered: Option<be_block_commit::Unanswered>,
+    ) -> bool {
         let (peer, block) = (Arc::clone(&self.elsewhere), self.block);
         self.rounds
             .polled()
@@ -423,13 +462,25 @@ impl Fleet {
                 let head = peer.remote_head(block).await.expect("the head is read");
                 let mut content = read(&peer, head.expect("the counter has a head")).await;
                 be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
-                match peer.save(block, &content, head).await {
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), head)
+                    .unanswered(unanswered);
+                match peer.write(block, write).await {
                     Ok(Saved::Published(_)) => true,
                     Ok(Saved::Rejected { .. }) => false,
                     saved => panic!("the head publishes or is refused: {saved:?}"),
                 }
             })
             .expect("the server answers the device that is always connected")
+    }
+
+    pub(super) fn first_run(&self) -> be_block_commit::Run {
+        self.elsewhere.first_run()
+    }
+
+    /// The server's order as `device` heard it.
+    pub(super) fn journal(&self, device: usize) -> be_block_protocol::Journal {
+        let shown = self.devices[device].shown.lock().unwrap();
+        shown.journal.clone().expect("the device heard the order")
     }
 
     /// How often each edit counts on each device that shows the counter.
@@ -685,6 +736,57 @@ impl Process {
                     saved => panic!("the commit is kept: {saved:?}"),
                 }
             }
+            Told::KeepUnanswered(by, edit) => {
+                let head = self.peer.held_head(self.block);
+                let head = head.expect("the device holds the counter it shows");
+                let mut content = read(&self.peer, head).await;
+                be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
+                // An order of its own, as every device's offline one is.
+                let run = be_block_commit::Run {
+                    order: edit.origin ^ 1,
+                    number: 0,
+                };
+                let sealed = be_block_commit::SealedThrough {
+                    run,
+                    sequence: edit.through,
+                    offline: true,
+                };
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), Some(head))
+                    .sealed_through(Some(sealed))
+                    .unanswered(Some(edit));
+                match self.peer.write(self.block, write).await {
+                    Ok(Saved::Kept(kept)) => self.replicas.moved_here(self.block, kept),
+                    saved => panic!("the commit is kept: {saved:?}"),
+                }
+            }
+            Told::SendLate(by, edit) => {
+                let tag = self.replicas.modules.tag(Tally::CONTENT_TYPE);
+                let tag = be_lib_parts::Hash::from_bytes(tag.expect("the type has a module").0);
+                let operation =
+                    <Tally as be_block_content::LiveEdit>::encode_operation(&TallyOp::Add(by));
+                let submission = be_block_session::Submission {
+                    id: be_block_session::OpId {
+                        origin: edit.origin,
+                        counter: 1000 + edit.through,
+                    },
+                    base: self
+                        .peer
+                        .local_journal(self.block)
+                        .ok()
+                        .flatten()
+                        .map_or(0, |journal| journal.base.sequence),
+                    barrier: false,
+                    payload: be_wasm_schema::encode(&be_sdk_type_guest::wire::Submitted {
+                        first: edit.through,
+                        through: edit.through,
+                        entry: be_sdk_type_guest::wire::Entry::Operation(
+                            be_block_session::Payload::Inline(operation),
+                        ),
+                    })
+                    .expect("the edit encodes"),
+                };
+                let _ = self.peer.submit(self.block, tag, submission, true).await;
+            }
             Told::Seal => self.replicas.seal_later(self.block, false),
             Told::Claim => self.replicas.claim(self.block),
             Told::Head if self.line.is_some() => {
@@ -802,7 +904,7 @@ impl Process {
             let submitted = be_sdk_type_guest::wire::Submitted::decode(&entry.payload)?;
             let restart = matches!(
                 submitted.entry,
-                be_sdk_type_guest::wire::Entry::Reload { restart: true, .. }
+                be_sdk_type_guest::wire::Entry::Reload { replaced: None, .. }
             );
             restart.then_some((entry.sequence - entry.base - 1) as usize)
         });
@@ -843,6 +945,7 @@ impl Process {
                 self.peer.pending_commits(self.block),
             ),
             seal_waits: !self.peer.pending_commits(self.block).is_empty(),
+            journal: self.peer.local_journal(self.block).ok().flatten(),
             past_a_merge,
             before_a_restart,
             set_aside: self
@@ -941,7 +1044,7 @@ pub(super) struct Edits {
     /// it for sure.
     waiting: Vec<(u32, usize)>,
     /// Those a crash may have taken: each counts once everywhere, or nowhere.
-    may_be_gone: Vec<u32>,
+    pub(super) may_be_gone: Vec<u32>,
 }
 
 impl Edits {

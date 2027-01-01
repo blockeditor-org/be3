@@ -13,25 +13,8 @@ async fn a_pull_request_moves_the_rows_it_names() {
     let harness = Harness::start().await;
     let tracker = Tracker::new(harness.owner().await, sources());
     let board = board(&tracker).await;
-    let peer = tracker.peer();
-    let schema = peer
-        .open::<DatabaseContent>(board.database)
-        .await
-        .unwrap()
-        .unwrap()
-        .root()
-        .schema
-        .unwrap()
-        .into();
-    let mut content = peer
-        .open::<DatabaseSchemaContent>(schema)
-        .await
-        .unwrap()
-        .unwrap();
-    let head = peer.local_head(schema);
-    content.apply(&DatabaseSchema::add_enum_option(board.status, "In review").1);
-    peer.save(schema, &content, head).await.unwrap();
-    tracker.invalidate().await;
+    let (_, review) = SchemaField::add_option(board.status, "In review");
+    edit_table(&tracker, board.database, &review).await;
     let made = tracker
         .create(board.database, "Fix the login", &[], Body::Keep)
         .await

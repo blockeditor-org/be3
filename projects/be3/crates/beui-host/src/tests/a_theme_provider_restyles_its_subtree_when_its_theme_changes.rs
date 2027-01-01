@@ -27,13 +27,13 @@ fn a_theme_provider_restyles_its_subtree_when_its_theme_changes() {
     };
 
     let dark = harness.frame(vec![]);
-    assert_eq!(fills(&dark, Theme::DARK.accent), 1);
-    assert_eq!(fills(&dark, Theme::EPAPER.accent), 0);
+    assert_eq!(fills(&dark, Theme::DARK.accent_fill), 1);
+    assert_eq!(fills(&dark, Theme::EPAPER.accent_fill), 0);
 
     theme.set(Theme::EPAPER);
     let epaper = harness.frame(vec![]);
-    assert_eq!(fills(&epaper, Theme::DARK.accent), 0);
-    assert_eq!(fills(&epaper, Theme::EPAPER.accent), 1);
+    assert_eq!(fills(&epaper, Theme::DARK.accent_fill), 0);
+    assert_eq!(fills(&epaper, Theme::EPAPER.accent_fill), 1);
     assert_eq!(
         Theme::of(harness.document().preferences().current().theme),
         Theme::DARK,

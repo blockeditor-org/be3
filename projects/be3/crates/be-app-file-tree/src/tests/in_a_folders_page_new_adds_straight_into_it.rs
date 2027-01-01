@@ -16,7 +16,7 @@ fn in_a_folders_page_new_adds_straight_into_it() {
         "the page is of what the folder holds, not of the folder"
     );
     assert!(!fixture.test.shown("file-tree.shared.row"));
-    assert!(fixture.test.menu_entry("file-tree.new").enabled);
+    assert!(fixture.says("New in Projects"));
     fixture.test.snapshot("a_folders_page");
 
     fixture.new();
@@ -24,7 +24,10 @@ fn in_a_folders_page_new_adds_straight_into_it() {
     let ChildContent::Picker { filter, .. } = picker.content else {
         unreachable!("placed_picker finds a picker")
     };
-    assert_eq!(filter.place, Some(BlockParent::Block(folder)));
+    assert_eq!(
+        filter.purpose,
+        be_sdk_beui::PickPurpose::New(BlockParent::Block(folder))
+    );
     let made = Uuid::from_u128(11);
     fixture.test.answer_picker(Ok(Some(PickedBlock {
         block_id: made,
@@ -41,7 +44,7 @@ fn in_a_folders_page_new_adds_straight_into_it() {
         .set_blocks(BlockQuery::References(folder), vec![road, untitled]);
     fixture.settle();
     assert!(
-        fixture.test.shown(&format!("file-tree.{made}.rename")),
-        "the new block is named in place"
+        !fixture.test.shown(&format!("file-tree.{made}.rename")),
+        "it opens over the page its row is in"
     );
 }

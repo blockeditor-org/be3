@@ -78,6 +78,25 @@ impl<H: ServingHost + Default> ServedApp<H> {
         );
     }
 
+    /// Counts what the editor `instance`, just opened to draw a picture, is given of other blocks.
+    pub fn count_given(&mut self, instance: EditorInstanceId) {
+        self.serving.count_given(instance);
+    }
+
+    /// Counts `blocks`, shown to the editor `instance` where it places them, as given to it.
+    pub fn given_shown(
+        &mut self,
+        instance: EditorInstanceId,
+        blocks: impl IntoIterator<Item = Uuid>,
+    ) {
+        self.serving.given_shown(instance, blocks);
+    }
+
+    /// What the editor `instance` was given so, if that is counted.
+    pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
+        self.serving.given(instance)
+    }
+
     /// Serves an editor of an artifact (`InstanceRole::Artifact`, or of its settings) as `instance`, as `open` does,
     /// made by the source's exporter `exporter` with the settings `data`, which it opens with:
     /// its settings view shows them, for a copy of its own the person edits.
@@ -315,10 +334,14 @@ impl<H: ServingHost + Default> ServedApp<H> {
         telling
     }
 
-    /// Asks the editor `instance` to show the block `show` names, as be-host asks the editor
+    /// Asks the editor `instance` to show the block `open` names, as be-host asks the editor
     /// that handles show requests (`show-request.block`), sent with the next `step`.
-    pub fn show_block(&mut self, instance: EditorInstanceId, show: be_sdk_api::blocks::ShowBlock) {
-        self.serving.show_block(instance, show);
+    pub fn show_block(
+        &mut self,
+        instance: EditorInstanceId,
+        open: be_sdk_api::blocks::OpenRequest,
+    ) {
+        self.serving.show_block(instance, open);
     }
 
     /// Takes the frames the app sent for the editor `instance`, in order, whose answers the next

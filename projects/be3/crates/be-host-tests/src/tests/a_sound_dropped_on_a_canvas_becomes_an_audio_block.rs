@@ -24,7 +24,7 @@ fn silence() -> Vec<u8> {
 #[test]
 fn a_sound_dropped_on_a_canvas_becomes_an_audio_block() {
     // A file dropped on a canvas becomes a block of the type the host's types say takes it,
-    // by its name and first bytes: a WAV an Audio block, whose editor the card shows.
+    // by its name and first bytes: a WAV an Audio block, whose player a double-click on its card opens.
     let folder = std::env::temp_dir().join(format!("be3-dropped-sound-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("the test makes a folder for the sound it drops");
     let file = folder.join("Quiet.wav");
@@ -39,6 +39,7 @@ fn a_sound_dropped_on_a_canvas_becomes_an_audio_block() {
     host.run(&["grab", &path]);
     host.run(&["drop", &format!("{x:.0},{y:.0}")]);
     host.run(&["settle"]);
+    host.double_click(CARD);
     host.wait("#audio.play");
     host.close();
     let _ = std::fs::remove_dir_all(&folder);

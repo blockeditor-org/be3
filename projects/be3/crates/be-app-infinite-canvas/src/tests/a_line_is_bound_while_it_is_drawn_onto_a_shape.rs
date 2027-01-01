@@ -20,17 +20,17 @@ fn bound_to(line: &CanvasEntity) -> [Option<Uuid>; 2] {
 #[test]
 fn a_line_is_bound_while_it_is_drawn_onto_a_shape() {
     let mut rectangle = card();
-    rectangle.transform = CanvasTransform::new(
+    rectangle.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut ellipse = shaped(Uuid::from_u128(2), CanvasShape::Ellipse);
-    ellipse.transform = CanvasTransform::new(
+    ellipse.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 160.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut editor = vector_editor(&[rectangle.clone(), ellipse.clone()]);
     let shown = editor.rect_of(&format!("infinite-canvas.entity.{}", rectangle.id));
     let scale = shown.width() / item_bounds(&rectangle).width();
@@ -81,7 +81,7 @@ fn a_line_is_bound_while_it_is_drawn_onto_a_shape() {
     assert!(
         !ellipse
             .shape
-            .contains_local(ellipse.transform.to_local(moved)),
+            .contains_local(ellipse.transform().to_local(moved)),
         "the dragged head stops short of the ellipse, got {moved:?}"
     );
     editor.up(at(140.0, 150.0), PointerButton::Primary);

@@ -6,6 +6,7 @@ use beui_types::Direction;
 use beui_types::{Rect, Sides, Vec2, pos2, vec2};
 
 use crate::base::canvas::CanvasNode;
+use crate::base::list::ListNode;
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
 use beui_tree::callback::Callback;
@@ -249,6 +250,36 @@ impl OffsetNode {
         off
     }
 
+    /// How far in from the start edge what sticks there in the lists around `node`, up to `host`,
+    /// lies over it once it is scrolled to.
+    fn stuck_over(&self, doc: &Document, out: &Rects, host: NodeId, node: NodeId) -> f32 {
+        let scale = out.transform(Some(SpaceId::inside(host, 1))).scale;
+        let (mut over, mut child) = (0.0f32, node);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            let Some(parent) = doc.arena.parent(child).filter(|above| *above != host) else {
+                break;
+            };
+            let element = doc.arena.get(parent).as_any();
+            if let Some(scroll) = element.downcast_ref::<OffsetNode>() {
+                // What sticks in there sticks to its edge, not to this one's.
+                over = if scroll.direction == self.direction {
+                    0.0
+                } else {
+                    over
+                };
+            }
+            if let Some(list) = element.downcast_ref::<ListNode>() {
+                let stuck = list.sticking_before(child, self.direction);
+                let lengths = stuck.filter_map(|stuck| Some(out.get(&stuck)?.size()));
+                over = lengths.fold(over, |over, size| {
+                    over.max(self.direction.main(size) / scale)
+                });
+            }
+            child = parent;
+        }
+        over
+    }
+
     /// Whether a scroll within this one that holds what is to be revealed moved in this layout, which
     /// left what `Document` was told of to invalidate past the first `before`.
     fn revealed_moves(&self, doc: &Document, host: NodeId, before: usize) -> bool {
@@ -328,6 +359,7 @@ impl OffsetNode {
             ),
         };
         let (before, after) = doc.offset_insets(host).along(self.direction);
+        let before = before + self.stuck_over(doc, out, host, node);
         // Not past the end, which it would be taken back from: a focus ring may reach over that.
         let end = (end + after).min(position.content.max(offset + position.viewport));
         let shown = revealed_offset(start - before, end, offset, position.viewport);
@@ -744,6 +776,19 @@ impl Document {
         self.reveals.remove(&offset)
     }
 
+    /// Whether `node` is somewhere in `around`, and not it itself.
+    fn is_in(&self, node: NodeId, around: NodeId) -> bool {
+        let mut above = self.arena.parent(node);
+        for _ in 0..crate::node::ANCESTOR_LIMIT {
+            match above {
+                Some(at) if at == around => return true,
+                Some(at) => above = self.arena.parent(at),
+                None => return false,
+            }
+        }
+        false
+    }
+
     fn enclosing_viewers(&self, node: NodeId) -> Vec<NodeId> {
         let mut viewers = Vec::new();
         let mut current = self.arena.parent(node);
@@ -841,8 +886,17 @@ impl Document {
     }
 
     pub(crate) fn reveal_focus(&mut self) {
-        if let Some(focused) = self.input.focused {
-            self.reveal_node(focused);
+        let Some(focused) = self.input.focused else {
+            return;
+        };
+        for viewer in self.enclosing_viewers(focused) {
+            // What the focused node asked to show of what is in it, as it moved within that, is
+            // what the person went to.
+            let asked = self.reveals.get(&viewer).map(|(target, _)| *target);
+            let within = asked.is_some_and(|asked| self.is_in(asked, focused));
+            if !within {
+                self.reveal_in(viewer, focused, None);
+            }
         }
     }
 }

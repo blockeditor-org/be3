@@ -152,9 +152,10 @@ impl EditorView {
         Document::new(&Self::new(content))
     }
 
-    /// The `K` kept here: none when nothing is, an error when what is kept cannot be read.
-    pub fn view_state<K: ViewStateKind>(&self) -> Option<Result<K, String>> {
-        self.stored(K::ID).map(ViewState::decode)
+    /// The `K` kept here, of the block `of` if it is kept by block: none when nothing is, an error
+    /// when what is kept cannot be read.
+    pub fn view_state<K: ViewStateKind>(&self, of: Option<Uuid>) -> Option<Result<K, String>> {
+        self.stored(StateKey::new::<K>(of)).map(ViewState::decode)
     }
 
     /// The edit that keeps `value` as the `K` here, of the block `of` if it is kept by block (none
@@ -210,7 +211,7 @@ impl EditorView {
 impl Root for EditorView {
     const CONTENT_TYPE: Uuid = VIEW_TYPE;
 
-    fn references(document: &Document<Self>, _: Option<Uuid>) -> Vec<Uuid> {
+    fn references(document: &Document<Self>) -> Vec<Uuid> {
         let held = document.root();
         let states = held.state.values();
         let mut references: Vec<Uuid> = states.flat_map(ViewState::references).collect();

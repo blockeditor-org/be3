@@ -24,7 +24,9 @@ fn glass_whose_most_frost_changes_is_redrawn_whole() {
     };
     let other = Rect::from_min_size(pos2(0.0, 0.0), vec2(100.0, 100.0));
     let kept = |was, is| {
-        let damage = changed_area(&slab(was), &slab(is), EYE).expect("the same order").shown;
+        let damage = changed_area(&slab(was), &slab(is), EYE)
+            .expect("the same order")
+            .shown;
         !other.subtract(damage.rects()).is_empty()
     };
     assert!(!kept([0.1, 0.1], [0.1, 0.2]), "more than the other has");

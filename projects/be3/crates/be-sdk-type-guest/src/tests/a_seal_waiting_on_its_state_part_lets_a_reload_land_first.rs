@@ -30,7 +30,13 @@ fn a_seal_waiting_on_its_state_part_lets_a_reload_land_first() {
         "the seal waits for its state's part"
     );
     sim.stalled = false;
-    assert!(sim.change(1, Change::Replace(prose_of("replaced\n").encode())));
+    assert!(sim.change(
+        1,
+        Change::Replace {
+            bytes: prose_of("replaced\n").encode(),
+            restores: false
+        }
+    ));
     sim.settle();
     assert_eq!(
         prose(&sim.content(1)),

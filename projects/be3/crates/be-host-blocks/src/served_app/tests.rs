@@ -125,7 +125,6 @@ fn accounts(members: Vec<be_sdk_api::BlockMember>) -> Vec<Uuid> {
 mod a_block_an_app_makes_names_the_app_and_the_app_cannot_say_otherwise;
 mod a_block_is_named_after_its_content_until_someone_names_it;
 mod a_database_view_given_content_references_its_database;
-mod a_failure_an_editor_reports_is_shown_as_a_notice;
 mod a_host_component_opens_as_its_blocks_host;
 mod a_host_component_reaches_only_its_own_block_and_asks_no_one;
 mod a_joined_editor_that_fell_behind_or_came_late_is_sent_the_hosts_state;
@@ -168,6 +167,8 @@ mod only_a_blocks_host_tells_its_members_and_only_a_member_its_host;
 mod only_the_shell_says_how_the_host_lays_out;
 mod opening_a_block_sends_its_editor_the_content_once;
 mod presence_shown_while_a_block_might_not_be_read_is_told_once_it_may;
+mod what_an_editor_drawing_a_picture_is_given_of_other_blocks_is_counted;
+mod who_is_there_is_told_no_editor_that_draws_a_picture;
 
 thread_local! {
     /// The editor last opened: each is numbered afresh, as the stack's instance numbers them.

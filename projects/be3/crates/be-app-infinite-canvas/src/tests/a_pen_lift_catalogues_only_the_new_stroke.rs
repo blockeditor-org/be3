@@ -44,18 +44,18 @@ fn pen(editor: &mut BeuiTest<CanvasRoot>, phase: PenPhase, pos: Pos2) {
 fn a_pen_lift_catalogues_only_the_new_stroke() {
     let mut frame = entity(Uuid::from_u128(1));
     frame.shape = CanvasShape::Frame;
-    frame.transform = CanvasTransform::new(
+    frame.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, 0.0),
         CanvasPoint::new(400.0, 300.0),
         0.0,
-    );
+    ));
     let shapes = (2..50).map(|index| {
         let mut shape = entity(Uuid::from_u128(index));
-        shape.transform = CanvasTransform::new(
+        shape.set_transform(CanvasTransform::new(
             CanvasPoint::new((index % 8) as f32 * 70.0 - 245.0, (index / 8) as f32 * 50.0),
             CanvasPoint::new(60.0, 40.0),
             0.0,
-        );
+        ));
         shape
     });
     let host = Host::default();
@@ -70,8 +70,7 @@ fn a_pen_lift_catalogues_only_the_new_stroke() {
                 </Loaded>
             </Root>
         }
-    })
-    .in_viewport();
+    });
     editor.hold(
         None,
         CanvasContent::new(&Canvas::with_entities(std::iter::once(frame).chain(shapes))),

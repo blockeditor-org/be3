@@ -80,6 +80,7 @@ mod a_block_deleted_after_its_folder_was_listed_is_listed_only_as_deleted_offlin
 mod a_block_file_brings_no_thumbnail;
 mod a_block_file_reads_back_whole_and_says_why_when_it_does_not;
 mod a_block_file_with_another_blocks_entry_after_its_own_does_not_read;
+mod a_block_its_folder_names_no_more_is_deleted_with_no_server;
 mod a_block_known_only_through_a_reference_is_told_when_it_changes;
 mod a_block_made_offline_keeps_its_edits_when_read_before_it_is_sent;
 mod a_block_made_offline_takes_the_access_the_server_will_give_it;
@@ -98,6 +99,7 @@ mod a_block_referencing_too_many_blocks_is_refused;
 mod a_block_restored_into_a_scope_rotated_while_it_was_in_the_trash_is_wrapped_under_its_new_key;
 mod a_block_s_ownership_moves_and_its_old_owner_grants_no_more;
 mod a_block_sent_after_a_new_escrow_key_is_wrapped_under_it;
+mod a_block_the_server_claims_moved_into_anothers_workspace_is_carried_nowhere;
 mod a_block_the_server_lacks_keeps_its_head_when_set_aside;
 mod a_block_the_server_places_under_a_contacts_scope_is_wrapped_under_nothing_there;
 mod a_block_the_server_refused_to_make_is_not_listed_offline;
@@ -111,6 +113,10 @@ mod a_block_whose_key_is_gone_is_discarded_with_nothing_damaged;
 mod a_block_whose_log_can_not_be_judged_takes_nothing_of_it_from_the_server;
 mod a_block_whose_root_the_server_swaps_is_refused;
 mod a_bound_agent_lowered_to_view_still_opens_its_block;
+mod a_carried_block_goes_on_one_of_whoever_its_signed_log_names;
+mod a_carried_block_made_again_before_it_is_sent_keeps_its_keys;
+mod a_carried_name_sent_in_a_commit_counts_as_sent_though_its_log_waits;
+mod a_carried_name_whose_commit_was_not_sent_is_carried_again;
 mod a_change_the_server_refuses_leaves_the_rest_of_the_outbox_to_send;
 mod a_chats_imported_history_survives_a_second_export_and_import;
 mod a_chunk_a_named_part_shares_survives_a_collection;
@@ -158,6 +164,7 @@ mod a_descent_is_told_without_an_ancestor_that_cannot_be_fetched;
 mod a_device_following_a_tree_hears_another_devices_publish;
 mod a_device_moves_the_head_its_account_shares_forward_only_over_one_that_agrees;
 mod a_device_on_a_replaced_phrase_leaves_a_rotation_to_the_new_one;
+mod a_device_over_posts_hears_another_devices_publish_with_nothing_to_send;
 mod a_device_reads_every_page_of_its_keys;
 mod a_device_shown_a_kind_still_open_seals_the_new_epoch_to_no_contact;
 mod a_device_shown_a_log_without_a_revocation_seals_the_new_epoch_to_no_one;
@@ -165,6 +172,7 @@ mod a_device_shown_an_administrator_not_yet_demoted_seals_them_no_new_escrow_key
 mod a_device_that_knows_a_head_only_from_its_summary_saves_on_it_offline;
 mod a_device_that_read_fewer_key_changes_never_rolls_a_contact_back;
 mod a_device_that_starts_offline_reads_and_lists_what_it_saved;
+mod a_device_that_starts_offline_reads_what_another_wrote_over_its_own;
 mod a_drain_costs_the_same_however_long_the_blocks_history_is;
 mod a_file_added_to_a_shared_folder_opens_and_saves_for_who_it_was_shared_with;
 mod a_file_not_sent_yet_stays_with_what_was_saved_before_the_damage;
@@ -174,6 +182,7 @@ mod a_folder_read_again_while_thousands_of_operations_wait_reads_only_its_blocks
 mod a_folder_shared_with_a_contact_opens_for_them_alone;
 mod a_folder_taken_back_leaves_no_name_on_the_device;
 mod a_folder_too_large_for_one_part_imports_with_its_new_ids;
+mod a_former_account_a_newer_build_kept_is_left_as_it_is;
 mod a_full_organization_still_takes_its_policies_and_lets_go_of_blocks;
 mod a_grantee_inside_a_workspace_writes_once_an_editor_above_tends_after_a_demotion;
 mod a_grantee_who_is_not_a_contact_gets_the_key_by_the_log;
@@ -227,6 +236,7 @@ mod a_key_sealed_to_a_phrase_the_reader_replaced_opens_with_the_new_one;
 mod a_key_sealed_to_a_replaced_phrase_by_a_contact_known_to_hold_the_new_one_is_refused;
 mod a_key_the_server_labels_as_the_organizations_settings_never_seals_another_block;
 mod a_key_the_server_or_a_stranger_seals_to_a_member_is_never_used;
+mod a_key_the_server_says_is_another_blocks_is_carried_nowhere;
 mod a_key_the_server_wraps_under_the_settings_key_and_names_current_seals_nothing;
 mod a_key_waits_while_its_logs_root_is_only_its_senders_word;
 mod a_key_waits_while_the_log_hides_whom_it_lowered;
@@ -243,11 +253,14 @@ mod a_listing_answered_before_a_creation_sent_meanwhile_keeps_the_block;
 mod a_listing_answered_before_a_refused_move_keeps_the_block_where_it_is;
 mod a_local_account_keeps_what_it_makes_as_final_with_no_server;
 mod a_local_account_says_what_waits_damaged_and_loses_no_block_to_it;
+mod a_local_accounts_block_keeps_its_keys_and_commits_on_a_server_off_it_and_on_it_again;
 mod a_local_accounts_block_whose_summary_does_not_read_is_not_missing;
 mod a_local_accounts_key_that_does_not_read_closes_what_it_opens;
 mod a_local_accounts_log_is_numbered_on_the_device;
 mod a_local_move_into_the_blocks_own_descendant_is_refused;
+mod a_log_a_local_account_wrote_on_goes_on_where_nobody_else_wrote;
 mod a_log_appended_offline_is_sent_in_order_once_the_device_reconnects;
+mod a_log_carried_again_before_it_was_sent_is_there_once;
 mod a_log_entry_made_offline_is_sent_under_a_key_one_revoked_meanwhile_never_gets;
 mod a_log_entry_waits_for_a_key_on_its_way_however_many_drains_it_takes;
 mod a_log_entry_waits_for_who_may_make_its_new_key_however_many_drains_it_takes;
@@ -273,6 +286,7 @@ mod a_member_taking_a_new_phrase_signs_that_it_retires_a_member;
 mod a_member_the_server_adds_is_listed_as_signed_in_by_no_one;
 mod a_member_who_roots_a_block_they_do_not_hold_is_taken_only_weakly;
 mod a_member_with_view_is_served_no_other_members_grant;
+mod a_merge_keeps_in_history_what_waits_only_where_it_goes_in_its_place;
 mod a_merge_left_waiting_is_sent_once_the_device_reconnects;
 mod a_merge_on_a_local_commit_under_a_made_up_key_is_set_aside_not_uploaded;
 mod a_merge_sealed_on_a_commit_sealed_again_meanwhile_holds_the_replacements_objects;
@@ -280,7 +294,10 @@ mod a_message_with_no_key_yet_whose_writer_may_no_longer_write_is_given_back;
 mod a_move_refused_to_an_editor_drops_only_the_move;
 mod a_name_given_offline_is_sealed_again_once_its_scope_is_outdated;
 mod a_name_given_offline_with_no_key_to_seal_it_is_set_aside_alone;
+mod a_name_given_while_a_block_is_carried_goes_the_next_time;
 mod a_new_device_opens_a_company_organization_from_the_pin_in_the_accounts_block;
+mod a_new_name_of_a_block_without_content_is_carried;
+mod a_new_name_that_was_not_sent_is_carried_again;
 mod a_new_phrase_in_an_organization_log_the_server_labels_a_blocks_says_it_may_administer;
 mod a_new_phrase_is_taken_by_an_account_offered_a_block_or_banned_from_one;
 mod a_new_phrase_leaves_the_old_one_unable_to_read_the_accounts_next_commit;
@@ -329,6 +346,7 @@ mod a_refused_blocks_key_is_held_though_its_row_does_not_read;
 mod a_refused_move_with_a_definition_behind_it_puts_the_block_back_at_once;
 mod a_relay_sealed_under_another_blocks_key_is_refused;
 mod a_removal_a_read_of_another_log_shows_landed_joins_what_a_withheld_log_already_awaits;
+mod a_rename_made_offline_keeps_what_another_device_wrote;
 mod a_renewal_covers_a_block_moved_offline_into_an_unsent_folder;
 mod a_renewal_covers_a_block_set_aside_as_someone_elses;
 mod a_renewal_covers_a_block_whose_creation_the_server_took_unheard;
@@ -354,7 +372,9 @@ mod a_seal_that_leaves_out_a_new_child_makes_a_head_though_it_changes_nothing;
 mod a_seal_whose_journal_base_the_server_never_takes_goes_without_it;
 mod a_sealer_seals_again_once_the_reader_ends_a_broken_chain_by_a_link_of_its_own;
 mod a_second_administrator_edits_the_organizations_settings;
+mod a_secret_carried_to_a_server_stays_its_owners_alone;
 mod a_server_that_serves_a_contacts_older_name_card_takes_back_no_rename;
+mod a_servers_address_has_one_form_and_its_gateways_token_goes_only_there;
 mod a_share_link_admits_only_members_unless_the_policy_lets_it_admit_guests;
 mod a_share_link_admitting_one_in_the_personal_organization_opens_for_one_member;
 mod a_share_link_admitting_one_opens_for_its_first_opener_alone;
@@ -364,6 +384,7 @@ mod a_share_link_opened_after_a_rotation_unlocks_once_an_editor_tends;
 mod a_shared_head_is_kept_in_the_one_format;
 mod a_shared_head_no_verified_key_signed_is_replaced_and_keeps_no_verdict;
 mod a_signature_is_verified_by_a_contacts_key_pinned_from_the_server_or_refused;
+mod a_signed_log_is_carried_as_history_with_the_commits_that_name_it;
 mod a_stale_card_does_not_make_a_replaced_signing_key_current;
 mod a_stale_save_is_rejected_with_the_head_to_merge_against;
 mod a_strangers_secret_never_replaces_a_vouched_key_under_its_id;
@@ -381,12 +402,15 @@ mod a_transfer_ends_with_its_connection_lost_or_closed;
 mod a_waiting_commit_that_does_not_read_is_offered_to_discard;
 mod a_waiting_commit_the_server_took_and_let_go_of_is_not_damaged;
 mod a_watched_folder_gaining_thousands_of_children_writes_in_proportion_to_them;
+mod a_workspace_another_account_has_is_carried_once_that_account_lets_this_one_edit_it;
 mod a_workspace_made_offline_reaches_the_server_with_its_keys;
 mod a_workspace_not_kept_for_offline_use_is_forgotten_but_its_unsent_edits_stay;
 mod a_wrap_the_server_seals_to_the_escrow_carries_no_root_anyone_trusts;
 mod a_write_refused_every_time_gives_up_contended_after_the_attempts;
 mod a_write_refused_twice_lands_on_what_it_read_third;
+mod a_write_the_outbox_sends_at_the_same_time_is_taken_once;
 mod accepting_an_invitation_signs_the_member_in_with_no_administrator_online;
+mod an_account_is_carried_whole_or_not_at_all;
 mod an_account_removed_from_an_organization_takes_a_new_phrase;
 mod an_accounts_devices_compare_log_heads_through_its_block;
 mod an_administrator_edits_policies_another_administrator_made;
@@ -400,6 +424,7 @@ mod an_administrators_removal_that_landed_with_its_answer_lost_is_awaited_in_eve
 mod an_administrators_removal_whose_write_was_lost_is_sent_again_by_a_read_of_the_organization;
 mod an_administrators_removal_whose_write_was_lost_while_the_organization_moved_on_is_told_for_every_log;
 mod an_administrators_revocation_on_the_organizations_authority_whose_write_was_lost_is_sent_again;
+mod an_answer_that_is_no_greeting_is_a_lost_connection_not_another_build;
 mod an_append_told_after_a_page_from_the_start_moved_the_head_past_it_is_still_handed_on;
 mod an_artifact_is_a_backref_of_the_block_it_describes;
 mod an_awaited_lowering_shown_past_a_paths_last_whole_entry_is_still_awaited;
@@ -529,17 +554,22 @@ mod two_devices_sealing_one_head_keep_only_the_winners_trim;
 mod two_lost_revocations_to_one_log_that_go_through_are_told_once;
 mod two_peers_of_one_account_read_each_others_blocks;
 mod what_a_block_references_is_unknown_while_only_some_of_it_is_known;
+mod what_a_local_block_holds_for_good_is_held_on_the_server;
+mod what_a_lowering_holds_back_is_told_as_it_may_go_on;
 mod what_a_policy_governs_waits_while_the_server_cannot_read_it;
 mod what_another_scope_on_the_device_names_survives_a_collection;
 mod what_changed_of_a_history_let_go_meanwhile_is_never_kept_as_the_whole;
+mod what_is_carried_under_a_key_a_removed_member_holds_is_sealed_again;
 mod what_is_damaged_and_waits_is_discarded_with_all_that_waits_behind_it;
 mod what_is_damaged_of_a_file_set_aside_goes_without_the_file_or_what_is_in_it;
 mod what_is_in_a_folder_moved_offline_is_readable_where_it_is_and_nowhere_else;
 mod what_is_in_force_at_a_block_not_sent_yet_is_answered_from_this_device;
+mod what_is_made_in_a_block_set_aside_already_waits_aside_with_it;
 mod what_is_made_in_a_block_the_server_refused_waits_aside_with_it;
 mod what_is_made_where_this_device_never_listed_leaves_the_listing_unknown;
 mod what_is_signed_or_named_by_its_hash_hashes_as_it_did_before;
 mod what_the_server_refused_of_a_fast_clock_is_sent_once_the_clock_is_right;
+mod what_the_servers_store_fails_to_take_waits_to_be_sent_again;
 mod what_this_device_made_keeps_its_summary_as_the_rest_is_listed_again;
 mod what_waits_and_does_not_read_holds_back_its_block_alone;
 mod what_waits_in_a_folder_someone_else_made_goes_there_and_outlives_what_was_made_of_it;
@@ -784,6 +814,25 @@ fn local_peer_on(store: &MemoryStore) -> Peer<MemoryStore> {
 
 fn local_peer() -> Peer<MemoryStore> {
     local_peer_on(&MemoryStore::new())
+}
+
+/// Carries `blocks` from one account of a device to another, with what they bring.
+async fn carry(
+    from: &Peer<MemoryStore>,
+    to: &Peer<MemoryStore>,
+    blocks: &[(Uuid, BlockParent)],
+) -> Result<(), ClientError> {
+    let ids: Vec<Uuid> = blocks.iter().map(|(block, _)| *block).collect();
+    let there = to.known_summaries(&ids).await?;
+    to.learn(&there).await?;
+    let mut brought = Vec::new();
+    for (block, parent) in blocks {
+        let summary = from.summary(*block).await?;
+        let there = there.iter().find(|there| there.id == *block);
+        let brings = to.brings(from, &summary, there).await?;
+        brought.extend(brings.map(|brings| (brings, *parent)));
+    }
+    to.carry(from, &[], &brought).await
 }
 
 /// Saves each of `words` into the text `block` in turn, on from `head`: the commits made.
@@ -1487,7 +1536,8 @@ impl LostRevocation {
     }
 
     async fn losing(lose: Lose) -> Self {
-        Self::losing_after(lose, false).await
+        // Too much for a test's stack in a debug build.
+        Box::pin(Self::losing_after(lose, false)).await
     }
 
     /// As `losing`, and with `carol_first` the owner granted carol View in the team too, and the

@@ -12,7 +12,7 @@ fn a_peer_replaces_the_content_and_the_holder_takes_it() {
     let mut replacement = ChecklistContent::default();
     let (item, created) = Checklist::add("after");
     replacement.apply(&created);
-    sim.send_from_editor(1, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(1, &replacement);
     sim.settle();
     assert!(!sim.devices[1].status.holder);
     assert_eq!(texts(&sim.head_content()), ["after"]);

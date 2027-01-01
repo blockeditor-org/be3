@@ -34,13 +34,14 @@ struct Layer
   11 keeps_finger
   12 effect
   13 corner_radii
+  14 held
 
 newtype LayerId
 
 struct LayerInput
   1 hit
   2 holes
-  3 gestures
+  3 retired gestures
   4 captures
   5 focuses
   6 placer

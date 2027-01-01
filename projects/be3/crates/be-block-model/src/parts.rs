@@ -14,8 +14,8 @@
 //! - a list larger than `MAX`, split after items whose key hashes below a threshold, as a prolly
 //!   tree does: an object's or a map entry's key is its first field when that is a UUID (its id),
 //!   any other item's key is the item. Each part holds a list of its items;
-//! - bytes or packed numbers larger than `MAX` (`Text`, `RichText`'s text, a `Grid`'s cells, a
-//!   `Series` of numbers), by content-defined chunking.
+//! - bytes or packed numbers larger than `MAX` (`Text`, `RichText`'s text, a `Series` of
+//!   numbers), by content-defined chunking.
 //!
 //! Every decision depends only on nearby content, so an edit changes the part holding it and
 //! the parts on the path up to the root.
@@ -326,6 +326,9 @@ fn anew(wire: Wire, bytes: &[u8], mut start: usize, resume: Option<&[(usize, usi
 /// Whether an item whose key hashes to `key` ends a part when parts hold
 /// `2^level` items on average.
 fn ends_part(key: &[u8], level: u32) -> bool {
+    if level == 0 {
+        return true;
+    }
     let hash = Hash::of(key);
     let mut first = [0u8; 8];
     first.copy_from_slice(&hash.as_bytes()[..8]);

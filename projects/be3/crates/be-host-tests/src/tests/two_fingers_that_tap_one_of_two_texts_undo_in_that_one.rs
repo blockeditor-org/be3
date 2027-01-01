@@ -31,7 +31,9 @@ fn two_fingers_that_tap_one_of_two_texts_undo_in_that_one() {
     };
     write(&mut host, "One");
     for (tapped, left) in [("Two", "One"), ("One", "Two")] {
-        // Both have something to undo.
+        // Both have something to undo. The press on its tab is not the second of a double one,
+        // which names it.
+        host.run(&["pause", "700"]);
         write(&mut host, "Two");
         let (x, y, width, height) = host.place(&text(tapped));
         let at = |part: f32| format!("{:.0},{:.0}", x + width * part, y + height * 0.5);

@@ -201,8 +201,12 @@ impl ColorSheet {
                 .get(palette)
                 .is_some_and(|next| next.len() == held.len())
         };
+        // Nothing drawn has a colour whose name the document did not have.
+        let tells = |(palette, added): (&Palette, &ColorDefinitions)| {
+            !self.has(*palette) && added.keys().any(|var| self.document.contains_key(var))
+        };
         !kept(&self.document, Some(&next.document))
-            || self.palettes.len() != next.palettes.len()
+            || next.palettes.iter().any(tells)
             || self.palettes.iter().any(|(palette, held)| {
                 !same_names(palette, held) || !kept(held, next.palettes.get(palette))
             })

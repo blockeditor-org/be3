@@ -1,7 +1,7 @@
 use std::hash::Hash;
 
 use crate::choice::{ChoiceLine, SegmentFace};
-use crate::frame::{Border, Frame, Radius};
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::text::use_text_room;
 use crate::tokens::{Size, Space};
@@ -14,7 +14,9 @@ const TRACK_PADDING: Space = Space::Xs2;
 const SEGMENT_SPACING: Space = Space::Xs2;
 
 /// One of a few short options, a value or which of a place's views to show: a radio group drawn as
-/// joined segments. Without room for every segment they share the width and ellipsize their labels.
+/// joined segments. Where each option `opens` a page of its own they are tabs instead, and an arrow
+/// key only moves to one, which a press, Enter or Space opens. Without room for every segment they
+/// share the width and ellipsize their labels.
 #[component]
 pub fn SegmentedControl<T>(
     #[prop(default = ComponentRef::new())] api: ComponentRef<crate::ChoiceApi<T>>,
@@ -22,6 +24,7 @@ pub fn SegmentedControl<T>(
     options: Children<ChoiceItem<T>>,
     #[prop(required)] selected: Binding<T>,
     #[prop(default = String::new())] label: Prop<String>,
+    #[prop(default = false)] opens: bool,
 ) -> NodeId
 where
     T: Clone + Eq + Hash + 'static,
@@ -40,8 +43,8 @@ where
             <ListItem shrink=1.0>
                 <Frame
                     height={use_text_room(Size::Control)}
-                    border=Border::DEFAULT
-                    radius=Radius::Md
+                    fill=ColorRole::Control
+                    radius=Radius::Control
                     padding=TRACK_PADDING
                 >
                     <ChoiceLine
@@ -49,6 +52,7 @@ where
                         options
                         selected={always_chosen}
                         label
+                        opens
                         spacing=SEGMENT_SPACING
                     >|handle: ChoiceOptionHandle|
                         <SegmentFace handle />

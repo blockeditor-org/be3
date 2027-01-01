@@ -22,8 +22,8 @@ fn a_file_named_just_as_typed_comes_before_a_kind_so_called() {
         fixture.host.set_search(
             Search {
                 text: typed.to_owned(),
-                within: None,
-                types: Vec::new(),
+                most: 50,
+                ..Search::default()
             },
             SearchResults {
                 names: vec![NamedBlock {
@@ -32,6 +32,7 @@ fn a_file_named_just_as_typed_comes_before_a_kind_so_called() {
                     name: name.to_owned(),
                     parent: Some(BlockParent::Root),
                     folders: Vec::new(),
+                    can_edit: true,
                 }],
                 searched: true,
                 ..SearchResults::default()

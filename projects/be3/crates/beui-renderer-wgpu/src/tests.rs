@@ -36,6 +36,7 @@ fn PlainScroll(
         }</Scroll>
     }
 }
+mod a_bar_with_a_hole_moving_over_a_picture_is_the_frame_drawn_whole;
 mod a_blur_repaints_the_light_it_spreads_outside_the_damaged_region;
 mod a_blur_thinner_than_a_pixel_spreads_less_light_than_a_whole_one;
 mod a_blurred_region_spreads_light_past_the_shape_that_made_it;
@@ -47,9 +48,11 @@ mod a_colour_vision_filter_recolours_the_region_it_covers;
 mod a_device_lost_before_wgpu_reports_it_draws_nothing_rather_than_panicking;
 mod a_display_keeps_one_list_for_each_renderer_that_draws_it;
 mod a_drawing_is_told_what_of_the_target_is_damaged;
+mod a_drawing_keeps_its_place_on_a_target_larger_than_its_frame;
 mod a_drawing_paints_between_the_shapes_around_it;
 mod a_drawing_repaints_only_within_each_damaged_region;
 mod a_drawn_surface_blends_over_the_ui_beneath_it_and_fades_with_its_group;
+mod a_fade_at_an_edge_that_ended_leaves_no_layers_behind;
 mod a_fade_beside_a_hole_takes_no_layer_and_one_over_it_does;
 mod a_fade_draws_on_a_layer_only_where_it_ramps;
 mod a_fade_that_ended_leaves_no_layers_behind;
@@ -67,17 +70,27 @@ mod a_frame_that_clips_paints_as_the_painting_does_and_cuts_a_hole_too;
 mod a_gap_round_at_some_corners_cuts_to_those;
 mod a_gpu_lost_between_frames_wakes_the_window_for_one;
 mod a_gpu_lost_mid_frame_is_reopened_and_paints_again;
+mod a_group_that_comes_and_goes_keeps_the_renderer_that_drew_it;
 mod a_hole_clears_what_was_drawn_before_it_and_nothing_after;
 mod a_hole_in_a_see_through_group_erases_as_much_as_the_group_shows;
 mod a_layer_painted_above_a_filter_keeps_its_own_colours;
 mod a_miter_and_a_turned_corner_go_around_a_hole_only_they_reach;
 mod a_page_over_a_hole_in_a_round_clip_shows_all_it_holds;
 mod a_page_scrolled_under_a_floating_bar_is_the_page_drawn_whole;
+mod a_picture_larger_or_smaller_than_its_texels_is_blended;
+mod a_picture_let_go_before_its_frame_is_rendered_still_shows;
+mod a_picture_replaced_in_place_is_drawn_where_it_changed_alone;
+mod a_picture_shown_at_its_size_is_its_texels;
+mod a_picture_that_moves_keeps_its_texels;
+mod a_picture_turns_and_fades_with_what_is_around_it;
 mod a_pictures_changed_parts_are_on_it_and_apart;
 mod a_punch_clears_what_it_covers;
 mod a_punch_in_a_faded_scroll_clears_what_is_beneath_the_scroll;
+mod a_punch_in_a_scrim_alone_takes_no_layer;
+mod a_punch_over_nothing_takes_no_layer;
 mod a_rect_rounds_each_corner_by_its_own_radius;
 mod a_renderer_at_an_origin_paints_the_part_of_the_document_there;
+mod a_renderer_prepared_before_the_atlas_grows_still_paints_its_glyphs;
 mod a_renderer_prepared_before_the_atlas_is_renewed_still_paints_its_glyphs;
 mod a_renderers_encoded_rows_survive_another_renderer_painting_between_its_frames;
 mod a_repaint_leaves_nothing_of_what_was_there;
@@ -88,14 +101,21 @@ mod a_rotated_rectangle_covers_the_corners_it_turned_onto;
 mod a_rounded_texture_quad_leaves_its_corners_uncovered;
 mod a_scroll_changes_a_picture_where_it_landed_too;
 mod a_scrolled_document_moves_the_rows_it_already_encoded;
+mod a_see_through_row_whose_shapes_lie_apart_takes_no_layer;
 mod a_shape_painted_after_a_group_holding_a_drawing_reaches_past_the_group;
+mod a_sheet_drawn_by_a_renderer_made_in_each_frame_is_the_same;
+mod a_sheet_of_glass_rises_and_leaves_on_no_layer;
+mod a_sheet_that_comes_again_is_drawn_on_layers_made_again;
 mod a_sheets_fade_into_its_own_surface_takes_no_layer;
 mod a_square_hole_is_cut_without_a_layer_as_with_one;
 mod a_square_hole_that_moves_and_goes_leaves_nothing_behind;
 mod a_stroked_path_joins_caps_and_dashes_its_line;
+mod a_surface_is_configured_while_another_thread_submits;
 mod a_text_scrolled_and_edited_under_its_fades_is_the_page_drawn_whole;
 mod a_text_scrolled_under_a_header_with_its_handles_shown_is_the_page_drawn_whole;
-mod a_texture_drawing_fills_its_rect_and_nothing_else;
+mod a_texture_fills_its_rect_and_nothing_else;
+mod a_textures_corners_are_round_by_its_radius;
+mod a_thin_level_or_upright_line_covers_whole_pixels;
 mod a_translucent_texture_quad_is_blended_once_over_what_is_behind_it;
 mod a_turned_texture_quad_stops_at_its_clip;
 mod a_window_blends_a_thin_rounded_outline_as_dark_as_its_straight_edges;
@@ -104,6 +124,7 @@ mod a_window_whose_surface_went_away_paints_only_what_changed_on_its_next;
 mod an_atlas_starts_small_and_keeps_its_glyphs_as_it_grows;
 mod an_even_odd_path_leaves_a_hole_inside_its_inner_ring;
 mod an_icon_glyph_paints_over_the_background;
+mod an_image_at_any_size_is_drawn_as_the_rasterizer_draws_it;
 mod an_image_drawn_smaller_averages_the_texels_it_covers;
 mod an_offscreen_surface_draws_every_frame_it_noted_once_it_is_looked_at;
 mod an_outline_that_gives_way_to_another_across_a_hole_clips_to_no_path;
@@ -117,11 +138,13 @@ mod many_drawings_among_many_holes_clip_to_no_path;
 mod nested_faded_frames_paint_as_the_painting_does_through_partial_repaints;
 mod overlapping_shapes_in_a_faded_frame_do_not_show_through_each_other;
 mod picture;
+mod pictures_between_shapes_are_drawn_in_one_render;
 mod reducing_contrast_pulls_the_filtered_region_toward_grey;
 mod repainting_a_damaged_region_keeps_the_rest_of_the_retained_frame;
 mod repainting_covers_every_region_gathered_since_the_last_draw;
 mod repeated_partial_repaints_under_a_blur_match_a_full_one;
 mod rotated_text_lands_where_the_upright_run_was_turned_to;
+mod see_through_fills_that_meet_between_pixels_show_no_seam;
 mod surface_formats_requiring_optional_features_are_not_selected;
 mod text_at_a_fractional_origin_lands_on_whole_pixels;
 mod text_paints_glyphs_over_the_background;
@@ -167,7 +190,7 @@ fn Hole() -> NodeId {
 }
 
 thread_local! {
-    /// How many layers the renderers of this test's thread have drawn a hole or a fade on.
+    /// How many layers the renderers of this test's thread have drawn a hole, a fade or a see-through group on.
     pub(crate) static LAYERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     /// How many paths they have clipped to, around what is drawn.
     pub(crate) static PATH_CLIPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -178,7 +201,7 @@ fn disc(painter: &Painter, center: Pos2, radius: f32, color: Color32) {
     painter.rect_filled(rect, radius, color);
 }
 
-/// How many layers `draw` draws holes and fades on.
+/// How many layers `draw` draws holes, fades and see-through groups on.
 fn layers(draw: impl FnOnce()) -> usize {
     let before = LAYERS.get();
     draw();
@@ -739,6 +762,12 @@ pub fn texture_of(target: &Target, width: u32, texels: &[[u8; 4]]) -> wgpu::Text
         size,
     );
     texture
+}
+
+/// `texture` as painters take it.
+pub fn shown(texture: wgpu::Texture) -> beui_core::pictured::TextureImage {
+    let size = [texture.width(), texture.height()];
+    beui_core::pictured::TextureImage::new(std::rc::Rc::new(texture), size, 1)
 }
 
 pub fn paint_quad(target: &Target, texture: &wgpu::Texture, quad: be_lib_texture_quad::Quad) {

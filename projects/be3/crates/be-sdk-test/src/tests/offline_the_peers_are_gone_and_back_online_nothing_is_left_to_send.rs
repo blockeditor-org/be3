@@ -15,7 +15,7 @@ fn offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send() {
     let block = Uuid::from_u128(0x7e47);
     let editor = EditorInstanceId(1);
     let cursor = Uuid::from_u128(0xc0);
-    let store = crate::ContentStore::new(Uuid::nil());
+    let store = crate::ContentStore::default();
     store.own(block, TextContent::CONTENT_TYPE);
     store.hold(None, TextBlock::of("shared"));
     store.join_peer(None, 9);

@@ -6,7 +6,6 @@ pub mod notices;
 pub mod ops;
 pub mod panic_guard;
 pub mod performance;
-pub mod platform;
 pub mod push_device;
 pub mod shell;
 pub mod watches;

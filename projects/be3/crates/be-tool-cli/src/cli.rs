@@ -24,7 +24,7 @@ Commands:
   be whoami                           Say which account and organization this is
   be help [TARGET]                    This, or the verbs a target takes
   be new-database NAME [--prefix BE] [--in TARGET]
-                                      Make a database (and a list view of it) in TARGET,
+                                      Make a database, shown as a list, in TARGET,
                                       or in the one workspace this account may write in
   be upload FILE [--in TARGET]        Copy the blocks a download wrote into TARGET (or,
                                       as new-database, a workspace) with new ids
@@ -49,7 +49,7 @@ A database (or a view of one):
   rows [FILTER]...                    Its rows; FILTER is FIELD=VALUE, FIELD!=VALUE or FIELD~TEXT
   new TITLE [FIELD=VALUE]... [--body TEXT]
                                       Add a row, with a page when --body is given
-  schema                              Its columns, and each choice's colour, icon, whether
+  fields                              Its fields, and each choice's colour, icon, whether
                                       it closes a row and which is the default
   option FIELD OPTION [SETTING=VALUE]... [--new]
                                       Change a choice, or add it with --new: color=blue,
@@ -233,7 +233,7 @@ pub async fn run<S: ObjectStore>(
         }
         return command(tracker, invocation).await.map(Outcome::Print);
     };
-    if crate::tracker::looks_like_row(target) {
+    if be_block::looks_like_row(target) {
         let database = tracker.database_of_row(target).await?;
         let mut arguments = vec![target.clone()];
         arguments.extend((!invocation.verb.is_empty()).then(|| invocation.verb.clone()));
@@ -280,11 +280,10 @@ async fn command<S: ObjectStore>(
                 .ok_or("usage: be new-database NAME [--prefix BE] [--in TARGET]")?;
             let parent = within(tracker, invocation).await?;
             let prefix = invocation.options.prefix.clone().unwrap_or_default();
-            let (view, database) = tracker.create_database(name, &prefix, parent).await?;
+            let database = tracker.create_database(name, &prefix, parent).await?;
             Ok(format!(
-                "made {name}: database {}, list view {}",
-                crate::blocks::short_of(database),
-                crate::blocks::short_of(view)
+                "made {name}: database {}",
+                crate::blocks::short_of(database)
             ))
         }
         "upload" => {
@@ -357,17 +356,7 @@ async fn listing<S: ObjectStore>(
         Some(parent) => tracker.children(parent).await?,
         None => tracker.top().await?,
     };
-    let pages = match parent {
-        Some(parent)
-            if tracker.entry(parent).await?.block_type == DatabaseContent::CONTENT_TYPE =>
-        {
-            tracker.row_pages(parent).await?
-        }
-        _ => Vec::new(),
-    };
-    children.retain(|entry| {
-        !pages.contains(&entry.id) && !be_block::EDIT_KINDS.contains(&entry.block_type)
-    });
+    children.retain(|entry| !be_block::EDIT_KINDS.contains(&entry.block_type));
     if json {
         return Ok(Value::Array(
             children
@@ -381,33 +370,32 @@ async fn listing<S: ObjectStore>(
         )
         .to_string());
     }
-    if children.is_empty() && pages.is_empty() {
+    if children.is_empty() {
         return Ok("nothing here".to_owned());
     }
-    let paged = match pages.len() {
-        0 => String::new(),
-        count => format!("\n…and {count} row pages, which `be ROW page` reads"),
-    };
     let width = children
         .iter()
         .map(|entry| entry.short.len())
         .max()
         .unwrap_or(4);
+    // Counted only where people put blocks: a database may have a page for each row.
     let inside =
-        futures_util::future::try_join_all(children.iter().map(|entry| tracker.children(entry.id)))
-            .await?;
+        children.iter().map(
+            async |entry| match crate::apps::adds_children(entry.block_type) {
+                true => tracker.children(entry.id).await.map(|inside| inside.len()),
+                false => Ok(0),
+            },
+        );
+    let inside = futures_util::future::try_join_all(inside).await?;
     Ok(children
         .iter()
         .zip(inside)
         .map(|(entry, inside)| {
-            let extra = match (
-                &entry.prefix,
-                entry.block_type == DatabaseContent::CONTENT_TYPE,
-            ) {
-                (Some(prefix), true) if !prefix.is_empty() => format!("  rows {prefix}-…"),
-                _ => String::new(),
+            let extra = match entry.prefix.as_deref() {
+                None | Some("") => String::new(),
+                Some(prefix) => format!("  rows {prefix}-…"),
             };
-            let inside = match inside.len() {
+            let inside = match inside {
                 0 => String::new(),
                 count => format!("  ({count} inside)"),
             };
@@ -424,8 +412,7 @@ async fn listing<S: ObjectStore>(
             )
         })
         .collect::<Vec<_>>()
-        .join("\n")
-        + &paged)
+        .join("\n"))
 }
 
 fn entry_json(entry: &Entry) -> Value {
@@ -494,11 +481,11 @@ async fn block_verb<S: ObjectStore>(
         }
         ("delete", _, _) => print(tracker.delete_block(entry).await?),
         ("download", _, _) => {
-            let (top, blocks) = tracker.download(entry).await?;
+            let blocks = tracker.download(entry).await?;
             let file = arguments
                 .first()
                 .cloned()
-                .unwrap_or_else(|| be_block_client::transfer::file_name(&top.label()));
+                .unwrap_or_else(|| be_block_client::transfer::file_name(&entry.label()));
             let count = blocks.len();
             let bytes = be_block_client::transfer::encode(blocks);
             write_private(&file, &bytes)
@@ -509,8 +496,8 @@ async fn block_verb<S: ObjectStore>(
             };
             print(format!(
                 "wrote {} ({}){inside} to {file}, {} bytes; `be upload {file}` copies it into an organization",
-                top.label(),
-                top.short,
+                entry.label(),
+                entry.short,
                 bytes.len()
             ))
         }
@@ -552,7 +539,7 @@ async fn block_verb<S: ObjectStore>(
             let row = tracker.create(database, title, &assignments, body).await?;
             print(shown(&row, json))
         }
-        ("schema", _, Some(database)) => print(tracker.schema(database).await?.join("\n")),
+        ("fields", _, Some(database)) => print(tracker.fields(database).await?.join("\n")),
         ("option", _, Some(database)) => {
             let [field, option, settings @ ..] = arguments.as_slice() else {
                 return Err(format!(
@@ -569,10 +556,10 @@ async fn block_verb<S: ObjectStore>(
                     invocation.options.new,
                 )
                 .await?;
-            let schema = tracker.schema(database).await?.join("\n");
+            let fields = tracker.fields(database).await?.join("\n");
             print(match added {
-                Some(added) => format!("{added}\n{schema}"),
-                None => schema,
+                Some(added) => format!("{added}\n{fields}"),
+                None => fields,
             })
         }
         ("add-column", _, Some(database)) => {
@@ -582,7 +569,7 @@ async fn block_verb<S: ObjectStore>(
             tracker
                 .add_column(database, name, kind, &invocation.options.column)
                 .await?;
-            print(tracker.schema(database).await?.join("\n"))
+            print(tracker.fields(database).await?.join("\n"))
         }
         ("import", _, Some(database)) => {
             let file = arguments
@@ -654,7 +641,7 @@ async fn block_verb<S: ObjectStore>(
             match (is_text, database) {
                 (true, _) => "cat, write, append, edit, ls, info, move, download and delete",
                 (false, Some(_)) =>
-                    "rows, row, new, schema, option, add-column, import, pull-request, ls, info, move, download and delete",
+                    "rows, row, new, fields, option, add-column, import, pull-request, ls, info, move, download and delete",
                 (false, None) => "ls, info, move, download and delete",
             }
         ) + &format!(", not {verb}")),

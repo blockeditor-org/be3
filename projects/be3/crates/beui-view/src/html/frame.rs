@@ -48,6 +48,11 @@ fn bind_extent(
     });
 }
 
+/// How wide a box of the shape `ratio` is at the least height of `height`.
+fn shaped_width(height: Extent, ratio: Option<f32>) -> Option<f32> {
+    Some(height.min? * ratio.filter(|ratio| *ratio > 0.0)?)
+}
+
 pub(crate) fn frame(props: FrameProps) -> NodeId {
     let FrameProps {
         width,
@@ -108,6 +113,25 @@ pub(crate) fn frame(props: FrameProps) -> NodeId {
     );
     if let Some(child) = children {
         append(frame, child);
+    }
+    // A box of a shape is as wide as its least height asks for, past its place on both sides.
+    let shaped = !matches!(aspect_ratio, Prop::Static(None));
+    let width = match shaped {
+        true => Prop::dynamic(move || {
+            let width = width.get();
+            match shaped_width(height.get(), aspect_ratio.get()) {
+                Some(least) => width.min(width.min.unwrap_or(0.0).max(least)),
+                None => width,
+            }
+        }),
+        false => width,
+    };
+    if shaped && taken.is_none() {
+        create_binding(move || {
+            let least = shaped_width(height.get(), aspect_ratio.get()).map(css::px);
+            let margin = least.map(|least| format!("min(0px, calc((100% - {least}) / 2))"));
+            set_style(frame, "margin-inline", margin);
+        });
     }
     bind_extent(frame, width, Direction::Horizontal, taken);
     bind_extent(frame, height, Direction::Vertical, taken);

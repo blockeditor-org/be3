@@ -1,4 +1,5 @@
 use super::*;
+use beui::input::{Input, TouchId, TouchPhase};
 use beui::reactive::*;
 
 thread_local! {
@@ -43,12 +44,21 @@ fn fingers_that_tap_a_docked_editors_tab_undo_in_the_editor() {
     let shown = [(View::MAIN, 0), (View::dock(ViewId(1)), 1)];
     show_docked(&mut session, &shown, true);
 
-    let tap = be_sdk_api::TimedInput {
-        input: beui::input::Input::FingerTap(2),
-        time_micros: None,
-        over: None,
-    };
-    session.input(ViewId(1), &tap, None);
+    for phase in [TouchPhase::Start, TouchPhase::End] {
+        for finger in [1, 2] {
+            let touch = be_sdk_api::TimedInput {
+                input: Input::Touch {
+                    id: TouchId { device: 1, finger },
+                    phase,
+                    pos: beui::pos2(50.0 * finger as f32, 50.0),
+                    force: None,
+                },
+                time_micros: None,
+                over: None,
+            };
+            session.input(ViewId(1), &touch, None);
+        }
+    }
     show_docked(&mut session, &shown, true);
     assert_eq!(UNDONE.get(), 1);
 }

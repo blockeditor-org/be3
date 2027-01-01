@@ -750,10 +750,7 @@ impl<S: ObjectStore> Pass<'_, S> {
     }
 
     async fn described(&mut self, block_type: Uuid, content: Vec<u8>) -> Result<FileBlock, String> {
-        let description = self
-            .types
-            .describe(block_type, &content, self.peer.organization())
-            .await?;
+        let description = self.types.describe(block_type, &content).await?;
         Ok(FileBlock {
             block_type,
             content,
@@ -837,10 +834,7 @@ impl<S: ObjectStore> Pass<'_, S> {
             }),
             first_part(theirs).await?,
         ];
-        let (written, conflicts) = self
-            .types
-            .merge_parts(peer, block_type, sides, peer.organization())
-            .await?;
+        let (written, conflicts) = self.types.merge_parts(peer, block_type, sides).await?;
         let mut bytes = Vec::new();
         let mut at = 0;
         for part in &written.parts {
@@ -1829,9 +1823,7 @@ async fn list_children<S: ObjectStore>(
             let Some(content) = content.filter(|content| Some(content) != current.as_ref()) else {
                 return Ok(None);
             };
-            let description = types
-                .describe(block_type, &content, peer.organization())
-                .await?;
+            let description = types.describe(block_type, &content).await?;
             Ok::<_, Failed>(Some(be_block_client::NewContent {
                 parts: content.into(),
                 references: description.references,

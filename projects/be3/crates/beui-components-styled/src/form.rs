@@ -5,7 +5,7 @@ use beui_view::types::{Justify, Vec2};
 
 use crate::list::List;
 use crate::stack::Stack;
-use crate::text::{Text, TextColor, TextSize, TextStyle};
+use crate::text::{Text, TextColor, TextSize, TextStyle, Weight};
 use crate::tokens::Space;
 
 const FIELD_SPACING: Space = Space::Lg;
@@ -16,6 +16,7 @@ const STACKED_SPACING: Space = Space::Md;
 const LABEL_SPACING: Space = Space::Xs2;
 const WEIGHTS: (f32, f32) = (0.35, 0.65);
 const NOTE: TextStyle = TextStyle::CAPTION.color(TextColor::Accent);
+const WARNING: TextStyle = TextStyle::CAPTION.color(TextColor::Warning);
 
 /// The form around a control, whose fields it fills.
 #[derive(Clone, Copy)]
@@ -74,14 +75,14 @@ pub fn Field(
             <List spacing=ERROR_SPACING>
                 {children}
                 <Show value={move || !error.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Danger>{error}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Danger>{error}</Text>
                 </Show>
             </List>
         </Labelled>
     }
 }
 
-/// A label with its description and note, beside a control or above it while `stacked`.
+/// A label with its description, note and warning, beside a control or above it while `stacked`.
 /// `weights` are the label's and the control's shares of the row, the control as wide as it
 /// measures with none.
 #[component]
@@ -89,12 +90,19 @@ pub(crate) fn Labelled(
     label: Prop<String>,
     description: Prop<String>,
     #[prop(default = String::new())] note: Prop<String>,
+    #[prop(default = String::new())] warning: Prop<String>,
     weights: (f32, f32),
     stacked: Memo<bool>,
     children: Child,
 ) -> NodeId {
     let description = description.memo();
     let note = note.memo();
+    let warning = warning.memo();
+    // A name over a second line, as an `ActionRow`'s.
+    let weight = create_memo(move || match description.with(String::is_empty) {
+        true => Weight::Regular,
+        false => Weight::Medium,
+    });
     let (label_grow, control_grow) = weights;
     let spacing = create_memo(move || match stacked.get() {
         true => STACKED_SPACING,
@@ -104,12 +112,15 @@ pub(crate) fn Labelled(
         <Stack spacing={spacing} narrow={stacked}>
             <ListItem grow=label_grow>
                 <List justify=Justify::Center spacing=LABEL_SPACING>
-                    <Text>{label}</Text>
+                    <Text weight>{label}</Text>
                     <Show value={move || !description.with(String::is_empty)}>
                         <Text style=TextStyle::CAPTION>{description}</Text>
                     </Show>
                     <Show value={move || !note.with(String::is_empty)}>
                         <Text style=NOTE>{note}</Text>
+                    </Show>
+                    <Show value={move || !warning.with(String::is_empty)}>
+                        <Text style=WARNING>{warning}</Text>
                     </Show>
                 </List>
             </ListItem>

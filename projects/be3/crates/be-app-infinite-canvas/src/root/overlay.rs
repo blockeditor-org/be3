@@ -1,10 +1,9 @@
-use be_sdk_beui::ResizeMode;
 use be_sdk_beui::beui::icons::Glyph;
 use be_sdk_beui::beui::{
     CanvasView, Color32, FillRule, FontId, LineCap, LineJoin, Path, Pos2, Rect, Stroke, TextAlign,
     TextLayout, Vec2, pos2, reactive::Painter,
 };
-use be_type_infinite_canvas::{CanvasPoint, CanvasStyle};
+use be_type_infinite_canvas::{CanvasPoint, CanvasSample, CanvasStyle};
 
 use crate::freehand;
 use crate::geometry::*;
@@ -17,7 +16,6 @@ const HINT_MARGIN: f32 = 16.0;
 const HINT_PADDING: f32 = 8.0;
 const BADGE_SIDE: f32 = 22.0;
 const BADGE_BELOW: f32 = 20.0;
-const FRAME_OUTLINE: f32 = 1.0;
 const DASHES: [f32; 2] = [4.0, 4.0];
 const GROUP_MARGIN: f32 = 6.0;
 const OVERLAY_REACH: f32 = 24.0;
@@ -29,40 +27,26 @@ pub(crate) struct PathGrips {
     pub(crate) points: Vec<CanvasPoint>,
     pub(crate) middles: Vec<CanvasPoint>,
 }
+/// How far around a finger what says that it is held reaches, to show beside it.
+const HELD_MARK: f32 = 36.0;
 const ERASER_TRAIL_WIDTH: f32 = 6.0;
 
 #[derive(Clone, PartialEq)]
-pub(crate) struct FrameBackdrop {
+pub(crate) struct FrameName {
     pub(crate) name: String,
-    pub(crate) fill: Color32,
-    pub(crate) label: Color32,
-    pub(crate) outline: Color32,
-    pub(crate) chrome: bool,
-    pub(crate) label_height: f32,
+    pub(crate) color: Color32,
     pub(crate) text_size: f32,
 }
 
-impl FrameBackdrop {
+impl FrameName {
     pub(crate) fn draw(&self, painter: &Painter, rect: Rect) {
-        painter.rect_filled(rect, 0.0, self.fill);
-        if !self.chrome {
-            return;
-        }
-        painter.rect_stroke(rect, 0.0, FRAME_OUTLINE, self.outline);
         let label = painter.lay_out_text(
             &self.name,
             FontId::proportional(self.text_size),
             TextLayout::DEFAULT,
         );
-        let height = label.size().y;
-        painter.draw_text(
-            pos2(
-                rect.left(),
-                rect.top() - height - (self.label_height - height) / 2.0,
-            ),
-            &label,
-            self.label,
-        );
+        let top = rect.center().y - label.size().y / 2.0;
+        painter.draw_text(pos2(rect.left(), top), &label, self.color);
     }
 }
 
@@ -125,7 +109,7 @@ pub(crate) struct Overlay {
     pub(crate) path: Option<PathGrips>,
     pub(crate) anchors: Vec<[CanvasPoint; 2]>,
     pub(crate) group: Option<WorldRect>,
-    pub(crate) resize: ResizeMode,
+    pub(crate) resizable: bool,
     pub(crate) rotatable: bool,
     pub(crate) selections: Vec<RemoteSelection>,
 }
@@ -266,15 +250,13 @@ impl Overlay {
             .corners()
             .map(|corner| self.camera.to_screen(point(corner)));
         outline(painter, corners, 1.0, self.palette.selection);
-        if self.resize != ResizeMode::None {
-            for (spot, at) in resize_handles(frame) {
-                if resize_handle_allowed(spot, self.resize) {
-                    handle(
-                        painter,
-                        self.camera.to_screen(point(at)),
-                        self.palette.selection,
-                    );
-                }
+        if self.resizable {
+            for (_, at) in resize_handles(frame) {
+                handle(
+                    painter,
+                    self.camera.to_screen(point(at)),
+                    self.palette.selection,
+                );
             }
         }
         if self.rotatable {
@@ -369,27 +351,32 @@ impl Live {
             }
             Some(
                 gesture @ Gesture::Pen {
-                    points,
-                    pressures,
-                    predicted,
-                    ..
+                    samples, predicted, ..
                 },
             ) if drawn(gesture) => {
-                let from = points.len().saturating_sub(2);
-                let mut pressures = pressures.get(from..).unwrap_or_default().to_vec();
-                let points: Vec<CanvasPoint> =
-                    points[from..].iter().chain(predicted).copied().collect();
-                if let Some(last) = pressures.last().copied().filter(|_| predicted.is_some()) {
-                    pressures.push(last);
+                let from = samples.len().saturating_sub(2);
+                let mut samples = samples[from..].to_vec();
+                if let (Some(last), Some(at)) = (samples.last().copied(), predicted) {
+                    samples.push(CanvasSample::new(*at, last.pressure));
                 }
                 live_stroke(
                     painter,
                     self.camera,
-                    &points,
-                    &pressures,
+                    &samples,
                     self.pen.stroke_width,
                     stroke_ink(&self.pen, &self.palette),
                 );
+            }
+            Some(Gesture::SelectBox {
+                start,
+                current,
+                held: true,
+                ..
+            }) if start == current => {
+                let mark =
+                    Path::ellipse(self.camera.to_screen(point(*start)), Vec2::splat(HELD_MARK));
+                painter.fill_path(&mark, FillRule::NonZero, self.palette.selecting);
+                painter.stroke_path(&mark, &Stroke::new(2.0), self.palette.selection);
             }
             Some(Gesture::SelectBox {
                 start,
@@ -414,6 +401,8 @@ impl Live {
                 );
             }
             Some(Gesture::Create { .. })
+            | Some(Gesture::Finger { .. })
+            | Some(Gesture::Pan)
             | Some(Gesture::Move { .. })
             | Some(Gesture::Resize { .. })
             | Some(Gesture::Rotate { .. })
@@ -428,10 +417,10 @@ impl Live {
 
 fn drawn(gesture: &Gesture) -> bool {
     if let Gesture::Pen {
-        points, predicted, ..
+        samples, predicted, ..
     } = gesture
     {
-        return points.len() < 2 || predicted.is_some();
+        return samples.len() < 2 || predicted.is_some();
     }
     matches!(
         gesture,
@@ -454,15 +443,11 @@ fn stroke_ink(style: &CanvasStyle, palette: &Palette) -> Color32 {
 fn live_stroke(
     painter: &Painter,
     camera: CanvasView,
-    points: &[CanvasPoint],
-    pressures: &[f32],
+    samples: &[CanvasSample],
     width: f32,
     color: Color32,
 ) {
-    let points: Vec<Pos2> = points
-        .iter()
-        .map(|at| camera.to_screen(point(*at)))
-        .collect();
-    let outline = freehand::stroke(&points, pressures, width * camera.scale, false);
+    let samples = freehand::inked(samples, |at| camera.to_screen(point(at)));
+    let outline = freehand::stroke(&samples, width * camera.scale, false);
     painter.fill_path(&outline, FillRule::NonZero, color);
 }

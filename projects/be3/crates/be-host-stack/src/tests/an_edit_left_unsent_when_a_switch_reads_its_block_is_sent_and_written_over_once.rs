@@ -3,7 +3,8 @@ use super::*;
 use be_sdk_api::VersionCommand;
 
 /// A version command that read this device's edit of a block before it was sent waits for it
-/// to be sent and writes over it: the edit is in what it writes once, never merged in again.
+/// to be sent and writes over it: the edit stays on the branch it was made on, once, and is not
+/// merged into the one shown.
 #[test]
 fn an_edit_left_unsent_when_a_switch_reads_its_block_is_sent_and_written_over_once() {
     let harness = Harness::start();
@@ -91,14 +92,20 @@ fn an_edit_left_unsent_when_a_switch_reads_its_block_is_sent_and_written_over_on
             .expect("the history is read");
         (text, after)
     });
-    let text = text.expect("the note holds text");
-    assert_eq!(
-        text.matches("Oh").count(),
-        1,
-        "the typed line once: {text:?}"
-    );
+    assert_eq!(text.as_deref(), Some("hello\n"));
     assert!(
         after,
         "what the switch wrote follows the edit it waited for"
     );
+
+    version(
+        versioned.checkout,
+        VersionCommand::Switch {
+            branch: "draft".into(),
+        },
+    );
+    wait_until("shows the typed line on its branch", |shared| {
+        settled(shared, versioned.checkout)
+            && text_of(shared, versioned.note).as_deref() == Some("Oh\nhello\nthere\n")
+    });
 }

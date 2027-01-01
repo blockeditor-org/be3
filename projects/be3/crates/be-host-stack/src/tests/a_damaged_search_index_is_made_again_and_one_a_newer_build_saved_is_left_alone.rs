@@ -5,7 +5,7 @@ use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 use be_wasm_schema::Schema;
 
-use crate::search::{SearchAsk, Unwritten};
+use crate::search::Unwritten;
 
 /// An index as a later build may write it: its fields, and one that must be understood.
 #[derive(Default, Schema)]
@@ -67,10 +67,10 @@ fn damaged_then_newer(writes_offline: bool) {
         note
     };
     let mut notes = std::collections::BTreeSet::from([write_note()]);
-    let ask = SearchAsk {
+    let ask = Search {
         text: "apples".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     let finds = |notes: &std::collections::BTreeSet<Uuid>| {

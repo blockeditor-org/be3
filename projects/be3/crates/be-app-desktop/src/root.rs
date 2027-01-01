@@ -27,7 +27,8 @@ use be_sdk_beui::desktop::Desktop;
 use be_sdk_beui::{Editor, EditorExt, Loaded};
 use be_sdk_beui::{HostPanel, HostWindowId};
 use be_sdk_shell::{
-    BlockTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog, Workspace, WorkspaceDialogs,
+    BlockTab, LiftedOpen, LiftedTab, PanelWindow, ProgramWindow, UnshownWindows, WindowDialog,
+    Workspace, WorkspaceDialogs,
 };
 
 use bar::{Shell, ShellBar};
@@ -93,6 +94,7 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
     let program_windows = workspace.program_tabs();
     let windows = DeskWindows::new(workspace);
     let block_windows = workspace.block_tabs();
+    let lifted = workspace.lifted_tab();
     ending::keep_windows_through_ending(workspace);
     let dialog_windows = workspace.dialogs();
     let panels = workspace.panels();
@@ -135,6 +137,9 @@ fn DesktopBody(workspace: Workspace) -> NodeId {
                         ></DockPane>
                         <ForEach value={block_windows}>|tab: TabId|
                             <BlockWindow workspace tab />
+                        </ForEach>
+                        <ForEach value={lifted}>|lifted: LiftedOpen|
+                            <LiftedTab workspace lifted />
                         </ForEach>
                         <ForEach value={program_windows}>|tab: TabId|
                             <ProgramWindow workspace tab may_hide=true />

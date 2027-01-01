@@ -8,8 +8,8 @@ use be_sdk_api::BlockQuery;
 use be_sdk_api::blocks::BlockSubject;
 use uuid::Uuid;
 
+use crate::Search;
 use crate::editor::ShownValue;
-use crate::graph::Search;
 use crate::state::{Callbacks, ChangeFlags, Subscription};
 use crate::toolkit::hooks;
 

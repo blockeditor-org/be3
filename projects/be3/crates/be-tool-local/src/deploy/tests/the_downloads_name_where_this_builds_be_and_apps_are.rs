@@ -59,7 +59,7 @@ fn the_downloads_name_where_this_builds_be_and_apps_are() {
         SimpleFileOptions::default(),
     )
     .unwrap();
-    zip.write_all(br#"{"id":"tree","program_id":"be-host","default_server":{"name":"be3","api_url":"a","auth_url":"b","gateway_required":true}}"#)
+    zip.write_all(br#"{"id":"tree","program_id":"be-host","default_server":{"name":"be3","api_url":"a","auth_url":"b"}}"#)
         .unwrap();
     let archive = zip.finish().unwrap().into_inner();
 

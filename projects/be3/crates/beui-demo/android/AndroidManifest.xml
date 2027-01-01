@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:label="${be3Label}" android:theme="@style/Theme.Host">
+        <activity android:name="com.be3.beui.BeuiActivity" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|fontScale" android:exported="true">
+            <meta-data android:name="android.app.lib_name" android:value="beui_demo" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <activity android:name="com.be3.beui.BeuiWindow" android:autoRemoveFromRecents="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|fontScale" android:documentLaunchMode="intoExisting" android:exported="false" />
+    </application>
+</manifest>

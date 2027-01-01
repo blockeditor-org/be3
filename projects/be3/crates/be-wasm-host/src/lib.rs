@@ -10,6 +10,7 @@ mod clock;
 mod display;
 mod dylink;
 pub(crate) mod engine;
+mod free_space;
 mod gauge;
 mod gpu;
 mod harness;
@@ -62,6 +63,7 @@ pub use clock::Clock;
 pub use display::Display;
 use display::Drawn;
 pub use engine::keep_compiled;
+pub use free_space::free_space;
 pub use gauge::memories;
 pub use interrupt::Interrupter;
 pub use kept_pipelines::{PipelinesKept, PipelinesMade};
@@ -518,6 +520,13 @@ fn single_threaded(program: &Program) -> Result<(), String> {
     Ok(())
 }
 
+/// An instance's state, its exports and the memory it was given (`Running::memory`).
+type Made = (
+    NonNull<State>,
+    v8::Global<v8::Object>,
+    Option<v8::Global<v8::Object>>,
+);
+
 /// A guest instantiated on an isolate of its own, which an App runs and a test run runs
 /// (harness.rs).
 pub(crate) struct Running {
@@ -526,6 +535,8 @@ pub(crate) struct Running {
     exhausted: Arc<engine::Exhausted>,
     context: ManuallyDrop<v8::Global<v8::Context>>,
     exports: ManuallyDrop<v8::Global<v8::Object>>,
+    /// The memory it was given, if it imports one rather than exporting its own.
+    memory: ManuallyDrop<Option<v8::Global<v8::Object>>>,
     /// The exports called so far, by name: an instance's never change, and one is called for each
     /// step.
     called: ManuallyDrop<Vec<(&'static str, v8::Global<v8::Function>)>>,
@@ -602,11 +613,12 @@ impl Running {
             })
         };
         match made {
-            Ok((state, exports)) => Ok(Self {
+            Ok((state, exports, memory)) => Ok(Self {
                 isolate: ManuallyDrop::new(isolate),
                 exhausted,
                 context: ManuallyDrop::new(context),
                 exports: ManuallyDrop::new(exports),
+                memory: ManuallyDrop::new(memory),
                 called: ManuallyDrop::default(),
                 state,
                 modules,
@@ -628,7 +640,7 @@ impl Running {
         wake: &Arc<Wake>,
         setup: Setup,
         modules: &mut Vec<Module>,
-    ) -> Result<(NonNull<State>, v8::Global<v8::Object>), String> {
+    ) -> Result<Made, String> {
         let app = match code {
             Code::Bytes(bytes) => {
                 let bytes = source(bytes)?;
@@ -712,7 +724,11 @@ impl Running {
             Ok(exports)
         });
         match made {
-            Ok(exports) => Ok((state, v8::Global::new(scope, exports))),
+            Ok(exports) => Ok((
+                state,
+                v8::Global::new(scope, exports),
+                memory.map(|memory| v8::Global::new(scope, memory)),
+            )),
             Err(error) => {
                 // nothing the failed instance holds runs again.
                 // unsafe(memory)
@@ -790,17 +806,32 @@ impl Running {
         exports: v8::Local<'_, v8::Object>,
     ) -> Result<(), String> {
         let Some(held) = held else { return Ok(()) };
+        if held.len() < state.view_in(scope).size() {
+            return Err("the module begins with more memory than its guest had".to_owned());
+        }
+        Self::hold(scope, state, &held, memory, exports)
+    }
+
+    /// Makes `held` the guest's memory, whose pages past that, if it has more, are as new.
+    fn hold(
+        scope: &mut v8::PinScope<'_, '_>,
+        state: &State,
+        held: &[u8],
+        memory: Option<v8::Local<'_, v8::Object>>,
+        exports: v8::Local<'_, v8::Object>,
+    ) -> Result<(), String> {
         let memory = match memory {
             Some(memory) => Some(memory),
             None => engine::get(scope, exports, MEMORY).and_then(|memory| memory.to_object(scope)),
         };
         let memory = memory.ok_or("the module has no memory to go on with")?;
         let has = state.view_in(scope).size();
-        let more = held.len().checked_sub(has);
-        let more = more.ok_or("the module begins with more memory than its guest had")?;
+        let more = held.len().saturating_sub(has);
         dylink::grow(scope, memory, engine::pages(more) as u32)
             .ok_or("the memory could not grow to what its guest had")?;
-        state.view_in(scope).write(0, &held)
+        state.view_in(scope).write(0, held)?;
+        let past = vec![0; has.saturating_sub(held.len())];
+        state.view_in(scope).write(held.len() as u32, &past)
     }
 
     pub(crate) fn state(&self) -> &State {
@@ -915,6 +946,7 @@ impl Drop for Running {
         unsafe {
             ManuallyDrop::drop(&mut self.called);
             ManuallyDrop::drop(&mut self.exports);
+            ManuallyDrop::drop(&mut self.memory);
             ManuallyDrop::drop(&mut self.context);
             ManuallyDrop::drop(&mut self.isolate);
             drop(Box::from_raw(self.state.as_ptr()));
@@ -1007,6 +1039,16 @@ impl App {
     /// Its memory as it is now, between its steps.
     pub fn copy_memory(&self) -> Vec<u8> {
         self.running.copy_memory()
+    }
+
+    /// Has it go on, between its steps, with a memory copied of another of the same guest.
+    pub fn go_on_with(&mut self, memory: &[u8]) -> Result<(), String> {
+        let running = &self.running;
+        running.with(|scope, exports| {
+            let given = running.memory.as_ref();
+            let given = given.map(|given| v8::Local::new(scope, given));
+            Running::hold(scope, running.state(), memory, given, exports)
+        })
     }
 
     pub fn on_wake(&self, notify: impl Fn() + Send + Sync + 'static) {

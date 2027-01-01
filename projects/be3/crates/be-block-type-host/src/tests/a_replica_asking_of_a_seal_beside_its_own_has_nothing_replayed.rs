@@ -34,6 +34,7 @@ fn a_replica_asking_of_a_seal_beside_its_own_has_nothing_replayed() {
             base: root,
             ours,
             theirs,
+            unanswered: Vec::new(),
         };
         let relates = |named| {
             crate::replicas::relates(&peer, block, (Some(ours), Some(ours)), Some(theirs), named)

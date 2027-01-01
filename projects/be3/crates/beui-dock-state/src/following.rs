@@ -82,9 +82,11 @@ impl DockState {
         };
         next.invalidate();
         next.fullscreen = held.fullscreen().filter(|tab| next.contains(*tab));
+        next.show_before_closed(held);
         let focused = held.focused_tab().and_then(|tab| next.find(tab));
         if let Some(found) = focused {
             next.set_active_index(found.leaf, found.index);
+            next.reveal(found.leaf);
             next.focus = Some(found.leaf);
         }
         let at = next.focus.and_then(|leaf| next.surface_of(leaf));
@@ -94,6 +96,23 @@ impl DockState {
         next.settle_focus();
         next.remember_focus();
         next
+    }
+
+    /// Has each pane that showed what was closed since `held` show what was shown before that,
+    /// unless what it shows is new.
+    fn show_before_closed(&mut self, held: &DockState) {
+        let recent = held.recent_tabs();
+        let kept = |state: &DockState, pane, other: &DockState| {
+            let tabs = state.entry_tabs(state.active_entry(pane)?);
+            Some(tabs.into_iter().any(|tab| other.contains(tab)))
+        };
+        let panes: Vec<LeafId> = self.panes().into_iter().map(|pane| pane.id).collect();
+        for pane in panes {
+            let closed = kept(held, pane, self) == Some(false);
+            if closed && kept(self, pane, held) == Some(true) {
+                self.show_last_of(pane, &recent);
+            }
+        }
     }
 
     /// Which of `held`'s parts each of this state's is: the one of its key.

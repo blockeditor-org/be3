@@ -398,6 +398,11 @@ impl Server {
         &self.holds.host
     }
 
+    /// The directory it keeps files in, if it does (`Holds::files`).
+    pub fn directory(&self) -> Option<&std::path::Path> {
+        self.holds.files.as_deref()
+    }
+
     /// A pass of the guest's starts: what the instances serving between passes (`Config::between_passes`) sent before
     /// it is answered now, and, while `hold`, what they send from now on waits for the next
     /// pass, so which pass takes it in does not depend on how fast their threads ran. Whether it
@@ -548,6 +553,15 @@ impl Server {
             .as_ref()
             .ok()?
             .surface(surface)
+    }
+
+    /// Whether what that surface shows is not its instance's latest (be-wasm-host's
+    /// `Instance::is_behind`).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn is_behind(&self, instance: OpId, surface: u32) -> bool {
+        let served = self.instances.get(&instance);
+        let instance = served.and_then(|served| served.instance.as_ref().ok());
+        instance.is_some_and(|instance| instance.is_behind(surface))
     }
 
     /// The instance with the op `op`, while it runs, if it was granted a display: one without has

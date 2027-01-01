@@ -36,12 +36,12 @@ pub fn DefaultEditorsView(editor: Editor, settings: LayeredSettings<EditorSettin
     });
     let page = NodeRef::new();
     view! {
-        <Page @node_ref=&page>
-            <Section
-                grouped=true
-                title="Default editors"
-                description="The editor a block of each type opens in. Open with, in Files, opens one in another."
-            >
+        <Page
+            @node_ref=&page
+            title="Default editors"
+            description="The editor a block of each type opens in. Open with, in Files, opens one in another."
+        >
+            <Section grouped=true>
                 <ForEach
                     value={types}
                     fallback={|| view! {

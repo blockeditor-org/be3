@@ -30,7 +30,7 @@ use beui::unstyled::on_back;
 use beui::{
     Align, Align2, CanvasView, Color, Color32, Corners, Direction, Dismiss, Extent, FontId,
     InertBelow, InsetSides, Key, KeyPress, LayerReport, Placement, PointerInput, PointerStage,
-    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, vec2,
+    Rect, ScrollPosition, Sides, TextCaret, TextGlyph, TextMark, Track, Vec2, Weight, vec2,
 };
 
 mod collections;
@@ -256,6 +256,12 @@ pub fn Fixture(name: String) -> Root {
         "swipe_row" => view! {
             <rows::SwipeRowFixture />
         },
+        "list_items" => view! {
+            <controls::ListItemsFixture />
+        },
+        "layered_text" => view! {
+            <controls::LayeredTextFixture />
+        },
         "covered_scroll" => view! {
             <rows::CoveredScrollFixture />
         },
@@ -383,10 +389,38 @@ fn FrameFixture() -> NodeId {
         ),
         _ => "Inner unmeasured".to_owned(),
     });
+    let shaped = |width: Extent| {
+        let (strip, inside) = (NodeRef::new(), NodeRef::new());
+        let built = view! {
+            <Frame @node_ref=&strip width={Extent::at_most(200.0)} clip=true>
+                <Frame width height={Extent::at_least(10.0)} aspect_ratio={Some(100.0)}>
+                    <Frame @node_ref=&inside fill={AMBER} />
+                </Frame>
+            </Frame>
+        };
+        let (strip, inside) = (measured_rect(strip.get()), measured_rect(inside.get()));
+        let report = create_memo(move || match (strip.get(), inside.get()) {
+            (Some(strip), Some(inside)) => format!(
+                "Strip {} holds {} at {:.0}",
+                size(Some(strip)),
+                size(Some(inside)),
+                inside.min.x - strip.min.x
+            ),
+            _ => "Strip unmeasured".to_owned(),
+        });
+        view! {
+            <List spacing=2.0 align={Align::Start}>
+                {built}
+                <Text color={INK}>{report}</Text>
+            </List>
+        }
+    };
     view! {
         <List spacing=12.0>
             {outer}
             <Text color={INK}>{report}</Text>
+            {shaped(Extent::INTRINSIC)}
+            {shaped(Extent::at_most(500.0))}
             <Button
                 id="frame.grow"
                 label="Grow"
@@ -686,7 +720,7 @@ fn TextFixture() -> NodeId {
         <List spacing=12.0>
             <Text color={INK} @test_id="text.styled">
                 "Plain, "
-                <Span bold={Some(true)}>"bold"</Span>
+                <Span weight={Some(Weight::Bold)}>"bold"</Span>
                 " and "
                 <Span italic={Some(true)}>{last}</Span>
             </Text>
@@ -2840,7 +2874,7 @@ fn TextInputFixture() -> NodeId {
                             placeholder=""
                             keyboard_on_focus=false
                             geometry={beui::styled::text_area_geometry(
-                                beui::styled::TextSize::Base,
+                                beui::styled::TextSize::Body,
                                 beui::styled::Padding::horizontal(beui::styled::Space::Md),
                             )}
                             text={|row: beui::unstyled::TextRowHandle| view! {

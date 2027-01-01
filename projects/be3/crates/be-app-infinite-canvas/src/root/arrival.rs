@@ -44,7 +44,7 @@ pub(crate) fn ArrivingCard(state: CanvasState) -> DynamicSegment<CanvasItem> {
                 height={height}
                 @test_id={"infinite-canvas.arriving"}
             >
-                <Frame fill=ColorRole::AccentSoft radius=Radius::Sm border={Border::FOCUS} />
+                <Frame fill=ColorRole::AccentSoft radius=Radius::Inner border={Border::FOCUS} />
             </CanvasItem>
         </Show>
     }

@@ -6,7 +6,7 @@ use beui_components_styled::material::{Material, Pane, provide_over_page};
 use beui_components_styled::place::Place;
 use beui_view::types::{AboveEmbeds, DragGesture, InsetSides, Overflow, Sides, Vec2, vec2};
 
-use crate::styled::{DockMenu, PLATE_REACH, back_label, is_location};
+use crate::styled::{DockMenu, PLATE_REACH, back_label};
 use crate::unstyled::{
     DockCarriedCard, DockCoverHandle, DockMarks, DockStackHandle, DockStackPage,
     DockSwitcherCardHandle, DockSwitcherHandle,
@@ -22,14 +22,15 @@ use beui_components_styled::tokens::{CornerSet, Padding, Size, Space, Stroke};
 use beui_components_styled::{Grid, List};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::gestures::scroll_drag;
-use beui_dock::{DockPathPlace, Entry, TabId};
+use beui_dock::{Entry, TabId};
 use beui_view::primitives::{self, Interactive, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
 use beui_view::types::Track;
 use beui_view::types::icons::{
-    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER, ICON_X,
+    Glyph, ICON_ARROW_LEFT, ICON_CHEVRON_DOWN, ICON_ELLIPSIS_VERTICAL, ICON_FILE_PLUS_CORNER,
+    ICON_X,
 };
 use beui_view::types::{Align, Direction, TextAlign};
 
@@ -50,7 +51,7 @@ const TITLE_SPACING: Space = Space::Md;
 const TITLE_ARROW_SPACING: Space = Space::Xs;
 const SHEET_PADDING: Space = Space::Lg;
 /// How far a title goes with its page as another takes its place.
-const TITLE_NUDGE: Space = Space::Xl3;
+const TITLE_NUDGE: Space = Space::Xl2;
 const MARKS: usize = 9;
 /// A mark, and the longer one over it that says which is shown, which reaches as far past it as
 /// `MARK_ENDS`.
@@ -680,8 +681,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     let DockSwitcherHandle {
         open,
         close,
-        places,
-        go_to,
         documents,
         adds,
         add,
@@ -698,12 +697,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
     view! {
         <ModalSheet open on_dismiss={close}>
             <List spacing=Space::None>
-                <Dynamic
-                    value={move || Some(places.call(())).filter(|places| !places.is_empty())}
-                    fallback=()
-                >
-                    |places: Vec<DockPathPlace>| <DockSwitcherPlaces places go_to />
-                </Dynamic>
                 <Show value={none}>
                     <Frame padding=SHEET_PADDING>
                         <EmptyState title="Nothing else is open." />
@@ -733,29 +726,6 @@ pub(crate) fn DockSwitcher(handle: DockSwitcherHandle) -> NodeId {
                 </Show>
             </List>
         </ModalSheet>
-    }
-}
-
-/// The places above the page shown, from the outermost.
-#[component]
-fn DockSwitcherPlaces(places: Vec<DockPathPlace>, go_to: Callback<usize>) -> NodeId {
-    is_location();
-    view! {
-        <Frame padding=SHEET_PADDING>
-            <List spacing=Space::None>
-                <ForEach value={(0..places.len()).collect::<Vec<_>>()}>|at: usize| {
-                    let DockPathPlace { title, icon } = places[at].clone();
-                    view! {
-                        <ActionRow
-                            @test_id={format!("dock.switcher.place.{at}")}
-                            label={title}
-                            glyph={icon}
-                            on_click={move || go_to.call(at)}
-                        />
-                    }
-                }</ForEach>
-            </List>
-        </Frame>
     }
 }
 
@@ -834,14 +804,14 @@ fn DockSwitcherCard(handle: DockSwitcherCardHandle) -> NodeId {
         };
         Some(Border::new(color).width(CARD_OUTLINE))
     });
+    let carried = carry.as_ref().map(|carry| carry.carried());
+    let fill = create_memo(move || match carried.is_some_and(|carried| carried.get()) {
+        // It hides the cards it is carried over.
+        true => ColorRole::Surface,
+        false => ColorRole::Control,
+    });
     let card = view! {
-        <Frame
-            height=CARD_HEIGHT
-            radius=Radius::Lg
-            fill=ColorRole::Control
-            border={outline}
-            padding=CARD_PADDING
-        >
+        <Frame height=CARD_HEIGHT radius=Radius::Card fill border={outline} padding=CARD_PADDING>
             <List direction=Direction::Horizontal spacing=Space::None>
                 <ListItem grow=1.0>
                     <Pressable

@@ -1,6 +1,6 @@
 use be_lib_ui_types::ClipItem;
 use be_lib_ui_types::clipboard::formats;
-use be_lib_window_system::clip::{Clip, HeldClip};
+use be_lib_window_system::clip::{Brought, Clip, HeldClip, brought};
 use be_lib_window_system::clipboard::PasteAnswer;
 
 /// How many UTF-16 code units a clip may take on the system clipboard, its
@@ -25,35 +25,14 @@ const NONCE: &str = "be3/copy";
 /// MIME types, and its `ClipItem::stored` bytes, as base64, in the
 /// description's extras under that id, so another be3 program reads them,
 /// with a nonce of this copy. The clip a copy wrote stays held for its other
-/// representations while the clipboard's nonce is still its own, or, when
-/// the copy could not be put there at all, until the clipboard changes. Written
+/// representations while the clipboard's nonce is still its own. An image
+/// another app copied is there as a URI, which `crate::read_image` reads. Written
 /// without an emulator to run it on: only its compiling is checked.
 #[derive(Default)]
 pub struct Clipboard {
     held: HeldClip,
-    mark: Option<Mark>,
-}
-
-/// How a paste tells the clipboard is still the held clip's.
-enum Mark {
-    /// The copy's nonce is in the clipboard's extras.
-    Nonce(i64),
-    /// The copy could not be put there, so the held clip answers pastes in
-    /// this program until the clipboard changes from what it then held.
-    Unchanged(Option<(Option<String>, Option<i64>)>),
-}
-
-impl Mark {
-    fn of(held: Option<&Held>) -> Option<(Option<String>, Option<i64>)> {
-        held.map(|held| (held.text.clone(), held.nonce))
-    }
-
-    fn ours(&self, now: Option<&Held>) -> bool {
-        match self {
-            Mark::Nonce(nonce) => now.is_some_and(|now| now.nonce == Some(*nonce)),
-            Mark::Unchanged(then) => *then == Mark::of(now),
-        }
-    }
+    /// The nonce of the copy the held clip is of, once the clipboard has that.
+    nonce: Option<i64>,
 }
 
 impl Clipboard {
@@ -80,27 +59,32 @@ impl Clipboard {
         let nonce = fresh_nonce();
         // The nonce goes in either way, so a paste here still knows the
         // clipboard is this copy's when its text there was cut short.
-        let set = android::set(&text, &fitting, nonce).or_else(|_| android::set(&text, &[], nonce));
-        self.mark = Some(match set {
-            Ok(()) => Mark::Nonce(nonce),
-            Err(_) => Mark::Unchanged(Mark::of(android::get().ok().flatten().as_ref())),
-        });
+        let secret = clip.is_secret();
+        let set = android::set(&text, &fitting, nonce, secret)
+            .or_else(|_| android::set(&text, &[], nonce, secret));
+        self.nonce = set.is_ok().then_some(nonce);
         self.held.copy(clip);
     }
 
     pub fn paste(&mut self, wanted: &[String], answer: PasteAnswer) {
         let now = android::get().ok().flatten();
-        let ours = self
-            .mark
-            .as_ref()
-            .is_some_and(|mark| mark.ours(now.as_ref()));
+        let there = now.as_ref().and_then(|now| now.nonce);
+        let ours = self.nonce.is_some() && self.nonce == there;
         if let Some(clip) = self.held.current(ours) {
             return clip.resolve(wanted, move |item| answer.send(item));
         }
         let Some(now) = now else {
             return answer.send(None);
         };
-        answer.send(wanted.iter().find_map(|format| now.item(format)));
+        match brought(wanted, |format| now.item(format), now.image.as_ref()) {
+            Brought::Held(item) => answer.send(Some(item)),
+            Brought::Image(image) => crate::read_image(image, answer),
+            Brought::NotTaken => {
+                crate::notice("An image can't be pasted here");
+                answer.send(None);
+            }
+            Brought::Nothing => answer.send(None),
+        }
     }
 }
 
@@ -109,10 +93,11 @@ fn fresh_nonce() -> i64 {
     uuid::Uuid::new_v4().as_u64_pair().0 as i64
 }
 
-/// What the system clipboard holds: its text, the be3 formats a be3 program
-/// put in its description's extras, and that copy's nonce.
+/// What the system clipboard holds: its text, the URI of its image, the be3
+/// formats a be3 program put in its description's extras, and that copy's nonce.
 struct Held {
     text: Option<String>,
+    image: Option<jni::refs::Global<jni::objects::JObject<'static>>>,
     be3: Vec<(String, String)>,
     nonce: Option<i64>,
 }
@@ -157,8 +142,13 @@ mod android {
 
     /// Puts `text` on the clipboard, and the copy's `nonce` and the be3
     /// formats as (format id, base64 of its stored bytes) in the description's
-    /// extras.
-    pub(super) fn set(text: &str, be3: &[(String, String)], nonce: i64) -> Result<(), Error> {
+    /// extras. The system's preview of a `secret` copy doesn't show it, nor do keyboards keep it.
+    pub(super) fn set(
+        text: &str,
+        be3: &[(String, String)],
+        nonce: i64,
+        secret: bool,
+    ) -> Result<(), Error> {
         with_manager(|env, _activity, manager| {
             let label = env.new_string("")?;
             let string_class = env.find_class(jni_str!("java/lang/String"))?;
@@ -189,6 +179,15 @@ mod android {
                 jni_sig!("(Ljava/lang/String;J)V"),
                 &[JValue::Object(&key), JValue::Long(nonce)],
             )?;
+            if secret {
+                let key = env.new_string("android.content.extra.IS_SENSITIVE")?;
+                env.call_method(
+                    &extras,
+                    jni_str!("putBoolean"),
+                    jni_sig!("(Ljava/lang/String;Z)V"),
+                    &[JValue::Object(&key), JValue::Bool(true)],
+                )?;
+            }
             let description = env.new_object(
                 jni_str!("android/content/ClipDescription"),
                 jni_sig!("(Ljava/lang/CharSequence;[Ljava/lang/String;)V"),
@@ -247,18 +246,39 @@ mod android {
                     &[JValue::Int(0)],
                 )?
                 .l()?;
-            let text = env
+            let image = env
                 .call_method(
+                    activity,
+                    jni_str!("imageOf"),
+                    jni_sig!("(Landroid/content/ClipData;)Landroid/net/Uri;"),
+                    &[JValue::Object(&clip)],
+                )?
+                .l()?;
+            let image = match image.is_null() {
+                true => None,
+                false => Some(env.new_global_ref(&image)?),
+            };
+            // An image's URI is no text to paste, but what it was copied with may be.
+            let text = match image {
+                Some(_) => env.call_method(
+                    &item,
+                    jni_str!("getText"),
+                    jni_sig!("()Ljava/lang/CharSequence;"),
+                    &[],
+                )?,
+                None => env.call_method(
                     &item,
                     jni_str!("coerceToText"),
                     jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"),
                     &[JValue::Object(activity)],
-                )?
-                .l()?;
+                )?,
+            };
+            let text = text.l()?;
             if text.is_null() {
                 let (be3, nonce) = extras_of(env, &clip)?;
                 return Ok(Some(super::Held {
                     text: None,
+                    image,
                     be3,
                     nonce,
                 }));
@@ -277,6 +297,7 @@ mod android {
                 text: Some(be_lib_window_system::clip::text_from_system(
                     text.to_string(),
                 )),
+                image,
                 be3,
                 nonce,
             }))

@@ -75,6 +75,16 @@ impl DockState {
         pages.filter_map(|page| self.goes_by(page)).collect()
     }
 
+    /// What shows where `tab` is: the page over it, or itself.
+    pub(super) fn topmost(&self, tab: TabId) -> TabId {
+        let covering = self.layer(tab).and_then(|(leaf, index)| {
+            let covered = index < self.active_index(leaf);
+            self.active_entry(leaf).filter(|_| covered)
+        });
+        let covering = covering.and_then(|entry| self.shown_tab(entry));
+        covering.unwrap_or(tab)
+    }
+
     /// Where back goes from the page that `leaf` shows over another, in its pane.
     pub fn back_in_pane(&self, leaf: LeafId, mode: DockMode) -> Option<DockStep> {
         let pages = self.active_entry(leaf)?;
@@ -98,6 +108,7 @@ impl DockState {
         };
         let bottom = match self.layer(step.from) {
             Some((other, at)) if other == leaf => at + 1,
+            _ if self.first_page_beneath(step.to) == Some(step.from) => 1,
             _ => top.max(1),
         };
         let pages = self.entries(leaf).into_iter().take(top + 1).skip(bottom);
@@ -111,6 +122,20 @@ impl DockState {
         {
             pane.active = index - 1;
         }
+    }
+
+    /// Has the first of the pages that `tab` lies among show in their place.
+    pub(super) fn uncover_all(&mut self, tab: TabId) {
+        if let Some(leaf) = self.pages_around(tab)
+            && let Some(pane) = self.leaf_mut(leaf)
+        {
+            pane.active = 0;
+        }
+    }
+
+    /// The pane of the pages that `tab` lies among.
+    pub(super) fn pages_around(&self, tab: TabId) -> Option<LeafId> {
+        self.layer(tab).map(|(leaf, _)| leaf)
     }
 
     /// The pages that lie over the one shown in their place: they were gone back from, and stay

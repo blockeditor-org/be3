@@ -6,7 +6,13 @@ use super::a_sign_in_to_another_server_adds_its_account_while_one_waits_to_be_si
 fn a_gateways_refusal_is_asked_about_though_the_kept_organizations_open() {
     let (mut stack, account) = signed_in("https://one.test");
 
-    stack.organization_answered(Ok(crate::OrganizationResult::Cached(Vec::new(), true)));
+    stack.organization_answered(Ok(crate::OrganizationResult::Cached(
+        Vec::new(),
+        be_host_stack::accounts::AccountError {
+            gateway: true,
+            ..Default::default()
+        },
+    )));
 
     assert!(stack.organizations_loaded);
     let asked = stack.reauth.expect("the person is asked for the token");

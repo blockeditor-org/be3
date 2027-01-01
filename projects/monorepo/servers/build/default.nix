@@ -3,7 +3,7 @@
 # re-storage (projects/monorepo/crates/be-tool-re-storage) is the cache and the front end, which passes executions on to Buildbarn
 # (buildbarn.nix): bb-scheduler; bb-worker, which takes them from the scheduler; and bb-runner, which runs each inside
 # the image projects/monorepo/buck/tools/defs.bzl's worker_properties() names, so actions run there exactly as they would anywhere else. Caddy
-# (Caddyfile) is the only way in from outside; re-relay's tunnel-server carries the calls of clients behind a slow
+# (Caddyfile) is the only way in from outside; `re-storage tunnel` carries the calls of clients behind a slow
 # proxy; the build helper builds be-host's Android app on request for be-launcher; and the dashboard (dashboard/) is node_exporter, Prometheus, nl-stats.py and Grafana. Everything is on the
 # server's own disk: the cache, the dashboard's history and Caddy's tokens.
 { modulesPath, pkgs, ... }:
@@ -43,16 +43,8 @@ let
   build-helper = pinned "build-helper";
   builds = "/var/lib/build-helper";
 
-  # The tunnel's server end, from the same source clients run (projects/monorepo/guides/build_server.md, Behind a proxy).
-  re-relay = pkgs.buildGoModule {
-    pname = "re-relay";
-    version = "0";
-    src = ../../../../scripts/internal/re-relay;
-    vendorHash = null;
-    env.CGO_ENABLED = 0;
-  };
-
   common = import ../common.nix;
+  storageMetrics = "127.0.0.1:9980";
   # The dashboard token's page, which goes on to the dashboard.
   site = common.gate pkgs {
     name = "nl-gate";
@@ -199,7 +191,7 @@ in
         "--dir /var/lib/re-storage"
         "--listen ${buildbarn.storage}"
         "--scheduler http://${buildbarn.schedulerForClients}"
-        "--metrics 127.0.0.1:9980"
+        "--metrics ${storageMetrics}"
         # Of the CPX62's 600 GB filesystem, on disk (blobs of 64 KiB and more are compressed): this, the worker's 60 GB
         # cache (buildbarn.nix), actions' directories (often over 10 GB for a verify), the swap file (17 GB),
         # the build helper (up to 12 GB, below), Prometheus (up to 20 GB) and the system with its images (about 10 GB). At 490 GB the disk was 97% full, with
@@ -212,7 +204,7 @@ in
       RestartSec = 3;
       # It writes the last of its index when it stops.
       TimeoutStopSec = 60;
-    };
+    } // common.answers pkgs "http://${storageMetrics}/metrics";
   };
 
   systemd.services.bb-scheduler = container {
@@ -267,15 +259,23 @@ in
     ];
   };
 
+  # The server end of the relay's tunnel (projects/monorepo/guides/build_server.md, Behind a proxy).
   systemd.services.nl-tunnel = {
-    description = "re-relay's tunnel-server: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
+    description = "re-storage tunnel: carries a client's calls to re-storage inside a few long HTTP/1.1 requests";
     after = [ "network-online.target" "re-storage.service" ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
     startLimitIntervalSec = 0;
+    environment.NIX_LD_LIBRARY_PATH = nixLd;
     serviceConfig = {
-      ExecStart = "${re-relay}/bin/re-relay tunnel-server -listen 127.0.0.1:50070 -upstream 127.0.0.1:50052";
+      ExecStart = "${re-storage}/bin/re-storage tunnel --listen 127.0.0.1:50070 --upstream ${buildbarn.storage}";
       DynamicUser = true;
+      # One for each session's connection to re-storage, and one for each request Caddy has under way or keeps a
+      # connection for: 80 sessions of two long ones and a short.
+      LimitNOFILE = 4096;
+      # With all its 80 sessions' relays behind on their answers (MOST_SESSIONS and DOWN_BUFFER in
+      # projects/monorepo/crates/be-tool-re-storage/src/tunnel.rs) it takes 2.7 GB, and their sockets up to 0.8 GB.
+      MemoryMax = "4G";
       Restart = "always";
       RestartSec = 3;
     };
@@ -283,7 +283,7 @@ in
 
   # The build helper (projects/be3/guides/build_helper.md) does its actions on the worker as every client does, so it needs
   # little here but disk: its checkout, buck-out and one signed APK, and it refuses to build when the disk is nearly full.
-  # Between builds it waits for a request and nothing of buck2 runs. A person puts the two keys it cannot make there;
+  # Between builds it waits for a request and nothing of buck2 runs. The Deploy workflow puts the two keys it cannot make there;
   # until then it does not start. A build runs a branch's own code as this user, who can read both.
   users.users.build-helper = {
     isSystemUser = true;
@@ -364,6 +364,22 @@ in
       ReadWritePaths = [ "/var/lib/nl-stats" ];
       ProtectHome = true;
       PrivateTmp = true;
+    };
+  };
+
+  systemd.services.nl-factory = {
+    description = "The page that shows the agents' software factory at work (factory.py)";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    path = [ pkgs.git ];
+    serviceConfig = {
+      ExecStart = "${pkgs.python3}/bin/python3 ${./factory}/factory.py";
+      DynamicUser = true;
+      StateDirectory = "nl-factory"; # its clones, each of which it makes again when it is gone
+      Restart = "always";
+      RestartSec = 5;
+      ProtectHome = true;
     };
   };
 

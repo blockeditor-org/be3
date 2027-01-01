@@ -22,7 +22,7 @@ async fn a_database_moved_to_another_workspace_takes_its_prefix_along() {
     let tracker = Tracker::new(harness.owner().await, sources());
     let first = tracker.top().await.unwrap()[0].id;
     let second = workspace(tracker.peer(), "Elsewhere").await;
-    let (view, database) = tracker
+    let database = tracker
         .create_database("Issues", "BE", BlockParent::Block(first))
         .await
         .unwrap();
@@ -32,12 +32,12 @@ async fn a_database_moved_to_another_workspace_takes_its_prefix_along() {
         .unwrap();
     assert_eq!(registered(&tracker, first).await, vec![database]);
 
-    let moved = run(&tracker, &format!("{view} move {second}"))
+    let moved = run(&tracker, &format!("{database} move {second}"))
         .await
         .unwrap();
     assert!(moved.contains("moved Issues"), "{moved}");
     assert_eq!(
-        tracker.peer().summary(view).await.unwrap().parent,
+        tracker.peer().summary(database).await.unwrap().parent,
         Some(BlockParent::Block(second))
     );
     assert_eq!(registered(&tracker, first).await, Vec::<Uuid>::new());

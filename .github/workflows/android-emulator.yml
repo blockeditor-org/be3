@@ -6,66 +6,45 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
-  # Two launchers that differ in their title, signed with a key made on the spot.
-  build:
+  android:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     env:
       BE3_BUILD_SERVER: nl.be3.pfg.pw
       BE3_NL_TOKEN: ${{ secrets.BE3_NL_TOKEN }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: $/.github/actions/buck2
-      - run: |
-          set -e
-          mkdir apks
-          build() { ./scripts/buck run -m release //projects/be3/crates/be-tool-launcher:android-release -- --signing dev; cp target/android/be-tool-launcher.apk "apks/$1.apk"; }
-          build old
+      - run: ./scripts/buck run -m release //projects/be3/crates/be-host:android-dist -- --signing dev
       - uses: actions/upload-artifact@v7
         with:
-          name: launchers
-          path: apks
-          retention-days: 3
+          name: android-to-sign
+          path: target/android/be-host.apk
+          compression-level: 0
+          retention-days: 1
 
-  try:
-    needs: [build]
+  run-android:
+    needs: [android]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
-          name: launchers
-          path: ${{ runner.temp }}/apks
-      - uses: actions/download-artifact@v8
-        with:
-          name: be-host-main-fb92bcb33c.apk
-          path: ${{ runner.temp }}/apks
-          run-id: 52793094237
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: be-host-main-b915b0b186.apk
-          path: ${{ runner.temp }}/apks
-          run-id: 52783034094
-          github-token: ${{ github.token }}
+          name: android-to-sign
+          path: ${{ runner.temp }}/apk
       - run: |
-          sudo chmod 666 /dev/kvm; ls -R "$RUNNER_TEMP/apks"
-          export OUT_DIR="$RUNNER_TEMP/out"
-          ./scripts/android-emulator boot
-          python3 scripts/android-trial "$RUNNER_TEMP/apks" "$OUT_DIR" 2>&1 | tee "$OUT_DIR/trial.txt"
+          sudo chmod 666 /dev/kvm
+          OUT_DIR="$RUNNER_TEMP/out" ./scripts/android-emulator --apk "$RUNNER_TEMP/apk/be-host.apk" --package com.be3.host.ci
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: launcher-trial
+          name: android-emulator
           path: ${{ runner.temp }}/out
           retention-days: 7

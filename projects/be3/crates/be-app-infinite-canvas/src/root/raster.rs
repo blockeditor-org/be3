@@ -1,4 +1,3 @@
-use be_sdk_beui::LiveExt;
 use be_sdk_beui::beui::canvas::Drawing;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -11,15 +10,15 @@ use be_sdk_beui::beui::icons::{
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Color32, Image, NodeId, Pos2, Rect, pos2, reactive::Painter};
+use be_sdk_beui::beui::{Color32, Image, NodeId, Rect, pos2, reactive::Painter};
 use be_type_infinite_canvas::{
     Canvas, CanvasEntity, CanvasPixel, CanvasPixelUpdate, CanvasPoint, CanvasProfile, CanvasRaster,
     CanvasRasterAnchor, CanvasShape, CanvasTransform, DEFAULT_RASTER_SIZE, InfiniteCanvasOperation,
-    MAX_RASTER_PALETTE_COLORS, MAX_RASTER_SIZE, default_raster_palette,
+    MAX_RASTER_PALETTE_COLORS, MAX_RASTER_SIZE,
 };
 use uuid::Uuid;
 
-use crate::geometry::{WorldRect, entity_bounds};
+use crate::geometry::entity_bounds;
 use crate::raster::{
     ActiveDrawing, Brush, BrushShape, MAX_BRUSH_SIZE, PixelTool, format_hex_color, parse_hex_color,
     rasterize_drawing, stamp,
@@ -207,8 +206,12 @@ impl Stroke {
 
 impl CanvasState {
     pub(crate) fn palette(&self) -> Memo<Vec<CanvasPixel>> {
-        let held = self.content().field(ObjectId::ROOT, Canvas::PALETTE);
-        create_memo(move || held.get().unwrap_or_else(default_raster_palette))
+        let content = self.content();
+        let swatches = content.ids(ObjectId::ROOT, Canvas::PALETTE);
+        create_memo(move || {
+            swatches.track();
+            content.read(Canvas::palette_in).unwrap_or_default()
+        })
     }
 
     pub(crate) fn raster_of(&self, id: Uuid) -> Option<CanvasRaster> {
@@ -219,11 +222,9 @@ impl CanvasState {
     }
 
     pub(crate) fn raster_at(&self, world: CanvasPoint, editable: bool) -> Option<CanvasEntity> {
-        self.entities
-            .near_untracked(WorldRect::from_points(world, world))
+        self.shown_at(world, 0.0)
             .into_iter()
-            .rev()
-            .filter(|entity| entity.shape == CanvasShape::Raster && !entity.hidden)
+            .filter(|entity| entity.shape == CanvasShape::Raster)
             .find(|entity| entity_bounds(entity).contains(world))
             .filter(|entity| !editable || !entity.is_locked())
     }
@@ -234,7 +235,7 @@ impl CanvasState {
         world: CanvasPoint,
     ) -> Option<(u16, u16)> {
         let (x, y) = entity
-            .transform
+            .transform()
             .pixel_at(raster.width(), raster.height(), world);
         (x >= 0 && y >= 0 && x < i32::from(raster.width()) && y < i32::from(raster.height()))
             .then_some((x as u16, y as u16))
@@ -255,7 +256,7 @@ impl CanvasState {
                 };
                 let color = self.raster.color.get_untracked();
                 match tool {
-                    PixelTool::Fill => self.record(InfiniteCanvasOperation::Fill {
+                    PixelTool::Fill => self.operate(&InfiniteCanvasOperation::Fill {
                         id: layer.id,
                         x,
                         y,
@@ -263,7 +264,7 @@ impl CanvasState {
                     }),
                     _ => {
                         if let Some(from) = raster.pixel(x, y) {
-                            self.record(InfiniteCanvasOperation::ReplaceColor {
+                            self.operate(&InfiniteCanvasOperation::ReplaceColor {
                                 id: layer.id,
                                 from,
                                 to: color,
@@ -326,7 +327,7 @@ impl CanvasState {
             Some(held) => (held.width(), held.height()),
             None => (DEFAULT_RASTER_SIZE, DEFAULT_RASTER_SIZE),
         };
-        let pixel = layer.transform.pixel_at(width, height, world);
+        let pixel = layer.transform().pixel_at(width, height, world);
         let color = match tool {
             PixelTool::Eraser => CanvasPixel::TRANSPARENT,
             _ => self.raster.color.get_untracked(),
@@ -334,7 +335,7 @@ impl CanvasState {
         let stroke = Stroke {
             layer: layer.id,
             created,
-            transform: layer.transform,
+            transform: layer.transform(),
             width,
             height,
             held,
@@ -398,14 +399,12 @@ impl CanvasState {
         };
         if let Some(entity) = created {
             self.open_writes();
-            self.record(InfiniteCanvasOperation::Add {
-                entity: Box::new(entity),
-                pixels: None,
-            });
+            let at = entity.transform().center;
+            self.put_live(vec![entity], &crate::geometry::Rasters::new(), Some(at));
         }
         if !pixels.is_empty() {
             self.open_writes();
-            self.record(InfiniteCanvasOperation::Paint { id: layer, pixels });
+            self.operate(&InfiniteCanvasOperation::Paint { id: layer, pixels });
         }
     }
 
@@ -437,20 +436,11 @@ impl CanvasState {
     }
 
     pub(crate) fn add_to_palette(&self, color: CanvasPixel) {
-        let mut colors = untrack(|| self.palette().get());
-        if colors.contains(&color) || colors.len() >= MAX_RASTER_PALETTE_COLORS {
-            return;
-        }
-        colors.push(color);
-        self.record(InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::AddColor { color });
     }
 
     pub(crate) fn remove_from_palette(&self, color: CanvasPixel) {
-        let colors: Vec<CanvasPixel> = untrack(|| self.palette().get())
-            .into_iter()
-            .filter(|held| *held != color)
-            .collect();
-        self.record(InfiniteCanvasOperation::SetPalette { colors });
+        self.operate(&InfiniteCanvasOperation::RemoveColor { color });
     }
 }
 
@@ -458,7 +448,7 @@ pub(crate) fn raster_image(raster: &CanvasRaster) -> Image {
     Image::from_rgba(
         u32::from(raster.width()),
         u32::from(raster.height()),
-        raster.rgba_bytes().to_vec(),
+        raster.rgba_bytes(),
     )
 }
 
@@ -503,10 +493,11 @@ pub(crate) fn RasterGuideDrawing(
     state: CanvasState,
     entity: Memo<Option<CanvasEntity>>,
     raster: Memo<Option<CanvasRaster>>,
-    corner: Memo<Pos2>,
+    item: Memo<Rect>,
 ) -> NodeId {
     let theme = use_theme();
-    let scale = state.editor().scale().signal();
+    let view = state.view;
+    let scale = create_memo(move || view.get().map_or(1.0, |view| view.scale));
     let grid = state.raster.grid;
     let guide = create_memo(move || {
         let entity = entity.get()?;
@@ -515,7 +506,7 @@ pub(crate) fn RasterGuideDrawing(
                 .as_ref()
                 .map(|raster| (raster.width(), raster.height()))
         })?;
-        let corner = corner.get();
+        let corner = item.get().min;
         let bounds = entity_bounds(&entity);
         Some(RasterGuide {
             layer: Rect::from_min_max(
@@ -560,10 +551,7 @@ pub(crate) fn RasterPanel(state: CanvasState) -> NodeId {
             </Show>
             <PixelSection />
             <Show value={move || !narrow.get()}>
-                <List spacing=SPACING>
-                    <Separator />
-                    <ShortcutsSection raster=true />
-                </List>
+                <ShortcutsSection raster=true />
             </Show>
         </List>
     }
@@ -582,16 +570,20 @@ fn BrushSection(state: CanvasState) -> NodeId {
     view! {
         <Disclosure title="Brush" open={open}>
             <List spacing=Space::Sm>
-                <NumberInput
-                    value={Binding::new(size_value, move |value: f64| {
-                        size.set(value.round().clamp(1.0, f64::from(MAX_BRUSH_SIZE)) as u16)
-                    })}
-                    min=1.0
-                    max={f64::from(MAX_BRUSH_SIZE)}
-                    decimals={Some(0)}
-                    label="Brush size"
-                    @test_id={"infinite-canvas.raster.brush-size"}
-                />
+                <Form>||
+                    <Field label="Brush size">
+                        <NumberInput
+                            value={Binding::new(size_value, move |value: f64| {
+                                size.set(value.round().clamp(1.0, f64::from(MAX_BRUSH_SIZE)) as u16)
+                            })}
+                            min=1.0
+                            max={f64::from(MAX_BRUSH_SIZE)}
+                            decimals={Some(0)}
+                            label="Brush size"
+                            @test_id={"infinite-canvas.raster.brush-size"}
+                        />
+                    </Field>
+                </Form>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
                     <ToggleButton
                         glyph=ICON_SQUARE
@@ -656,7 +648,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                     <SwatchButton
                         color={move || pixel_color(color.get())}
                         label={move || format_hex_color(color.get())}
-                        radius=Radius::Xs
+                        radius=Radius::Mark
                         on_click={move || {}}
                     />
                     <ListItem grow=1.0>
@@ -676,7 +668,7 @@ fn ColorSection(state: CanvasState) -> NodeId {
                                 color={pixel_color(swatch)}
                                 label={format_hex_color(swatch)}
                                 selected={chosen}
-                                radius=Radius::Xs
+                                radius=Radius::Mark
                                 @test_id={move || format!("infinite-canvas.raster.swatch.{}", index.get())}
                                 on_click={move || tools.set_color(swatch)}
                             />
@@ -802,7 +794,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     });
     let apply = move || {
         if let RasterDialog::Resize(id) = dialog.get_untracked() {
-            state.record(InfiniteCanvasOperation::Resize {
+            state.operate(&InfiniteCanvasOperation::Resize {
                 id,
                 width: width.get_untracked(),
                 height: height.get_untracked(),
@@ -813,7 +805,7 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
     };
     let clear = move || {
         if let RasterDialog::Clear(id) = dialog.get_untracked() {
-            state.record(InfiniteCanvasOperation::Clear { id });
+            state.operate(&InfiniteCanvasOperation::Clear { id });
         }
         dialog.set(RasterDialog::None);
     };
@@ -835,12 +827,8 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
                 on_dismiss={dismiss}
             >
                 <List spacing=DIALOG_SPACING>
-                    <List
-                        direction=Direction::Horizontal
-                        align=Align::Center
-                        spacing=DIALOG_SPACING
-                    >
-                        <ListItem grow=1.0>
+                    <Form>||
+                        <Field label="Width">
                             <NumberInput
                                 value={Binding::new(width_value, dimension(width))}
                                 min=1.0
@@ -849,8 +837,8 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
                                 label="Width"
                                 @test_id={"infinite-canvas.raster.resize-width"}
                             />
-                        </ListItem>
-                        <ListItem grow=1.0>
+                        </Field>
+                        <Field label="Height">
                             <NumberInput
                                 value={Binding::new(height_value, dimension(height))}
                                 min=1.0
@@ -859,8 +847,8 @@ pub(crate) fn RasterDialogs(state: CanvasState) -> NodeId {
                                 label="Height"
                                 @test_id={"infinite-canvas.raster.resize-height"}
                             />
-                        </ListItem>
-                    </List>
+                        </Field>
+                    </Form>
                     <Text style=TextStyle::CAPTION>"Anchor"</Text>
                     <ForEach value={(0..3).collect::<Vec<usize>>()}>|row: usize|
                         <AnchorRow tools={tools} row={row} />

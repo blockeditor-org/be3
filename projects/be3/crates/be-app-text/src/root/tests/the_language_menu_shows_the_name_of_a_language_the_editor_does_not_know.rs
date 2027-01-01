@@ -5,7 +5,7 @@ use super::{TextBlock, editor};
 
 #[test]
 fn the_language_menu_shows_the_name_of_a_language_the_editor_does_not_know() {
-    let mut editor = editor("x = 1").with_top_bar(false).in_tab(None);
+    let mut editor = editor("x = 1").with_top_bar().in_tab(None);
     editor.hold(
         None,
         TextBlock::new("x = 1")

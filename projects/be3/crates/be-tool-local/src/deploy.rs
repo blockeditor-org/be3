@@ -11,16 +11,18 @@ use be_lib_build_id::{
 use be_lib_sha256::sha256;
 use be_tool_storage::{Body, Put, Storage};
 
+use crate::switch::switch;
+
 const USAGE: &str = "\
 usage: ./scripts/deploy //projects/be3/crates/be-tool-local:deploy[-without-android|-without-downloads]
                         [-c be3.android_id=ID] [-c be3.android_label=LABEL]
                         [--dry-run] [--allow-dirty] [--skip-server] [--skip-be] [--skip-web]
 
 Builds be-server, the web bundle, be and the app for every platform in
-release, uploads each be and each of the app's downloads to the mirror, swaps
-the server on the VPS and publishes the web bundle through Bunny, points the mirror's download page at
-the new build, and points live/be-release on the mirror at the uploaded be,
-which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
+release, uploads each be and each of the app's downloads to the mirror, switches
+the VPS to the commit's NixOS configuration with this be-server, publishes the web
+bundle through Bunny, points the mirror's download page at the new build, and points
+live/be-release on the mirror at the uploaded be, which ./projects/be3/scripts/be downloads. index.html and live/ are the mirror's only
 mutable files. --skip-be needs --skip-server, since the server refuses a be
 from another build.
 
@@ -53,8 +55,6 @@ Environment:
   BE3_DEPLOY_STORAGE  where be and the downloads go (https://la.storage.bunnycdn.com/be-app)
   BE3_DEPLOY_MIRROR   where it is read back from (https://be3.pfg.pw)
   BE3_DEPLOY_HOST     the server, for ssh and scp (root@api.be3.pfg.pw)
-  BE3_DEPLOY_DIR      the directory there that holds be-server (/srv/be-server)
-  BE3_DEPLOY_UNITS    the unit stopped around the swap (be-server)
   Web files are uploaded under data/BUILD/web/; /index.html selects the live build.";
 
 /// The mirror's mutable file naming the build whose `be` `./projects/be3/scripts/be` downloads
@@ -63,9 +63,6 @@ const BE_RELEASE: &str = "live/be-release";
 
 /// The mirror's mutable page of the app's downloads, of the build the server runs.
 const DOWNLOADS: &str = "live/downloads.html";
-
-/// Where the server listens on its own machine (projects/monorepo/servers/api/default.nix).
-const SERVER_ADDRESS: &str = "http://127.0.0.1:9090/";
 
 struct Options {
     apk_metadata: PathBuf,
@@ -345,29 +342,23 @@ fn run(options: &mut Options) -> Result<(), String> {
 
     if !options.skip_server {
         let host = setting("BE3_DEPLOY_HOST", "root@api.be3.pfg.pw");
-        let directory = setting("BE3_DEPLOY_DIR", "/srv/be-server");
-        let units = setting("BE3_DEPLOY_UNITS", "be-server");
-        let build_id = options
-            .be
-            .first()
-            .map(|(_, bundle)| bundle.join("build-info.json"))
-            .ok_or("no build-info.json to send")?;
-        let server = options.server.display().to_string();
-        let build_id = build_id.display().to_string();
-        shell(
-            options,
-            "scp",
-            &[&server, &format!("{host}:{directory}/be-server.new")],
-        )?;
-        shell(
-            options,
-            "scp",
-            &[
-                &build_id,
-                &format!("{host}:{directory}/build-info.json.new"),
-            ],
-        )?;
-        shell(options, "ssh", &[&host, &swap(&directory, &units)])?;
+        if options.dry_run {
+            println!("would switch {host} to its configuration, with this be-server");
+        } else {
+            let copies = std::env::temp_dir().join(format!("be-deploy-{build}"));
+            let program = copies.join("be-server");
+            let build_info = copies.join(be_lib_build_id::FILE);
+            std::fs::create_dir_all(&copies)
+                .and_then(|()| std::fs::copy(&options.server, &program))
+                .and_then(|_| {
+                    let from = options.be[0].1.join(be_lib_build_id::FILE);
+                    std::fs::copy(from, &build_info)
+                })
+                .map_err(|error| format!("cannot copy to {}: {error}", copies.display()))?;
+            let files = [("be-server", &*program), ("be-server", &*build_info)];
+            switch(&options.repository, &host, "api", &files)?;
+            let _ = std::fs::remove_dir_all(&copies);
+        }
     }
 
     if let Some(launch) = web_entry.filter(|_| !options.skip_server) {
@@ -855,6 +846,7 @@ fn web_content_type(path: &Path) -> &'static str {
         Some("wasm") => "application/wasm",
         Some("css") => "text/css; charset=utf-8",
         Some("json") => "application/json",
+        Some("webmanifest") => "application/manifest+json",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
         Some("woff2") => "font/woff2",
@@ -889,40 +881,6 @@ fn read_build(path: &Path) -> Result<String, String> {
         ));
     }
     Ok(metadata.id)
-}
-
-/// What runs on the server to swap in the files copied beside its own. A server that refuses its data
-/// or fails to start answers nothing, though systemd started it, so the last build's is put back then,
-/// and the deployment fails before anything names the new build.
-fn swap(directory: &str, units: &str) -> String {
-    let files = format!("be-server {}", be_lib_build_id::FILE);
-    format!(
-        "set -e
-cd {directory}
-chmod +x be-server.new
-systemctl stop {units}
-for file in {files}; do
-  if [ -e $file ]; then mv $file $file.old; fi
-  mv $file.new $file
-done
-systemctl start {units} || true
-if curl -sS -m 20 --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null {SERVER_ADDRESS}; then
-  rm -f be-server.old {info}.old
-  exit 0
-fi
-journalctl -u {units} -n 30 --no-pager
-if [ ! -e be-server.old ]; then
-  echo 'the new server does not answer, and there was none before it to put back'
-  exit 1
-fi
-systemctl stop {units}
-for file in {files}; do mv $file.old $file; done
-systemctl start {units}
-echo 'the new server does not answer, so the last build was put back'
-exit 1
-",
-        info = be_lib_build_id::FILE,
-    )
 }
 
 /// What `live/be-release` becomes, or `None` when this deployment leaves it alone: it names the
@@ -969,24 +927,6 @@ fn download(client: &Storage, url: &str, required: &[(&str, &str)]) -> Result<Ve
         .read_to_end(&mut bytes)
         .map_err(|error| format!("reading {url} back failed: {error}"))?;
     Ok(bytes)
-}
-
-fn shell(options: &Options, program: &str, arguments: &[&str]) -> Result<(), String> {
-    println!("{program} {}", arguments.join(" "));
-    if options.dry_run {
-        return Ok(());
-    }
-    let status = Command::new(program)
-        .args(arguments)
-        .status()
-        .map_err(|error| format!("could not run {program}: {error}"))?;
-    match status.success() {
-        true => Ok(()),
-        false => Err(format!(
-            "{program} {} failed ({status})",
-            arguments.join(" ")
-        )),
-    }
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ fn adding_a_field_appends_a_string_field() {
 
     harness.click("database-schema.add-field");
 
-    let fields = schema(&harness).fields();
+    let fields = fields(&harness);
     assert_eq!(fields.len(), 1);
     assert_eq!(fields[0].name, "Field");
     harness.snapshot("adding_a_field_appends_a_string_field");

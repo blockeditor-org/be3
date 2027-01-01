@@ -15,7 +15,10 @@ fn a_folder_renamed_or_moved_changes_the_path_of_what_is_in_it() {
     assert!(found(&names, "draft home").is_empty());
     let trashed = |block| (block == Uuid::from_u128(3)).then_some(false);
     assert!(
-        names.find("draft", &[], trashed).blocks.is_empty(),
+        names
+            .find(&search("draft", &[], FOUND), trashed)
+            .blocks
+            .is_empty(),
         "a deleted folder takes what is in it along"
     );
     names.remove(Uuid::from_u128(3));

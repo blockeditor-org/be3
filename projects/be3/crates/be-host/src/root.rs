@@ -167,6 +167,9 @@ pub(crate) fn run_background(
             be_wasm_guest_host::bell::wait(rung, deadline);
         }
         heard = Some(be_wasm_guest_host::bell::rung());
+        if let Some(window) = stepped.simulation() {
+            window.set_utc_offset(be_lib_window_services::time_zone::utc_offset());
+        }
         stepped.frame(Vec::new());
     }
     stepped.program_mut().exiting(false);
@@ -250,18 +253,15 @@ impl Sim {
 }
 
 /// Runs be-root in a window opened with `options`, until the window
-/// closes or the root stops, which is an error. The root is started with `arguments`, and with
-/// `opened_link`, the link the host was opened at.
+/// closes or the root stops, which is an error. The root is started with `arguments`.
 pub(crate) async fn run(
     core: Platform,
     arguments: be_host_root::Arguments,
-    opened_link: Option<String>,
     options: beui_host_window::RunOptions,
 ) -> Result<(), Box<dyn Error>> {
     let stopped: Rc<RefCell<Option<String>>> = Rc::default();
     let mut shell = RootShell::new(be_host_root::BE_ROOT.to_owned(), core, Rc::clone(&stopped));
     shell.arguments = arguments;
-    shell.opened_links.extend(opened_link);
     #[cfg(not(target_arch = "wasm32"))]
     shell.keeps(be_host_root::keeper::open(&shell.core.data_dir));
     #[cfg(not(target_arch = "wasm32"))]
@@ -334,10 +334,6 @@ pub struct RootShell {
     origin: Option<Instant>,
     /// When the root wants its next frame, in its time, as its last frame said.
     next: Option<Duration>,
-    /// Once the system stops it, when on the frame clock it closes whatever is still unsaved
-    /// (`stopped_by_the_system`).
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    closes_by: Option<Duration>,
     /// What the root owes now, as its last frame said (`frame-done.owes`): be-host is busy
     /// while it names something.
     owes: Vec<String>,
@@ -358,6 +354,8 @@ pub struct RootShell {
     /// said (`frame-done.pastes`): what a window that delivers the paste shortcut itself (a
     /// page's) reads the clipboard as.
     pastes: Vec<String>,
+    /// Where the root's last frame edits (`follow_edits`).
+    edited: Option<beui::ImeArea>,
     /// Whether drive asked for a painting the root has not answered yet: be-host is busy until
     /// it has.
     painting: bool,
@@ -403,8 +401,8 @@ pub struct RootShell {
     app_steps: std::collections::BTreeMap<String, beui::native::FrameTimes>,
     /// How its last frames went, for the report a person copies (`host.performance-report`).
     report: crate::report::Report,
-    /// The threads its frames wait on, which the system is told of.
-    threads: crate::frame_threads::FrameThreads,
+    /// The threads its frames work on, as of the last.
+    threads: beui::native::FrameThreads,
     /// Wakes the window for a frame, which asks the root for what drive asked.
     waker: Option<be_lib_window_system::app::Waker>,
     /// The generation of the host's notices the root was last handed.
@@ -454,9 +452,6 @@ pub struct RootShell {
     settled: bool,
     /// What the host was started with that it does not know itself (`host.arguments`).
     pub(crate) arguments: be_host_root::Arguments,
-    /// The links the host was opened at, until the root that runs first takes them
-    /// (`host.opened-links`).
-    opened_links: Vec<String>,
 }
 
 /// Takes in what the root's frame said of its tree (`frame-done.accessibility`), which the
@@ -759,8 +754,6 @@ impl RootShell {
             time_origin: None,
             origin: None,
             next: None,
-            #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-            closes_by: None,
             owes: Vec::new(),
             clock_held: None,
             held: None,
@@ -770,6 +763,7 @@ impl RootShell {
             requests: Requests::default(),
             fullscreen: false,
             pastes: Vec::new(),
+            edited: None,
             painting: false,
             hit_at: None,
             hitting: None,
@@ -809,7 +803,6 @@ impl RootShell {
             #[cfg(target_arch = "wasm32")]
             settled: false,
             arguments: Default::default(),
-            opened_links: Vec::new(),
         }
     }
 
@@ -831,7 +824,7 @@ impl RootShell {
                 file_dialogs::Answered::Pick(picked) => {
                     let picked = picked.and_then(|picked| {
                         picked
-                            .map(|file| match crate::dropped::size(&file.source) {
+                            .map(|file| match beui_host::native::files::size(&file.source) {
                                 size @ Some(_) => Ok(keep_file(
                                     &mut self.dropped,
                                     &mut self.last_dropped,
@@ -862,7 +855,7 @@ impl RootShell {
         };
         for file in root.take_dropped_let_go() {
             if let Some(file) = self.dropped.remove(&file) {
-                crate::dropped::let_go(file.source);
+                beui_host::native::files::let_go(file.source);
             }
         }
         let started = self.roots_started;
@@ -887,9 +880,12 @@ impl RootShell {
                 be_host_base::host::wake();
             };
             match self.dropped.get(&ask.file) {
-                Some(file) => {
-                    crate::dropped::read(file.source.clone(), ask.offset, ask.length, deliver)
-                }
+                Some(file) => beui_host::native::files::read(
+                    file.source.clone(),
+                    ask.offset,
+                    ask.length,
+                    deliver,
+                ),
                 None => deliver(Err("the dropped file was let go of".to_owned())),
             }
         }
@@ -1062,6 +1058,7 @@ impl RootShell {
     /// of the window and the shell it named.
     fn let_go_of_root(&mut self) {
         self.push.stopped();
+        self.edited = None;
         self.next = None;
         self.owes.clear();
         self.requests = Requests::default();
@@ -1106,16 +1103,6 @@ impl RootShell {
             eprintln!("the apps to start warm do not read, and are learnt again: {error}");
             Vec::new()
         })
-    }
-
-    /// The time zone's offset from UTC in seconds, which the root is told: the system's, or UTC's
-    /// under `sim`.
-    fn utc_offset(&self) -> i32 {
-        #[cfg(not(target_arch = "wasm32"))]
-        if self.sim.is_some() {
-            return 0;
-        }
-        be_host_base::platform::utc_offset()
     }
 
     /// Asks the root `ask` of this device's pushes, as the platform asks (`host.push-asks`):
@@ -1201,17 +1188,13 @@ impl RootShell {
                 None => {}
             }
         }
-        #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-        if self.core.stopping && self.stopped_by_the_system(context, time) {
-            context.windows().close();
-            return;
-        }
         let Some(root) = &mut self.root else {
             return;
         };
         // Whether the window has a share sheet, which the root asks before its first frame.
         root.set_share_sheet(context.requests().has_share_sheet());
-        for link in self.opened_links.drain(..) {
+        #[cfg(target_arch = "wasm32")]
+        for link in crate::web_links::take() {
             root.open_link(be_wasm_root_api::host::Password::from(link));
         }
         // Held where it stands while drive's clock is stopped. Under `sim` always: its frame clock
@@ -1362,27 +1345,35 @@ impl RootShell {
                             })
                     });
                 let again = self.passes_again(served, passes, longest_work, deadline);
+                if again {
+                    until = Instant::now();
+                    continue;
+                }
                 // What the root edits now opened the on-screen keyboard or closed it: this frame
                 // shows its windows in the room that leaves, so it is drawn again in it, apps
-                // and all, as if the frame had begun with it. Once: a field that lets go of the
-                // keyboard for the room it leaves is followed by the next frame.
+                // and all, as if the frame had begun with it. Asked only of the last pass: between
+                // two, one field may have let go of the keyboard and the next not have it yet.
+                // Again only for one that opened, as what was made in the room one left takes it: a
+                // field that lets go of the keyboard for the room it leaves is followed by the next
+                // frame.
                 let windows = self.shown_windows(context, area);
-                let changed = windows != request.windows;
-                let moved = changed && !made_room;
-                if moved {
-                    made_room = true;
-                    passes = 0;
-                    request.windows = windows;
-                } else if changed {
-                    context.request_repaint();
-                }
-                if !again && !moved {
+                if windows == request.windows {
                     break window;
                 }
-                until = match moved {
-                    true => deadline,
-                    false => Instant::now(),
-                };
+                let opened = windows.iter().any(|now| {
+                    let mut asked = request.windows.iter();
+                    asked.any(|asked| {
+                        asked.window == now.window && now.size.height < asked.size.height
+                    })
+                });
+                if made_room && !opened {
+                    context.request_repaint();
+                    break window;
+                }
+                made_room = true;
+                passes = 0;
+                request.windows = windows;
+                until = deadline;
             };
             self.report.root_ran(
                 be_wasm_host::thread_time().saturating_sub(worked),
@@ -1493,10 +1484,10 @@ impl RootShell {
             .refreshes_every(context.pacing().refresh_interval());
         #[cfg(not(target_arch = "wasm32"))]
         self.report.disk(be_wasm_host::take_disk());
+        self.threads = context.pacing().frame_threads();
         let Self {
             root: Some(root),
             report,
-            threads,
             app_steps,
             ..
         } = self
@@ -1505,7 +1496,9 @@ impl RootShell {
         };
         root.each_app_steps(|app, steps| {
             report.stepped(app, &steps);
-            threads.stepped(&steps);
+            if let Some(thread) = steps.thread.filter(|_| steps.painted > 0) {
+                context.pacing().waits_for(thread, steps.longest);
+            }
             let times = beui::native::FrameTimes {
                 count: steps.count,
                 longest: steps.longest,
@@ -1645,7 +1638,7 @@ impl RootShell {
         FrameRequest {
             time: nanos(time),
             wall_clock: nanos(beui::reactive::wall_clock()),
-            utc_offset: self.utc_offset(),
+            utc_offset: beui::reactive::untrack(beui::reactive::utc_offset),
             device: crate::frame::device(context, self.effects()),
             windows,
             reports: Vec::new(),
@@ -1876,7 +1869,7 @@ impl RootShell {
             return None;
         }
         root.answer_reports(|| {
-            let threads = self.threads.line();
+            let threads = crate::report::threads_line(&self.threads);
             #[cfg(not(target_arch = "wasm32"))]
             let threads = threads
                 + &self
@@ -1987,17 +1980,10 @@ impl RootShell {
         })
     }
 
-    /// Has the platform's input method, or the on-screen keyboard, follow what the root's focused
-    /// surface edits, and answers whether the root still runs.
+    /// Keeps where the root's focused surface edits, which the room `window` is laid out in goes
+    /// by (`follow_edits`), and answers whether the root still runs.
     fn edits(&mut self, context: &beui::native::Context, window: &RootWindow) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        let covered = (self.reports.as_ref()).is_some_and(reports::Reports::has_keyboard);
-        #[cfg(target_arch = "wasm32")]
-        let covered = false;
-        if self.platform.holds_back(&self.core) || covered {
-            return true;
-        }
-        let ime = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
+        self.edited = match window.ime.as_deref().map(beui::ImeArea::decode).transpose() {
             Ok(ime) => ime.map(|area| beui::ImeArea {
                 rect: window.ime_in.bounds(area.rect),
                 cursor: window.ime_in.bounds(area.cursor),
@@ -2008,9 +1994,20 @@ impl RootShell {
                 return false;
             }
         };
-        context.text_input().set_ime_area(ime);
-        context.software_keyboard().follow();
+        self.follow_edits(context);
         true
+    }
+
+    /// Has the platform's input method, or the on-screen keyboard, follow what the root edits.
+    fn follow_edits(&self, context: &beui::native::Context) {
+        #[cfg(not(target_arch = "wasm32"))]
+        let covered = (self.reports.as_ref()).is_some_and(reports::Reports::has_keyboard);
+        #[cfg(target_arch = "wasm32")]
+        let covered = false;
+        if !covered && !self.platform.holds_back(&self.core) {
+            context.text_input().set_ime_area(self.edited.clone());
+            context.software_keyboard().follow();
+        }
     }
 
     /// Shows the layer list of the root's frame.
@@ -2105,21 +2102,6 @@ impl RootShell {
 }
 
 impl RootShell {
-    /// Whether the window closes at `time`, as the system stops be-host: the root, told so once,
-    /// closes it once everything is saved (`host-command.close`), and has `stopping::WAIT` to.
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn stopped_by_the_system(&mut self, context: &beui::native::Context, time: Duration) -> bool {
-        let Some(root) = &mut self.root else {
-            return true;
-        };
-        let by = *self.closes_by.get_or_insert_with(|| {
-            root.stopping();
-            time + crate::stopping::WAIT
-        });
-        context.request_repaint_after(by.saturating_sub(time));
-        time >= by
-    }
-
     /// What `busy` names, in two parts: the rest, and what the root said and the ops awaited
     /// between its guests name, which may all wait behind a server (`InStep::on_server`).
     fn busy_parts(&self) -> (Vec<String>, Vec<String>) {
@@ -2180,6 +2162,11 @@ impl RootShell {
             && over.space.as_ref().is_some_and(|space| space.busy())
         {
             busy.push(format!("the root {} has a frame to draw", over.app));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.surfaces.making_glass() || self.over.as_ref().is_some_and(space::Over::making_glass)
+        {
+            busy.push("what draws glass is being made".to_owned());
         }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(why) = self.reports.as_ref().and_then(reports::Reports::busy) {
@@ -2331,9 +2318,13 @@ impl beui::native::Program for RootShell {
         #[cfg(target_arch = "wasm32")]
         let area = rect;
         self.frame(context, time, area);
+        // Each frame says it anew, also one that passes while the root's is still being drawn.
+        self.follow_edits(context);
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.frame_over(context, time, area);
+            // Before a mark, whose picture is of this frame.
+            self.record_frame(context);
             self.frame_reports(context, time, rect);
         }
         self.note_steps(context);
@@ -2506,7 +2497,7 @@ impl beui::native::Program for RootShell {
                     &mut self.dropped,
                     &mut self.last_dropped,
                     file.clone(),
-                    crate::dropped::size(&file.source),
+                    beui_host::native::files::size(&file.source),
                 );
                 if let Some(Taken::Files(_, FileDrag::Dropped(held))) =
                     self.window_input().last_mut()
@@ -2558,10 +2549,6 @@ impl beui::native::Program for RootShell {
                 .map(|said| said.running.clone())
                 .unwrap_or_default(),
         )
-    }
-
-    fn opened(&self) -> Option<Vec<String>> {
-        be_host_base::platform::opened_pages()
     }
 
     /// Read from Linux's `/proc` alone.
@@ -2639,6 +2626,22 @@ impl beui::native::Program for RootShell {
         }
     }
 
+    /// The root, told so, closes the window once everything is saved (`host-command.close`).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn stopped(&mut self, _left: Duration) -> bool {
+        // No fault ends it from here on. A host that hangs never hears that it is stopped: its run is
+        // a report at the next start, as the hang is a fault.
+        if let Some(reports) = &mut self.reports {
+            reports.leave();
+        }
+        self.core.stopped();
+        let Some(root) = &mut self.root else {
+            return false;
+        };
+        root.stopping();
+        true
+    }
+
     /// The root hears it.
     fn lifecycle(&mut self, change: be_lib_window_system::app::Lifecycle) {
         use be_wasm_host_types::Lifecycle;
@@ -2647,7 +2650,6 @@ impl beui::native::Program for RootShell {
             be_lib_window_system::app::Lifecycle::Background { may_end } => {
                 be_wasm_host::rest_cache(true);
                 self.surfaces.hide();
-                self.threads.rest();
                 if may_end {
                     self.leave();
                     if let Some(reports) = &mut self.reports {
@@ -2758,12 +2760,17 @@ impl beui::native::Program for RootShell {
     }
 
     fn framed(&mut self, frame: &beui::native::FrameTiming) {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(reports) = &mut self.reports
+            && !frame.presented.is_zero()
+        {
+            reports.presented();
+        }
         self.report.framed(frame);
-        self.threads.framed(frame, self.report.refresh());
     }
 
     fn performance(&self) -> Option<String> {
-        let threads = self.threads.line();
+        let threads = crate::report::threads_line(&self.threads);
         #[cfg(not(target_arch = "wasm32"))]
         let threads = threads
             + &self

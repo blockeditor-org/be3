@@ -3,7 +3,7 @@ use be_block_graph::BlockParent;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::{FolderContent, WorkspaceContent};
 
-use crate::search::{SearchAsk, held_blocks};
+use crate::search::held_blocks;
 
 fn made(content_type: Uuid, parent: BlockParent, name: &str, text: Option<&str>) -> Uuid {
     let block = Uuid::new_v4();
@@ -15,10 +15,10 @@ fn made(content_type: Uuid, parent: BlockParent, name: &str, text: Option<&str>)
 
 /// Waits until every queued edit is indexed, and answers how many blocks were written to an index.
 fn indexed() -> usize {
-    let ask = SearchAsk {
+    let ask = Search {
         text: "quinces".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until("found the note", |shared| {

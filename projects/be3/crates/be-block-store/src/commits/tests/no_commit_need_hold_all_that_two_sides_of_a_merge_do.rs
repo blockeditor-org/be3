@@ -19,6 +19,8 @@ fn no_commit_need_hold_all_that_two_sides_of_a_merge_do() {
             order: FIRST.order,
             after: None,
             through: (0, 2),
+            unanswered: Vec::new(),
+            to: (0, 3),
         },
     };
     for (ours, theirs) in [(ours, theirs), (theirs, ours)] {

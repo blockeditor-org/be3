@@ -16,6 +16,7 @@ fn a_disabled_row_of_a_tree_still_shows_what_is_beneath_it() {
                 }}
             >||
                 <CollectionTree
+                    depth={|_| 0}
                     keys={vec![0usize]}
                     entry_test_id={|key: usize| format!("row.{key}")}
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}

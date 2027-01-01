@@ -70,7 +70,7 @@ impl PartRef {
 /// again. Empty parts are left out.
 ///
 /// A `Node`'s `references` are the blocks its own bytes reference (not its children's, which
-/// say their own). A commit references what `BlockContent::references_in` returns and then
+/// say their own). A commit references what `BlockContent::references` returns and then
 /// every node's references in tree order, so content that loads or re-encodes only some parts
 /// keeps the references of the parts it reuses (projects/be3/guides/blocks/content_types.md, "Parts").
 #[derive(Clone, Debug, Eq, PartialEq)]

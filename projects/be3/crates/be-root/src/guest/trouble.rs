@@ -50,6 +50,25 @@ impl RootView {
         }
     }
 
+    /// The update of the app that has it at the version of the server of the account open: none for
+    /// a server not this build's own, whose version no update is known to match.
+    pub(super) fn update(&self) -> Option<Update> {
+        let mut accounts = self.stack.accounts.iter();
+        let open = accounts.find(|account| account.current)?;
+        self.update_to(open.server.as_deref()?)
+    }
+
+    /// The update of the app that mends `error`, if one does.
+    pub(super) fn mends(&self, error: &ServerError) -> Option<Update> {
+        self.update_to(error.other_build.as_deref()?)
+    }
+
+    /// The update of the app that has it at the version of `server`: this build's own alone.
+    fn update_to(&self, server: &str) -> Option<Update> {
+        let own = self.stack.default_server.as_ref()?;
+        (own.url == server).then(|| self.host.update.clone())?
+    }
+
     /// What failed, for the page to say: none while this device's clock is what keeps the
     /// session, which its notice says.
     pub(super) fn trouble(&self) -> Option<Trouble> {
@@ -58,6 +77,8 @@ impl RootView {
                 sentence: None,
                 detail: failure.message.clone(),
                 remedy: Remedy::Restart,
+                update: None,
+                leaves: false,
                 switches: false,
             });
         }
@@ -67,6 +88,8 @@ impl RootView {
                     sentence: Some("The app is not responding."),
                     detail: "The block stack loaded and does not answer.".to_owned(),
                     remedy: Remedy::TryAgain,
+                    update: None,
+                    leaves: false,
                     switches: false,
                 });
             }
@@ -75,6 +98,8 @@ impl RootView {
                     sentence: Some("The app could not start."),
                     detail: why.clone(),
                     remedy: Remedy::TryAgain,
+                    update: None,
+                    leaves: false,
                     switches: false,
                 });
             }
@@ -98,9 +123,7 @@ impl RootView {
             NotOpened::Unreached => {
                 "The server can't be reached, and there is no copy on this device to open."
             }
-            NotOpened::OtherBuild => {
-                "The server runs another version of the app. Update the app to connect."
-            }
+            NotOpened::OtherBuild => OTHER_BUILD,
             NotOpened::Other => "Your files could not open.",
         };
         Some(Trouble {
@@ -108,10 +131,15 @@ impl RootView {
             detail,
             remedy: match why {
                 NotOpened::Unreadable(keeps) => Remedy::StartOver(keeps),
-                NotOpened::Newer(_) => Remedy::Update { again: false },
-                NotOpened::OtherBuild => Remedy::Update { again: true },
+                NotOpened::Newer(_) => Remedy::Update,
                 _ => Remedy::TryAgain,
             },
+            update: match why {
+                NotOpened::Newer(_) => self.host.update.clone(),
+                NotOpened::OtherBuild => self.update(),
+                _ => None,
+            },
+            leaves: !self.is_local() && matches!(why, NotOpened::OtherBuild | NotOpened::Unreached),
             switches: !matches!(
                 why,
                 NotOpened::Unreadable(Keeps::Accounts) | NotOpened::Newer(Keeps::Accounts)
@@ -134,6 +162,10 @@ pub(super) struct Trouble {
     /// What a report needs.
     detail: String,
     remedy: Remedy,
+    /// The update of the app that mends it.
+    update: Option<Update>,
+    /// Whether another organization may open where this one has nothing on this device.
+    leaves: bool,
     /// Whether another account may open where this one does not.
     switches: bool,
 }
@@ -145,10 +177,8 @@ enum Remedy {
     /// quit, which a host in a browser leaves to the browser.
     Restart,
     TryAgain,
-    /// Update the app (`HostView::update`), or try `again` where the server may be updated yet.
-    Update {
-        again: bool,
-    },
+    /// Nothing but an update of the app (`Trouble::update`).
+    Update,
     /// Remove what does not read, asked first.
     StartOver(Keeps),
 }
@@ -227,15 +257,24 @@ pub(super) fn FailureCard(
             .unwrap_or_default()
     });
     let sentence = create_memo(move || trouble.with(|it| it.as_ref().and_then(|it| it.sentence)));
+    // `scripts/android-emulator` looks for this line: a start that ends here has failed.
+    create_effect(move || {
+        if trouble.with(Option::is_some) {
+            let sentence = sentence.get().unwrap_or_default();
+            eprintln!("a failure page: {sentence} {}", detail.get());
+        }
+    });
     let switches =
         create_memo(move || trouble.with(|it| it.as_ref().is_some_and(|it| it.switches)));
     let restarts = create_memo(move || remedy.get() == Some(Remedy::Restart));
     let in_browser = create_memo(move || restarts.get() && core.with(|it| it.host.kept_in_browser));
-    let update = create_memo(move || {
-        let mends = matches!(remedy.get(), Some(Remedy::Update { .. }));
-        mends
-            .then(|| core.with(|it| it.host.update.clone()))
-            .flatten()
+    let update =
+        create_memo(move || trouble.with(|it| it.as_ref().and_then(|it| it.update.clone())));
+    let leaves = create_memo(move || trouble.with(|it| it.as_ref().is_some_and(|it| it.leaves)));
+    let title = create_memo(move || match update.with(Option::is_some) {
+        true => "Update the app".to_owned(),
+        false if leaves.get() => "Not on this device yet".to_owned(),
+        false => FAILURE_TITLE.to_owned(),
     });
     let deletes = create_memo(move || match remedy.get() {
         Some(Remedy::Restart) if !in_browser.get() => Some("Delete device data..."),
@@ -281,7 +320,7 @@ pub(super) fn FailureCard(
     );
     let buttons = NodeRef::new();
     let page = view! {
-        <Page narrow=true title={FAILURE_TITLE}>
+        <Page narrow=true title={title}>
             <Show value={sentence}>|sentence: ReadSignal<&'static str>|
                 <Alerting
                     said={create_memo(move || sentence.get().to_owned())}
@@ -308,7 +347,7 @@ pub(super) fn FailureCard(
                 </Show>
                 <Show
                     value={create_memo(move || {
-                        !matches!(remedy.get(), Some(Remedy::Restart | Remedy::Update { again: false }))
+                        !matches!(remedy.get(), Some(Remedy::Restart | Remedy::Update))
                     })}
                 >
                     <Button
@@ -325,6 +364,12 @@ pub(super) fn FailureCard(
                     <Button
                         label={create_memo(move || deletes.get().to_owned())}
                         on_click={move || asking.set(true)}
+                    />
+                </Show>
+                <Show value={leaves}>
+                    <Button
+                        label="Switch organization"
+                        on_click={|| ask_core(CoreCommand::SwitchOrganization)}
                     />
                 </Show>
                 <Show value={switches}>

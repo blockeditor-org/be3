@@ -311,11 +311,23 @@ impl Sessions {
         })
     }
 
-    /// Keeps `token`, made for the approved sign-in `code`, for its later polls to be answered.
-    pub(crate) fn claimed(&self, code: &str, token: &str) {
-        if let Some(entry) = self.pending.lock().unwrap().get_mut(code) {
-            entry.token = Some(token.to_owned());
-        }
+    /// Keeps `token`, made for the approved sign-in `code`, for its later polls to be answered:
+    /// false where that was ended meanwhile, so that nobody is to have the token.
+    pub(crate) fn claimed(&self, code: &str, token: &str) -> bool {
+        let mut pending = self.pending.lock().unwrap();
+        let entry = pending.get_mut(code);
+        entry
+            .map(|entry| entry.token = Some(token.to_owned()))
+            .is_some()
+    }
+
+    /// Lets go of the sign-in begun with `code` and `secret`: the token a poll of it was answered,
+    /// if one was.
+    pub(crate) fn end(&self, code: &str, secret: &str) -> Option<String> {
+        let hashed = crate::store::hash_token(crate::store::TokenKind::Poll, secret);
+        let mut pending = self.pending.lock().unwrap();
+        pending.get(code).filter(|entry| entry.secret == hashed)?;
+        pending.remove(code)?.token
     }
 
     /// A page's form token for the session `owner`, holding the passkey ceremony the page

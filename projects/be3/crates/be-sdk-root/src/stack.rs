@@ -13,14 +13,14 @@ use std::{
     task::{Poll, Waker},
 };
 
-use be_lib_ui_types::ThemeKind;
-use be_wasm_host_types::{DisplayChange, InStep, ShownNotices};
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
+use be_wasm_host_types::{DisplayChange, InStep, PictureSize, ShownNotices};
 use be_wasm_ops::ids::BlockId;
 use be_wasm_ops::{Connection, Incoming, OpId, Outcome, Side, Ticket};
 use be_wasm_root_api::host::guest as host;
 use be_wasm_sandbox_api::sandbox::{Config, Grant, Module, SandboxGrant, guest::Instance};
 use be_wasm_stack_api::{
-    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks,
+    BlockCatalog, CoreCommand, CoreSecret, CoreView, DeviceSettings, EditorApp, EditorAsks, Given,
     OpenedEditor, PlacedAfter, PreviewedHeads, SavingState, SecretCommand, Shown, ShownChild,
     StackStateShown, StartConfig, services::embed::Call as services_call, stack::embed as stack,
 };
@@ -376,8 +376,10 @@ impl Stack {
     /// instance runs the app the call names: a file picked or saved
     /// (`host.pick-file`, `host.save-file`), answered when the person did; a link opened as an
     /// app's (`host.open-page`) and what it copied put on the clipboard (`host.copy`), answered
-    /// at once, the app's staged data read (`host.read-file`), and the device's notifications turned on or off (`host.set-push-device`). Past `MAX_SERVICE_REQUESTS` waiting, a call is refused. An answer goes to the call
-    /// that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
+    /// at once, the app's staged data read (`host.read-file`), the device's
+    /// notifications turned on or off (`host.set-push-device`), and a browser asked to keep the
+    /// device's storage (`host.keep-storage`). Past `MAX_SERVICE_REQUESTS` waiting, a call is
+    /// refused. An answer goes to the call that asked alone, by its op; one the instance stopped or let go of meanwhile is dropped.
     fn serve(&self, call: services::Call) {
         // A call naming an instance that does not run the app it says is refused: the root
         // serves the instance only the apps it opened editors in.
@@ -387,6 +389,7 @@ impl Stack {
             | services::Call::OpenLink { instance, app, .. }
             | services::Call::Copy { instance, app, .. }
             | services::Call::ReadData { instance, app, .. }
+            | services::Call::KeepStorage { instance, app, .. }
             | services::Call::SetPushDevice { instance, app, .. } => (*instance, app.clone()),
         };
         if !crate::embedded::runs(instance, &app) {
@@ -452,6 +455,13 @@ impl Stack {
                 services::Call::ReadData { path, reply, .. } => {
                     let read = crate::staged::read_data(&app, path.as_deref()).await;
                     Box::new(move |connection: &mut Connection| reply.send(connection, &read))
+                }
+                services::Call::KeepStorage { ask, reply, .. } => {
+                    let kept = host::keep_storage(ask).await;
+                    Box::new(move |connection: &mut Connection| match kept {
+                        Ok(kept) => reply.send(connection, &kept),
+                        Err(error) => reply.fail(connection, error),
+                    })
                 }
                 services::Call::SetPushDevice {
                     instance,
@@ -709,18 +719,35 @@ fn hosted<T, E: std::fmt::Debug>(call: impl Future<Output = Result<T, E>> + 'sta
     Box::pin(async move { call.await.map_err(|error| format!("{error:?}")) })
 }
 
-/// What a render asks to keep as its block's thumbnail: what `surface` of the root's `instance`
-/// shows, drawn by `app` from `source`, offered to the root's `placer` instance.
+/// What a render painted, for `Stack::keep_picture`: a frame of `surface` of the app `instance`,
+/// shown in the app `placer`.
+#[derive(Clone, Debug)]
 pub struct Keep {
     pub placer: u64,
     pub instance: u64,
     pub surface: u32,
-    /// The pixels at the surface's top left the preview was painted in.
+    /// The editors that drew it, as the stack knows them, and what the pictures in it show of other
+    /// blocks (`Stack::given`).
+    pub editors: Vec<be_wasm_stack_api::OpenedIn>,
+    pub shown: Vec<Given>,
+    /// What it is of, unless it is for its place alone and only offered to its placer.
+    pub thumbnail: Option<Drawn>,
+}
+
+/// The block a picture is the thumbnail of, `width` by `height` pixels large.
+#[derive(Clone, Debug)]
+pub struct Drawn {
     pub width: u32,
     pub height: u32,
     pub block: be_wasm_ops::ids::BlockId,
     pub app: String,
     pub source: Vec<u8>,
+    /// Whether it was drawn in a light theme.
+    pub light: bool,
+    /// How large its block wants to be shown, if its editor says.
+    pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture.
+    pub empty: bool,
 }
 
 impl Stack {
@@ -786,6 +813,11 @@ impl Stack {
         self.ask(|connection| stack::set_theme(connection, theme))
     }
 
+    /// Writes whether fingers draw on canvases on this device.
+    pub fn set_canvas_touch(&self, touch: CanvasTouch) -> Answer<()> {
+        self.ask(|connection| stack::set_canvas_touch(connection, touch))
+    }
+
     /// Tells the stack what happened to the app (`Lifecycle`), as its host told the root.
     pub fn lifecycle(&self, change: be_wasm_host_types::Lifecycle) -> Answer<()> {
         self.ask(|connection| stack::lifecycle(connection, change))
@@ -821,8 +853,9 @@ impl Stack {
         placer: u64,
         block: be_wasm_ops::ids::BlockId,
         image: u64,
+        light: bool,
     ) -> Answer<Result<ThumbnailAnswer, String>> {
-        let read = self.ask(|connection| stack::thumbnail(connection, block));
+        let read = self.ask(|connection| stack::thumbnail(connection, block, light));
         Box::pin(async move {
             let be_wasm_stack_api::ThumbnailRead { head, source, kept } = match read.await? {
                 Ok(read) => read,
@@ -836,6 +869,10 @@ impl Stack {
                         height: size.height,
                         current: kept.current,
                         app: kept.app,
+                        light: kept.light,
+                        given: kept.given,
+                        intrinsic: kept.intrinsic,
+                        empty: kept.empty,
                     }),
                 None => None,
             };
@@ -843,45 +880,75 @@ impl Stack {
         })
     }
 
-    /// Keeps as `keep.block`'s thumbnail what a render painted, offered to its placer as
-    /// `image`. Through the instance, the host reads the picture back and offers it, and the
-    /// stack keeps it, which the picture shows without waiting for.
-    pub fn keep_thumbnail(&self, keep: Keep, image: u64) -> Answer<Result<KeptThumbnail, String>> {
+    /// What a picture that `editors` drew, with pictures in it that show `shown`, may show of other
+    /// blocks.
+    pub fn given(
+        &self,
+        editors: Vec<be_wasm_stack_api::OpenedIn>,
+        shown: Vec<Given>,
+    ) -> Answer<Result<Vec<Given>, String>> {
+        self.ask(|connection| stack::given(connection, editors, shown))
+    }
+
+    /// Offers what a render painted to its placer as `image`, and keeps it as its block's thumbnail
+    /// if it is one: the host reads the picture back for that, and the stack keeps it, which the
+    /// picture shows without waiting for. Answers what it may show of other blocks, asked for once the
+    /// host has it, so that no frame painted since shows more. The placer holds it from when the host
+    /// has it until no child names it (`pictures::kept`), which is at once for one whose place went.
+    pub fn keep_picture(&self, keep: Keep, image: u64) -> Answer<Result<Vec<Given>, String>> {
         let stack = self.clone();
-        let picture = hosted(host::keep_picture(
-            keep.placer,
-            keep.instance,
-            keep.surface,
-            keep.width,
-            keep.height,
-            image,
-        ));
+        let Keep {
+            placer,
+            instance,
+            surface,
+            thumbnail,
+            editors,
+            shown,
+        } = keep;
         Box::pin(async move {
-            let picture = match picture.await? {
-                Ok(picture) => picture,
+            let (size, png) = match &thumbnail {
+                Some(Drawn { width, height, .. }) => {
+                    let kept =
+                        host::keep_picture(placer, instance, surface, *width, *height, image);
+                    match hosted(kept).await? {
+                        Ok(kept) => {
+                            let (width, height) = (kept.width, kept.height);
+                            (PictureSize { width, height }, Some(kept.picture))
+                        }
+                        Err(why) => return Ok(Err(why)),
+                    }
+                }
+                None => {
+                    match hosted(host::offer_picture(instance, surface, placer, image)).await? {
+                        Some(size) => (size, None),
+                        None => return Ok(Err("it shows nothing".to_owned())),
+                    }
+                }
+            };
+            crate::children::picture_kept(placer, image, size.width, size.height);
+            let given = match stack.given(editors, shown).await? {
+                Ok(given) => given,
                 Err(why) => return Ok(Err(why)),
             };
-            let (width, height) = (picture.width, picture.height);
-            let written = stack.ask(|connection| {
-                stack::keep_thumbnail(
-                    connection,
-                    keep.block,
-                    keep.app.clone(),
-                    keep.source.clone(),
-                    width,
-                    height,
-                    picture.picture,
-                )
-            });
-            be_wasm_ops::guest::spawn(async move {
-                let _ = written.await;
-            });
-            Ok(Ok(KeptThumbnail {
-                width,
-                height,
-                current: true,
-                app: keep.app,
-            }))
+            if let Some((thumbnail, picture)) = thumbnail.zip(png) {
+                let drawn = be_wasm_stack_api::DrawnThumbnail {
+                    app: thumbnail.app,
+                    source: thumbnail.source,
+                    given: given.clone(),
+                    light: thumbnail.light,
+                    width: size.width,
+                    height: size.height,
+                    intrinsic: thumbnail.intrinsic,
+                    empty: thumbnail.empty,
+                };
+                let block = thumbnail.block;
+                let written = stack
+                    .ask(|connection| stack::keep_thumbnail(connection, block, drawn, picture));
+                be_wasm_ops::guest::spawn(async move {
+                    let _ = written.await;
+                });
+            }
+            Ok(Ok(given))
         })
     }
 
@@ -923,9 +990,10 @@ impl Stack {
         &self,
         instance: u64,
         shown: Shown,
+        preview: bool,
         grant: String,
     ) -> Answer<Result<OpenedEditor, String>> {
-        self.ask(|connection| stack::open_editor(connection, instance, shown, grant))
+        self.ask(|connection| stack::open_editor(connection, instance, shown, preview, grant))
     }
 
     pub fn tell_shell(&self, instance: u64, editor: u64, messages: Vec<u8>) -> Answer<()> {
@@ -1012,6 +1080,14 @@ pub struct KeptThumbnail {
     /// The manifest id of the app whose editor drew it: one drawn by another than the block's
     /// editor now is drawn again.
     pub app: String,
+    /// Whether it was drawn in a light theme.
+    pub light: bool,
+    /// What it may show of other blocks.
+    pub given: Vec<be_wasm_stack_api::Given>,
+    /// How large its block wants to be shown, if it says.
+    pub intrinsic: Option<be_wasm_stack_api::IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture.
+    pub empty: bool,
 }
 
 /// How a block placed as a preview is shown (`Stack::thumbnail`).
@@ -1560,7 +1636,7 @@ pub fn relay_previewed_heads(wake: impl Fn() + 'static) {
         |heads| heads.generation,
         move |heard| {
             if let Heard::Said(heads) = heard {
-                crate::children::thumbnails::previewed_at(heads.heads);
+                crate::children::thumbnails::previewed_at(heads);
                 wake();
             }
         },

@@ -107,11 +107,11 @@ pub fn layout(doc: &mut Document, painter: &Painter, id: NodeId, rect: Rect, out
     }
     let rect = doc.pixel_grid().snap_rect(rect);
     let taken = doc.arena.get(id).taken_insets();
-    lay_out_again(doc, painter, id, taken.around(rect), out);
+    lay_out_at(doc, painter, id, taken.around(rect), out);
 }
 
-/// Lays `id` out at `rect`, where it was placed: any insets it takes included.
-pub(crate) fn lay_out_again(
+/// Lays `id` out at `rect` as it is: any insets it takes included, and rounded to no pixel.
+pub(crate) fn lay_out_at(
     doc: &mut Document,
     painter: &Painter,
     id: NodeId,

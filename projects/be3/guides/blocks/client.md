@@ -19,7 +19,8 @@ in `guest.rs`, projects/be3/guides/apps/runtime.md: its host answers them native
 crate's own native transport). A guest's `Reader` takes the socket's messages in a task of its own,
 since the connection drops a `next` it stops waiting for and a message the host answered it with
 would go with it; a guest speaks only websockets. Natively an `http(s)://` URL takes the server's HTTP
-posts (`transport/native/http.rs`), and both go through `HTTPS_PROXY`;
+posts (`transport/native/http.rs`), one connection carrying frames a post at a time and another
+the empty post the server holds while there are none, and both kinds go through `HTTPS_PROXY`;
 `be_block_client::authorize` adds a `Be3-Gateway-Authorization` header for an
 origin (natively and in a guest: a browser cannot add one to a websocket).
 `be_block_client::call_once` makes one call that needs no sign-in as a one-shot
@@ -450,7 +451,12 @@ block's head when the first submission arrives.
   projects/be3/decisions/a_merge_base_replays_the_shared_entries.md). Entries trimmed from this
   device's journal stay with the newest commit that waits for that (`InJournals::numbered`); where
   they are gone or of other formats, what waits is set aside (`Aside::Uncombined`), and a replica
-  with nothing waiting is told `Resume::Uncombined`. A cut history of the block's head
+  with nothing waiting is told `Resume::Uncombined`. A commit may also hold edits the server was sent
+  and never answered, which its order may hold too: it says which (`Commit::unanswered`), and those
+  the other side counts are replayed on the base as well, or where a seal trimmed them, told by the
+  server's journal (`Peer::server_journal`), so each counts once. A merge that brings in commits waiting to be kept in
+  history (a restore made offline) is kept for them, with what they keep as its parents
+  (`Peer::kept_by_waiting`), as the server is sent the merge alone. A cut history of the block's head
   also holds the commit the server last took from this device (`left_head`). A device numbers
   another order each time it leaves the server's, so each has a name (`Peer::own_order`), kept with
   this device's journal until the journal is the server's again, and a seal of one counts in that
@@ -645,7 +651,8 @@ taken unproven.
   `Bad` unless it landed at that place, within that length, appended by the
   block's creator: no member can replay another block's signed entries into
   this one, and the entry alone decides it, with nothing read, the same on
-  every device. No verdict rests on the
+  every device. An author neither this device nor the server knows a key of (an account kept on a
+  device alone, one of another server) is `Unverified`. No verdict rests on the
   file's arrival (`verify_exported` passes none). New entries append after
   it. A file carries a block's history as its own leading run, each entry as
   written in the block it names (`Peer::export_log` exports an imported entry
@@ -717,7 +724,10 @@ listing answers as the summaries place its blocks now:
   was fetched shows, or the listing as fetched when it kept none. So does a block whose
   creation waits in the outbox answer online, as the server cannot;
 - its `Backrefs` are the listing as fetched;
-- a block's `Children`, and the `Deleted` blocks, are those the listing held
+- the `Deleted` blocks are those put nowhere and those their parent's content
+  names no more (`Peer::deleted_here`, which answers a local account too); where
+  that content is not here, as their summaries say (`refs::lies_in`);
+- a block's `Children` are those the listing held
   that their summaries still put there, then those whose summaries put them
   there and changed after the sequence the server answered the listing at
   (`Refs::listed`, kept with the listing). So a block made online, moved in,
@@ -744,10 +754,11 @@ attach ended.
 
 A summary's head is the server's newest: it names neither this device's own commit waiting in
 the outbox nor one the server took since the summary was read, so whatever shows a block goes by
-`Peer::head_of`. This device may never have read it either (another device moved it). Offline, content is read at `Peer::held_head`: the
-first whose objects the store holds whole of the local head, the server's, and
-the head last read whole (`Peer::read_whole`, which `read_contents` and a
-replica's whole load record). A block with none has nothing to read offline.
+`Peer::head_of`. This device may never have read it either (another device moved it). Offline,
+content is read at `Peer::held_head`: the first whose objects the store holds whole of this
+device's own while it waits in the outbox, the server's, the last one this device wrote, and the
+head last read whole (`Peer::read_whole`, which `read_contents` and a replica's whole load record).
+A block with none has nothing to read offline.
 
 A push notification (projects/be3/guides/blocks/server.md, "Notifications") opens with
 `be_lib_web_push::open` (the device's own RFC 8291 keys; a browser does this
@@ -839,6 +850,61 @@ sends it. `Peer::write` does both.
   never read from an empty `server_url`): the line never goes up (`Line::Local`), the stack starts
   as arrived (`arrive_locally`), and its status says `local`, which the host
   shows as saved rather than offline.
+- **Attaching a local account to an account on a server**
+  (`be_block_type_host::attach`): `survey` compares the two, sending nothing, and
+  answers the rows a person is shown, by what becomes of each file (`Arrives`),
+  with the blocks and bytes counted by the walk that also makes the lists that are
+  carried. It lists nothing when all is there, so a stop is gone on from by
+  surveying again. `attach` surveys again itself, and refuses where that shows
+  something else than the person saw, a file belongs to another account
+  (`Query::Taken` tells of one this account may not know of) or there is no
+  room. Else it puts all of it in the outbox in one write
+  (`Peer::carry`; keys.md, "Carried between a device's accounts"). A block goes under its id
+  into the place it has. My files and Unfiled are each account's own: what
+  lies in them goes into the account's where those are empty or it came from
+  there, else into a workspace made for it, whose id is worked out from the local
+  account, so a second attach finds it. Only one that lies as it was made is gone on with: where the
+  workspace is not at the top, or the folder for loose things not in it, or either is another's, the
+  next id is taken, up to `PLACES` of them.
+  Whose a block is that something goes onto or into is read from its signed logs
+  (`Peer::signed_onto`), never from its summary, and so is who else reads it
+  (`Peer::shared_at`), which its row tells whoever owns it (`Row::shared`). A My files or Unfiled
+  that is another's by its log takes nothing.
+  What a block brings is `Peer::brings`: its commits, what it holds for good
+  (`Table::ForGood`: a repository's versions, which none of its commits names),
+  its name where no commit holds that (the local account has it as new until the server took it:
+  `Defining::from`), and its signed log as imported history, each
+  entry under an id worked out from its own, so one sent twice is there once. A
+  log's entries name each other by place, so one that went on on both sides has no
+  order to be merged in. That, a block that doesn't read, with what lies in it, one
+  the server says of what its signed logs don't, and edits no commit holds or that
+  were set aside make a row of their own (`Arrives::Stays`, `Why`): the rest goes, and the
+  local account is not empty until none is left.
+  Each new workspace's row says whether one there has its name already, and what goes into a
+  workspace only the account reads says which (`Row::there`).
+  Before anything is carried, the account's block keeps the local account (`Peer::keep_former`,
+  `AccountBlock::former`): its name, the key it signed with and which workspaces came from it, and when.
+  Every device of the account adopts them as it reads its contacts: what that key signed is
+  `Verified`, by this account (`Peer::is_now`), so its chats say "You" and a workspace's details in the
+  files where it came from (`account.came-from`). Anyone else knows no key of it, nor does the server,
+  and reads what it wrote as `Unverified`.
+- **Detaching an account from its server** (`be_block_type_host::detach`, `peer/gather.rs`): a new local
+  account is given the account's files, the way attaching gives them, once all of them are on the device.
+  `find` lists them from the server, never from what the device last heard: what lies under the tops this
+  account owns by their signed logs, the trash too, and apart from it what stays there, by name (`Found::others`)
+  or, where others keep a file in its workspaces private, by number. `gather` has the host take open edits into commits
+  (`Settles`), then fetches each file whole (`Peer::fetch_whole`): every version its history lists, and what it
+  holds for good, which of an account on a server only the server knows (`Query::HeldForGood`). It lists again
+  until the server has nothing newer. What it fetched stays in the store, so after a stop it goes on from
+  there. What the host takes into commits includes the edits a kill left on this device alone (`Peer::unsealed_here`),
+  of a block that stays too, as they would go with the account. A file that can't be had, that others don't stop
+  writing to (`TRIES`), or a block with changes that do not read, that no commit takes or that the
+  server doesn't take is named (`Lacking`), and nothing is detached. `detach` then gives the local account
+  everything in one write (`Peer::carry`), what lay in My files and Unfiled in its own, under a new
+  data key, so that what is written here later opens to nobody the file was shared with. The
+  versions the server thinned the history between are named by no commit that is here, so the local
+  account keeps their list (`Table::Older`), written after the rest, as is that a chat is only read: cut off
+  between, the next try first forgets what the local account got. It keeps who the account was too (`Peer::keep_former`), whose entries say "You".
 - **Links** (`contacts.rs`): `make_link` and `invite` make a contact link or an
   invitation, and `open_link` and `accept_link` read and accept the kind the
   caller asks consent for (`Expected`), refusing the other, and answer the
@@ -937,9 +1003,11 @@ sends it. `Peer::write` does both.
   the same way, so nothing waits behind it, with the code it was refused with
   (`UnsentBlock::refused`, `Drained::SetAside`): the host shows it, an
   organization's lost-access policy never deletes it, and cached listings leave
-  it out. What is made in it is set aside with its refusal. A publish refused as a change the server will never take
-  (`InvalidRequest`, `ObjectTooLarge`, `CommitAhead`) is set aside the same way rather than
-  sent again every round. The server has that block, so it stays in the files, shown as the
+  it out. What is made in it, before or after, is set aside with its refusal. A create, move or
+  definition the server's store fails on, or that it asks to be sent slower
+  (`ClientError::is_for_now`), waits for the next drain, as a publish does. A publish
+  refused as a change the server will never take (`InvalidRequest`, `ObjectTooLarge`,
+  `CommitAhead`) is set aside the same way rather than sent again every round. The server has that block, so it stays in the files, shown as the
   server has it without the refused edit (`Peer::refused_creation` tells the two apart), and
   what is made in it is sent. Only what goes on the refused commit is set aside with it
   (`Refs::set_edit_aside`), a commit sealed on it before its maker heard so included
@@ -956,7 +1024,11 @@ sends it. `Peer::write` does both.
   A commit whose edits the server's journal holds (`InJournals::journaled`: a seal of the
   server's order, an open replica's merge of one, a merge of such seals alone) is taken back
   instead, in the drain (`Drained::TakenBack`) or as it is published
-  (`Peer::take_back_refused`), since a copy set aside would keep them twice. The replica makes
+  (`Peer::take_back_refused`), since a copy set aside would keep them twice. One
+  rejected for another head (`Refs::withdraw`) is taken back too. An open replica may be on
+  either, by a merge of it that waited and then went the same way: the server has none of it
+  (`Refs::taken_back`, `Peer::left_head`), and the replica leaves it. One rejected is the
+  server's after all once a merge that holds it is taken (`Peer::settle`). The replica makes
   no other seal or merge of the same until the order goes past it
   (`PublishOutcome::Refused`), as its next edit may make the content pass, a new lease (a
   reconnect) or other metadata for the block (`Replicas::described_anew`). One the drain took

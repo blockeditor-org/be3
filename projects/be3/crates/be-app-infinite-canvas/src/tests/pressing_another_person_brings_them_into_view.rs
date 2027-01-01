@@ -2,7 +2,7 @@ use super::*;
 use crate::presence::CanvasCursor;
 use be_sdk_beui::PeerPresence;
 use be_sdk_beui::be_block_content::presence::{PresenceKind, UserActive};
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 /// Their pointer first, and what they have selected while they have none over the canvas.
 #[test]
@@ -10,13 +10,13 @@ fn pressing_another_person_brings_them_into_view() {
     let near = card();
     let mut far = card();
     far.id = Uuid::from_u128(2);
-    far.transform.center = CanvasPoint::new(4000.0, 3000.0);
+    far.center_at(CanvasPoint::new(4000.0, 3000.0));
     let mut editor = editor(&[near.clone(), far.clone()]);
     editor.presence_visible(true);
     editor.run();
     let size = editor.rect().size();
     // The near shape in the middle, and the far one out of view.
-    editor.set_view(Rect::from_min_size(pos2(0.0, 0.0), size), 1.0);
+    look(&mut editor, pos2(0.0, 0.0) + size / 2.0, 1.0);
     let show = |editor: &mut BeuiTest<CanvasRoot>, pointer, selection| {
         let cursor = CanvasCursor {
             pointer,
@@ -38,9 +38,8 @@ fn pressing_another_person_brings_them_into_view() {
         editor.run();
     };
     let middle = |editor: &BeuiTest<CanvasRoot>, shape: Uuid| {
-        let stage = editor.rect_of("infinite-canvas.canvas");
         let shape = editor.rect_of(&format!("infinite-canvas.entity.{shape}"));
-        (shape.center() - stage.center()).length()
+        (shape.center() - clear(editor).center()).length()
     };
 
     show(&mut editor, None, vec![far.id]);
@@ -49,7 +48,7 @@ fn pressing_another_person_brings_them_into_view() {
     assert!(middle(&editor, far.id) < 1.0, "to what they selected");
     editor.snapshot("pressing_another_person_brings_them_into_view");
 
-    show(&mut editor, Some(near.transform.center), vec![far.id]);
+    show(&mut editor, Some(near.transform().center), vec![far.id]);
     editor.click("editor.people.6");
     editor.settle();
     assert!(middle(&editor, near.id) < 1.0, "to their pointer");

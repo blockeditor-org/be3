@@ -15,7 +15,7 @@ fn no_frame_of_an_ordinary_session_says_it_carries_a_secret() {
     host.key("ctrl+v");
     files_does(&mut host, "host-menu");
     host.click("#host.menu.accounts");
-    host.wait("Button \"Add account\"");
+    host.wait("#account.add");
     host.key("Escape");
     host.run(&["settle"]);
     assert_eq!(host.secrets(), []);

@@ -20,7 +20,7 @@ apk_name = "be-host"
 build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.sdk]
-min_sdk_version = 24
+min_sdk_version = 28
 target_sdk_version = 35
 
 [[package.metadata.android.uses_permission]]
@@ -46,8 +46,6 @@ be-host-grants = { path = "../be-host-grants" }
 be-wasm-panic = { path = "../be-wasm-panic" }
 beui = { path = "../beui-documents", package = "beui-documents" }
 be-host-base = { path = "../be-host-base" }
-# The sound output the root grants its apps (`be3:capabilities`' `audio`), natively.
-be-host-audio = { path = "../be-host-audio" }
 be-host-desktop = { path = "../be-host-desktop" }
 be-host-root = { path = "../be-host-root" }
 be-host-space = { path = "../be-host-space" }
@@ -83,7 +81,10 @@ be-wasm-guest-host = { path = "../be-wasm-guest-host" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 beui-host = { path = "../beui-host" }
-directories-next.workspace = true
+# The sound output the root grants its apps (src/audio.rs).
+be-lib-audio-output = { path = "../be-lib-audio-output" }
+be-wasm-capabilities-api = { path = "../be-wasm-capabilities-api" }
+be-lib-directories = { path = "../be-lib-directories" }
 tokio = { workspace = true, features = ["net", "rt", "rt-multi-thread", "sync", "time"] }
 # The root linked and drawn on the window's device (src/root.rs).
 be-wasm-host = { path = "../be-wasm-host" }
@@ -105,16 +106,13 @@ zbus = { workspace = true, features = ["async-io"] }
 
 # Windows's monitors and windows are captured onto the app's own Vulkan device.
 [target.'cfg(windows)'.dependencies]
-# Hearing that the session ends (src/stopping.rs).
-be-host-win32 = { path = "../be-host-win32" }
 be-host-win32-capture = { path = "../be-host-win32-capture" }
 
 [target.'cfg(all(unix, not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
 libc.workspace = true
-# Hearing SIGTERM (src/stopping.rs).
-tokio = { workspace = true, features = ["signal"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
+be-lib-window-services = { path = "../be-lib-window-services" }
 jni.workspace = true
 libc.workspace = true
 zip = { workspace = true, features = ["deflate"] }

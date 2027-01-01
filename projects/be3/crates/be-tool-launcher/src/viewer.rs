@@ -40,7 +40,7 @@ pub(crate) fn ImageViewer(model: Model) -> NodeId {
     let close = move || model.close_image();
     let browse = move || {
         if let Some(url) = current.get_untracked() {
-            model.open(&url);
+            open_link(url);
         }
     };
     view! {

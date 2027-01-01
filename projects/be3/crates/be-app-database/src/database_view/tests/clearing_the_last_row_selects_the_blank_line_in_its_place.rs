@@ -20,9 +20,10 @@ fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
     assert_eq!(
         fixture
             .data()
-            .selected
+            .cells
+            .picked
             .get_untracked()
-            .map(|held| held.line),
+            .map(|held| held.row),
         Some(Line::New(0))
     );
     assert_eq!(
@@ -47,7 +48,7 @@ fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
     assert_eq!(fixture.order().len(), 4);
     let data = fixture.data();
     let last = fixture.row(3);
-    data.select(Line::Row(last), Some(name));
+    data.cells.select(Line::Row(last), Some(name));
     let store = fixture.harness.store();
     let database = Some(fixture.database);
     let held = store.content::<DatabaseContent>(database);
@@ -67,7 +68,7 @@ fn clearing_the_last_row_selects_the_blank_line_in_its_place() {
     fixture.settle();
     assert_eq!(fixture.order().len(), 4);
     assert_eq!(
-        data.selected.get_untracked().map(|held| held.line),
+        data.cells.picked.get_untracked().map(|held| held.row),
         Some(Line::Row(last))
     );
     assert_eq!(fixture.harness.label(cell), "A4");

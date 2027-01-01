@@ -5,10 +5,12 @@ use be_lib_graphemes::{WordClass, is_grapheme_boundary, word_around, word_classe
 pub use be_lib_ui_types::clipboard::{MarkValue, TextChunk, TextFragment, TextMark, TextShape};
 
 mod ime;
+mod items;
 mod rich;
 mod rows;
 
 pub use ime::{ImeCommand, ImeState};
+pub use items::{ListGap, ListItem};
 pub use rich::Transform;
 use rows::step_row;
 pub use rows::{RowStep, VerticalMoveStart, VisualRows};
@@ -241,6 +243,12 @@ pub enum EditorCommand<'a> {
         anchor: Position,
         focus: Position,
     },
+    /// As `SetSelection`, of a stop on the way up or down: the caret goes on from it in the column
+    /// it came in.
+    SelectOnTheWay {
+        anchor: Position,
+        focus: Position,
+    },
     Find {
         text: &'a str,
         case_sensitive: bool,
@@ -259,6 +267,15 @@ pub enum EditorCommand<'a> {
         replacement: &'a [u8],
     },
     DuplicateLine(UDDirection),
+    /// The whole items of a list each cursor is in, else its lines.
+    MoveLines(UDDirection),
+    /// The item on whose marker's line `item` is, to the gap (`Core::list_gap`) above the line of
+    /// `to`, or after the last line where `to` is the text's end.
+    MoveItem {
+        item: Position,
+        to: Position,
+        depth: usize,
+    },
     DuplicateCursor(LRDirection),
     Click {
         position: Position,
@@ -308,17 +325,12 @@ pub struct Fold {
     pub line: usize,
     /// The last of those under it.
     pub last: usize,
-    /// Whether a cursor among them shows them for as long as it is there.
-    pub revealed: bool,
 }
 
 impl Fold {
-    /// The lines it hides, none while it is revealed.
+    /// The lines it hides.
     pub fn hidden(&self) -> Range<usize> {
-        match self.revealed {
-            true => self.line..self.line,
-            false => self.line + 1..self.last + 1,
-        }
+        self.line + 1..self.last + 1
     }
 }
 
@@ -662,30 +674,50 @@ impl Core {
     }
 
     fn folds_in(&self, document: &dyn DocumentRead, lines: &Lines) -> Vec<Fold> {
-        let within = |fold: Range<usize>, position: Position| {
-            fold.contains(&lines.line_of(position.resolve(document)))
-        };
         let mut folds: Vec<Fold> = self
             .collapse_state
             .iter()
             .filter_map(|position| {
                 let line = line_at(document, lines, *position)?;
                 let last = lines.fold_end(line)?;
-                let under = line + 1..last + 1;
-                let revealed = self.cursor_positions.iter().any(|cursor| {
-                    within(under.clone(), cursor.pos.anchor)
-                        || within(under.clone(), cursor.pos.focus)
-                });
-                Some(Fold {
-                    line,
-                    last,
-                    revealed,
-                })
+                Some(Fold { line, last })
             })
             .collect();
         folds.sort_unstable_by_key(|fold| fold.line);
         folds.dedup();
         folds
+    }
+
+    /// Unfolds what a cursor was put in, as a match that was found, for it to be seen, and leaves it
+    /// so: it folds again only when asked to, as nothing shifts as the caret moves. A selection over
+    /// all that is folded, as of the whole text, leaves it folded, and so does one that ends with the
+    /// newline before what is hidden, as of the whole line that folds.
+    fn open_folds_at_cursors(&mut self) {
+        if self.collapse_state.is_empty() {
+            return;
+        }
+        let lines = self.lines();
+        let Some(read) = self.document.read() else {
+            return;
+        };
+        let document = DocumentView::new(&*read);
+        let shows = |fold: &Fold| {
+            self.cursor_positions.iter().any(|cursor| {
+                let selected = resolve_selection(&document, cursor.pos);
+                let whole = selected.left <= lines.range(fold.line).end
+                    && selected.right >= lines.range(fold.last).end;
+                let right = match selected.right == lines.start(lines.line_of(selected.right)) {
+                    true => selected.left.max(selected.right.saturating_sub(1)),
+                    false => selected.right,
+                };
+                let ends = [selected.left, right];
+                !whole && (ends.into_iter()).any(|end| fold.hidden().contains(&lines.line_of(end)))
+            })
+        };
+        let folds = self.folds_in(&document, &lines).into_iter().filter(shows);
+        let opened: Vec<usize> = folds.map(|fold| lines.start(fold.line)).collect();
+        self.collapse_state
+            .retain(|position| !opened.contains(&position.resolve(&document)));
     }
 
     pub fn normalize_cursors(&mut self) {
@@ -749,6 +781,14 @@ impl Core {
             EditorCommand::SetSelection { anchor, focus } => {
                 self.select(Selection::range(anchor, focus));
             }
+            EditorCommand::SelectOnTheWay { anchor, focus } => {
+                let start = self.cursor_positions.first();
+                let start = start.and_then(|cursor| cursor.vertical_move_start);
+                self.select(Selection::range(anchor, focus));
+                if let [cursor] = &mut self.cursor_positions[..] {
+                    cursor.vertical_move_start = start;
+                }
+            }
             EditorCommand::Find {
                 text,
                 case_sensitive,
@@ -786,6 +826,8 @@ impl Core {
             EditorCommand::InsertLine(direction) => self.insert_line(direction),
             EditorCommand::IndentSelection(direction) => self.indent_selection(direction),
             EditorCommand::DuplicateLine(direction) => self.duplicate_line(direction),
+            EditorCommand::MoveLines(direction) => self.move_lines(direction),
+            EditorCommand::MoveItem { item, to, depth } => self.move_item(item, to, depth),
             EditorCommand::DuplicateCursor(direction) => self.duplicate_cursor(direction),
             EditorCommand::SelectSyntaxNode(direction) => self.select_syntax_node(direction),
             EditorCommand::Undo => self.undo(),
@@ -810,6 +852,7 @@ impl Core {
             EditorCommand::ToggleCollapseAt(position) => self.toggle_collapse_at(position),
         }
         self.normalize_cursors();
+        self.open_folds_at_cursors();
         self.forget_stale_typing();
     }
 
@@ -853,7 +896,10 @@ impl Core {
         let document = DocumentView::new(&*read);
         let stops = self.cursor_stops();
         let folds = self.folds_in(&document, &lines);
-        let mut opened = Vec::new();
+        let shown = Shown {
+            lines: &lines,
+            folds: &folds,
+        };
         for cursor in &mut self.cursor_positions {
             let current = resolve_selection(&document, cursor.pos);
             // Home and End leave where the selection's moving end is.
@@ -870,15 +916,6 @@ impl Core {
                 continue;
             }
             let focus = cursor.pos.focus.resolve(&document);
-            if direction == LRDirection::Right
-                && stop != CursorLeftRightStop::Document
-                && let Some(fold) = folds
-                    .iter()
-                    .find(|fold| !fold.revealed && lines.range(fold.line).end == focus)
-            {
-                opened.push(lines.start(fold.line));
-                continue;
-            }
             let moved = match stop == CursorLeftRightStop::Line
                 && at_line_edge(document.bytes(), focus, direction)
             {
@@ -893,6 +930,7 @@ impl Core {
                     stops,
                 ),
             };
+            let moved = shown.past_hidden(moved, direction, mode);
             *cursor = match mode {
                 MoveMode::Move => CursorPosition::at(Position::at(&document, moved)),
                 MoveMode::Select => CursorPosition {
@@ -901,8 +939,6 @@ impl Core {
                 },
             };
         }
-        self.collapse_state
-            .retain(|position| !opened.contains(&position.resolve(&document)));
     }
 
     fn delete(&mut self, direction: LRDirection, stop: CursorLeftRightStop) {
@@ -1055,20 +1091,16 @@ impl Core {
         for cursor in &self.cursor_positions {
             let range = resolve_selection(&document, cursor.pos);
             let start = line_start(document.bytes(), range.left);
-            let (indent_count, indent_bytes) = measure_indent(
-                document.bytes(),
-                start,
-                usize::from(self.indentation().width()),
-            );
+            let indent = document.bytes()[start..]
+                .iter()
+                .take_while(|byte| matches!(byte, b' ' | b'\t'));
+            let indent_bytes = indent.count();
             let after_indent = indent_bytes <= range.left - start;
             let mut insertion = Vec::new();
             if after_indent {
                 insertion.push(b'\n');
             }
-            insertion.extend(std::iter::repeat_n(
-                self.indentation().byte(),
-                indent_count * usize::from(self.indentation().width()),
-            ));
+            insertion.extend_from_slice(&document.bytes()[start..start + indent_bytes]);
             if after_indent {
                 let content_start = start + indent_bytes;
                 if let Some(marker) = markdown_list_marker(document.bytes(), content_start) {
@@ -1395,33 +1427,23 @@ impl Core {
     }
 
     fn indent_selection(&mut self, direction: LRDirection) {
-        if self.indent_blocks(direction == LRDirection::Left) {
-            return;
+        if !self.indent_blocks(direction == LRDirection::Left) {
+            self.indent_lines(direction);
         }
+    }
+
+    /// Indents `lines` a step more or less, whatever is on them, in the undo step under way.
+    fn indent_plain(&mut self, lines: &[usize], direction: LRDirection) {
         let history_cursors = self.cursor_positions.clone();
+        let starts = self.lines();
         let Some(read) = self.document.read() else {
             return;
         };
         let document = DocumentView::new(&*read);
-        let mut starts = Vec::new();
-        for cursor in &self.cursor_positions {
-            let range = resolve_selection(&document, cursor.pos);
-            let mut start = line_start(document.bytes(), range.left);
-            loop {
-                if !starts.contains(&start) {
-                    starts.push(start);
-                }
-                let next = next_line_start(document.bytes(), start);
-                if next >= range.right || next == document.len() {
-                    break;
-                }
-                start = next;
-            }
-        }
-        starts.sort_unstable();
-        let replacements = starts
-            .into_iter()
-            .map(|start| {
+        let replacements: Vec<(Position, usize, Vec<u8>)> = lines
+            .iter()
+            .map(|line| {
+                let start = starts.start(*line);
                 let (indent_count, indent_bytes) = measure_indent(
                     document.bytes(),
                     start,
@@ -1443,11 +1465,13 @@ impl Core {
             .collect();
         drop(document);
         drop(read);
-        self.apply_replacements(
-            replacements,
-            UndoClassification::AlwaysSplit,
-            history_cursors,
-        );
+        self.typing = None;
+        self.document.edit(history_cursors, &mut |edit| {
+            for (at, delete, insert) in &replacements {
+                let at = at.resolve(edit.document());
+                edit.replace(at, *delete, insert);
+            }
+        });
     }
 
     fn duplicate_line(&mut self, direction: UDDirection) {
@@ -1635,6 +1659,19 @@ impl Core {
             .map(|start| Position::at(&document, start))
             .collect::<Vec<_>>();
         self.collapse_state.extend(additions);
+        // What of a selection is folded away ends where it folds.
+        let folds = self.folds_in(&document, &lines);
+        let shown = Shown {
+            lines: &lines,
+            folds: &folds,
+        };
+        for cursor in &mut self.cursor_positions {
+            for end in [&mut cursor.pos.anchor, &mut cursor.pos.focus] {
+                if let Some(fold) = shown.hiding(end.resolve(&document)) {
+                    *end = Position::at(&document, lines.range(fold.line).end);
+                }
+            }
+        }
     }
 
     fn uncollapse(&mut self) {
@@ -2240,6 +2277,20 @@ impl Shown<'_> {
         let line = self.lines.line_of(byte);
         self.folds.iter().find(|fold| fold.hidden().contains(&line))
     }
+
+    /// Where a caret that moves along the text to `byte` stops: past the lines that are folded away,
+    /// which a selection takes whole.
+    fn past_hidden(&self, byte: usize, direction: LRDirection, mode: MoveMode) -> usize {
+        let Some(fold) = self.hiding(byte) else {
+            return byte;
+        };
+        let after = fold.last + 1;
+        match (direction, mode) {
+            (LRDirection::Right, _) if after < self.lines.count() => self.lines.start(after),
+            (LRDirection::Right, MoveMode::Select) => self.lines.range(fold.last).end,
+            _ => self.lines.range(fold.line).end,
+        }
+    }
 }
 
 /// Moves a caret to the previous or next source line, at the byte column of
@@ -2314,7 +2365,7 @@ fn measure_indent(bytes: &[u8], start: usize, width: usize) -> (usize, usize) {
     (segments.div_ceil(width), count)
 }
 
-fn is_markdown_checkbox(rest: &[u8]) -> bool {
+pub(crate) fn is_markdown_checkbox(rest: &[u8]) -> bool {
     rest.get(..6).is_some_and(|marker| {
         matches!(marker[0], b'-' | b'*' | b'+')
             && marker[1] == b' '
@@ -2324,12 +2375,12 @@ fn is_markdown_checkbox(rest: &[u8]) -> bool {
     })
 }
 
-struct MarkdownListMarker {
-    len: usize,
+pub(crate) struct MarkdownListMarker {
+    pub(crate) len: usize,
     continuation: Vec<u8>,
 }
 
-fn markdown_list_marker(bytes: &[u8], start: usize) -> Option<MarkdownListMarker> {
+pub(crate) fn markdown_list_marker(bytes: &[u8], start: usize) -> Option<MarkdownListMarker> {
     let rest = bytes.get(start..)?;
     if is_markdown_checkbox(rest) {
         let mut continuation = rest[..6].to_vec();

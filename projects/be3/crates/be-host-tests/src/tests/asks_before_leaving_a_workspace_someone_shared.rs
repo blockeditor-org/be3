@@ -25,7 +25,7 @@ fn asks_before_leaving_a_workspace_someone_shared() {
     host.key("Enter");
     host.wait("TreeItem \"Team\"");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.click("#file-tree.share");
     host.click("#share.query");
     host.type_text("dev");
     host.click("Button \"Dev (dev@example.com)\"");
@@ -38,7 +38,7 @@ fn asks_before_leaving_a_workspace_someone_shared() {
     let mut host = dev_device;
     host.wait("TreeItem \"Team\"");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.leave");
+    host.click("#file-tree.leave");
     host.wait("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     host.crop("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     host.snapshot("be_root_asks_before_leaving_a_workspace_someone_shared");
@@ -46,13 +46,13 @@ fn asks_before_leaving_a_workspace_someone_shared() {
     host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     // Escape stays too; Leave leaves, and it goes from the files.
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.leave");
+    host.click("#file-tree.leave");
     host.wait("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     host.key("Escape");
     host.gone("AlertDialog \"Leave \u{201c}Team\u{201d}?\"");
     host.wait("TreeItem \"Team\"");
     host.run(&["click", "TreeItem \"Team\"", "right"]);
-    host.click("#file-tree.section.leave");
+    host.click("#file-tree.leave");
     // On a phone its buttons are as wide as the card, Leave first.
     host.become_a_phone("390x844");
     host.run(&["settle"]);

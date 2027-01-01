@@ -28,9 +28,11 @@ taken from the state before an operation, and `revert`/`reapply` produce
 operations against the state as it is *now*, so an undo leaves alone what
 someone else changed since.
 
-`references_in(organization)` is what the peer records for a commit. Text uses
-it: a block URL names its organization, and a URL pasted from another
-organization is a link, not a reference. The URL format (`be_block_content::block_url`,
+`references` is what the peer records for a commit. A text's are the blocks its
+links name, whichever organization a link says: a block that came from another one
+(an account attached) keeps its id, and no text is rewritten. The text editor shows a
+link that names another organization as its block where that is here, and as the plain
+link otherwise. The URL format (`be_block_content::block_url`,
 `<base>#block/<organization>/<block>`) is stored in text and so is read
 forever: a reference is found by its fragment alone, whatever host precedes it.
 A type whose references live in its content (block URLs in text, entities on a
@@ -66,8 +68,8 @@ each was saved as (`publication.saved`), which the replica hands its content.
 
 A `Node` also lists the blocks its own bytes reference (`Part::Node {
 references }`, read back as `LoadedPart::references`). A commit references
-`references_in` and then every node's references in tree order, so content
-that keeps references per part reports only the rest from `references_in`,
+`references` and then every node's references in tree order, so content
+that keeps references per part reports only the rest from `references`,
 and a part it reuses keeps its references without being read or encoded.
 
 A type whose `BlockContent::LOADS` is `Loads::FirstPart` loads only the root's
@@ -95,13 +97,14 @@ forwards them to it (`ChatContent` in `projects/be3/crates/be-type-chat`).
 
 `Document::root` builds every item of every list (some 10 to 20 ms for 10,000 table rows or
 canvas items), so what makes an edit takes the document and reads only what it touches: a
-field (`field`), an item (`read`), a list's order (`ids`), the items that reference a block
-(`referencing`), or a few fields of each item (`fields_in`). `Root`'s methods take the
+field (`field`), an item (`read`, or `read_alone` for one that holds more of its own kind), a list's
+order (`ids`), the objects of a kind that reference a block, at any depth (`referencing`), or a few
+fields of each item (`fields_in`). `Root`'s methods take the
 document for the same reason.
 
 A field is a **register** (any `Schema` value, set whole; setting it on both
-sides offline conflicts), `Count`, `Grid<T>` (dense cells for pixels; bounds
-are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a
+sides offline conflicts), `Count`, `Grid<T>` (cells for pixels, kept and
+saved in tiles of 64×64, blank ones not at all; bounds are part of the value), `List<T>` of `Model` objects, `Map<K, V>` (each key a
 register), `Latest<T>`/`LatestMap<K, V>` (the highest `Stamp` wins: never
 conflict, never undo; `next(time, origin)` stamps past what it replaces, so a
 slow clock still overwrites what it read; view state uses them), `Text`,
@@ -121,9 +124,21 @@ How the model works:
   list (and what was removed from between them) behind an anchor in one
   change; it is refused once someone put another object between them or moved
   one away.
+- **A value that belongs to the list.** A register that means something only in the list the
+  object is in, such as a position within what holds it, is a `Placed<T>` field, saved as a `T`
+  is. `set_in_list` names the list it was made for and is refused once the object is in
+  another. A move to another list gives the value there (`move_into(…).placing(FIELD, &value)`)
+  and is refused without; both land or neither. A move within a list gives none. What is `Placed` is decided before the type
+  is frozen, as a move names all such fields: later no field becomes one and none is added. A merge takes the value from a side that has the
+  object in the list the merge has it in, and brings a removed holder back where the object has no
+  other list with a value for it.
+- **Removing what holds its own kind** (`Document::removal`; `Change::remove` is for any other)
+  names what it holds of its kind, however deep, and is refused if someone put more in it
+  meanwhile: nothing goes that the remover did not see. So is the undo of its insert. Undoing a
+  removal puts back what is not in the document again already.
 - **Edits.** The derive gives each field a constant (`CalendarEvent::TITLE`)
   that builds `Change`s: `set`, `add`, `put`, `insert`, `move_into`,
-  `move_range`, `Change::remove`. Types wrap these in helpers that write only fields that
+  `move_range`, `Change::remove`, `Document::removal`. Types wrap these in helpers that write only fields that
   changed.
 - **Nothing to rebase.** Edits address objects by id and anchor inserts to a
   sibling. A list is a `Sequence` of ids (`Items`) remembering each object's
@@ -250,7 +265,7 @@ larger than a part, a list split across parts, or bytes and packed numbers split
 (or an index level, past 64 parts). Lists larger than a part split after items
 whose key hashes below a threshold (an object's or map entry's key is its id,
 any other item's its encoding), as a prolly tree does; bytes (`Text`,
-`RichText`, a `Grid`'s cells) split by content-defined chunking. How many items a
+`RichText`) split by content-defined chunking. How many items a
 part aims for is a power of two, so items a little smaller can double a part's size.
 Encoding is
 deterministic, kept data included (its fields are written in the order of their
@@ -266,16 +281,17 @@ blocks its own bytes reference (`DocumentPart::references`), and any other as
 `saved` each part a save wrote (keeping only the loaded parts the save reused),
 so a part whose hash didn't change goes back as `Reused` with everything under
 it, references included: typing into a text of a megabyte saves about one
-part. `references_in` still lists every block reference too
+part. `references` still lists every block reference too
 (`Document::block_refs`), since describing a block for the graph mirror reads
-only `references_in`; the commit lists each once.
+only `references`; the commit lists each once.
 
 Whatever a document can be made to hold loads again. An edit comes from a peer, so
 each replica refuses, by its bytes alone (`stored::sound_change`), one that holds a
 value saving expects never to see: not one well-formed field, `Wire::Parts`, or
 messages and lists nested past 32 levels, which no register's type may be. Objects
 nest at most 30 deep: an insert or a move past that is refused, and what a merge or
-`Document::new` nests deeper is put behind the nearest object of its kind above it.
+`Document::new` nests deeper is put behind the nearest object of its kind above it, with its
+`Placed` values as they were.
 Loading refuses the same, and a field, key or item's id given twice.
 
 A type's format changes however it needs to until it is frozen, and then only by adding to it

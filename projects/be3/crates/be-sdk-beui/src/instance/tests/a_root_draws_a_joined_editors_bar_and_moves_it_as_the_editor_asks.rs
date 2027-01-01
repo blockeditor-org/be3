@@ -10,6 +10,7 @@ use beui::dock::{DockAlign as Align, DockBarPlacement as Placement, DockEdge as 
 fn barred() -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         bars: vec![DockBar {
             tab: DockTabPath::own(9),
             key: "tools".to_owned(),

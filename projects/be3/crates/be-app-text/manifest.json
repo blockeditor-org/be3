@@ -10,13 +10,12 @@
       "icon": "\ue0cc",
       "templates": {
         "main": {
-          "category": "important"
+          "common": 1
         }
       },
-      "interaction": "Live",
-      "resize": "Horizontal",
       "views": [
-        "Main"
+        "Main",
+        "Preview"
       ]
     }
   },

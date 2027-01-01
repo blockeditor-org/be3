@@ -702,6 +702,11 @@ impl DocumentEdit for Transaction<'_> {
         self.run(op);
     }
 
+    fn move_range(&mut self, range: Range<usize>, to: usize) {
+        let op = self.visible().move_range(range, to);
+        self.run(op);
+    }
+
     fn format(&mut self, range: Range<usize>, change: &Change) {
         let peer = self.peer();
         if peer.language != TextLanguage::RichText {

@@ -7,11 +7,11 @@ fn the_transform_fields_edit_the_selected_entity() {
     let rectangles: Vec<CanvasEntity> = (0..3u8)
         .map(|index| {
             let mut rectangle = entity(Uuid::from_u128(u128::from(index) + 1));
-            rectangle.transform = CanvasTransform::new(
+            rectangle.set_transform(CanvasTransform::new(
                 CanvasPoint::new(f32::from(index) * 150.0 - 300.0, 0.0),
                 CanvasPoint::new(100.0, 80.0),
                 0.0,
-            );
+            ));
             rectangle.style.fill = CanvasFill::Solid;
             rectangle.style.fill_color = CanvasColor::Rgba {
                 red: 60,
@@ -31,7 +31,7 @@ fn the_transform_fields_edit_the_selected_entity() {
     editor.key(Key::Enter, Modifiers::NONE);
 
     let held = entities(&editor);
-    assert_eq!(held[0].transform.center.x, -300.0);
-    assert_eq!(held[1].transform.center.x, -150.0);
-    assert_eq!(held[2].transform.center.x, 50.0);
+    assert_eq!(held[0].transform().center.x, -300.0);
+    assert_eq!(held[1].transform().center.x, -150.0);
+    assert_eq!(held[2].transform().center.x, 50.0);
 }

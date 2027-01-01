@@ -59,7 +59,7 @@ pub mod types {
         pub secrets: bool,
         /// The type's default content (`Default`), encoded.
         pub blank: Vec<u8>,
-        /// `blank` described, with no organization.
+        /// `blank` described.
         pub blank_description: Description,
         /// The owner-only settings kind holding where the account read blocks of this
         /// type up to, for a type that counts what is unread (`replicas.unread`); none
@@ -250,7 +250,12 @@ pub mod types {
             made: Option<Vec<Vec<u8>>>,
         },
         FromFile(FileChange),
-        Replace(Vec<u8>),
+        /// All it holds gives way to `bytes`, an older version of it when it `restores`: history
+        /// then shows what it held as what was there before restoring.
+        Replace {
+            bytes: Vec<u8>,
+            restores: bool,
+        },
         Undo,
         Redo,
     }
@@ -261,6 +266,9 @@ pub mod types {
     pub enum Changed {
         /// It did not apply.
         Not,
+        /// It was sent, and the replica left the session before it heard whether the server took it:
+        /// it may apply yet.
+        Unsure,
         /// It did not apply, as the container holds what this build does not read there
         /// (`Status::misread`), for that reason.
         Locked(Misread),
@@ -340,7 +348,16 @@ pub mod types {
         pub restarted_at: Option<be_block_commit::CommitId>,
         /// Edits this build cannot replay, of other formats of this type, were
         /// dropped when the block opened.
-        pub lost_edits: bool,
+        pub lost_edits: Option<LostEdits>,
+    }
+
+    /// Edits a session's journal held that were lost.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct LostEdits {
+        /// The commit they were made on, if there was one: until the journal moves to another,
+        /// each opening tells of the same loss.
+        pub since: Option<be_block_commit::CommitId>,
     }
 
     /// What a replica hands its session's order: its id (`origin`,
@@ -556,10 +573,11 @@ pub mod host {
         /// Writes a commit that moves no head. `sealed-through`, for what the lease holder holds
         /// past its head as it merges another in, marks it as `publish`'s `counts` does, in
         /// `run`: the merge goes over it, and the server's journal holds its entries until the
-        /// merge lands.
+        /// merge lands. History names it as what was there `before_restoring`.
         async fn stash(
             parent: Option<be_block_commit::CommitId>,
             content: Written,
+            before_restoring: bool,
             sealed_through: Option<u64>,
             run: be_block_commit::Run,
         ) -> Result<be_block_commit::CommitId, String>;
@@ -671,7 +689,6 @@ pub mod replicas {
     pub struct Opening {
         pub block: uuid::Uuid,
         pub content_type: uuid::Uuid,
-        pub organization: uuid::Uuid,
         /// The account this device signs in as: what it added is what a restart
         /// shows as still sending (`server-head`).
         pub account: uuid::Uuid,
@@ -876,7 +893,6 @@ pub mod replicas {
             journal: be_block_protocol::Journal,
             held: u64,
             commits: Vec<LoadedCommit>,
-            organization: uuid::Uuid,
         ) -> Result<Written, Failure>;
         /// A side that is none is the type's default.
         async fn merge3(
@@ -894,13 +910,9 @@ pub mod replicas {
             base: Option<Loaded>,
             ours: Option<Loaded>,
             theirs: Option<Loaded>,
-            organization: uuid::Uuid,
         ) -> Result<MergedParts, Failure>;
-        async fn describe(
-            content_type: uuid::Uuid,
-            bytes: Vec<u8>,
-            organization: uuid::Uuid,
-        ) -> Result<Description, Failure>;
+        async fn describe(content_type: uuid::Uuid, bytes: Vec<u8>)
+        -> Result<Description, Failure>;
         async fn to_file(
             content_type: uuid::Uuid,
             bytes: Vec<u8>,

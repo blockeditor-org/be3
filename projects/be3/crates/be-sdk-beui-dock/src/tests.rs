@@ -30,6 +30,7 @@ fn pane(key: &str, entries: Vec<DockSpecEntry>) -> DockSpecPane {
         area: None,
         bare: false,
         hide_empty_bar: false,
+        first_page_of: None,
     }
 }
 
@@ -46,8 +47,8 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
         picture: None,
         closable: true,
         adds: false,
+        may_rename: false,
         back_closes: true,
-        path: Vec::new(),
         unread: 0,
         group: None,
         notice: None,
@@ -59,6 +60,7 @@ fn declared(tab: u64, title: &str) -> DockDeclaredTab {
 fn declaration(main: DockSpecNode, tabs: Vec<DockDeclaredTab>) -> DockDeclaration {
     DockDeclaration {
         closed: Vec::new(),
+        lifted: Vec::new(),
         spec: DockSpec {
             main: Some(main),
             ..DockSpec::default()

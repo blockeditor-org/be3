@@ -10,6 +10,7 @@ struct AccountBlock
   4 shares
   5 retired
   6 log_heads
+  7 former
 
 enum Allowance
   1 Allowed
@@ -44,10 +45,19 @@ struct DisplaySettings
   16 glass
   17 text_points
 
+enum FilesSection
+  1 Unfiled
+  2 Shared
+  3 Deleted
+
 struct Home
   1 landing
   2 pinned
   3 templates
+
+struct IntrinsicSize
+  1 width
+  2 height
 
 struct Kept
   1 offline
@@ -68,10 +78,6 @@ struct LockAfter#After
 enum LostAccess
   1 Keep
   2 Delete
-
-struct NestedSource
-  1 block
-  2 source
 
 enum NewerClass
   1 Desktop
@@ -147,6 +153,7 @@ struct Settings
   4 device_profiles
   5 device_sessions
   6 policies
+  7 pages
 
 struct SettingsProfile
   1 kinds
@@ -177,10 +184,13 @@ struct Tags
 
 struct ThumbnailHeader
   1 source
-  2 nested
+  2 retired nested
   3 app
   4 width
   5 height
+  6 light
+  7 intrinsic
+  8 empty
 
 enum WhoMay
   1 Everyone

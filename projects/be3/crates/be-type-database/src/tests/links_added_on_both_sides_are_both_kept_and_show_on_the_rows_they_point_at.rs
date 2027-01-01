@@ -4,19 +4,9 @@ use crate::database::{RowRef, inverses};
 #[test]
 fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() {
     let database = Uuid::new_v4();
-    let mut schema = DatabaseSchemaContent::default();
-    let (title, add_title) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
+    let (title, add_title) = Database::add_field("Title", DatabaseFieldType::String);
     let (blocked_by, add_blocked_by) =
-        DatabaseSchema::add_field("Blocked by", DatabaseFieldType::Relation);
-    for edit in [
-        add_title,
-        add_blocked_by,
-        DatabaseSchema::set_links_to(blocked_by, Some(database)),
-        DatabaseSchema::set_multiple(blocked_by, true),
-        DatabaseSchema::set_inverse(blocked_by, "Blocking"),
-    ] {
-        schema.apply(&edit);
-    }
+        Database::add_field("Blocked by", DatabaseFieldType::Relation);
     let named = |name: &str| {
         Database::add_row(
             Made::default(),
@@ -28,7 +18,16 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     let (banner, add_banner) = named("Banner");
     let base = edited(
         &DatabaseContent::default(),
-        [add_login, add_retry, add_banner],
+        [
+            add_title,
+            add_blocked_by,
+            SchemaField::set_links_to(blocked_by, Some(database)),
+            SchemaField::set_multiple(blocked_by, true),
+            SchemaField::set_inverse(blocked_by, "Blocking"),
+            add_login,
+            add_retry,
+            add_banner,
+        ],
     );
     let link = |row: ObjectId| RowRef {
         database,
@@ -40,7 +39,7 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
     let (merged, conflicts) = merged(&base, &ours, &theirs);
     assert_eq!(conflicts, 0);
     let root = merged.root();
-    let field = schema.root().fields().remove(1);
+    let field = root.fields().remove(1);
     let mut links = root.rows.get(banner).unwrap().links_of(blocked_by);
     links.sort();
     let mut expected = vec![link(login), link(retry)];
@@ -51,7 +50,7 @@ fn links_added_on_both_sides_are_both_kept_and_show_on_the_rows_they_point_at() 
         Some(CellValue::Links(links.clone()))
     );
 
-    let found = inverses(database, database, &root, &schema.root());
+    let found = inverses(database, database, &root);
     assert_eq!(found.len(), 1);
     let blocking = &found[0];
     assert_eq!(blocking.name, "Blocking");

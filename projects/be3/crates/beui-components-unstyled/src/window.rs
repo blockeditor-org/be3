@@ -10,10 +10,11 @@ use beui_view::reactive::{
     create_memo, create_signal, follow_window_rect, node_ref, on_cleanup, untrack, use_context,
     use_viewport_size, view,
 };
+use beui_view::types::icons::Glyph;
 use beui_view::types::window::{
     WindowId, WindowLevel, WindowPlacement, WindowReport, WindowRole, WindowSpec,
 };
-use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Vec2};
+use beui_view::types::{Color, Extent, InertBelow, LayerLevel, Placement, Pos2, Rect, Sides, Vec2};
 use beui_view::window::{
     WindowHandle, clear_window, forget_window, opens_windows, placed_windows, provide_window,
     use_window, window_origin, window_pixels_per_point,
@@ -51,6 +52,9 @@ pub fn Window(
     #[prop(default = WindowPlacement::AtPointer)] placement: Prop<WindowPlacement>,
     #[prop(default = Pos2::ZERO)] at: Prop<Pos2>,
     #[prop(default = None)] title: Prop<Option<String>>,
+    /// What stands for it beside its title where the system lists windows.
+    #[prop(default = None)]
+    icon: Prop<Option<Glyph>>,
     #[prop(default = None)] notice: Prop<Option<String>>,
     #[prop(default = WindowRole::Normal)] role: Prop<WindowRole>,
     #[prop(default = None)] fit: Prop<Option<Vec2>>,
@@ -121,8 +125,13 @@ pub fn Window(
         false => outer.and_then(|outer| outer.real().get()),
     });
     let reported = create_signal(None::<Vec2>);
+    let covered = create_signal(Sides::ZERO);
     let shown = create_memo(move || match (hosted.get(), reported.get()) {
-        (true, Some(reported)) => reported,
+        // Its content is laid out in what its platform leaves clear of it.
+        (true, Some(reported)) => covered
+            .get()
+            .inside(Rect::from_min_size(Pos2::ZERO, reported))
+            .size(),
         _ => size.get(),
     });
     // A window opened again under the id it had is reported nothing it was told before.
@@ -135,6 +144,13 @@ pub fn Window(
     let heard = Callback::new(move |report: WindowReport| {
         match report {
             WindowReport::Resized { size, .. } => reported.set(Some(size)),
+            WindowReport::Covered {
+                left,
+                top,
+                right,
+                bottom,
+                ..
+            } => covered.set(Sides::new(left, top, right, bottom)),
             WindowReport::Scaled {
                 pixels_per_point, ..
             } => scaled.set(Some(pixels_per_point)),
@@ -364,6 +380,7 @@ pub fn Window(
             size: size.get(),
             placement: placement.get(),
             title: title.get(),
+            icon: icon.get(),
             notice: notice.get(),
             role: role.get(),
             level: match (fullscreen.get(), leveled.get()) {

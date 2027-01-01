@@ -42,7 +42,7 @@ use be_block_search_index::{AsyncRead, MERGE_BYTES, SavedParts, SearchIndexConte
 use be_block_store::{ObjectStore, PartWriter, Vault, Written};
 use be_lib_parts::PartRef;
 use be_lib_search::{Batch, DocId, Put, Query, Text};
-use be_sdk_api::{SearchHit, SearchResults};
+use be_sdk_api::{Search, SearchHit, SearchResults};
 use std::sync::Mutex;
 use uuid::Uuid;
 
@@ -66,8 +66,10 @@ const MAX_WRITE_FAILURES: u32 = 3;
 const FAILING_FIRST: Duration = Duration::from_secs(30);
 const FAILING_MOST: Duration = Duration::from_secs(300);
 
-/// Hits a search reads from each index, the best first.
+/// Hits a search reads from each index, the best first: at first, and where too few of them are of
+/// what it asks for. Fewer in tests, which then write few blocks to have more hits than it reads.
 const HITS: usize = 50;
+const HITS_MOST: usize = if cfg!(test) { 100 } else { 400 };
 
 /// Hits a search answers with a snippet.
 const SHOWN: usize = 20;
@@ -88,27 +90,37 @@ pub(crate) const LOOKED_AT: usize = 64;
 const GATHERED: usize = 64;
 const GATHERED_TEXT: usize = 1 << 20;
 
-/// A search an owner shows: words, `"quoted phrases"`, the last word a prefix
-/// (`be_lib_search::Query::parse`), within a block's tree or everything the account views.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SearchAsk {
-    pub text: String,
-    pub within: Option<Uuid>,
-    /// The types whose blocks are found by name; of any, for none.
-    pub types: Vec<Uuid>,
+/// Whether `asked` is of what content says, not only of blocks by name.
+fn of_content(asked: &Search) -> bool {
+    !asked.text.trim().is_empty()
 }
 
 #[derive(Clone, Debug)]
 struct Found {
     block: Uuid,
     key: String,
+    score: f64,
     commit: be_lib_search::Commit,
+}
+
+/// Puts the best of `found` first, and among equals the newest change, then by name
+/// (`Names::by_name`).
+fn rank(found: &mut [Found], names: &crate::names::Names) {
+    found.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then(b.commit.time.cmp(&a.commit.time))
+            .then_with(|| names.by_name(a.block, b.block))
+            .then_with(|| a.key.cmp(&b.key))
+    });
 }
 
 struct Answer {
     /// The heads of the indexes it read (`heads`).
     read: u64,
     found: Vec<Found>,
+    /// `SearchResults::unread`.
+    unread: bool,
     /// What readers see: the snippets cut for `found`, or, until they are (`cut`), for the
     /// answer before it, so a search running again never shows no hits meanwhile.
     shown: Option<SearchResults>,
@@ -122,8 +134,8 @@ struct Answer {
     run: u64,
     /// An index it read changed (`forget_answers`): it runs again, `shown` kept until then.
     stale: bool,
-    /// The graph's revision when it was shown: it is shown again once the graph moves.
-    missing: Option<u64>,
+    /// The graph's revision and the names' when it was shown: it is shown again once either moves.
+    missing: Option<(u64, u64)>,
     /// The graph's revision when it was found without reading every index at the head it is
     /// kept for (an index that did not load, or a newer head that could not be told apart
     /// offline): it runs again once the graph moves, as a reconnect does, not every pass.
@@ -319,13 +331,13 @@ pub struct Searching {
     named: HashMap<Uuid, Uuid>,
     /// The graph revision `unindexed_roots` last looked at.
     scanned: Option<u64>,
-    wanted: HashMap<Owner, Vec<SearchAsk>>,
+    wanted: HashMap<Owner, Vec<Search>>,
     /// Counts the changes of `wanted`.
     wanted_revision: u64,
-    answers: HashMap<SearchAsk, Answer>,
+    answers: HashMap<Search, Answer>,
     /// Counts the changes to what `shown` answers, for the worker to make it again only then.
     shown_revision: u64,
-    running: HashSet<SearchAsk>,
+    running: HashSet<Search>,
     /// Counts the searches run, to number each answer (`Answer::run`).
     runs: u64,
     /// Counts `forget_answers`: a search that started before an index it read changed answers
@@ -553,11 +565,13 @@ impl Searching {
             (!self.writing.is_empty(), "a batch is written to an index"),
             (!self.running.is_empty(), "a search runs"),
             (
-                self.wanted().any(|asked| {
-                    self.answers
-                        .get(asked)
-                        .is_none_or(|answer| answer.shown.is_none())
-                }),
+                self.wanted()
+                    .filter(|asked| of_content(asked))
+                    .any(|asked| {
+                        self.answers
+                            .get(asked)
+                            .is_none_or(|answer| answer.shown.is_none())
+                    }),
                 "a search waits to be shown",
             ),
         ]
@@ -606,11 +620,11 @@ impl Searching {
             .all(|(index, last)| last.looked || !is_newest(peer, *index, last.head))
     }
 
-    pub(crate) fn wanted(&self) -> impl Iterator<Item = &SearchAsk> {
+    pub(crate) fn wanted(&self) -> impl Iterator<Item = &Search> {
         self.wanted.values().flatten()
     }
 
-    pub(crate) fn want(&mut self, owner: Owner, asked: Vec<SearchAsk>) -> bool {
+    pub(crate) fn want(&mut self, owner: Owner, asked: Vec<Search>) -> bool {
         // Nothing asked, and nothing was: not a change, and callers say so every frame.
         if self.wanted.get(&owner) == Some(&asked)
             || (asked.is_empty() && !self.wanted.contains_key(&owner))
@@ -622,7 +636,7 @@ impl Searching {
             false => self.wanted.insert(owner, asked),
         };
         self.wanted_revision += 1;
-        let wanted: HashSet<SearchAsk> = self.wanted().cloned().collect();
+        let wanted: HashSet<Search> = self.wanted().cloned().collect();
         self.answers.retain(|asked, _| wanted.contains(asked));
         self.shown_revision += 1;
         true
@@ -630,7 +644,7 @@ impl Searching {
 
     /// Each search's answer as shown so far, `complete` while it is the answer for what the
     /// indexes hold now, left for the reader to clear unless `indexed` (`Seen::searched`).
-    pub(crate) fn shown(&self) -> HashMap<SearchAsk, SearchResults> {
+    pub(crate) fn shown(&self) -> HashMap<Search, SearchResults> {
         self.answers
             .iter()
             .filter_map(|(asked, answer)| {
@@ -649,7 +663,7 @@ impl Searching {
 
     /// A search's answer as the page reads it (`crate::searched`).
     #[cfg(test)]
-    pub(crate) fn answer(&self, asked: &SearchAsk) -> Option<SearchResults> {
+    pub(crate) fn answer(&self, asked: &Search) -> Option<SearchResults> {
         let answer = self.answers.get(asked)?;
         let mut shown = answer.shown.clone()?;
         shown.complete = answer.current() && self.indexed();
@@ -1209,7 +1223,8 @@ enum Place {
     Unknown,
     /// Not indexed: a root itself, or a block its owner holds by metadata.
     Skip,
-    /// Not indexed while the block named, it or one above it, is detached.
+    /// Not indexed while the block named, it or one above it, is detached or put by
+    /// (`Graph::is_put_by`).
     Detached(Uuid),
     Root(Uuid),
 }
@@ -1239,6 +1254,9 @@ fn place_by(
         };
         let held_by_metadata = be_block_graph::held_by_metadata(node.content_type);
         match parent(node) {
+            Some(BlockParent::Block(_)) if graph.is_put_by(node) => {
+                return Place::Detached(current);
+            }
             Some(BlockParent::Block(_)) if held_by_metadata => return Place::Skip,
             Some(BlockParent::Block(parent)) => current = parent,
             Some(BlockParent::Root) if current == block => return Place::Skip,
@@ -2574,7 +2592,7 @@ async fn name_indexes(
             })
             .await;
         if let Ok(summary) = &defined
-            && let Some(head) = peer.local_head(root).or(summary.head)
+            && let Some(head) = peer.head_of(summary)
         {
             replicas.moved_here(root, head);
         }
@@ -3631,16 +3649,18 @@ fn heads(peer: &Peer<Store>, graph: &Graph, indexes: &[Uuid]) -> u64 {
 fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -> bool {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
     let graph = held.graph.revision;
+    let shown_at = (graph, held.names.revision);
     let mut unshown = false;
     for answer in held.search.answers.values_mut() {
-        if answer.missing.is_some_and(|at| at != graph) {
+        if answer.missing.is_some_and(|at| at != shown_at) {
             answer.cut = false;
             answer.missing = None;
             unshown = true;
         }
     }
     held.search.shown_revision += u64::from(unshown);
-    let wanted: Vec<SearchAsk> = held.search.wanted().cloned().collect();
+    let wanted = held.search.wanted().filter(|asked| of_content(asked));
+    let wanted: Vec<Search> = wanted.cloned().collect();
     let mut followed = Vec::new();
     let mut started = false;
     for asked in wanted {
@@ -3663,8 +3683,9 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
         let forgotten = held.search.forgotten;
         let (peer, shared) = (Arc::clone(peer), Arc::clone(shared));
         tasks.spawn(async move {
-            let (found, exact) = run(&peer, &asked, &indexes).await;
+            let (mut found, unread, exact) = run(&peer, &shared, &asked, &indexes).await;
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+            rank(&mut found, &held.names);
             held.search.running.remove(&asked);
             if held.search.wanted().any(|wanted| *wanted == asked) {
                 held.search.shown_revision += 1;
@@ -3682,6 +3703,7 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
                     Answer {
                         read,
                         found,
+                        unread,
                         shown,
                         cut: false,
                         unlisted: false,
@@ -3726,31 +3748,67 @@ fn search(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>, tasks: &Tasks) -
     started
 }
 
-/// Every index's best hits, one per document: where two indexes hold a document, the later
-/// commit. Each index is searched at the head the graph listed when the search started
-/// (`listed`), which is what its answer is kept for (`heads`).
+/// Whether `asked` finds the hits in `block`. One not listed here yet may be found.
+fn finds(held: &Shared, asked: &Search, block: Uuid) -> bool {
+    let Some(node) = held.graph.get(block) else {
+        return held.names.may_find(asked, block);
+    };
+    let detached = matches!(place(&held.graph, block), Place::Detached(_));
+    let within = (asked.within).is_none_or(|within| held.graph.is_within(block, within));
+    let asks = held
+        .names
+        .asks(asked, block, node.content_type, node.parent);
+    node.access.can_view() && !detached && within && asks
+}
+
+/// Every index's best hits, in no order yet (`rank`), one per document: where two indexes hold a
+/// document, the later commit. Each index is searched at the head the graph listed when the search started
+/// (`listed`), which is what its answer is kept for (`heads`). Then whether some were left unread
+/// (`SearchResults::unread`), and whether every index was read at that head.
 async fn run(
     peer: &Peer<Store>,
-    asked: &SearchAsk,
+    shared: &Mutex<Shared>,
+    asked: &Search,
     indexes: &[(Uuid, Option<CommitId>)],
-) -> (Vec<Found>, bool) {
+) -> (Vec<Found>, bool, bool) {
     let query = Query::parse(&asked.text);
     let mut best: HashMap<DocId, (f64, be_lib_search::Commit)> = HashMap::new();
-    let mut exact = true;
+    let (mut unread, mut exact) = (false, true);
     for (index, listed) in indexes {
         let (head, newest) = search_head(peer, *index, *listed).await;
         exact &= newest;
         let Some(head) = head else {
             continue;
         };
-        let hits = match load(peer, *index, head).await {
-            Ok(content) => content
-                .search(&PeerParts::new(peer), &query, HITS, peer.latest_believed())
-                .await
-                .map_err(|error| error.to_string()),
-            Err(error) => Err(error.to_string()),
+        let Ok(content) = load(peer, *index, head).await else {
+            exact = false;
+            continue;
         };
-        let Ok(hits) = hits else {
+        let (parts, mut most) = (PeerParts::new(peer), HITS);
+        let hits = loop {
+            let hits = content.search(&parts, &query, most, peer.latest_believed());
+            let Ok(mut hits) = hits.await else {
+                break None;
+            };
+            let all = hits.len() < most;
+            let equal = |hit: &be_lib_search::Hit| (hit.score.to_bits(), hit.commit.time);
+            let last = hits.last().map(equal);
+            {
+                let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                hits.retain(|hit| {
+                    let block = Uuid::from_slice(&hit.doc.block);
+                    block.is_ok_and(|block| finds(&held, asked, block))
+                });
+            }
+            // Of those as good as the last shown, which come first is known with all of them read.
+            let shown = hits.get(SHOWN - 1).map(equal);
+            if all || most == HITS_MOST || (shown.is_some() && shown != last) {
+                unread |= !all && shown.is_none();
+                break Some(hits);
+            }
+            most = HITS_MOST;
+        };
+        let Some(hits) = hits else {
             exact = false;
             continue;
         };
@@ -3761,69 +3819,67 @@ async fn run(
             }
         }
     }
-    let mut found: Vec<(f64, Found)> = best
-        .into_iter()
-        .filter_map(|(doc, (score, commit))| {
-            Some((
-                score,
-                Found {
-                    block: Uuid::from_slice(&doc.block).ok()?,
-                    key: doc.key,
-                    commit,
-                },
-            ))
+    let found = best.into_iter().filter_map(|(doc, (score, commit))| {
+        Some(Found {
+            block: Uuid::from_slice(&doc.block).ok()?,
+            key: doc.key,
+            score,
+            commit,
         })
-        .collect();
-    found.sort_by(|(a, first), (b, second)| {
-        b.total_cmp(a)
-            .then(second.commit.cmp(&first.commit))
-            .then(first.block.cmp(&second.block))
     });
-    (found.into_iter().map(|(_, found)| found).collect(), exact)
+    (found.collect(), unread, exact)
 }
 
-/// Cuts the snippets of every answer not shown yet, from its hits' text, and drops hits the
-/// account may no longer view or that left the tree asked for.
+/// Ranks the hits of every answer not shown yet by the names there are now, cuts their snippets
+/// from their text, and drops hits it no longer finds (`finds`).
 async fn show(
     peer: &Arc<Peer<Store>>,
     shared: &Arc<Mutex<Shared>>,
     replicas: &mut Replicas,
 ) -> bool {
-    let unshown: Vec<(SearchAsk, u64, Vec<Found>)> = {
-        let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        held.search
+    let (names, unshown): (u64, Vec<(Search, u64, Vec<Found>, bool)>) = {
+        let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = &mut *held;
+        let unshown = held
+            .search
             .answers
-            .iter()
+            .iter_mut()
             .filter(|(_, answer)| !answer.cut)
-            .map(|(asked, answer)| (asked.clone(), answer.run, answer.found.clone()))
-            .collect()
+            .map(|(asked, answer)| {
+                rank(&mut answer.found, &held.names);
+                (
+                    asked.clone(),
+                    answer.run,
+                    answer.found.clone(),
+                    answer.unread,
+                )
+            })
+            .collect();
+        (held.names.revision, unshown)
     };
     if unshown.is_empty() {
         return false;
     }
-    for (asked, run, found) in unshown {
+    for (asked, run, found, unread) in unshown {
         let query = Query::parse(&asked.text);
         let mut hits = Vec::new();
         let mut unlisted = false;
         for found in found {
+            // The mirror lists no hit past these.
+            if hits.len() >= SHOWN {
+                break;
+            }
             let (content_type, head) = {
                 let held = shared.lock().unwrap_or_else(PoisonError::into_inner);
                 let Some(node) = held.graph.get(found.block) else {
                     unlisted = true;
                     continue;
                 };
-                let viewable = node.access.can_view() && node.parent != Some(BlockParent::Detached);
-                let within = asked
-                    .within
-                    .is_none_or(|within| held.graph.is_within(found.block, within));
-                if !viewable || !within {
+                if !finds(&held, &asked, found.block) {
                     continue;
                 }
                 (node.content_type, node.head)
             };
-            if hits.len() >= SHOWN {
-                break;
-            }
             let text = cached_text(
                 peer,
                 shared,
@@ -3845,7 +3901,7 @@ async fn show(
         }
         let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
         let held = &mut *held;
-        let graph = held.graph.revision;
+        let shown_at = (held.graph.revision, names);
         // Unless it ran again meanwhile: then the newer answer's hits are cut next.
         if let Some(answer) = held
             .search
@@ -3856,6 +3912,7 @@ async fn show(
             answer.shown = Some(SearchResults {
                 searched: true,
                 hits,
+                unread,
                 ..SearchResults::default()
             });
             answer.cut = true;
@@ -3863,7 +3920,7 @@ async fn show(
             held.search.shown_revision += 1;
             // Shown again whenever the mirror moves: a hit may have left the tree, or been moved
             // out of what the search is within, or the mirror may now hold one it lacked.
-            answer.missing = Some(graph);
+            answer.missing = Some(shown_at);
             crate::changes::post(crate::Changes {
                 search: true,
                 ..crate::Changes::default()

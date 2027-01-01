@@ -74,8 +74,24 @@ fn a_search_lists_keys_go_by_its_grids_rows_and_page_by_its_scroll() {
     press(&mut harness, Key::ArrowUp);
     assert_eq!(
         highlighted(grid).as_deref(),
+        Some("item04"),
+        "and Up from it to the column it came from"
+    );
+    for _ in 0..3 {
+        press(&mut harness, Key::ArrowRight);
+    }
+    assert_eq!(
+        highlighted(grid).as_deref(),
+        Some("item05"),
+        "Right stops at its row's end"
+    );
+    for _ in 0..3 {
+        press(&mut harness, Key::ArrowLeft);
+    }
+    assert_eq!(
+        highlighted(grid).as_deref(),
         Some("item03"),
-        "and Up from it to the nearest tile above"
+        "and Left at its start"
     );
 
     harness.click(harness.center(column.get().search()));

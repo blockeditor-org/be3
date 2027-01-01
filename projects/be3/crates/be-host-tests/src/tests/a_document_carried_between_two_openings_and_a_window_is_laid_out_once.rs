@@ -41,6 +41,12 @@ fn a_document_carried_between_two_openings_and_a_window_is_laid_out_once() {
     let below = carried(&mut host, "680,630");
     host.run(&["keydown", "Alt"]);
     let window = carried(&mut host, "700,400");
+    let said = host.place("#workspace.lost");
+    let bar = host.place("#editor.zoom_bar");
+    assert!(
+        bar.1 >= said.1 + said.3,
+        "the bars of the canvas shown meanwhile keep below what is said of it: {bar:?}, {said:?}"
+    );
     host.snapshot("a_carried_document_is_seen_in_the_window_it_would_float_in");
     let drawn = |host: &mut HostTest| {
         let frames = host.run(&["frames"]);

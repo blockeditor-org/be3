@@ -10,7 +10,7 @@ use crate::painter::Painter;
 use beui_types::Direction;
 use beui_types::region::{Area, Claim};
 use beui_types::{CursorIcon, CursorImage, Modifiers};
-use beui_types::{FingerClaim, FingerMoves, PointerInput, PointerPress, Presses, WheelInput};
+use beui_types::{FingerClaim, PointerInput, PointerPress, Presses, WheelInput};
 use beui_types::{Pos2, Rect, Sides, Vec2};
 
 use crate::document::Document;
@@ -526,12 +526,6 @@ impl Document {
         if self.arena.get_as::<InteractiveNode>(id).takes == takes {
             return;
         }
-        match (takes.moves, &takes.within) {
-            (FingerMoves::Draws, area) if *area != Area::Nowhere => {
-                self.drawing_surfaces.insert(id.id())
-            }
-            _ => self.drawing_surfaces.remove(&id.id()),
-        };
         self.arena.state_mut_as::<InteractiveNode>(id).takes = takes;
     }
 
@@ -563,23 +557,6 @@ impl Document {
             }
         }
         windows
-    }
-
-    pub fn drawing_rects(&self, window: WindowId) -> Vec<Rect> {
-        self.drawing_surfaces
-            .iter()
-            .filter(|id| self.arena.contains(**id) && self.window_of(**id) == window)
-            .filter_map(|id| {
-                let node = self
-                    .arena
-                    .get(*id)
-                    .as_any()
-                    .downcast_ref::<InteractiveNode>()?;
-                Some(self.area_rects(*id, &node.takes.within))
-            })
-            .flatten()
-            .filter(|rect| rect.is_positive())
-            .collect()
     }
 
     pub(crate) fn area_rects(&self, id: NodeId, area: &Area) -> Vec<Rect> {
@@ -743,11 +720,13 @@ impl Document {
             }
         }
         let layers = self.layers();
+        let (mut in_layers, mut in_windows) = (HashMap::default(), HashMap::default());
         held.keepers
             .iter()
             .filter_map(|id| Some((id, self.rects.visible(id)?)))
             .filter(|(id, _)| {
-                self.layer_of(&layers, **id).is_some() && self.window_of(**id) == window
+                self.layer_among(&layers, **id, &mut in_layers).is_some()
+                    && self.window_among(**id, &mut in_windows) == window
             })
             .flat_map(|(id, rect)| {
                 rect.subtract(typed_within.get(id).map_or(&[], |typed_into| typed_into))

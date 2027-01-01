@@ -140,6 +140,7 @@ pub fn waited<'a, L: TreeLine>(lines: &'a [L], text: &str, over: Option<Pos2>) -
 }
 
 fn holding<'a, L: TreeLine>(lines: &'a [L], text: &str) -> impl Iterator<Item = &'a L> {
+    let (text, lines) = crate::target::within(text, lines).unwrap_or((text, &[]));
     lines
         .iter()
         .filter(move |line| match text.strip_prefix('#') {

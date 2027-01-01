@@ -2,19 +2,26 @@ use super::*;
 use be_block_content::{THUMBNAIL, be_block_model::BlockRef};
 
 fn read(block: Uuid) -> Option<thumbnails::Kept> {
-    let read = runtime().block_on(thumbnails::read(block));
+    let read = runtime().block_on(thumbnails::read(block, false));
     read.expect("the thumbnail is read").kept
 }
 
 fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) -> Result<(), String> {
     let header = be_block::ThumbnailHeader {
         source,
-        nested: Vec::new(),
         app: "be3.counter".to_owned(),
+        light: false,
         width: 2,
         height: 1,
+        intrinsic: None,
+        empty: false,
     };
-    runtime().block_on(thumbnails::keep(block, header, picture.to_vec()))
+    runtime().block_on(thumbnails::keep(
+        block,
+        header,
+        Vec::new(),
+        picture.to_vec(),
+    ))
 }
 
 /// Whoever may edit a block writes its metadata, so `THUMBNAIL` may name any block: one that is

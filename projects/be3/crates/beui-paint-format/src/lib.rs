@@ -1,9 +1,12 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 mod tidy;
+
+/// How many levels of previews inside previews a painting shows.
+const NESTED_PICTURES: usize = 8;
 
 pub type TextureKey = u64;
 
@@ -670,10 +673,28 @@ impl Painting {
         }
     }
 
+    /// It with each preview picture it draws that `painting_of` knows, by its image, painted as that
+    /// says. Any other stays drawn from its pixels, which who holds them adds.
     pub fn with_previews(mut self, mut painting_of: impl FnMut(u64) -> Option<Painting>) -> Self {
         let primitives = std::mem::take(&mut self.frame.primitives);
         self.frame.primitives = self.previewed(primitives, &mut painting_of);
         self
+    }
+
+    /// It with each preview picture it draws replaced by what `pictured` says that picture painted,
+    /// by its image, and theirs in turn, a few levels deep.
+    pub fn with_pictures(self, pictured: &HashMap<u64, Self>) -> Self {
+        self.with_nested_pictures(pictured, NESTED_PICTURES)
+    }
+
+    fn with_nested_pictures(self, pictured: &HashMap<u64, Self>, depth: usize) -> Self {
+        self.with_previews(|image| {
+            let picture = pictured.get(&image)?.clone();
+            Some(match depth {
+                0 => picture,
+                _ => picture.with_nested_pictures(pictured, depth - 1),
+            })
+        })
     }
 
     fn previewed(
@@ -694,13 +715,18 @@ impl Painting {
                 continue;
             };
             let Some(preview) = painting_of(image) else {
+                out.push(primitive);
                 continue;
             };
-            out.extend(preview.placed(Placement {
+            let placed = preview.placed(Placement {
                 source: [0.0, 0.0, 1.0, 1.0],
                 corners,
                 clip: primitive.clip,
                 corner_radii: [0.0; 4],
+            });
+            out.extend(placed.into_iter().map(|mut placed| {
+                placed.rounds.extend_from_slice(&primitive.rounds);
+                placed
             }));
             for (key, pixels) in preview.textures {
                 self.textures.entry(key).or_insert(pixels);

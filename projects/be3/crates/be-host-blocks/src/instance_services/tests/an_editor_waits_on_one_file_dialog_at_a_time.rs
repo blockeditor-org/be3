@@ -39,6 +39,7 @@ fn an_editor_waits_on_one_file_dialog_at_a_time() {
             Asked::OpenLink(url) => format!("{} opens {url}", editor.0),
             Asked::Copy(_) => format!("{} copies", editor.0),
             Asked::SetPushDevice(on) => format!("{} sets notifications {on}", editor.0),
+            Asked::KeepStorage(ask) => format!("{} asks whether storage is kept {ask}", editor.0),
         })
         .collect();
     assert_eq!(

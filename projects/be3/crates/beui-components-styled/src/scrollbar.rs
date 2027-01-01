@@ -2,6 +2,7 @@ use crate::frame::{ColorRole, Frame, Radius};
 
 use beui_view::types::Color;
 
+use crate::material::within_panel;
 use crate::theme::{ThemeStore, use_theme};
 use crate::tokens::{Padding, Size, Space};
 use be_lib_motion::rubber_band::rubber_band;
@@ -51,13 +52,14 @@ fn ScrollbarTrack(handle: ScrollbarHandle) -> NodeId {
         visibility,
     } = handle;
     let theme = use_theme();
+    let on_panel = within_panel();
 
     let color = create_memo(move || {
         thumb_color(&theme, position.get(), hovered.get(), dragging.get())
             .scale_alpha(visibility.get())
     });
     let track = create_memo(move || {
-        track_color(&theme, position.get(), engaged.get()).scale_alpha(visibility.get())
+        track_color(&theme, on_panel, position.get(), engaged.get()).scale_alpha(visibility.get())
     });
     let right = inset_when(&direction, Direction::Vertical);
     let bottom = inset_when(&direction, Direction::Horizontal);
@@ -118,9 +120,14 @@ fn thumb_color(
     }
 }
 
-fn track_color(theme: &ThemeStore, position: ScrollPosition, engaged: bool) -> Color {
+fn track_color(
+    theme: &ThemeStore,
+    on_panel: bool,
+    position: ScrollPosition,
+    engaged: bool,
+) -> Color {
     if engaged && position.max_offset() > 0.0 {
-        theme.control.get()
+        ColorRole::Control.resolve_fill(on_panel, theme)
     } else {
         Color::TRANSPARENT
     }

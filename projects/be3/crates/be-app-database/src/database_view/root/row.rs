@@ -12,6 +12,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId};
 use be_sdk_beui::{ChildBlock, ChildMode, ChildTarget};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::{ChoiceMark, DatabaseValueEditor};
+use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::{CellValue, DatabaseValue, RowRef, short_id};
 use be_type_database::database_schema::{DatabaseField, DatabaseFieldType};
@@ -20,13 +21,10 @@ use beui::styled::on_back;
 use uuid::Uuid;
 
 use crate::database_view::root::controls::{ChoicePicker, MARK};
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
 use crate::database_view::root::list::{iconic, row_title, visible_groups};
 use be_type_text::TextContent;
 use beui::{Align, Direction};
-
-const SPACING: Space = Space::Md;
-const LABEL_WIDTH: f32 = 104.0;
 
 #[component]
 pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
@@ -80,7 +78,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                 return;
             };
             if let Some(next) = at.checked_add_signed(by).and_then(|at| order.get(at)) {
-                data.select_row(*next);
+                data.open_row(*next);
             }
         });
     };
@@ -101,7 +99,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
             let _named = data.editor().set_name(page, Some(name));
         }
     };
-    let close = move || data.deselect();
+    let close = move || data.cells.deselect();
     let open_page = move || data.open_page(row);
     let remove = move || data.remove_row(row);
     let copy_id = move || {
@@ -111,12 +109,13 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
     let add_page = move || {
         data.create_page(row, title.get_untracked());
     };
+    let view = data.editor().view_block();
     let target = create_memo(move || {
         page.get()
-            .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE))
+            .map(|page| ChildTarget::new(page, TextContent::CONTENT_TYPE).viewed_by(view))
     });
-    let title_off = create_memo(move || data.read_only.get() || title_locked.get());
-    let (page_off, delete_off) = (data.read_only, data.read_only);
+    let title_off = create_memo(move || data.table_read_only.get() || title_locked.get());
+    let (page_off, delete_off) = (data.table_read_only, data.table_read_only);
     let editor = data.editor();
     let row = view! {
         <Frame fill=ColorRole::Background fill_insets=true>
@@ -177,15 +176,16 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                                 }}
                             />
                         </Toolbar>
-                        <List spacing=Space::Xs2>
-                            <ForEach value={properties}>|field: Uuid|
-                                <Property data={data} row={row} field={field} />
-                            </ForEach>
-                        </List>
+                        <Show value={move || !properties.with(Vec::is_empty)}>
+                            <Form>
+                                <ForEach value={properties}>|field: Uuid|
+                                    <Property data={data} row={row} field={field} />
+                                </ForEach>
+                            </Form>
+                        </Show>
                         <ForEach value={link_fields}>|field: Uuid|
                             <LinkSection data={data} row={row} field={field} />
                         </ForEach>
-                        <Separator />
                         <Show value={move || page.get().is_none()}>
                             <List direction=Direction::Horizontal spacing=Space::None>
                                 <Button
@@ -201,12 +201,7 @@ pub fn RowPanel(data: Data, row: ObjectId) -> NodeId {
                 </ListItem>
                 <Show value={move || page.get().is_some()}>
                     <ListItem grow=1.0>
-                        <ChildBlock
-                            editor={editor}
-                            block={target}
-                            mode=ChildMode::Live
-                            own_frame=true
-                        />
+                        <ChildBlock editor={editor} block={target} mode=ChildMode::Live />
                     </ListItem>
                 </Show>
             </List>
@@ -271,43 +266,34 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
     let pick_block =
         move |request: DatabaseBlockPickRequest| data.pick_value(Line::Row(row), request);
     let labels = data.labels;
-    let (choice_off, value_off) = (data.read_only, data.read_only);
+    let (choice_off, value_off) = (data.table_read_only, data.table_read_only);
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
-            <ListItem length=LABEL_WIDTH>
-                <Frame>
-                    <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{name}</Text>
-                </Frame>
-            </ListItem>
-            <ListItem grow=1.0>
-                <Frame>
-                    <Show
-                        value={choice}
-                        fallback={move || view! {
-                            <DatabaseValueEditor
-                                fields={move || known.get().into_iter().collect::<Vec<_>>()}
-                                values={values}
-                                unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
-                                labels={labels}
-                                disabled={value_off}
-                                prefix="database-view.detail"
-                                headings=false
-                                on_change={changed}
-                                on_pick={pick_block}
-                            />
-                        }}
-                    >
-                        <ChoicePicker
-                            field={known}
-                            chosen={chosen}
-                            disabled={choice_off}
-                            picker_id={format!("database-view.detail.field.{field}")}
-                            on_pick={picked}
-                        />
-                    </Show>
-                </Frame>
-            </ListItem>
-        </List>
+        <Field label={name}>
+            <Show
+                value={choice}
+                fallback={move || view! {
+                    <DatabaseValueEditor
+                        fields={move || known.get().into_iter().collect::<Vec<_>>()}
+                        values={values}
+                        unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
+                        labels={labels}
+                        disabled={value_off}
+                        prefix="database-view.detail"
+                        headings=false
+                        on_change={changed}
+                        on_pick={pick_block}
+                    />
+                }}
+            >
+                <ChoicePicker
+                    field={known}
+                    chosen={chosen}
+                    disabled={choice_off}
+                    picker_id={format!("database-view.detail.field.{field}")}
+                    on_pick={picked}
+                />
+            </Show>
+        </Field>
     }
 }
 
@@ -323,17 +309,15 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
             .unwrap_or_default()
     });
     let heading = create_memo(move || {
-        known.with(|known| {
-            known
-                .as_ref()
-                .map(|known| known.name.clone())
-                .unwrap_or_default()
-        })
+        let name = known
+            .with(|known| known.as_ref().map(|known| known.name.clone()))
+            .unwrap_or_default();
+        match links.with(Vec::len) {
+            0 => name,
+            count => format!("{name} · {count}"),
+        }
     });
-    let count = create_memo(move || match links.with(Vec::len) {
-        0 => String::new(),
-        count => count.to_string(),
-    });
+    let linked = create_memo(move || links.with(|links| !links.is_empty()));
     let addable = create_memo(move || {
         let Some(database) = known.with(|known| known.as_ref()?.relation_options.database) else {
             return Vec::new();
@@ -362,45 +346,38 @@ fn LinkSection(data: Data, row: ObjectId, field: Uuid) -> NodeId {
         wanted.push(link);
         data.set_value(row, field, Some(CellValue::Links(wanted)));
     };
-    let add_off = create_memo(move || data.read_only.get() || data.is_locked(row, field));
+    let add_off = create_memo(move || data.table_read_only.get() || data.is_locked(row, field));
     view! {
-        <List spacing=Space::Xs>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm wrap=true>
-                <Text>{heading}</Text>
-                <Text style=TextStyle::CAPTION>{count}</Text>
-                <ListItem grow=1.0>
-                    <Frame />
-                </ListItem>
-                <ListItem length=180.0>
-                    <Frame>
-                        <Select
-                            options={view! {
-                                <ForEach value={add_keys}>|link: RowRef| {
-                                    let label = create_memo(move || {
-                                        addable.with(|rows| {
-                                            rows.iter()
-                                                .find(|(held, _)| *held == link)
-                                                .map_or_else(String::new, |(_, label)| label.clone())
-                                        })
-                                    });
-                                    view! {
-                                        <ChoiceItem value=link label={label} />
-                                    }
-                                }</ForEach>
-                            }}
-                            selected={Binding::new(None, added)}
-                            label="Link a row"
-                            placeholder="Link a row"
-                            disabled={add_off}
-                            @test_id={format!("database-view.detail.links.{field}.add")}
-                        />
-                    </Frame>
-                </ListItem>
-            </List>
-            <ForEach value={links}>|link: RowRef|
-                <LinkedRow data={data} row={row} field={field} link={link} links={links} />
-            </ForEach>
-        </List>
+        <Section title={heading}>
+            <Show value={linked}>
+                <Section grouped=true>
+                    <ForEach value={links}>|link: RowRef|
+                        <LinkedRow data={data} row={row} field={field} link={link} links={links} />
+                    </ForEach>
+                </Section>
+            </Show>
+            <Select
+                options={view! {
+                    <ForEach value={add_keys}>|link: RowRef| {
+                        let label = create_memo(move || {
+                            addable.with(|rows| {
+                                rows.iter()
+                                    .find(|(held, _)| *held == link)
+                                    .map_or_else(String::new, |(_, label)| label.clone())
+                            })
+                        });
+                        view! {
+                            <ChoiceItem value=link label={label} />
+                        }
+                    }</ForEach>
+                }}
+                selected={Binding::new(None, added)}
+                label="Link a row"
+                placeholder="Link a row"
+                disabled={add_off}
+                @test_id={format!("database-view.detail.links.{field}.add")}
+            />
+        </Section>
     }
 }
 
@@ -442,7 +419,7 @@ fn LinkedRow(
     });
     let open = move || {
         if local.get_untracked().is_some() {
-            data.select_row(ObjectId::from_uuid(link.row));
+            data.open_row(ObjectId::from_uuid(link.row));
         }
     };
     let remove = move || {
@@ -465,42 +442,44 @@ fn LinkedRow(
         }
     });
     let side = use_icon_size(MARK);
-    let read_only = data.read_only;
+    let read_only = data.table_read_only;
     view! {
-        <RowWithControls
-            controls={move || view! {
-                <Button
-                    icon_only=true
-                    glyph=ICON_X
-                    label="Remove link"
-                    disabled={read_only}
-                    @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
-                    on_click={remove}
-                />
-            }}
-        >
-            <ActionRow
-                label={spoken}
-                @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
-                on_click={open}
-            >||
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Frame width=side height=side>
-                        <Show
-                            value={marked}
-                            fallback={|| view! {
-                                <Frame />
-                            }}
-                        >
-                            <ChoiceMark option={option} size=MARK />
-                        </Show>
-                    </Frame>
-                    <Text style=TextStyle::CAPTION>{code}</Text>
-                    <ListItem grow=1.0 shrink=1.0>
-                        <Text overflow=Overflow::Ellipsis>{label}</Text>
-                    </ListItem>
-                </List>
-            </ActionRow>
-        </RowWithControls>
+        <GroupedRow>
+            <RowWithControls
+                controls={move || view! {
+                    <Button
+                        icon_only=true
+                        glyph=ICON_X
+                        label="Remove link"
+                        disabled={read_only}
+                        @test_id={format!("database-view.detail.links.{field}.{}.remove", link.row)}
+                        on_click={remove}
+                    />
+                }}
+            >
+                <ActionRow
+                    label={spoken}
+                    @test_id={format!("database-view.detail.links.{field}.{}", link.row)}
+                    on_click={open}
+                >||
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                        <Frame width=side height=side>
+                            <Show
+                                value={marked}
+                                fallback={|| view! {
+                                    <Frame />
+                                }}
+                            >
+                                <ChoiceMark option={option} size=MARK />
+                            </Show>
+                        </Frame>
+                        <Text style=TextStyle::CAPTION>{code}</Text>
+                        <ListItem grow=1.0 shrink=1.0>
+                            <Text overflow=Overflow::Ellipsis>{label}</Text>
+                        </ListItem>
+                    </List>
+                </ActionRow>
+            </RowWithControls>
+        </GroupedRow>
     }
 }

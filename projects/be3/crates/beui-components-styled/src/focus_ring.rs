@@ -8,7 +8,7 @@ use beui_view::reactive::*;
 #[component]
 pub fn FocusRing(
     focused: Prop<bool>,
-    #[prop(default = Radius::Md)] radius: Prop<Radius>,
+    #[prop(default = Radius::Control)] radius: Prop<Radius>,
     #[prop(default = Stroke::None)] offset: Prop<Stroke>,
     children: Child,
 ) -> NodeId {

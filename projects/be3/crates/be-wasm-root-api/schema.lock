@@ -2,6 +2,11 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct AppScreen
+  1 by
+  2 instance
+  3 screen
+
 struct AskedOfWindow
   1 window
   2 ime
@@ -208,6 +213,8 @@ struct HostFallbacksArgs
 
 struct HostFontsArgs
 
+struct HostFreeStorageArgs
+
 struct HostIdleArgs
   1 after
   2 past
@@ -230,6 +237,7 @@ struct HostKeepPictureArgs
   6 image
 
 struct HostKeepStorageArgs
+  1 ask
 
 struct HostKeptArgs
 
@@ -623,6 +631,9 @@ struct WholeWindow
   2 background
   3 layers
   4 accessibility
+  5 painted
+  6 screens
+  7 pictures
 
 struct WindowSize
   1 width
@@ -745,6 +756,7 @@ interface host
   104 recording
   105 record
   106 show_reports
+  107 free_storage
 
 interface input
   1 deliver

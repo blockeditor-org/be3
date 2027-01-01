@@ -148,7 +148,10 @@ struct ActionData {
     glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
+    /// Why it can't run now.
+    why: Prop<String>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -214,7 +217,9 @@ impl Action {
             glyph: Prop::Static(None),
             shortcuts: Vec::new(),
             enabled: Prop::Static(true),
+            why: Prop::Static(String::new()),
             checked: None,
+            marked: Prop::Static(false),
             radio: false,
             danger: false,
             pin: None,
@@ -252,12 +257,22 @@ impl Action {
         self.0.enabled
     }
 
+    /// Why it can't run now, if it can't and that is known.
+    pub fn why(&self) -> Prop<String> {
+        self.0.why.clone()
+    }
+
     pub fn disabled(&self) -> Prop<bool> {
         self.0.enabled.map(|enabled| !enabled)
     }
 
     pub fn checked(&self) -> Option<Prop<bool>> {
         self.0.checked
+    }
+
+    /// Whether something behind it waits to be looked at (`ActionBuilder::marked`).
+    pub fn marked(&self) -> Prop<bool> {
+        self.0.marked
     }
 
     pub fn is_danger(&self) -> bool {
@@ -272,6 +287,8 @@ impl Action {
         self.0.label.is_alive()
             && self.0.glyph.is_alive()
             && self.0.enabled.is_alive()
+            && self.0.why.is_alive()
+            && self.0.marked.is_alive()
             && self.0.checked.is_none_or(|checked| checked.is_alive())
     }
 
@@ -355,7 +372,9 @@ pub struct ActionBuilder {
     glyph: Prop<Option<Glyph>>,
     shortcuts: Vec<Chord>,
     enabled: Prop<bool>,
+    why: Prop<String>,
     checked: Option<Prop<bool>>,
+    marked: Prop<bool>,
     radio: bool,
     danger: bool,
     pin: Option<Pin>,
@@ -380,9 +399,22 @@ impl ActionBuilder {
         self
     }
 
+    /// Why it can't run now, which a menu says on its row while it isn't `enabled`.
+    pub fn why<M>(mut self, why: impl IntoPropValue<Prop<String>, M>) -> Self {
+        self.why = why.into_prop_value();
+        self
+    }
+
     pub fn checked<M>(mut self, checked: impl IntoPropValue<Prop<bool>, M>) -> Self {
         self.checked = Some(checked.into_prop_value());
         self.radio = false;
+        self
+    }
+
+    /// Shows a dot on its button while something behind it waits to be looked at, which its label
+    /// says too.
+    pub fn marked<M>(mut self, marked: impl IntoPropValue<Prop<bool>, M>) -> Self {
+        self.marked = marked.into_prop_value();
         self
     }
 
@@ -424,7 +456,9 @@ impl ActionBuilder {
             glyph: self.glyph,
             shortcuts: self.shortcuts,
             enabled: self.enabled,
+            why: self.why,
             checked: self.checked,
+            marked: self.marked,
             radio: self.radio,
             danger: self.danger,
             pin: self.pin,
@@ -702,7 +736,9 @@ impl Registry {
                 .map(str::to_owned),
             shortcut: action.shortcuts().first().map(|chord| chord.key_chord()),
             enabled: action.enabled().get(),
+            why: action.why().get(),
             checked: action.checked().map(|checked| checked.get()),
+            marked: action.marked().get(),
             live,
         };
         let live_keys: be_lib_stable_hash::HashSet<u64> = live.iter().map(Action::key).collect();
@@ -1037,6 +1073,20 @@ pub fn action_disabled(action: Option<&Action>, disabled: Prop<bool>) -> Prop<bo
             Prop::dynamic(move || disabled.get() || !enabled.get())
         }
         None => disabled,
+    }
+}
+
+/// A row's `detail`, or why the action can't run now.
+pub fn action_detail(action: Option<&Action>, detail: Prop<String>) -> Prop<String> {
+    match action {
+        Some(action) if unset(&detail) && !unset(&action.why()) => {
+            let (enabled, why) = (action.enabled(), action.why());
+            Prop::dynamic(move || match enabled.get() {
+                true => String::new(),
+                false => why.get(),
+            })
+        }
+        _ => detail,
     }
 }
 

@@ -17,7 +17,7 @@ fn the_tool_bar_moved_to_the_left_stands_its_tools_in_a_column() {
         dock.left() < editor.rect().center().x / 4.0,
         "and it floats over the left of the stage, at {dock:?}"
     );
-    let top = editor.rect_of("infinite-canvas.dock.tool.Select");
+    let top = editor.rect_of("infinite-canvas.dock.tool.Cursor");
     let below = editor.rect_of("infinite-canvas.dock.tool.Pen");
     assert!(top.bottom() <= below.top(), "its tools run down the side");
 

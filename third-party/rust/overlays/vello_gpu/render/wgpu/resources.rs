@@ -4,7 +4,7 @@
 //! Creation and growth of the renderer's GPU resources.
 
 use crate::draw::EXTERNAL_TEXTURE_SLOT_COUNT;
-use crate::render::wgpu::passes::Programs;
+use crate::render::wgpu::passes::{Programs, RendererContext};
 use crate::render::wgpu::passes::filter::{
     FilterPairBindGroups, create_filter_original_texture_bind_group,
 };
@@ -525,6 +525,7 @@ pub(crate) const SIZE_OF_CONFIG: NonZeroU64 = NonZeroU64::new(size_of::<Config>(
 impl GpuResources {
     fn create_intermediate_texture(
         device: &Device,
+        encoder: &mut CommandEncoder,
         size: SizeU16,
         label: &'static str,
     ) -> TextureView {
@@ -543,13 +544,17 @@ impl GpuResources {
             view_formats: &[],
         });
 
-        texture.create_view(&TextureViewDescriptor::default())
+        let view = texture.create_view(&TextureViewDescriptor::default());
+        // beui: each pass loads it, and leaves it to the driver to have it transparent at first.
+        RendererContext::clear_full_target(encoder, &view, wgpu::Color::TRANSPARENT);
+        view
     }
 
     pub(crate) fn prepare_intermediate_textures(
         &mut self,
         device: &Device,
         programs: &Programs,
+        encoder: &mut CommandEncoder,
         schedule: &Schedule,
     ) {
         let requirements = schedule.intermediate_texture_requirements();
@@ -577,6 +582,7 @@ impl GpuResources {
                 for texture in textures.iter_mut() {
                     *texture = Self::create_intermediate_texture(
                         device,
+                        encoder,
                         texture_size,
                         "Layer Intermediate Texture",
                     );
@@ -586,6 +592,7 @@ impl GpuResources {
             textures.extend((textures.len()..required_page_count).map(|_| {
                 Self::create_intermediate_texture(
                     device,
+                    encoder,
                     texture_size,
                     "Layer Intermediate Texture",
                 )
@@ -596,6 +603,7 @@ impl GpuResources {
         if scratch_changed {
             self.scratch_texture = Some(ScratchTexture::new(Self::create_intermediate_texture(
                 device,
+                encoder,
                 texture_size,
                 "Scratch Texture",
             )));
@@ -612,6 +620,22 @@ impl GpuResources {
         }
     }
 
+    // beui: `Renderer::forget_layers`.
+    pub(crate) fn forget_layers(&mut self, device: &Device, programs: &Programs, size: SizeU16) {
+        self.layer_textures = Default::default();
+        self.scratch_texture = None;
+        self.texture_size = size;
+        self.layer_config_buffer = Self::create_config_buffer(
+            device,
+            u32::from(size.width()),
+            u32::from(size.height()),
+            self.resource_texture_dimension_2d,
+        );
+        self.clear_layer_bind_group_caches();
+        let placeholder = self.placeholder_external_texture_view.clone();
+        self.bind_scratch(device, programs, &placeholder);
+    }
+
     fn clear_layer_bind_group_caches(&mut self) {
         self.strip_layer_bind_groups.clear();
         self.blend_layer_bind_groups.clear();
@@ -619,7 +643,12 @@ impl GpuResources {
     }
 
     fn update_scratch_bind_groups(&mut self, device: &Device, programs: &Programs) {
-        let scratch_view = self.scratch_view();
+        let scratch_view = self.scratch_view().clone();
+        self.bind_scratch(device, programs, &scratch_view);
+    }
+
+    // beui: the placeholder's too (`forget_layers`).
+    fn bind_scratch(&mut self, device: &Device, programs: &Programs, scratch_view: &TextureView) {
         let filter_original_bind_group = create_filter_original_texture_bind_group(
             device,
             &programs.filter.input_bind_group_layouts[1],

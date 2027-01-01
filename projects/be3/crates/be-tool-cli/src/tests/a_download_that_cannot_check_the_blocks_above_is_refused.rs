@@ -1,4 +1,4 @@
-use be_type_database::database_view::DatabaseViewContent;
+use be_type_workspace::FolderContent;
 
 use super::*;
 
@@ -20,11 +20,11 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
         )
         .await
         .unwrap();
-    let view = Uuid::now_v7();
+    let folder = Uuid::now_v7();
     owner
         .create_block(
-            view,
-            DatabaseViewContent::CONTENT_TYPE,
+            folder,
+            FolderContent::CONTENT_TYPE,
             BlockParent::Block(settings),
             &BlockMetadata::named("Private"),
             true,
@@ -36,7 +36,7 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
         .create_block(
             database,
             DatabaseContent::CONTENT_TYPE,
-            BlockParent::Block(view),
+            BlockParent::Block(folder),
             &BlockMetadata::named("Private"),
             false,
         )
@@ -69,7 +69,6 @@ async fn a_download_that_cannot_check_the_blocks_above_is_refused() {
     let collected = be_block_type_host::transfer::collect(
         tracker.peer(),
         database,
-        be_host_stack::apps::exported_whole,
         be_block_type_host::transfer::For::File,
         &mut *tracker.types().await,
     )

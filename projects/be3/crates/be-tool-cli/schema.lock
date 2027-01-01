@@ -3,9 +3,9 @@
 # confirm a frozen member's removal by writing `retired` before its name.
 
 struct NewerDatabase
-  1 schema
-  2 prefix
-  3 rows
+  1 prefix
+  2 rows
+  3 fields
 
 struct NewerRow
   1 values

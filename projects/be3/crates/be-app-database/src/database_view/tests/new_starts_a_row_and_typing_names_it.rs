@@ -8,7 +8,10 @@ fn new_starts_a_row_and_typing_names_it() {
         ("Status", DatabaseFieldType::Enum),
     ]);
     let title = fixture.fields[0];
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
     fixture.settle();
 
     fixture.harness.click("database-view.new");

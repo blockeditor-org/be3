@@ -2,7 +2,7 @@ use std::error::Error;
 use std::sync::Arc;
 
 use be_lib_window_system::app::Setup;
-use be_lib_window_system::platform::WindowHandle;
+use be_lib_window_system::platform::{Surface, WindowHandle};
 use beui_core::context::RendererInfo;
 use beui_core::frame_output::WindowOutput;
 use beui_runner::renderer::Renderer;
@@ -67,14 +67,39 @@ impl Renderer for WindowSurface {
         let attached = self.target.attached();
         let (width, height) = self.target.size();
         self.target.detach();
-        let probe = pollster::block_on(self.gpu.reopen(Some(self.window.clone())))?
-            .ok_or("no surface was made for the window")?;
+        // The window of a surface that went away is gone with it.
+        let window = attached.then(|| self.window.clone());
+        let probe = pollster::block_on(self.gpu.reopen(window))?;
         self.target = Target::new(self.gpu.format);
-        match attached {
-            true => self.target.attach(&self.gpu, probe, width, height)?,
-            false => self.target.resize(&self.gpu, width, height),
+        match probe {
+            Some(probe) => self.target.attach(&self.gpu, probe, width, height)?,
+            None => self.target.resize(&self.gpu, width, height),
         }
         Ok(true)
+    }
+
+    fn beside(
+        &self,
+        surface: Surface,
+        width: u32,
+        height: u32,
+    ) -> Result<Box<dyn Renderer>, Box<dyn Error>> {
+        let Surface::Native(window) = surface else {
+            return Err("a window is drawn beside another window alone".into());
+        };
+        let gpu = self.gpu.beside();
+        let mut target = Target::new(gpu.format);
+        target.attach(
+            &gpu,
+            gpu.instance.create_surface(window.clone())?,
+            width,
+            height,
+        )?;
+        Ok(Box::new(Self {
+            gpu,
+            target,
+            window,
+        }))
     }
 
     fn detach(&mut self) {

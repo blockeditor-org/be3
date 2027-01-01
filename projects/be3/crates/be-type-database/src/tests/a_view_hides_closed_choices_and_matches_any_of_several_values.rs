@@ -4,23 +4,23 @@ use crate::database_view::{FilterCondition, Wanted};
 
 #[test]
 fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
-    let (title, _) = DatabaseSchema::add_field("Title", DatabaseFieldType::String);
-    let (status, add_status) = DatabaseSchema::add_field("Status", DatabaseFieldType::Enum);
-    let (backlog, add_backlog) = DatabaseSchema::add_enum_option(status, "Backlog");
-    let (review, add_review) = DatabaseSchema::add_enum_option(status, "In Review");
-    let (done, add_done) = DatabaseSchema::add_enum_option(status, "Done");
+    let (title, _) = Database::add_field("Title", DatabaseFieldType::String);
+    let (status, add_status) = Database::add_field("Status", DatabaseFieldType::Enum);
+    let (backlog, add_backlog) = SchemaField::add_option(status, "Backlog");
+    let (review, add_review) = SchemaField::add_option(status, "In Review");
+    let (done, add_done) = SchemaField::add_option(status, "Done");
     let schema = edited(
-        &DatabaseSchemaContent::default(),
+        &DatabaseContent::default(),
         [
             add_status,
             add_backlog,
             add_review,
             add_done,
-            DatabaseSchema::set_option_closed(done, true),
-            DatabaseSchema::set_option_icon(done, ChoiceIcon::Done),
-            DatabaseSchema::set_option_color(done, ChoiceColor::Blue),
-            DatabaseSchema::set_default(status, Some(DatabaseValue::Enum(backlog))),
-            DatabaseSchema::move_enum_option(status, review, None),
+            EnumOption::set_closed(done, true),
+            EnumOption::set_icon(done, ChoiceIcon::Done),
+            EnumOption::set_color(done, ChoiceColor::Blue),
+            SchemaField::set_default(status, Some(DatabaseValue::Enum(backlog))),
+            SchemaField::move_option(status, review, None),
         ],
     );
     let fields = schema.root().fields();
@@ -29,14 +29,11 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
     assert_eq!(order, [review, backlog, done]);
     let finished = field.option(done).unwrap();
     assert_eq!(
-        (finished.closed, finished.icon, finished.color),
-        (true, ChoiceIcon::Done, ChoiceColor::Blue)
+        (finished.closed, &finished.icon, &finished.color),
+        (true, &ChoiceIcon::Done, &ChoiceColor::Blue)
     );
     assert_eq!(field.first_closed().map(|option| option.id), Some(done));
-    assert_eq!(
-        schema.root().defaults(),
-        [(status, DatabaseValue::Enum(backlog))]
-    );
+    assert_eq!(defaults(&fields), [(status, DatabaseValue::Enum(backlog))]);
 
     let database = edited(
         &DatabaseContent::default(),
@@ -56,7 +53,8 @@ fn a_view_hides_closed_choices_and_matches_any_of_several_values() {
             .iter()
             .copied()
             .map(|value| Wanted::Value(DatabaseValue::Enum(value)));
-        let (_, filter) = DatabaseView::add_filter(status.into(), condition, values);
+        let (_, filter) =
+            DatabaseView::add_filter(ObjectId::ROOT, status.into(), condition, values);
         let view = edited(&DatabaseViewContent::default(), [filter]).root();
         let database = database.root();
         database

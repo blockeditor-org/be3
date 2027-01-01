@@ -9,6 +9,7 @@ be-block-commit = { path = "../be-block-commit" }
 be-block-fault-relay = { path = "../be-block-fault-relay" }
 be-block-protocol = { path = "../be-block-protocol" }
 be-lib-build-id = { path = "../be-lib-build-id" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-lib-sqlite-schema = { path = "../be-lib-sqlite-schema" }
 be-server = { path = "../be-server" }
 be-wasm-ops = { path = "../be-wasm-ops" }

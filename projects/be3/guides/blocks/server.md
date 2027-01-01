@@ -62,10 +62,13 @@ the server are in projects/be3/guides/blocks/keys.md.
   day for 30 days, per week after) runs on the server as each publish arrives,
   in its transaction: the new head wins its slot, so the commit it replaces
   there is dropped with whatever has aged into a wider slot. The head,
-  bookmarks, merges' parents, the commit the block's journal rests on (and for
+  bookmarks and other pinned commits, merges' parents,
+  the commit the block's journal rests on (and for
   a merged seal, which never won the head, the merges that hold it) while the
   journal names it, and everything inside the organization's
-  `history_kept_for` (judged by when the server received it too) stay. A
+  `history_kept_for` (judged by when the server received it too) stay. A seal that only takes in a
+  stash is pinned: so whatever replaced a block's whole content (a restore, `be`, an import over it)
+  leaves two states in its history for good. A
   content type whose old states are worth little has a shorter policy built
   in (by the content types `be-block-graph` names: the search index keeps a few states of its last day, dropping older
   ones with `drop_after`), never keeping less than `history_kept_for`. A
@@ -147,12 +150,17 @@ Where a websocket cannot get through, `POST .../http` carries the
 same frames (`http.rs`): a post with no session carries the greeting, and
 its answer, once the greeting signs in, names a session in a
 `Be3-Session` header, and each later post carries queued client frames and is
-answered with whatever the server has for the client; notifications wait for
-the next post. An answer stops taking frames once its replies fill
-`OUTBOUND_BYTES`, keeps the rest for the next post, and says so with
-`Be3-More`, on which the client posts again at once (with an empty body if it
-has nothing to send). The client gives up on a post only after `QUIET_WAIT`
-with no bytes moving either way, so a large post on a slow link goes through.
+answered with whatever the server has for the client. An empty post there is
+nothing to say to is held (`answer`), without the session's lock, until there is
+something, another post of the session comes, the session ends or `HOLD` passes,
+so a client hears what it did not ask for with no timer asking again. `Be3-Post`
+says which post of its session each is: at most two are out, a held one and one
+with frames that went past it, and one that reaches the server after a later one
+is answered at once with nothing, so what the server says is in the order of the
+numbers. An answer stops taking frames once its replies fill `OUTBOUND_BYTES` and
+keeps the rest for the next post. The client gives up on a post only after
+`QUIET_WAIT` with no bytes moving either way, so a large post on a slow link goes
+through.
 
 ### Objects over S3
 
@@ -308,13 +316,14 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
   (`Credentials::Token`). `Op::RevokeToken` signs out and closes it
   (`Connection::closing`). Signing in through the browser follows RFC 8628's
   device flow over one-shot calls (`http::one_shot`): `POST .../call` carries a
-  greeting and one frame, `device_login` (`begin` or `poll`) or the `read` of an
+  greeting and one frame, `device_login` (`begin`, `poll` or `end`) or the `read` of an
   invitation, which a signed-in connection is refused (`Rule::OneShot`), and is
   answered and closed with no session, so nothing is held
   while a person approves it. `begin` answers a code, a secret, the poll
   interval and the lifetime; a poll sooner than the interval fails `SlowDown`
   and grows it by `SLOW_DOWN`; an approval answers each poll the same token
-  until it expires, `LIFETIME` after it was given.
+  until it expires, `LIFETIME` after it was given, and `end` lets go of the sign-in
+  with that token.
   One-shot calls are limited per address (`MAX_CALLS_PER_ADDRESS` each
   `CALLS_WINDOW`).
 - **The server's side** is a `be_wasm_ops::net::Peer` (`Side::Host`,
@@ -334,8 +343,8 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
     be written; past `MAX_OUTBOUND_BYTES` waiting (`Outbound`), the connection
     or HTTP session is closed.
   - `MAX_CONNECTIONS` overall and `MAX_CONNECTIONS_PER_ADDRESS` for one
-    address; `MAX_HTTP_SESSIONS` and `MAX_HTTP_SESSIONS_PER_ADDRESS` likewise.
-    HTTP sessions are swept every `SWEEP_INTERVAL` by a task off the accept
+    address, of which a client over posts takes two; `MAX_HTTP_SESSIONS` and
+    `MAX_HTTP_SESSIONS_PER_ADDRESS` likewise. HTTP sessions are swept every `SWEEP_INTERVAL` by a task off the accept
     loop, which also closes sessions whose token was revoked.
   - Connections not signed in are counted apart (`address::Unsigned`), from
     a connection's first byte until its greeting signs it in: at most
@@ -344,7 +353,7 @@ counts and records nothing: `Op::ReserveUploads` did before it signed.
     `unsigned_key` (an IPv6 /48). One past the overall limit lets go of the
     oldest rather than being refused (`Eviction`), so signed-in clients always
     have the rest of the room and a new client still gets in to sign in. A
-    connection carrying HTTP posts counts as not signed in until a post is for
+    connection carrying HTTP posts counts as not signed in until a post reaches
     a signed-in session; an HTTP session exists only once its greeting signed
     it in. A one-shot call is never signed in.
   - Pending browser sign-ins and portal form tokens are kept in a
@@ -694,7 +703,10 @@ large folder costs what the page holds): the summaries that fit in
 (`Listed::rest`), and `Listed::next` when it goes on, which the client passes back
 as `after` for the ids past it. The client reads `rest`'s summaries with a
 `blocks` query (at most `MAX_SUMMARIES_ASKED` ids), which is also how it reads
-one block's summary: a block the caller may not know of reads as none. A block
+one block's summary: a block the caller may not know of reads as none, though
+`Query::Taken` tells any member which ids are there, since a creation is refused for
+one that is and a reference to it is kept. `Query::HeldForGood` pages through the objects a block holds
+for good (`Hold::Lasting`), which none of its commits says, for a device that is to have all of it. A block
 that stays in a listing is on exactly one page; one that joins or leaves between
 pages has a `changed` past the first page's `Listed::sequence`.
 

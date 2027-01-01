@@ -1,0 +1,28 @@
+# An item of a list is dragged by its bullet with all that is nested under it, held first by a
+# finger; Escape puts it back.
+clock stop
+drag '#list_items.text+14,20' '#list_items.text+14,100' 6
+wait 'value="List \"- two\\n  - under\\n- three\\n- one\\n\""'
+touch down '#list_items.text+14,64'
+pause 600
+touch move '#list_items.text+14,40'
+touch move '#list_items.text+14,6'
+touch up
+wait 'value="List \"- three\\n- two\\n  - under\\n- one\\n\""'
+down '#list_items.text+14,16'
+move '#list_items.text+14,50'
+move '#list_items.text+14,100'
+key Escape
+up
+wait 'value="List \"- three\\n- two\\n  - under\\n- one\\n\""'
+# A second finger puts it back.
+touch down '#list_items.text+14,16'
+pause 600
+touch move '#list_items.text+14,50'
+touch move '#list_items.text+14,100'
+touch down 1='#list_items.text+200,40'
+touch up
+wait 'value="List \"- three\\n- two\\n  - under\\n- one\\n\""'
+# Sideways it goes in under the one above.
+drag '#list_items.text+14,88' '#list_items.text+40,88' 4
+wait 'value="List \"- three\\n- two\\n  - under\\n  - one\\n\""'

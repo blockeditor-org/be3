@@ -61,9 +61,9 @@ pub use input::{
 pub use insets::InsetSides;
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};
 pub use layer::{
-    AboveEmbeds, AnchorAlign, AnchorSide, Dismiss, EscapedLayer, HostTransform, InertBelow,
-    LayerEdge, LayerLevel, LayerPlacement, LayerReport, LayerSpace, MenuAlign, OpenLayer,
-    OverlayAnchor, Placement,
+    AboveEmbeds, AnchorAlign, AnchorSide, BackReach, Dismiss, EscapedLayer, HostTransform,
+    InertBelow, LayerEdge, LayerLevel, LayerPlacement, LayerReport, LayerSpace, MenuAlign,
+    OpenLayer, OverlayAnchor, Placement,
 };
 pub use layout::{
     Align, Align2, CanvasArrangement, CanvasView, Corners, Direction, Extent, ItemSize, Justify,
@@ -77,7 +77,7 @@ pub use region::{Area, Claim, HitRegion};
 pub use text::{
     CaretHandle, DEFAULT_FONT_SIZE, FontFamily, FontId, GapWidth, HANDLE_RADIUS, LineBox, Overflow,
     Piece, RichOptions, SpanBackground, SpanStyle, TextAlign, TextCaret, TextGlyph, TextLayout,
-    TextMark, WrapAt, handle_center, handle_reached, on_handle, toolbar_anchor,
+    TextMark, Weight, WrapAt, handle_center, handle_reached, on_handle, toolbar_anchor,
 };
 pub use window::{
     HostPlacement, ImeArea, WindowEdge, WindowId, WindowLevel, WindowPlacement, WindowReport,

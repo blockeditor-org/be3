@@ -28,10 +28,10 @@ fn an_escaped_menu_repaints_the_row_the_pointer_leaves() {
         .document()
         .api::<unstyled::ContextMenuApi>(menu)
         .menu();
-    let row = harness
-        .document()
-        .api::<unstyled::MenuContentApi>(content)
-        .row_button(1);
+    let [other, row] = [0, 1].map(|at| {
+        let content = harness.document().api::<unstyled::MenuContentApi>(content);
+        content.row_button(at)
+    });
     let button = harness.document().api::<unstyled::CompositeEntryApi>(row);
     let at = LAYER_SPACE.to_host.point(harness.center(row));
     harness
@@ -44,9 +44,10 @@ fn an_escaped_menu_repaints_the_row_the_pointer_leaves() {
         "the row under the pointer is highlighted"
     );
 
+    let at = LAYER_SPACE.to_host.point(harness.center(other));
     harness
         .runner()
-        .push(Incoming::layer(layer.id, Input::PointerLeft));
+        .push(Incoming::layer(layer.id, Input::PointerMoved(at)));
     harness.frame(Vec::new());
     harness.frame(Vec::new());
     assert!(

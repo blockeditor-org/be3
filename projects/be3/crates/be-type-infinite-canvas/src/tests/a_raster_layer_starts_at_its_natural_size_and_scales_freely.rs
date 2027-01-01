@@ -21,14 +21,14 @@ fn a_raster_layer_starts_at_its_natural_size_and_scales_freely() {
     );
     let raster = Canvas::raster(&content, id).expect("a raster layer");
     assert_eq!((raster.width(), raster.height()), (3, 2));
-    let entity = content.root().entities()[0].clone();
-    assert_eq!(entity.transform.rotation, 0.0);
+    let entity = Canvas::entities(&content)[0].clone();
+    assert_eq!(entity.transform().rotation, 0.0);
     assert_eq!(
-        entity.transform.size,
+        entity.transform().size,
         CanvasPoint::new(3.0, 2.0),
         "a new layer is one world unit a pixel"
     );
-    let corner = entity.transform.to_world(CanvasPoint::new(-0.5, -0.5));
+    let corner = entity.transform().to_world(CanvasPoint::new(-0.5, -0.5));
     assert_eq!(
         corner,
         CanvasPoint::new(corner.x.round(), corner.y.round()),
@@ -36,32 +36,32 @@ fn a_raster_layer_starts_at_its_natural_size_and_scales_freely() {
     );
     assert_eq!(
         entity
-            .transform
+            .transform()
             .pixel_at(3, 2, CanvasPoint::new(corner.x + 2.5, corner.y + 0.5)),
         (2, 0)
     );
     assert_eq!(
         entity
-            .transform
+            .transform()
             .pixel_at(3, 2, CanvasPoint::new(corner.x - 0.5, corner.y)),
         (-1, 0)
     );
 
     let mut scaled = entity.clone();
-    scaled.transform = CanvasTransform::new(
+    scaled.set_transform(CanvasTransform::new(
         CanvasPoint::new(100.5, 40.0),
         CanvasPoint::new(30.0, 10.0),
         0.4,
-    );
+    ));
     let scaled_content = canvas_run(
         &content,
         InfiniteCanvasOperation::Update {
             entities: vec![scaled],
         },
     );
-    let held = scaled_content.root().entities()[0].clone();
+    let held = Canvas::entities(&scaled_content)[0].clone();
     assert_eq!(
-        held.transform,
+        held.transform(),
         CanvasTransform::new(
             CanvasPoint::new(100.5, 40.0),
             CanvasPoint::new(30.0, 10.0),
@@ -76,7 +76,7 @@ fn a_raster_layer_starts_at_its_natural_size_and_scales_freely() {
         "and keeps its pixels"
     );
     assert_eq!(
-        held.transform
+        held.transform()
             .pixel_at(3, 2, CanvasPoint::new(85.5 + 25.0, 35.0 + 6.0)),
         (2, 1),
         "a point maps to the scaled pixel under it"

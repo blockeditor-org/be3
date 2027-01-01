@@ -21,8 +21,8 @@ fn a_host_panel_the_host_asks_for_is_placed_in_its_own_window() {
     );
     assert!(fixture.says("Performance"), "the panel's window is titled");
     assert!(
-        fixture.says("No file open"),
-        "a panel's window leaves the empty pane beside the files"
+        fixture.says("No files of your own"),
+        "a panel's window leaves My files beside the files"
     );
     let opened = Uuid::new_v4();
     show(&mut fixture, opened, None);

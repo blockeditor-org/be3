@@ -7,8 +7,11 @@ const PINK: [u8; 3] = [255, 105, 180];
 
 fn note(text: RichText) -> BeuiTest<CanvasRoot> {
     let mut note = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(200.0, 80.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(200.0, 80.0),
+        0.0,
+    ));
     note.text = text;
     editor(&[note])
 }

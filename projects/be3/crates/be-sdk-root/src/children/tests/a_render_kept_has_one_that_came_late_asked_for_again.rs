@@ -25,7 +25,10 @@ fn a_render_kept_has_one_that_came_late_asked_for_again() {
     }
     assert!(again().is_empty());
 
-    assert!(thumbnails::kept_as(&children[6].editor, Some(9)));
+    assert!(thumbnails::kept_as(
+        &children[6].editor,
+        Some(picture((384.0, 384.0)))
+    ));
     assert_eq!(again(), [1], "the first that came late");
     assert!(thumbnails::kept_as(&children[7].editor, None));
     assert_eq!(again(), [1], "one that failed has none tried again");

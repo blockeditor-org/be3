@@ -4,8 +4,11 @@ use be_sdk_beui::beui::{Key, Modifiers, Vec2};
 fn filled(id: u128, x: f32) -> CanvasEntity {
     let mut entity = card();
     entity.id = Uuid::from_u128(id);
-    entity.transform =
-        CanvasTransform::new(CanvasPoint::new(x, 0.0), CanvasPoint::new(80.0, 60.0), 0.0);
+    entity.set_transform(CanvasTransform::new(
+        CanvasPoint::new(x, 0.0),
+        CanvasPoint::new(80.0, 60.0),
+        0.0,
+    ));
     entity
 }
 
@@ -14,7 +17,7 @@ fn the_eraser_finds_shapes_where_they_have_moved_to() {
     let (left, right) = (filled(1, -160.0), filled(2, 160.0));
     let mut editor = vector_editor(&[left.clone(), right.clone()]);
     let mut moved = left.clone();
-    moved.transform.center = CanvasPoint::new(-160.0, 150.0);
+    moved.center_at(CanvasPoint::new(-160.0, 150.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {

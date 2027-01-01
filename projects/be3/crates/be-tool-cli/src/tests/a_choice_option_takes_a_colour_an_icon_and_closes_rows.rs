@@ -5,53 +5,53 @@ async fn a_choice_option_takes_a_colour_an_icon_and_closes_rows() {
     let harness = Harness::start().await;
     let tracker = Tracker::new(harness.owner().await, sources());
     board(&tracker).await;
-    let status = |schema: &str| {
-        schema
+    let status = |fields: &str| {
+        fields
             .lines()
             .find(|line| line.starts_with("Status\t"))
             .unwrap()
             .to_owned()
     };
 
-    let schema = run(&tracker, "Issues schema").await.unwrap();
-    assert_eq!(status(&schema), "Status\tone of To do (gray), Done (gray)");
+    let fields = run(&tracker, "Issues fields").await.unwrap();
+    assert_eq!(status(&fields), "Status\tone of To do (gray), Done (gray)");
 
-    let schema = run(
+    let fields = run(
         &tracker,
         "Issues option Status done closed=yes icon=done color=Blue",
     )
     .await
     .unwrap();
     assert_eq!(
-        status(&schema),
+        status(&fields),
         "Status\tone of To do (gray), Done (blue, icon done, closed)"
     );
 
-    let schema = run(
+    let fields = run(
         &tracker,
         "Issues option Status Backlog first=yes default=yes icon=backlog --new",
     )
     .await
     .unwrap();
-    assert!(schema.starts_with("added Backlog to Status\n"), "{schema}");
+    assert!(fields.starts_with("added Backlog to Status\n"), "{fields}");
     assert_eq!(
-        status(&schema),
+        status(&fields),
         "Status\tone of Backlog (gray, icon backlog, default), To do (gray), Done (blue, icon done, closed)"
     );
 
-    let schema = run(&tracker, "Issues option Status To_do after=Done name=Todo")
+    let fields = run(&tracker, "Issues option Status To_do after=Done name=Todo")
         .await
         .unwrap();
     assert_eq!(
-        status(&schema),
+        status(&fields),
         "Status\tone of Backlog (gray, icon backlog, default), Done (blue, icon done, closed), Todo (gray)"
     );
 
-    let schema = run(&tracker, "Issues option Status Backlog default=no")
+    let fields = run(&tracker, "Issues option Status Backlog default=no")
         .await
         .unwrap();
     assert_eq!(
-        status(&schema),
+        status(&fields),
         "Status\tone of Backlog (gray, icon backlog), Done (blue, icon done, closed), Todo (gray)"
     );
 

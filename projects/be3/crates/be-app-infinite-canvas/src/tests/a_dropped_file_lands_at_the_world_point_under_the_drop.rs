@@ -14,13 +14,16 @@ const PNG: [u8; 69] = [
 /// Where the card an image dropped at `at` makes sits, on a canvas whose view is moved by `pan`
 /// and zoomed by `zoom`.
 fn landed(zoom: f32, pan: Vec2, at: Pos2) -> CanvasPoint {
-    let mut editor = editor(&[]).in_moved_viewport(zoom, pan);
+    let mut editor = editor(&[]);
+    let middle = editor.rect_of("infinite-canvas.canvas").center() + pan;
+    look(&mut editor, middle, zoom);
+    editor.run();
     editor.drag_files(at, &[("Red.png", &PNG)], true);
     editor.run();
     let [card] = entities(&editor)
         .try_into()
         .expect("the dropped image makes one card");
-    card.transform.center
+    card.transform().center
 }
 
 #[test]

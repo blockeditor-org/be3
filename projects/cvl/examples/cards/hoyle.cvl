@@ -1,0 +1,38 @@
+// Every card game in games/, each with a page to play it on and its rules.
+
+(List, Text, file) := #import("std")
+(File, Folder) := #import("std/target")
+(gamePage, html, shared) := #import("../table/page")
+(CardGame, compile) := #import("./cards")
+rulebook := #import("./rulebook")
+(topCard) := #import("./games/top-card")
+(crazyEights) := #import("./games/crazy-eights")
+(palace) := #import("./games/palace")
+(lastCard) := #import("./games/last-card")
+(hearts) := #import("./games/hearts")
+(rummy) := #import("./games/rummy")
+(goFish) := #import("./games/go-fish")
+(fiveCardDraw) := #import("./games/five-card-draw")
+(blackjack) := #import("./games/blackjack")
+(golfSolitaire) := #import("./games/golf-solitaire")
+(ohHell) := #import("./games/oh-hell")
+(goofspiel) := #import("./games/goofspiel")
+(oldMaid) := #import("./games/old-maid")
+(war) := #import("./games/war")
+
+games: List(CardGame) = (topCard, crazyEights, palace, lastCard, hearts, rummy, goFish, fiveCardDraw, blackjack, golfSolitaire, ohHell, goofspiel, oldMaid, war)
+
+build := (arguments: List(Text)) Folder :: games.map(folder).fold(shared + Folder((File("index.html", index()))), (all, each) all + each)
+
+folder := (game: CardGame) Folder :: {
+  rules := rulebook.compile(game)
+  module := compile(game, rules)
+  Folder((File("index.html", gamePage(game.title, module, "../")), File("game.wasm", module), File("rules.md", rules))).inside(folderName(game))
+}
+
+// "Five-Card Draw" -> "five-card-draw"
+folderName := (game: CardGame) Text :: game.title.lower().replace(" ", "-")
+
+index := () Text :: html("Card games", "", "<main class=\"games\">\n<h1>Card games</h1>\n<ul>\n\(games.map(entry).join(""))</ul>\n</main>")
+
+entry := (game: CardGame) Text :: "<li><a href=\"\(folderName(game))/index.html\"><b>\(game.title)</b>\(game.goal)</a></li>\n"

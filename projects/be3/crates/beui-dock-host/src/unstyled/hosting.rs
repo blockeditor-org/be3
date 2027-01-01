@@ -88,6 +88,8 @@ struct Structure {
     /// The bars that start out placed as another (`DockState::adopt_bars`).
     likes: Vec<(TabId, TabId)>,
     arranged: Option<(u64, DockState)>,
+    /// The tabs of what is dragged, open or not (`DockDeclaration::lifted`).
+    lifted: Vec<TabId>,
 }
 
 impl Structure {
@@ -105,6 +107,7 @@ impl Structure {
                 .iter()
                 .filter_map(|bar| Some((bar.tab, bar.like?)))
                 .collect(),
+            lifted: declaration.lifted.iter().map(|lifted| lifted.tab).collect(),
             arranged: declaration.arranged.clone(),
         }
     }
@@ -150,6 +153,8 @@ pub struct DockHostLayout {
     displays: Signal<Vec<DockDisplay>>,
     /// What the bars leave of each further display, by its place among them; the first's is `area`.
     pub(super) works: Signal<HashMap<usize, Rect>>,
+    /// The trees with no room for a pane beside the others.
+    cramped: Signal<super::beside::Cramped>,
     holding_page: Signal<bool>,
     /// The pages gone back from that lay over a tab as it was closed: they went with it, though
     /// their owner has yet to close them.
@@ -207,6 +212,7 @@ impl DockHostLayout {
             opening: create_signal(Vec::new()),
             displays: create_signal(Vec::new()),
             works: create_signal(HashMap::default()),
+            cramped: create_signal(HashMap::default()),
             holding_page: create_signal(false),
             left_behind: create_signal(Vec::new()),
             lingering: create_signal(Vec::new()),
@@ -307,6 +313,18 @@ impl DockHostLayout {
         }
     }
 
+    /// A carry of the tab declared as what is dragged as `lifted` (`DockLiftedTab`), if one is, whose
+    /// places are those of the dock's panes and rows of tabs.
+    pub fn carry_lifted(&self, lifted: u64) -> Option<beui_view::drag::Carry> {
+        self.inner().dock.get()?.try_get()?.carry_lifted(lifted)
+    }
+
+    /// Whether the tab declared as `lifted` was dropped here and asked for, and has yet to open.
+    pub fn asks_for(&self, lifted: u64) -> bool {
+        let dock = self.inner().dock.get().and_then(|dock| dock.try_get());
+        dock.is_some_and(|dock| dock.0.asks_for(lifted))
+    }
+
     fn edit(&self, change: impl FnOnce(&mut DockState)) {
         let current = self.state.get_untracked();
         let mut next = current.clone();
@@ -375,7 +393,8 @@ impl DockHostLayout {
             | DockRequest::GiveKeyboard(_)
             | DockRequest::Restore(_)
             | DockRequest::Fullscreen(_)
-            | DockRequest::PlaceWindow(..) => None,
+            | DockRequest::PlaceWindow(..)
+            | DockRequest::Switch => None,
         };
         if let Some(bar) = bar {
             let own = self.state.with_untracked(|state| state.is_dock_bar(bar));
@@ -420,6 +439,11 @@ impl DockHostLayout {
                 self.edit(|state| state.set_bar_hidden(bar, hidden));
             }
             DockRequest::PlaceWindow(tab, place) => self.put_window(tab, place),
+            DockRequest::Switch => {
+                if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+                    dock.switch();
+                }
+            }
             DockRequest::PlaceBar(_, None) | DockRequest::MoveBar(..) => {}
         }
     }
@@ -435,6 +459,9 @@ impl DockHostLayout {
             self.inner().arranged.set(*count);
             next = layout.clone().following(&next);
             next.reconcile(&structure.spec);
+        }
+        if let Some(dock) = self.inner().dock.get().and_then(|dock| dock.try_get()) {
+            dock.land_in(&mut next, &structure.lifted);
         }
         let windows = structure.spec.windows.iter();
         let added = windows.filter(|window| current.surface_by_key(&window.key).is_none());
@@ -471,6 +498,7 @@ impl DockHostLayout {
         let pointed = self.pointed.get();
         let (calls, called) = self.attention.get();
         let lingering = self.lingering.get();
+        let cramped = self.cramped.get();
         let carried = self.carried_bar.get();
         let carried = carried.or_else(|| above.as_ref()?.carried);
         let unturned = above.as_ref().map(|above| above.unturned.clone());
@@ -487,7 +515,7 @@ impl DockHostLayout {
                     shared.set_bar_hidden(bar, above.state.is_bar_hidden(bar));
                 }
             }
-            let mut visible = state.shown_tabs(mode);
+            let mut visible = super::beside::shown_tabs(state, mode, &cramped);
             for tab in lingering {
                 if !visible.contains(&tab) && state.contains(tab) {
                     visible.push(tab);
@@ -495,7 +523,8 @@ impl DockHostLayout {
             }
             DockHosted {
                 tabs: state.all_tabs(),
-                focused: state.focused_or_host(),
+                focused: super::beside::focused_instead(state, &cramped)
+                    .or_else(|| state.focused_or_host()),
                 shown: state.stacked_tab(),
                 visible,
                 fullscreen: state.fullscreen(),
@@ -592,6 +621,7 @@ impl DockHostLayout {
 struct HostStyle {
     api: ComponentRef<DockApi>,
     stack_below: f32,
+    beside_from: f32,
     short_below: f32,
     short_narrower_than: f32,
     drag_modifier: Prop<Option<Modifiers>>,
@@ -606,6 +636,7 @@ struct HostStyle {
     inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,
     frame: Option<RenderFn<NodeId, NodeId>>,
+    over: RenderFn<NodeId, NodeId>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<DockCoverHandle, NodeId>>,
@@ -695,6 +726,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let HostStyle {
         api,
         stack_below,
+        beside_from,
         short_below,
         short_narrower_than,
         drag_modifier,
@@ -709,6 +741,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         inset,
         tab,
         frame,
+        over,
         fullscreen,
         away,
         loading,
@@ -735,11 +768,25 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let placed = inner.placed;
     let (bars_hosted, bars_taken) = (inner.bars_hosted, inner.bars_taken);
     let bars_joined = inner.bars_link.borrow().is_some();
+    let lifted = create_memo(move || {
+        declared.with(|declared| {
+            let declared = declared.as_ref();
+            declared.map_or_else(Vec::new, |declared| declared.declaration.lifted.clone())
+        })
+    });
+    let lifted_as = move |tab: TabId| {
+        lifted.with(|lifted| lifted.iter().find(|lifted| lifted.tab == tab).cloned())
+    };
     let title = Func::new(move |tab: TabId| {
         let title = layout.declared_tab(tab, |tab| tab.title.clone());
-        title.unwrap_or_default()
+        title
+            .or_else(|| Some(lifted_as(tab)?.title))
+            .unwrap_or_default()
     });
-    let icon = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.icon)?);
+    let icon = Func::new(move |tab: TabId| {
+        let icon = layout.declared_tab(tab, |tab| tab.icon);
+        icon.unwrap_or_else(|| lifted_as(tab)?.icon)
+    });
     let picture =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.picture.clone())?);
     let unread =
@@ -758,11 +805,9 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
     let closable =
         Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.closable) == Some(true));
     let adds = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.adds) == Some(true));
+    let may_rename =
+        Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.may_rename) == Some(true));
     let back_closes = Func::new(move |tab: TabId| layout.declared_tab(tab, |tab| tab.back_closes));
-    let path = Func::new(move |tab: TabId| {
-        let path = layout.declared_tab(tab, |tab| tab.path.clone());
-        path.unwrap_or_default()
-    });
     let group_title = Func::new(move |group: GroupId| {
         let key = layout
             .state
@@ -792,14 +837,8 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         if bars_joined {
             let covers = create_memo(move || {
                 bars_hosted.with(|hosted| {
-                    hosted.as_ref().map_or_else(Vec::new, |hosted| {
-                        hosted
-                            .covers
-                            .iter()
-                            .filter(|(covered, _)| *covered == tab)
-                            .map(|(_, rect)| *rect)
-                            .collect::<Vec<_>>()
-                    })
+                    let hosted = hosted.as_ref();
+                    hosted.map_or_else(Vec::new, |hosted| hosted.covers_of(tab))
                 })
             });
             keep_clear(node, covers);
@@ -872,12 +911,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
             bar.is_some_and(|bar| bar.placement.is_beside())
         })
     });
-    let bar_shown = Func::new(move |bar: TabId| {
-        declared.with(|declared| {
-            let bar = declared.as_ref().and_then(|declared| declared.bar(bar));
-            bar.is_none_or(|bar| bar.shown)
-        })
-    });
     let tab_key = Func::new(move |tab: TabId| {
         let key = layout.declared_tab(tab, |tab| tab.key.clone());
         key.or_else(|| {
@@ -897,11 +930,15 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
         <Dock
             config={DockConfig {
                 closed,
+                lifted,
                 api,
                 state: Binding::from(layout.state),
                 on_close: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Close(tab))),
                 on_add: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Add(tab))),
-                on_reopen: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Reopen(tab))),
+                on_rename: Callback::new(move |(tab, name)| {
+                    layout.tell(DockHostEvent::Rename(tab, name));
+                }),
+                on_open: Callback::new(move |tab: TabId| layout.tell(DockHostEvent::Open(tab))),
                 title,
                 group_title,
                 hosts,
@@ -913,13 +950,11 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 may_hide,
                 closable,
                 adds,
+                may_rename,
                 back_closes,
-                path,
-                on_path: Callback::new(move |(tab, place)| {
-                    layout.tell(DockHostEvent::GoTo(tab, place));
-                }),
                 menu,
                 stack_below,
+                beside_from,
                 short_below,
                 short_narrower_than,
                 mode: layout.mode,
@@ -935,6 +970,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 tab,
                 content,
                 empty,
+                over,
                 fullscreen,
                 away,
                 loading,
@@ -963,6 +999,7 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                 area: layout.area,
                 displays: layout.displays,
                 works: layout.works,
+                cramped: layout.cramped,
                 areas: create_memo(move || layout.given_areas()),
                 holding_page: layout.holding_page,
                 left_behind: layout.left_behind,
@@ -973,7 +1010,6 @@ fn HostedDock(layout: DockHostLayout, style: HostStyle) -> NodeId {
                     request: Callback::new(move |request: DockRequest| layout.apply(request)),
                 }),
                 bar_beside,
-                bar_shown,
                 tab_key,
             }}
         />
@@ -1082,6 +1118,9 @@ pub fn DockHost(
     #[prop(default = ComponentRef::new())] api: ComponentRef<DockApi>,
     bars: Option<Rc<dyn DockHostLink>>,
     #[prop(default = 0.0)] stack_below: f32,
+    /// How wide a dock has a pane with a first page (`DockPane`) beside the others from.
+    #[prop(default = 0.0)]
+    beside_from: f32,
     #[prop(default = 0.0)] short_below: f32,
     #[prop(default = 0.0)] short_narrower_than: f32,
     #[prop(default = None)] drag_modifier: Prop<Option<Modifiers>>,
@@ -1096,6 +1135,7 @@ pub fn DockHost(
     #[prop(default = 0.0)] inset: Prop<f32>,
     tab: RenderFn<DockTabHandle, NodeId>,
     frame: Option<RenderFn<NodeId, NodeId>>,
+    over: RenderFn<NodeId, NodeId>,
     fullscreen: Option<RenderFn<NodeId, NodeId>>,
     away: Option<RenderFn<DockAwayHandle, NodeId>>,
     loading: Option<RenderFn<DockCoverHandle, NodeId>>,
@@ -1125,6 +1165,7 @@ pub fn DockHost(
     let style = HostStyle {
         api,
         stack_below,
+        beside_from,
         short_below,
         short_narrower_than,
         drag_modifier,
@@ -1139,6 +1180,7 @@ pub fn DockHost(
         inset,
         tab,
         frame,
+        over,
         fullscreen,
         away,
         loading,

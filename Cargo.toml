@@ -2,7 +2,6 @@
 members = [
     # Each project's Rust crates (projects/monorepo/guides/projects.md).
     "projects/be3/crates/*",
-    "projects/cvl2/crates/*",
     "projects/monorepo/crates/*",
 ]
 resolver = "3"
@@ -55,6 +54,8 @@ heck = "0.5"
 hex = "0.4"
 hkdf = "0.13"
 http = "1"
+http-body = "1"
+http-body-util = "0.1"
 httparse = "1"
 hyper = "1"
 hyper-util = "0.1"
@@ -108,6 +109,7 @@ rusqlite = "0.32"
 rustc-demangle = "0.1"
 rustix = "1"
 rustls = { version = "0.23", default-features = false }
+rustls-native-certs = "0.8"
 rusty-s3 = "0.11"
 s3s = "0.17"
 s3s-fs = "0.17"
@@ -118,6 +120,7 @@ sha2 = "0.11"
 similar = "3.1"
 skrifa = { version = "0.44", default-features = false }
 smithay = { version = "0.7", default-features = false }
+socket2 = "0.6"
 spake2 = "0.4"
 symphonia = { version = "0.5", default-features = false, features = ["aac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
 syn = "2"

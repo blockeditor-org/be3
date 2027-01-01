@@ -8,7 +8,7 @@ export default async function (test) {
         await drive("wait", target);
         await drive("click", target, ...rest);
     };
-    await press("#dock.files.pin.child.file-tree.new");
+    await press('TreeItem "My files" > Button "New here"');
     await press("#picker.new.91d2f36d-eb23-4a74-b38b-2c866d3343db/main");
     await drive("wait", 'TextInput "Name" value="Text" focused');
     await drive("key", "Enter");
@@ -38,10 +38,12 @@ export default async function (test) {
     const leave = () =>
         page.evaluate(() => {
             globalThis.typing = document.activeElement;
+            document.hasFocus = () => false;
             globalThis.typing.blur();
             window.dispatchEvent(new Event("blur"));
         });
     const comeBack = () => {
+        delete document.hasFocus;
         window.dispatchEvent(new Event("focus"));
         globalThis.typing.focus();
     };
@@ -54,6 +56,17 @@ export default async function (test) {
     await page.evaluate(comeBack);
     await kept.end;
     await drive("wait", "one two");
+
+    // A browser that tells the page of no focus it gave back holds up no later paste.
+    await leave();
+    await page.evaluate(() => {
+        delete document.hasFocus;
+        globalThis.typing.focus();
+    });
+    const missed = await asks();
+    await answer("and ");
+    await missed.end;
+    await drive("wait", "one two and");
 
     const lost = await asks();
     await leave();

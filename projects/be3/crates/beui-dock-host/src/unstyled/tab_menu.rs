@@ -140,7 +140,12 @@ pub(super) fn TabItems(dock: State, entry: Entry, has_next: Memo<bool>) -> Child
                 on_click={move || with_next(DockState::split_with_next)}
             />
         })}
-        <MenuItem label={close_label} disabled={move || !closable.get()} on_click={close} />
+        <MenuItem
+            label={close_label}
+            disabled={move || !closable.get()}
+            @test_id="dock.tab.close"
+            on_click={close}
+        />
         {ungroups.map(|group| view! {
             <MenuItem
                 label="Separate documents"

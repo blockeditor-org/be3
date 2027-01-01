@@ -1,193 +1,239 @@
-use be_sdk_beui::{
-    ChildBlock, ChildMode, ChildState, ChildTarget, InteractionMode,
-    be_sdk_ui::{EMBEDDED_EDITOR_PADDING, EMBEDDED_EDITOR_TITLE_GAP, EMBEDDED_EDITOR_TITLE_HEIGHT},
-};
+use be_sdk_beui::{ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, OpenRequest};
 use beui::reactive::*;
 use beui::styled::*;
-use beui::{NodeId, Overflow, TextAlign, Vec2};
+use beui::{Align, Align2, Direction, ImageFit, NodeId, Overflow, Vec2};
 
-use super::embeds::ResolvedEmbed;
-use super::state::{FocusedEmbed, State};
-use beui::{Align, Direction};
+use super::embeds::{EmbedForm, ResolvedEmbed};
+use super::state::State;
 
-const TITLE_SPACING: Space = Space::Sm;
-const TITLE_PADDING: Space = Space::Sm;
 /// The size a block has until it says one.
-const UNTOLD: Vec2 = Vec2::new(296.0, 60.0);
-/// How narrow a small block's frame may be, for its title.
-const LEAST_WIDTH: f32 = 240.0;
+const UNTOLD: Vec2 = Vec2::new(640.0, 480.0);
+/// How low a block may be shown: as a line of text is.
+const LEAST_HEIGHT: f32 = 24.0;
+/// The room between it and the lines around it.
+const ROOM: Space = Space::Sm;
+const CORNERS: Radius = Radius::Group;
 
-/// The block of one of the text's widgets, framed under its name. What it shows of the block (its
-/// name, its type, whether it can be reached) may come after the embed does. It is as large as the
-/// block says it is, and smaller, keeping its shape, in a text narrower than that.
+/// A block of the text, shown by one of its widgets.
+#[derive(Clone, Copy)]
+struct Shown {
+    state: State,
+    embed: Memo<Option<ResolvedEmbed>>,
+}
+
+impl Shown {
+    fn read<T: PartialEq + 'static>(self, read: fn(&ResolvedEmbed) -> T) -> Memo<Option<T>> {
+        create_memo(move || self.embed.with(|embed| embed.as_ref().map(read)))
+    }
+
+    /// How large it says it is.
+    fn told(self) -> Memo<Option<Vec2>> {
+        let id = self.read(|embed| embed.id);
+        let pictured = self.read(ResolvedEmbed::size);
+        create_memo(move || {
+            let told = || {
+                let id = id.get()?;
+                self.state.embed_sizes.with(|sizes| sizes.get(&id).copied())
+            };
+            pictured
+                .get()
+                .flatten()
+                .or_else(told)
+                .filter(|size| size.x > 0.0 && size.y > 0.0)
+        })
+    }
+
+    /// How large it is shown where there is room, at least as high as a line.
+    fn natural(self) -> Memo<Vec2> {
+        let told = self.told();
+        create_memo(move || {
+            let size = told.get().unwrap_or(UNTOLD);
+            size * (LEAST_HEIGHT / size.y).max(1.0)
+        })
+    }
+
+    fn selected(self) -> Memo<bool> {
+        let start = self.read(|embed| embed.range.start);
+        create_memo(move || {
+            let held = |start| self.state.text.line_selection(start);
+            start.get().and_then(held).is_some()
+        })
+    }
+}
+
+/// Opens the block the widget shows where a followed link opens.
+pub(crate) fn open_embed(state: State, widget: usize) {
+    let target = state.embeds.with_untracked(|embeds| {
+        let embed = embeds.get(widget).filter(|embed| embed.available)?;
+        Some((embed.id, embed.block_type))
+    });
+    if let Some((id, block_type)) = target {
+        state.editor.open(OpenRequest::of(id, block_type));
+    }
+}
+
+/// The block of one of the text's widgets that has a line of its own: its picture alone, as large as
+/// it says it is, and smaller, keeping its shape, in a text narrower than that; one that would be
+/// lower than a line there is cut at its sides instead. What it shows of the
+/// block (its name, its type, whether it can be reached) may come after the embed does.
 #[component]
 pub(crate) fn LargeEmbed(state: State, widget: usize) -> NodeId {
     let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
-    let of = move |read: fn(&ResolvedEmbed) -> bool| {
-        create_memo(move || embed.with(|embed| embed.as_ref().is_some_and(read)))
-    };
-    let key = create_memo(move || {
-        embed.with(|embed| {
-            embed.as_ref().map(|embed| FocusedEmbed {
-                id: embed.id,
-                widget,
-            })
-        })
+    let shown = Shown { state, embed };
+    let natural = shown.natural();
+    let form = shown.read(|embed| embed.form);
+    let missing = create_memo(move || matches!(form.get(), Some(EmbedForm::Missing(_))));
+    let reached = create_memo(move || !missing.get());
+    // One that is gone keeps its room only while it may yet come back.
+    let told = shown.told();
+    let line = create_memo(move || match form.get() {
+        Some(EmbedForm::Missing(why)) => why.is_some() || told.get().is_none(),
+        _ => false,
     });
-    let available = of(|embed| embed.available);
-    let target = create_memo(move || {
-        embed.with(|embed| {
-            let embed = embed.as_ref().filter(|embed| embed.available)?;
-            Some(ChildTarget::new(embed.id, embed.block_type))
-        })
+    let width = create_memo(move || match line.get() {
+        true => Length::INTRINSIC,
+        false => Length::AtMost(Size::Custom(natural.get().x)),
     });
-    let child = create_signal(ChildState::default());
-    let active = create_memo(move || state.entered.get().mode(key.get()?));
-    let mode = create_memo(move || match (active.get(), child.get().interaction) {
-        (Some(active), _) => active,
-        (None, Some(InteractionMode::Preview)) => ChildMode::Preview,
-        (None, _) => ChildMode::Passive,
+    let selected = shown.selected();
+    let preview = create_signal(ChildPreview::Waiting);
+    let thumbhash = shown.read(|embed| embed.thumbhash.clone());
+    let named = create_memo(move || missing.get() || preview.get() == ChildPreview::Label);
+    let pictured = create_memo(move || matches!(preview.get(), ChildPreview::Image(_)));
+    let blurred = create_memo(move || {
+        let blur = thumbhash.with(|thumbhash| matches!(thumbhash, Some(Some(_))));
+        blur && !pictured.get() && !named.get()
     });
-    let editable = create_memo(move || {
-        available.get()
-            && child.get().interaction == Some(InteractionMode::Preview)
-            && active.get().is_none()
+    let unpictured = create_memo(move || {
+        named.get() || (preview.get() == ChildPreview::Waiting && !blurred.get())
     });
-    let icon = create_memo(move || embed.with(|embed| embed.as_ref()?.icon));
-    let has_icon = create_memo(move || icon.get().is_some());
-    let label = create_memo(move || {
-        embed.with(|embed| match embed {
-            Some(embed) => embed.label.clone(),
-            None => String::new(),
-        })
+    let deleted = shown.read(|embed| embed.deleted);
+    let name = shown.read(|embed| embed.label.clone());
+    let says = create_memo(move || {
+        let name = name.get().unwrap_or_default();
+        match deleted.get() == Some(true) {
+            true => format!("{name}, in Recently Deleted"),
+            false => name,
+        }
     });
-    let natural = create_memo(move || {
-        let id = embed.with(|embed| embed.as_ref().map(|embed| embed.id));
-        state
-            .embed_sizes
-            .with(|sizes| id.and_then(|id| sizes.get(&id).copied()))
-            .filter(|size| size.x > 0.0 && size.y > 0.0)
-            .unwrap_or(UNTOLD)
-    });
-    let automatic = of(|embed| embed.automatic);
-    let deleted = of(|embed| embed.deleted);
     view! {
-        <Frame
-            fill=ColorRole::Surface
-            border={Border::DEFAULT}
-            radius=Radius::Md
-            padding={Space::Custom(EMBEDDED_EDITOR_PADDING)}
-            width={move || {
-                Length::AtMost(Size::Custom(natural.get().x.max(LEAST_WIDTH) + EMBEDDED_EDITOR_PADDING * 2.0))
-            }}
-        >
-            <List spacing={Space::Custom(EMBEDDED_EDITOR_TITLE_GAP)}>
-                <Frame
-                    height={Length::AtLeast(Size::Custom(EMBEDDED_EDITOR_TITLE_HEIGHT))}
-                    fill=ColorRole::Shade
-                    radius=Radius::Sm
-                    padding={Padding::horizontal(TITLE_PADDING)}
-                >
-                    <List direction=Direction::Horizontal align=Align::Center spacing=TITLE_SPACING>
-                        <Show value={has_icon}>
-                            <Text align=TextAlign::Center>
-                                <Icon glyph={icon} />
-                            </Text>
-                        </Show>
-                        <ListItem grow=1.0>
-                            <Text size=TextSize::Lg italic={automatic} overflow=Overflow::Ellipsis>
-                                {label}
-                            </Text>
-                        </ListItem>
-                        <Show value={deleted}>
-                            <Text size=TextSize::Sm color=TextColor::Muted>
-                                "In Recently Deleted"
-                            </Text>
-                        </Show>
-                        <Show value={editable}>
-                            <Button
-                                label="Edit"
-                                @test_id={format!("text.embed.{widget}.edit")}
-                                on_click={move || {
-                                    if let Some(key) = key.get_untracked() {
-                                        state.enter_embed(key);
-                                    }
+        <Frame padding={Padding::vertical(ROOM)}>
+            <List spacing=Space::None align=Align::Start>
+                <Tooltip label={says}>
+                    <Frame
+                        width
+                        height=Length::AtLeast(Size::Custom(LEAST_HEIGHT))
+                        clip=true
+                        @test_id={format!("text.embed.{widget}")}
+                    >
+                        <Layers>
+                            <Frame
+                                width
+                                height=Length::AtLeast(Size::Custom(LEAST_HEIGHT))
+                                aspect_ratio={move || {
+                                    (!line.get()).then(|| natural.get().x / natural.get().y)
                                 }}
-                            />
-                        </Show>
-                    </List>
-                </Frame>
-                <Frame
-                    width={move || Length::AtMost(Size::Custom(natural.get().x))}
-                    aspect_ratio={move || Some(natural.get().x / natural.get().y)}
-                >
-                    <List spacing=Space::None>
-                        <Dynamic
-                            value={target}
-                            fallback={|| view! {
-                                <ListItem>
-                                    <Text
-                                        size=TextSize::Sm
-                                        color=TextColor::Muted
-                                        align=TextAlign::Center
-                                    >
-                                        "Block unavailable"
-                                    </Text>
-                                </ListItem>
-                            }}
-                        >|target: ChildTarget| {
-                            let held = FocusedEmbed { id: target.id, widget };
-                            on_cleanup(move || {
-                                if state.is_alive() {
-                                    state.inner().embed_children.borrow_mut().remove(&held);
-                                    if state.entered.get_untracked().child() == Some(held) {
-                                        state.leave_embed();
-                                    }
-                                }
-                            });
-                            view! {
-                                <ListItem grow=1.0>
-                                    <ChildBlock
-                                        editor={state.editor}
-                                        block={Some(target)}
-                                        mode={mode}
-                                        on_state={move |next: ChildState| {
-                                            let Some(key) = key.get_untracked() else {
-                                                return;
-                                            };
-                                            child.set(next.clone());
-                                            state.inner().embed_children.borrow_mut().insert(key, next.clone());
-                                            if let Some(size) = next.said.intrinsic
-                                                && state
-                                                    .embed_sizes
-                                                    .with_untracked(|sizes| sizes.get(&key.id) != Some(&size))
-                                            {
-                                                state.embed_sizes.update(|sizes| {
-                                                    sizes.insert(key.id, size);
-                                                });
-                                            }
-                                            if state.entered.get_untracked().left(key, &next) {
-                                                state.leave_embed();
-                                            }
-                                        }}
-                                    />
-                                </ListItem>
-                            }
-                        }</Dynamic>
-                    </List>
-                </Frame>
+                            >
+                                <Layers>
+                                    <Show value={blurred}>
+                                        <Picture
+                                            image=None
+                                            thumbhash={move || thumbhash.get().flatten()}
+                                            fit=ImageFit::Cover
+                                            radius=CORNERS
+                                        />
+                                    </Show>
+                                    <Show value={unpictured}>
+                                        <Unpictured shown named />
+                                    </Show>
+                                    <Show value={reached}>
+                                        <EmbeddedPreview shown natural preview />
+                                    </Show>
+                                </Layers>
+                            </Frame>
+                            <Show value={selected}>
+                                <Frame
+                                    radius=CORNERS
+                                    border={Border::new(ColorRole::Accent).width(Stroke::Focus)}
+                                />
+                            </Show>
+                        </Layers>
+                    </Frame>
+                </Tooltip>
             </List>
         </Frame>
     }
 }
 
-/// Whether the block says it is only previewed where it is embedded: one that has yet to say so is
-/// entered as any other.
-pub(crate) fn embed_previews(state: State, key: FocusedEmbed) -> bool {
-    state
-        .inner()
-        .embed_children
-        .borrow()
-        .get(&key)
-        .is_some_and(|child| child.interaction == Some(InteractionMode::Preview))
+/// What a block has no picture for: what it is and its name, and why it cannot be shown, where that is
+/// known. Nothing is said while a picture may yet come.
+#[component]
+fn Unpictured(shown: Shown, named: Memo<bool>) -> NodeId {
+    let icon = create_memo(move || shown.embed.with(|embed| embed.as_ref()?.icon));
+    let has_icon = create_memo(move || named.get() && icon.get().is_some());
+    let automatic = shown.read(|embed| embed.automatic);
+    let name = shown.read(|embed| embed.label.clone());
+    let name = create_memo(move || name.get().unwrap_or_default());
+    let has_name = create_memo(move || named.get() && name.with(|name| !name.is_empty()));
+    let why = shown.read(ResolvedEmbed::note);
+    let why = create_memo(move || why.get().flatten().unwrap_or_default().to_owned());
+    view! {
+        <Frame
+            fill=ColorRole::Shade
+            radius=CORNERS
+            padding={Padding::horizontal(Space::Md)}
+            align=Align2::CENTER
+        >
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+                <Show value={has_icon}>
+                    <Text color=TextColor::Muted>
+                        <Icon glyph={icon} />
+                    </Text>
+                </Show>
+                <Show value={has_name}>
+                    <Text
+                        italic={move || automatic.get() == Some(true)}
+                        overflow=Overflow::Ellipsis
+                    >
+                        {name}
+                    </Text>
+                </Show>
+                <Show value={move || !why.get().is_empty()}>
+                    <Text color=TextColor::Muted>{why}</Text>
+                </Show>
+            </List>
+        </Frame>
+    }
+}
+
+#[component]
+fn EmbeddedPreview(shown: Shown, natural: Memo<Vec2>, preview: Signal<ChildPreview>) -> NodeId {
+    let Shown { state, .. } = shown;
+    let target = create_memo(move || {
+        shown.embed.with(|embed| {
+            let embed = embed.as_ref()?;
+            Some(ChildTarget::new(embed.id, embed.block_type))
+        })
+    });
+    on_cleanup(move || preview.set(ChildPreview::Waiting));
+    view! {
+        <ChildBlock
+            editor={state.editor}
+            block={target}
+            mode=ChildMode::Preview
+            radius={CORNERS.px()}
+            labelled=false
+            intrinsic={move || Some(natural.get())}
+            on_state={move |child: ChildState| {
+                preview.set(child.preview);
+                let Some((target, size)) = target.get_untracked().zip(child.said.intrinsic) else {
+                    return;
+                };
+                if state.embed_sizes.with_untracked(|sizes| sizes.get(&target.id) != Some(&size)) {
+                    state.embed_sizes.update(|sizes| {
+                        sizes.insert(target.id, size);
+                    });
+                }
+            }}
+        />
+    }
 }

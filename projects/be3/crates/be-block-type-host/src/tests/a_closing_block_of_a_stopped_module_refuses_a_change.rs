@@ -26,7 +26,10 @@ fn a_closing_block_of_a_stopped_module_refuses_a_change() {
         }
         assert!(replicas.is_open(block), "it never closes");
         assert!(!replicas.is_going(block));
-        let change = Change::Replace(Tally::default().encode());
+        let change = Change::Replace {
+            bytes: Tally::default().encode(),
+            restores: false,
+        };
         assert!(!replicas.change(ctx, block, change).await);
     });
 }

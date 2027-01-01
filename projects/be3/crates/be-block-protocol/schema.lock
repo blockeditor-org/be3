@@ -124,10 +124,16 @@ struct CreatedAgent
 enum DeviceLoginAnswer
   1 Begun
   2 Polled
+  3 Ended
 
 enum DeviceLoginStep
   1 Begin
   2 Poll
+  3 End
+
+struct DeviceLoginStep#End
+  1 code
+  2 secret
 
 struct DeviceLoginStep#Poll
   1 code
@@ -719,6 +725,9 @@ enum Page
   28 ServerInfo
   29 Mutes
   30 Session
+  31 Journal
+  32 Taken
+  33 HeldForGood
 
 struct PairingMessage
   1 from
@@ -807,6 +816,9 @@ enum Query
   27 Session
   28 ShareLink
   29 ShareLinks
+  30 Journal
+  31 Taken
+  32 HeldForGood
 
 struct Query#Below
   1 kind
@@ -828,6 +840,10 @@ struct Query#Blocks
 struct Query#DownloadUrls
   1 objects
   2 holder
+
+struct Query#HeldForGood
+  1 block
+  2 after
 
 struct Query#History
   1 block

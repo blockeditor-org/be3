@@ -265,8 +265,6 @@ pub struct LayerInput {
     pub hit: Area,
     /// Where it is not hit though `hit` says so.
     pub holes: Vec<Hole>,
-    /// Where its placer's camera takes wheel, pinch and pan-drag first.
-    pub gestures: Area,
     /// Whether it captures presses, as a scrim or a popup does: a press anywhere outside it goes
     /// to its placer, to dismiss it, and to nothing under it. Nothing under it has the keyboard
     /// either, while it shows (`WindowLayers::keyable`).
@@ -276,7 +274,7 @@ pub struct LayerInput {
     pub inert: bool,
     /// Whether a press gives it the keyboard (popups and the on-screen keyboard never take it).
     pub focuses: bool,
-    /// The layer whose surface placed it, so a gesture reaches the right camera.
+    /// The layer whose surface placed it.
     pub placer: Option<LayerId>,
 }
 
@@ -285,7 +283,6 @@ impl Default for LayerInput {
         Self {
             hit: Area::Whole,
             holes: Vec::new(),
-            gestures: Area::Nowhere,
             captures: false,
             inert: false,
             focuses: true,
@@ -324,6 +321,10 @@ pub struct Layer {
     /// shows (a root's last frame of a view it hid, which it shows again at once), and takes no
     /// input.
     pub shown: bool,
+    /// Whether it shows what its placer held on to: an older picture, or the place one was drawn
+    /// for. Nothing looks or behaves otherwise for it: a host that records its frames says so
+    /// of them (projects/be3/guides/apps/runtime.md, Reports).
+    pub held: bool,
     /// Whether a drag under way on it keeps its finger once a second lands
     /// (`WindowRequests::keeps_finger`): what shows says so, whatever input its placer gives it.
     pub keeps_finger: bool,
@@ -349,6 +350,7 @@ impl Layer {
             fill: Some(color),
             effect: None,
             shown: true,
+            held: false,
             keeps_finger: false,
             input: LayerInput {
                 hit: Area::Nowhere,
@@ -611,14 +613,6 @@ impl HitTest for PressedLayers {
 
     fn placer(&self, target: LayerId) -> Option<LayerId> {
         self.layer(target)?.input.placer
-    }
-
-    fn grants_gestures(&self, target: LayerId, at: Pos2) -> bool {
-        self.layer(target).is_some_and(|layer| {
-            layer
-                .local(at)
-                .is_some_and(|local| layer.input.gestures.contains(local))
-        })
     }
 
     fn claims(&self, target: LayerId, at: Pos2, held: Modifiers, button: PointerButton) -> bool {

@@ -4,27 +4,28 @@ use super::*;
 
 #[test]
 fn a_phone_lists_what_is_shared_with_it() {
-    let mut fixture = phone();
-    my_files(&mut fixture, Vec::new());
     let mut given = named_block(5, PLAIN, Uuid::from_u128(6), "Plan");
     let plan = given.id;
     given.author = Some(Uuid::from_u128(9));
     given.access = AccessLevel::View;
-    fixture.host.set_blocks(BlockQuery::Shared, vec![given]);
-    fixture.settle();
     let row = format!("file-tree.{plan}.row");
-    assert!(fixture.test.shown(&row));
 
-    for shown in [false, true] {
-        fixture.test.click("file-tree.shared.row");
-        fixture.settle();
-        assert_eq!(fixture.test.shown(&row), shown, "a tap folds it in place");
-    }
-    assert!(fixture.test.take_opens().is_empty());
+    let mut home = phone();
+    my_files(&mut home, Vec::new());
+    home.host
+        .set_blocks(BlockQuery::Shared, vec![given.clone()]);
+    home.settle();
+    assert!(!home.test.shown(&row));
+    assert!(home.says("1 item"), "Home says how many there are");
+
+    let mut fixture = section_page(FilesSection::Shared, vec![given], true);
     fixture
         .test
         .snapshot("a_phone_lists_what_is_shared_with_it");
-
+    assert!(
+        !fixture.test.shown("file-tree.new"),
+        "nothing is made there"
+    );
     fixture.test.click(row);
     fixture.settle();
     assert_eq!(

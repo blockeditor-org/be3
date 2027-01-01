@@ -1,6 +1,5 @@
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::place::{AtPlace, Place, Placed};
-use crate::state_shade::StateShade;
 use beui_view::types::Overflow;
 use beui_view::types::Placement;
 use beui_view::types::ScrollPosition;
@@ -8,11 +7,12 @@ use beui_view::types::icons::Glyph;
 
 use crate::back_slide::BackSlide;
 use crate::button::ButtonFace;
-use crate::choice::RadioMark;
 use crate::list::{Grid, List};
-use crate::material::{PanelFace, unavailable, within_panel};
+use crate::material::{PanelFace, row_ink, within_panel};
+use crate::row::RowMark;
 use crate::row::{RowFace, RowSize, RowTrailing};
 use crate::scroll::Scroll;
+use crate::search_list::highlight;
 use crate::sheet::AnchoredSheet;
 use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_icon_size, use_text_room};
 use crate::theme::{use_tap_height, use_tap_room};
@@ -37,11 +37,11 @@ const PADDING_VERTICAL: Space = Space::Sm;
 const MENU_PADDING: Space = Space::Sm;
 /// How high a row of a menu is where a mouse points at it.
 const MENU_ROW: Size = Size::Custom(34.0);
-const MENU_RADIUS: Radius = Radius::Custom(12.0);
+const MENU_RADIUS: Radius = Radius::Card;
 const MENU_MAX_WIDTH: f32 = 400.0;
 /// Above and below a row that holds more than a line.
 const MENU_ROW_ENDS: Space = Space::Xs;
-const SHORTCUT_SPACING: Space = Space::Xl3;
+const SHORTCUT_SPACING: Space = Space::Xl2;
 const SHEET_PADDING: Space = Space::Md;
 /// Above and below the line between two groups of rows.
 const SEPARATOR_MARGIN: Space = Space::Xs;
@@ -58,11 +58,14 @@ const TREE_CHEVRON: Size = Size::Xs;
 pub fn ContextMenu(
     children: NodeId,
     items: Children<MenuItem>,
+    /// Whether what it opens is built (`unstyled::ContextMenu`).
+    #[prop(default = create_signal(false))]
+    built: Signal<bool>,
     #[prop(default = 0.0)] child_grow: Prop<f32>,
     #[prop(default = false)] disabled: Prop<bool>,
 ) -> NodeId {
     view! {
-        <unstyled::ContextMenu items disabled={disabled}>||
+        <unstyled::ContextMenu items built disabled={disabled}>||
             <List spacing=Space::None>
                 <ListItem grow={child_grow}>{children}</ListItem>
                 <unstyled::MenuPopup>|popup: PopupHandle|
@@ -289,17 +292,50 @@ fn covers(card: NodeRef, rows: NodeRef) -> bool {
 fn SelectionToolbar() -> DynamicSegment<ListItem> {
     view! {
         <unstyled::MenuToolbar>||
-            <PanelFace radius=Radius::Md padding=MENU_PADDING>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <unstyled::MenuToolbarItems>|handle: ButtonHandle|
-                        <ToolbarButton handle />
-                    </unstyled::MenuToolbarItems>
-                    <unstyled::MenuToolbarMore>|handle: ButtonHandle|
-                        <ToolbarButton handle />
-                    </unstyled::MenuToolbarMore>
-                </List>
-            </PanelFace>
+            <List direction=Direction::Horizontal spacing=Space::None>
+                <ListItem max=MENU_MAX_WIDTH shrink=1.0>
+                    <PanelFace radius=Radius::Card padding=MENU_PADDING>
+                        <List spacing=Space::None>
+                            <unstyled::MenuToolbarNotes>|note: MenuRowHandle|
+                                <ToolbarNote note />
+                            </unstyled::MenuToolbarNotes>
+                            <List
+                                direction=Direction::Horizontal
+                                align=Align::Center
+                                spacing=Space::None
+                            >
+                                <unstyled::MenuToolbarItems>|handle: ButtonHandle|
+                                    <ToolbarButton handle />
+                                </unstyled::MenuToolbarItems>
+                                <unstyled::MenuToolbarMore>|handle: ButtonHandle|
+                                    <ToolbarButton handle />
+                                </unstyled::MenuToolbarMore>
+                            </List>
+                        </List>
+                    </PanelFace>
+                </ListItem>
+            </List>
         </unstyled::MenuToolbar>
+    }
+}
+
+/// What a note says, in a line over the buttons.
+#[component]
+fn ToolbarNote(note: MenuRowHandle) -> NodeId {
+    let detail = note.detail.memo();
+    view! {
+        <Frame padding={Padding::symmetric(PADDING_HORIZONTAL, PADDING_VERTICAL)}>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Lg>
+                <ListItem shrink=1.0>
+                    <Text size=TextSize::Detail color=TextColor::Muted overflow=Overflow::Ellipsis>
+                        {note.label}
+                    </Text>
+                </ListItem>
+                <Show value={move || !detail.with(String::is_empty)}>
+                    <Text size=TextSize::Detail color=TextColor::Muted>{detail}</Text>
+                </Show>
+            </List>
+        </Frame>
     }
 }
 
@@ -349,41 +385,26 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
         depth,
         expanded,
         toggle,
-        pointed,
-        focused,
+        highlighted,
         ..
     } = handle;
     let shortcut = shortcut.memo();
     let disabled = disabled.memo();
-    let danger = danger.memo();
-    // What only says something is to be read, not an action that can't be done now.
-    let (plain, strength) = match kind {
-        MenuRowKind::Note => (create_memo(|| TextColor::Muted), create_memo(|| 1.0)),
-        _ => unavailable(disabled),
-    };
-    let color = create_memo(move || match (disabled.get(), danger.get()) {
-        (false, true) => TextColor::Danger,
-        _ => plain.get(),
-    });
-    let icon_color = create_memo(move || match (disabled.get(), danger.get(), mark.get()) {
-        (true, ..) => TextColor::Muted,
-        (false, true, _) => TextColor::Danger,
-        (false, false, MenuMark::Checked) => TextColor::Accent,
+    let (danger, color, strength) = row_ink(kind == MenuRowKind::Note, disabled, danger);
+    let icon_color = create_memo(move || match (danger.get(), mark.get()) {
+        (true, _) => TextColor::Danger,
+        (false, MenuMark::Checked) => TextColor::Accent,
         _ => glyph_color
             .get()
             .map_or(TextColor::Muted, TextColor::Custom),
     });
-    let tick_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Accent,
-    });
     let has_glyph = create_memo(move || mark.get() != MenuMark::None);
+    let mark_width = use_icon_size(TextSize::Body);
     let glyph = create_memo(move || mark_glyph(mark.get()));
     let chosen = create_memo(move || radio && mark.get() == MenuMark::Checked);
     let lead = lead.memo();
     let detail = detail.memo();
-    let chevron_color = TextColor::Muted;
-    let fill_color = create_memo(move || row_background(focused.get(), pointed.get()));
+    let fill_color = create_memo(move || highlight(highlighted.get()));
     let row = use_tap_room(MENU_ROW);
     let height = create_memo(move || Length::AtLeast(row.get()));
     view! {
@@ -393,11 +414,10 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
             </Show>
             <Frame
                 fill={fill_color}
-                radius=Radius::Md
+                radius=Radius::Row
                 height
                 align={Align2::new(Align::Stretch, Align::Center)}
                 padding={Padding::symmetric(PADDING_HORIZONTAL, MENU_ROW_ENDS)}
-                opacity={strength}
             >
                 <List
                     direction=Direction::Horizontal
@@ -406,19 +426,23 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                 >
                     <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                     <Show value={move || !lead.with(String::is_empty)}>
-                        <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
+                        <Text size=TextSize::Detail color=TextColor::Muted>{lead}</Text>
                     </Show>
                     <Show value={has_glyph}>
-                        <MarkSlot chosen glyph color={icon_color} disabled />
+                        <Frame width={mark_width} align=Align2::CENTER>
+                            <RowMark chosen glyph color={icon_color} strength />
+                        </Frame>
                     </Show>
                     <ListItem grow=1.0>
                         <List spacing=Space::Xs2>
-                            <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>
-                                {label}
-                            </Text>
+                            <Frame opacity={strength}>
+                                <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>
+                                    {label}
+                                </Text>
+                            </Frame>
                             <Show value={move || !detail.with(String::is_empty)}>
                                 <Text
-                                    size=TextSize::Sm
+                                    size=TextSize::Detail
                                     color=TextColor::Muted
                                     align=TextAlign::Start
                                     overflow=Overflow::Ellipsis
@@ -430,46 +454,41 @@ fn MenuRowFace(handle: MenuRowHandle) -> NodeId {
                     </ListItem>
                     <Show value={move || !shortcut.with(String::is_empty)}>
                         <ListItem gap={SHORTCUT_SPACING.px()}>
-                            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
-                                {shortcut}
-                            </Text>
+                            <Frame opacity={strength}>
+                                <Text
+                                    size=TextSize::Small
+                                    color=TextColor::Muted
+                                    align=TextAlign::End
+                                >
+                                    {shortcut}
+                                </Text>
+                            </Frame>
                         </ListItem>
                     </Show>
                     <Show value={end_mark}>
-                        <MarkSlot chosen=radio glyph={Some(ICON_CHECK)} color=tick_color disabled />
+                        <Frame width={mark_width} align=Align2::CENTER>
+                            <RowMark
+                                chosen=radio
+                                glyph={Some(ICON_CHECK)}
+                                color=TextColor::Accent
+                                strength
+                            />
+                        </Frame>
                     </Show>
                     <Show value={has_submenu}>
-                        <Text size=TextSize::Sm color={chevron_color} align=TextAlign::Center>
-                            <Icon glyph=ICON_CHEVRON_RIGHT />
-                        </Text>
+                        <Frame opacity={strength}>
+                            <Text
+                                size=TextSize::Small
+                                color=TextColor::Muted
+                                align=TextAlign::Center
+                            >
+                                <Icon glyph=ICON_CHEVRON_RIGHT />
+                            </Text>
+                        </Frame>
                     </Show>
                 </List>
             </Frame>
         </List>
-    }
-}
-
-#[component]
-fn MarkSlot(
-    chosen: Prop<bool>,
-    glyph: Prop<Option<Glyph>>,
-    color: Prop<TextColor>,
-    disabled: Prop<bool>,
-) -> NodeId {
-    let width = use_icon_size(TextSize::Base);
-    view! {
-        <Frame width align=Align2::CENTER>
-            <Show
-                value={chosen}
-                fallback={move || view! {
-                    <Text align=TextAlign::Center>
-                        <Icon glyph={glyph} color />
-                    </Text>
-                }}
-            >
-                <RadioMark checked=true disabled />
-            </Show>
-        </Frame>
     }
 }
 
@@ -515,7 +534,7 @@ pub(crate) fn MenuTreeLead(
                     on_click={toggle}
                 >|_handle: ButtonHandle|
                     <Frame width=chevron align=Align2::CENTER>
-                        <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>
+                        <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
                             <Icon glyph={glyph} />
                         </Text>
                     </Frame>
@@ -537,8 +556,8 @@ fn MenuCaptionFace(handle: MenuRowHandle, padding: Space) -> NodeId {
             </Show>
             <Frame padding={Padding::symmetric(padding, CAPTION_PADDING_VERTICAL)}>
                 <Text
-                    size=TextSize::Sm
-                    weight=Weight::Bold
+                    size=TextSize::Detail
+                    weight=Weight::Semibold
                     color=TextColor::Muted
                     align=TextAlign::Start
                     overflow=Overflow::Ellipsis
@@ -589,43 +608,45 @@ fn MenuTileFace(handle: MenuRowHandle, padding: Space) -> NodeId {
         glyph_color,
         checked,
         disabled,
-        pointed,
-        focused,
+        highlighted,
         ..
     } = handle;
     let disabled = disabled.memo();
     let ticked = create_memo(move || checked.get() == Some(true));
-    let color = create_memo(move || match (disabled.get(), ticked.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Accent,
-        (false, false) => TextColor::Default,
-    });
-    let icon_color = create_memo(move || match (disabled.get(), ticked.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Accent,
-        (false, false) => glyph_color
-            .get()
-            .map_or(TextColor::Default, TextColor::Custom),
-    });
-    let fill_color = create_memo(move || row_background(focused.get(), pointed.get()));
+    let (_, plain, strength) = row_ink(false, disabled, Prop::Static(false));
+    let own = move |color: TextColor| match ticked.get() {
+        true => TextColor::Accent,
+        false => color,
+    };
+    let color = create_memo(move || own(plain.get()));
+    let icon_color =
+        create_memo(move || own(glyph_color.get().map_or(plain.get(), TextColor::Custom)));
+    let fill_color = create_memo(move || highlight(highlighted.get()));
     let border = create_memo(move || ticked.get().then_some(Border::new(ColorRole::Accent)));
     view! {
         <Frame
             fill={fill_color}
             border
-            radius=Radius::Md
+            radius=Radius::Row
             height={use_tap_height()}
             align={Align2::new(Align::Stretch, Align::Center)}
             padding={Padding::symmetric(TILE_PADDING, padding)}
         >
-            <List align=Align::Center spacing=TILE_SPACING>
-                <Text size=TextSize::Xl align=TextAlign::Center>
-                    <Icon glyph={glyph} color={icon_color} />
-                </Text>
-                <Text size=TextSize::Sm color align=TextAlign::Center overflow=Overflow::Ellipsis>
-                    {label}
-                </Text>
-            </List>
+            <Frame opacity={strength}>
+                <List align=Align::Center spacing=TILE_SPACING>
+                    <Text size=TextSize::Title align=TextAlign::Center>
+                        <Icon glyph={glyph} color={icon_color} />
+                    </Text>
+                    <Text
+                        size=TextSize::Small
+                        color
+                        align=TextAlign::Center
+                        overflow=Overflow::Ellipsis
+                    >
+                        {label}
+                    </Text>
+                </List>
+            </Frame>
         </Frame>
     }
 }
@@ -658,6 +679,7 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         radio,
         mark,
         end_mark,
+        kind,
         disabled,
         danger,
         separated,
@@ -665,9 +687,8 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
         depth,
         expanded,
         toggle,
-        pointed,
+        highlighted,
         active,
-        focused,
         ..
     } = handle;
     let leading = create_memo(move || mark.get() != MenuMark::None);
@@ -689,11 +710,11 @@ fn MenuSheetRowFace(handle: MenuRowHandle) -> NodeId {
                 <MenuSeparator />
             </Show>
             <RowFace
-                hovered=pointed
+                hovered=highlighted
                 active
-                focused
                 disabled
                 danger
+                note={kind == MenuRowKind::Note}
                 size=RowSize::Touch
                 label
                 lead
@@ -731,13 +752,5 @@ fn MenuCard(
                 </PanelFace>
             </ListItem>
         </List>
-    }
-}
-
-fn row_background(focused: bool, pointed: bool) -> ColorRole {
-    match (focused, pointed) {
-        (true, _) => ColorRole::Picked,
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
     }
 }

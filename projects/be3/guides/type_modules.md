@@ -739,8 +739,8 @@ order: presence, channel messages and held layers. The rules an agent most needs
   submits it again, and undo stops there; journal replay does the same
   (projects/be3/decisions/a_restart_carries_what_was_numbered_after_its_seal.md,
   projects/be3/decisions/sessions_restart_when_their_state_outgrows_the_content.md). A
-  replacement drops what was numbered after its base on purpose, and stashes
-  it; a restart must drop nothing.
+  replacement drops what was numbered after its base on purpose, and the holder
+  stashes it; a restart must drop nothing.
   The last holder to leave rebases the journal with no state, so the next
   session starts fresh too. A test lowers the limit for a block it opens
   (`opening.restart-limit`, which be-block-type-host's tests set with
@@ -766,11 +766,18 @@ order: presence, channel messages and held layers. The rules an agent most needs
   a journal holding a reload as the head alone.
 - **Replacements.** A whole-content replacement (`Replace`, `FromFile`) wins outright: the replica
   stashes what it shows, stashes the replacement on top and submits a barrier `Reload` of it, so the
-  holder's next seal has it as second parent and both stay in history. One numbered after a merge
+  holder's next seal has the first as second parent and both stay in history. One numbered after a merge
   landed replaces what the merge brought in too; before, the merge that lacks it is refused and made
-  again with it. A replica whose edits the barrier drops (not yet numbered, or numbered after the
-  replacement's base) stashes what it showed and submits a `Keep`. Every editor is sent a new
-  snapshot. The change is answered once the server holds the reload, not when the order brings it
+  again with it. What the order numbered past the replacement's base and before the barrier is
+  in no stash (all but its maker's edits before `Submitted::first`, which the first stash holds):
+  every replica remembers the content from just before the barrier, live or on replay (`dropped`),
+  and whoever holds the lease by then stashes it and submits a `Keep`, trying again while that
+  fails. Until the `Keep` is numbered the journal alone holds it, so the holder neither seals nor
+  merges (`owes_dropped`). A replica with edits of its own the order never had stashes what it
+  showed the same way: until its `Keep` is numbered the host keeps those, and what is typed next
+  waits, as does the stash of what a second replacement dropped; a replacement asked for here
+  meanwhile is refused. After a crash before that the replica opened next is given them again and
+  makes them on the replacement: nothing is lost, but a restored version then holds them too. Every editor is sent a new snapshot. The change is answered once the server holds the reload, not when the order brings it
   back: a host that waits on the answer may be what would hand the replica the order.
 - **Who sends what.** The server takes submissions and claims only from editors,
   submissions of the session's build alone. Relayed messages are presence,

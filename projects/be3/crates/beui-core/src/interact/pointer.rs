@@ -35,6 +35,8 @@ pub struct Pointers {
     /// The window whose fingers tapped this frame, if one's did, and how many.
     finger_tap: Option<(WindowId, usize)>,
     kept_off: Vec<TouchId>,
+    /// The windows a finger was kept off in this frame.
+    refused: Vec<WindowId>,
     /// The owners of the last primary press, and how many clicks it was of each: a press counts
     /// again only for who heard the last.
     clicked: Vec<(NodeId, u32)>,
@@ -123,6 +125,11 @@ impl Pointers {
 impl Document {
     pub fn after_input(&mut self, after: impl FnOnce() + 'static) {
         self.pointers.after_input.push(Box::new(after));
+    }
+
+    /// Whether several fingers tapped together in the input being handled.
+    pub fn fingers_tapped(&self) -> bool {
+        self.pointers.finger_tap.is_some()
     }
 }
 
@@ -224,6 +231,8 @@ struct Session {
     predicted: Option<Pos2>,
     time: Instant,
     dragged: bool,
+    /// Whether an owner took it as a finger held still, and not on a caret's handle.
+    held: bool,
     axis: Option<Direction>,
     drag_target: Option<NodeId>,
     cancelled: bool,
@@ -437,7 +446,7 @@ pub(crate) fn begin(doc: &mut Document, frame: &Frame) {
     let count = frame.ctx.input(|input| input.pointer_events.len());
     doc.pointers.routed = vec![Routed::default(); count];
     doc.pointers.hits.clear();
-    doc.pointers.finger_tap = frame.ctx.input(|input| input.finger_tap);
+    doc.pointers.finger_tap = None;
     let (left, window, pos) = frame.ctx.input(|input| {
         (
             input.pointer.outside,
@@ -495,6 +504,7 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
             .request_repaint_after(due.saturating_duration_since(frame.at));
     }
     doc.pointers.hits.clear();
+    sample(doc, frame);
     let after_input = std::mem::take(&mut doc.pointers.after_input);
     doc.lend(|| {
         for after in after_input {
@@ -510,6 +520,10 @@ pub(crate) fn end_frame(doc: &mut Document, frame: &Frame) {
     {
         let taps = doc.input.finger_taps(window);
         doc.lend(|| taps.iter().any(|tap| tap(fingers)));
+    }
+    for window in std::mem::take(&mut doc.pointers.refused) {
+        let heard = doc.input.fingers_refused(window);
+        doc.lend(|| heard.iter().for_each(|refused| refused()));
     }
     cursor(doc, frame);
     track(doc, frame);
@@ -569,6 +583,15 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
             let found = wheel_sink(doc, frame, event.window, event.pos);
             let sink = forward::gesture(doc, found, event.pos, phase);
             doc.pointers.route(sink);
+            if let TouchpadGesture::Pinched { delta, .. } = gesture
+                && delta != Vec2::ZERO
+            {
+                for id in zoomers(doc, frame, &event) {
+                    if turn(doc, id, WheelInput::PinchMoved(delta)) {
+                        break;
+                    }
+                }
+            }
         }
         PointerPhase::Zoom(factor) => {
             let path = hit(doc, frame.rects, event.window, event.pos, false).path;
@@ -578,11 +601,7 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
             };
             let sink = forward::gesture(doc, found, event.pos, Phase::Moved);
             doc.pointers.route(sink);
-            let candidates = match gesture_claimant(doc, frame.rects, &path, event.pos) {
-                Some(claimant) => vec![claimant],
-                None => path,
-            };
-            for id in candidates {
+            for id in zoomers(doc, frame, &event) {
                 let (local, size) = local(frame.rects, id, event.pos);
                 let zoom = WheelInput::Zoom(ZoomGesture {
                     factor,
@@ -599,6 +618,15 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
     None
 }
 
+/// Who a pinch at `event` may zoom, the nearest first.
+fn zoomers(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> Vec<NodeId> {
+    let path = hit(doc, frame.rects, event.window, event.pos, false).path;
+    match gesture_claimant(doc, frame.rects, &path, event.pos) {
+        Some(claimant) => vec![claimant],
+        None => path,
+    }
+}
+
 fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
     let PointerId::Touch(id) = event.pointer else {
         return false;
@@ -611,6 +639,7 @@ fn kept_off(doc: &mut Document, frame: &Frame, event: &PointerEvent) -> bool {
                 && on_drawing(doc, frame, event.window, event.pos);
             if off && !held {
                 doc.pointers.kept_off.push(id);
+                doc.pointers.refused.push(event.window);
             }
             off
         }
@@ -714,16 +743,19 @@ fn down(
         )
         .is_none();
     let hit = hit(doc, frame.rects, event.window, event.pos, reaches);
-    let role = match role {
-        Role::Press
-            if kind.buttons
-                && doc.pointers.space
-                && gesture_claimant(doc, frame.rects, &hit.path, event.pos).is_some() =>
-        {
-            Role::Middle
-        }
-        role => role,
+    // A host over this one may have made the press a middle one already.
+    let pans = kind.buttons
+        && doc.pointers.space
+        && matches!(role, Role::Press | Role::Middle)
+        && gesture_claimant(doc, frame.rects, &hit.path, event.pos).is_some();
+    let role = match pans {
+        true => Role::Middle,
+        false => role,
     };
+    if pans && doc.input.activation_key == Some(beui_types::Key::Space) {
+        // Space was held to pan, not to press what has the focus.
+        doc.cancel_focus_activation();
+    }
     let down = Down {
         event,
         button,
@@ -816,6 +848,7 @@ fn press_down(doc: &mut Document, frame: &Frame, down: Down) {
         predicted: None,
         time: event.time,
         dragged: false,
+        held: false,
         axis: None,
         drag_target: None,
         cancelled: false,
@@ -1295,6 +1328,11 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 let point = session.drag_point(modifiers);
                 doc.lend(|| drags.track(point, &drag_order));
             }
+            // What carried something pressed nothing.
+            let carried = doc
+                .drags
+                .as_ref()
+                .is_some_and(|drags| !drags.lifts(session.pointer));
             // Its owners hear the release innermost first, as the browser's click bubbles: an
             // owner inside another (a menu button in a toolbar's grip) is done with the press
             // before the one around it lets go of it.
@@ -1309,8 +1347,8 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 }
             }
             if session.kind.settles
-                && !session.dragged
                 && !cancelled
+                && !carried
                 && doc.input().focused() == focused
                 // The focus stays where it moved since the press began, which presses what it
                 // landed on if that is where it is: a view handed the keyboard by a tap focuses
@@ -1320,7 +1358,12 @@ fn end(doc: &mut Document, frame: &Frame, mut session: Session, lost: bool) {
                 // What it pressed may have gone since it went down.
                 && target.is_none_or(|target| doc.contains(target))
             {
-                doc.press_focus(target);
+                match target {
+                    _ if !session.dragged => doc.press_focus(target),
+                    // Typing starts where a finger was held, dragged on or not.
+                    Some(target) if session.held => doc.press_typed(target),
+                    _ => {}
+                }
             }
             if let Some((outside, triggered)) = session.outside.take()
                 && !session.dragged
@@ -1431,15 +1474,16 @@ fn keeps_hold(doc: &Document, rects: &Rects, id: NodeId, origin: Pos2) -> bool {
 
 /// A finger held still past the long-press delay
 /// (projects/be3/decisions/beui_drags_are_recognised_in_unstyled.md). The innermost owner of the press that
-/// keeps a held finger takes it: the others lose the press, nothing it deferred to its release
-/// (a press outside) happens, and it hears `PointerStage::Held` with the primary button, after
-/// which every movement of the finger is its. With no such owner, the hold is a secondary
-/// press, as a secondary button's is: every owner loses the press, and the nodes under the
-/// finger that take secondary presses hear `Held` with the secondary button, innermost first
-/// until one answers that it took it.
+/// keeps a held finger takes it: the others lose the press, which is told as one outside the layers
+/// it fell outside of, as no scroll can come of it any more, and it hears `PointerStage::Held`
+/// with the primary button, after which every movement of the finger is its. With no such owner,
+/// the hold is a secondary press, as a secondary button's is: every owner loses the press, and the
+/// nodes under the finger that take secondary presses hear `Held` with the secondary button,
+/// innermost first until one answers that it took it.
 fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     let session = &doc.pointers.sessions[index];
     let (origin, pos, window) = (session.origin, session.pos, session.window);
+    let pressed = origin - session.shift;
     let keeper = session
         .owners
         .iter()
@@ -1458,6 +1502,8 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     if keeper.is_none() && secondary.is_empty() {
         return;
     }
+    let on_text = keeper
+        .is_some_and(|keeper| !crate::base::text::handle_under(doc, frame.rects, keeper, origin));
     let lost: Vec<NodeId> = session
         .owners
         .iter()
@@ -1468,9 +1514,10 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
         let session = &mut doc.pointers.sessions[index];
         session.claimed = true;
         session.owners = keeper.into_iter().collect();
-        session.outside = None;
         session.cancelled = keeper.is_none();
+        session.held = on_text;
     }
+    let outside = doc.pointers.sessions[index].outside.take();
     with_session(doc, index, |doc, session| {
         for owner in lost.into_iter().rev() {
             cancel_owner(doc, frame.rects, session, owner);
@@ -1490,6 +1537,9 @@ fn hold(doc: &mut Document, frame: &Frame, index: usize) {
     };
     match keeper {
         Some(keeper) => {
+            if let Some((outside, triggered)) = outside {
+                doc.pressed_outside(frame.rects, &outside, &triggered, window, pressed, true);
+            }
             held(doc, keeper, PointerButton::Primary);
         }
         None => {
@@ -1594,6 +1644,10 @@ fn cancel_primary(
     session.dragged = true;
     session.long_press = None;
     session.drag_target = None;
+    // What it carried is put down now, not as it lifts.
+    if let Some(drags) = doc.drags.clone() {
+        doc.lend(|| drags.release(session.pointer, true, &drag_order));
+    }
 }
 
 fn tell_hold(
@@ -1988,7 +2042,8 @@ fn cursor(doc: &Document, frame: &Frame) {
     }
 }
 
-fn track(doc: &mut Document, frame: &Frame) {
+/// Notes where the pointer is now and whether it presses, for `last_pointer`.
+fn sample(doc: &mut Document, frame: &Frame) {
     let shift = doc
         .pointers
         .sessions
@@ -1996,18 +2051,14 @@ fn track(doc: &mut Document, frame: &Frame) {
         .find(|session| session.kind.finger && session.role == Role::Press)
         .map_or(Vec2::ZERO, |session| session.shift);
     doc.pointers.shift = shift;
-    let (pointer, window, touch, modifiers) = frame.ctx.input(|input| {
+    let (pointer, window, touch) = frame.ctx.input(|input| {
         (
             input.pointer.pos,
             input.pointer.window,
             input.pointer.from_touch(),
-            input.modifiers,
         )
     });
     let Some(pos) = pointer.map(|pos| pos + shift) else {
-        if let Some(drags) = doc.drags.clone() {
-            doc.lend(|| drags.stop_edge());
-        }
         return;
     };
     // While a pointer presses, the sample is that press: its place and window with its id,
@@ -2032,7 +2083,16 @@ fn track(doc: &mut Document, frame: &Frame) {
             pointer: None,
         },
     });
+}
+
+fn track(doc: &mut Document, frame: &Frame) {
     let Some(drags) = doc.drags.clone() else {
+        return;
+    };
+    let (pointer, window, modifiers) =
+        (frame.ctx).input(|input| (input.pointer.pos, input.pointer.window, input.modifiers));
+    let Some(pos) = pointer.map(|pos| pos + doc.pointers.shift) else {
+        doc.lend(|| drags.stop_edge());
         return;
     };
     // Each pressing pointer re-sends its own drag this frame, at its own place: the board

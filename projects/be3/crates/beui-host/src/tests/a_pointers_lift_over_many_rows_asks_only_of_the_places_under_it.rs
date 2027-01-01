@@ -34,6 +34,7 @@ fn a_pointers_lift_over_many_rows_asks_only_of_the_places_under_it() {
                     drops={vec![drops.clone()]}
                 >||
                     <CollectionTree
+                        depth={|_| 0}
                         keys={keys}
                         entry_test_id={|key: usize| format!("row.{key}")}
                     >|row: CollectionEntryHandle<usize>|

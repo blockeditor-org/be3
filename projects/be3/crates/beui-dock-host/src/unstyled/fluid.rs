@@ -23,12 +23,12 @@ use beui_view::types::{
 
 use beui_dock_state::*;
 
+use super::landing::Landing;
 use super::{
     DockBarHandle, DockChromeHandle, DockDragged, DockGripHandle, DockGroupView, DockHalfOpened,
     DockPlateShape, DockPreviewHandle, DockStripHandle, DockTabBody, DockTabHandle, EDGE_ZONE,
-    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, RowLength, Splitters, State, arranged, fitted,
-    ground_of, in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key,
-    strip_menu,
+    GRAB_OFFSET, OUTER_EDGE, OUTER_EDGE_HELD, Splitters, State, arranged, fitted, ground_of,
+    in_window, leaf_key, lines_focus, middle_target, pane_edges, snapped, split_key, strip_menu,
 };
 
 /// A place a carried tab or pane can land in the dock: the drop, the state it leaves, the pane that
@@ -60,6 +60,15 @@ impl State {
         let dock = *self;
         let place = create_memo(move || {
             let dragged = dock.carried.get()?;
+            let landing = dock
+                .landing
+                .get()
+                .filter(|landing| landing.dragged() == dragged);
+            if let Some(Landing { drop, .. }) = landing {
+                dock.edits.track();
+                let state = dock.state.get_untracked();
+                return untrack(|| dock.carried_out(&state, dragged, drop));
+            }
             let place = over.get().or_else(|| dock.bar_place.get())?;
             if place.edits == dock.edits.get() {
                 return Some(place);
@@ -85,6 +94,10 @@ impl State {
     /// dock's other windows or dialogs, nor anything else, covers it (`reaches`). With Alt
     /// held the item floats in a window of its own at the pointer, and those are the only
     /// places.
+    ///
+    /// One an editor drags (`DockDragged::Lifted`) is over what a pane shows, which may take it itself:
+    /// it goes only to the outer edge of a pane, without staying there past that, or into an empty
+    /// one.
     pub(super) fn spec(&self, dragged: DockDragged, tiles: NodeRef) -> DragSpec<DockPlace> {
         let dock = *self;
         let state = self.state.get_untracked();
@@ -137,6 +150,9 @@ impl State {
                 closest(candidates).open_where(move |point| dock.reaches(node, surface, point)),
             );
         }
+        if matches!(dragged, DockDragged::Lifted(_)) {
+            return closest(places);
+        }
         let floats = move |anywhere: bool| {
             let offering = Rc::clone(&offering);
             custom(tiles, move |local: Pos2, _| {
@@ -188,6 +204,7 @@ impl State {
         let Some(area) = self.pane_rect(tree) else {
             return;
         };
+        let lifted = matches!(zones.dragged, DockDragged::Lifted(_));
         let layout = self.layout_tree(zones.state, tree, area);
         let whole = whole.filter(|_| layout.leaves.len() == 1);
         let local = -zones.origin.to_vec2();
@@ -218,6 +235,13 @@ impl State {
                 self.zones_in(zones, Tree::Group(group), true, None, taken + outer);
             }
             let beside = zones.out.len();
+            if lifted {
+                if shown.is_none() {
+                    let pages = pages.iter().map(|page| page.rect.into()).collect();
+                    self.zone(zones, middle_target(zones.state, leaf), pages, Vec::new());
+                }
+                continue;
+            }
             if let Some(onto) = shown {
                 let drop = |side| DockDrop::Within { leaf, onto, side };
                 self.edges(zones, drop, &pages, outer, Depth::Inner);
@@ -233,7 +257,7 @@ impl State {
             }
             // Into a tab of several documents, or its own dock, it goes by the panes there.
             let carried = match zones.dragged {
-                DockDragged::Entry(entry) => vec![entry],
+                DockDragged::Entry(entry) | DockDragged::Lifted(entry) => vec![entry],
                 DockDragged::Pane(pane) => zones.state.entries(pane),
                 DockDragged::Bar(_) => Vec::new(),
             };
@@ -271,11 +295,11 @@ impl State {
                 Depth::Inner => length * EDGE_ZONE,
             };
             let held = match depth {
-                Depth::Outer => {
+                Depth::Outer if !matches!(zones.dragged, DockDragged::Lifted(_)) => {
                     let next = (reach + length * EDGE_ZONE) / 2.0;
                     bands(OUTER_EDGE_HELD.min(next))
                 }
-                Depth::Inner => Vec::new(),
+                _ => Vec::new(),
             };
             self.zone(zones, drop(side), bands(reach), held);
         }
@@ -432,7 +456,7 @@ impl State {
             return None;
         }
         let admitted = match dragged {
-            DockDragged::Entry(entry) => {
+            DockDragged::Entry(entry) | DockDragged::Lifted(entry) => {
                 !drop
                     .leaf()
                     .is_some_and(|leaf| state.contains_leaf(entry, leaf))
@@ -725,7 +749,8 @@ impl State {
                 let (holder, _) = state.holder(group)?;
                 let stays = |entry: &Entry| {
                     let held = after.locate(*entry).map(|(leaf, _)| leaf);
-                    dragged != DockDragged::Entry(*entry) && held == Some(holder)
+                    ![DockDragged::Entry(*entry), DockDragged::Lifted(*entry)].contains(&dragged)
+                        && held == Some(holder)
                 };
                 let leaves = state.tree_leaves(tree).into_iter();
                 leaves
@@ -908,6 +933,13 @@ impl State {
     /// goes on to its page as that is shown, but for a row that stays, in its own bar.
     pub(super) fn drop_carried(&self, dragged: DockDragged, drop: DockDrop) {
         let before = self.state.get_untracked();
+        if let DockDragged::Lifted(Entry::Tab(tab)) = dragged
+            && !before.contains(tab)
+        {
+            self.landing.set(Some(Landing { tab, drop }));
+            self.on_open.call(tab);
+            return;
+        }
         let shown = shown_in(&before, dragged);
         let on_row = match dragged {
             DockDragged::Entry(entry) => self.focus_moving_with(entry),
@@ -963,7 +995,7 @@ impl State {
 
 fn drop_in(state: &mut DockState, dragged: DockDragged, drop: DockDrop) {
     match dragged {
-        DockDragged::Entry(entry) => state.drop_entry(entry, drop),
+        DockDragged::Entry(entry) | DockDragged::Lifted(entry) => state.drop_entry(entry, drop),
         DockDragged::Pane(leaf) => state.drop_leaf(leaf, drop),
         DockDragged::Bar(_) => {}
     }
@@ -972,7 +1004,7 @@ fn drop_in(state: &mut DockState, dragged: DockDragged, drop: DockDrop) {
 /// `dragged` by what would show it: a tab, or a pane by the tab it shows.
 fn shown_in(state: &DockState, dragged: DockDragged) -> Option<Entry> {
     match dragged {
-        DockDragged::Entry(entry) => Some(entry),
+        DockDragged::Entry(entry) | DockDragged::Lifted(entry) => Some(entry),
         DockDragged::Pane(leaf) => state.active_entry(leaf),
         DockDragged::Bar(_) => None,
     }
@@ -1079,12 +1111,12 @@ enum Depth {
 }
 
 /// How deep the outer edge of a page this long is: never so deep that it leaves no page edge.
-fn outer_edge(length: f32) -> f32 {
+pub(super) fn outer_edge(length: f32) -> f32 {
     OUTER_EDGE.min(length * EDGE_ZONE / 2.0)
 }
 
 /// The band `reach` deep along `rect`'s `side`.
-fn band(rect: Rect, side: Side, reach: f32) -> Rect {
+pub(super) fn band(rect: Rect, side: Side, reach: f32) -> Rect {
     let mut band = rect;
     match side {
         Side::Left => band.max.x = (rect.min.x + reach).min(rect.max.x),
@@ -1901,8 +1933,6 @@ pub(super) fn DockRowAfter(
     });
     let still = create_signal(false).read_only();
     let lone = create_memo(move || entries.with(Vec::len) == 1);
-    let length = RowLength::new();
-    let path = (!vertical).then(|| dock.path_handle(leaf, Some(after), length));
     let tabs = view! {
         <List direction spacing={dock.tab_spacing}>
             <ForEach value={entries}>|entry: Entry| {
@@ -1940,7 +1970,6 @@ pub(super) fn DockRowAfter(
                             icons,
                             picture: create_memo(move || dock.entry_picture(entry)),
                             unread: create_memo(move || dock.entry_unread(entry)),
-                            path,
                             tabs: create_memo(Vec::new),
                             has_next: no,
                             selected,
@@ -1956,6 +1985,8 @@ pub(super) fn DockRowAfter(
                             notice: create_memo(|| None),
                             close: Callback::new(|()| {}),
                             close_label: "Close document",
+                            naming: no,
+                            on_named: Callback::default(),
                         })}
                     </ListItem>
                 };
@@ -1980,10 +2011,9 @@ pub(super) fn DockRowAfter(
         last: no,
         bare: create_memo(move || entries.with(Vec::is_empty)),
         menu: strip_menu(dock, entries, shown, |_| {}),
-        on_scroll: Callback::new(move |position| length.heard(position)),
+        on_scroll: Callback::default(),
         test_prefix: test_prefix.clone(),
     });
-    length.strip.fill(tabs);
     let bar = dock.bar.call(DockBarHandle {
         window: false,
         vertical,
@@ -1995,6 +2025,7 @@ pub(super) fn DockRowAfter(
         })),
         tabs: Some(tabs),
         title: create_memo(String::new),
+        beside: Some(dock.beside_handle(leaf)),
         back: Some(dock.back_handle(leaf, Some(after))),
         closable: create_memo(move || {
             entries.with(|entries| entries.iter().all(|entry| dock.entry_closable(*entry)))

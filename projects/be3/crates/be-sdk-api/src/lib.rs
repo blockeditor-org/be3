@@ -51,8 +51,13 @@ pub mod types {
         pub glyph: String,
         pub shortcut: Option<KeyChord>,
         pub enabled: bool,
+        /// Why it can't run now, for a menu to say, empty where nothing is said.
+        pub why: String,
         /// Whether it is ticked, for one that is switched on and off.
         pub checked: Option<bool>,
+        /// Whether something behind it waits to be looked at, which a dot on its
+        /// button shows.
+        pub marked: bool,
         /// Whether it answers where the focus is now; the host's palette
         /// lists only these, a driver all of them.
         pub live: bool,
@@ -198,36 +203,22 @@ pub mod types {
 
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
-    pub enum FrameChrome {
-        #[default]
-        None,
-        Drawn,
-        /// A child of the view draws it instead: the view keeps its bars declared with what is in
-        /// them, unseen, and has them back in the frame the child leaves.
-        Held,
-    }
-
-    #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
-    #[schema(unfrozen, closed)]
     pub enum TopBar {
         #[default]
         Hidden,
         Shown,
     }
 
-    /// How a frame shown as a dialog is laid out. The editor draws the
-    /// dialog's whole inside, its title, content and actions, with nothing of
-    /// the host's around it but the card or sheet.
+    /// How an editor shown as a dialog lays it out. It draws the dialog's whole
+    /// inside, its title, content and actions, with nothing of the host's
+    /// around it but the card or sheet, which keeps clear of an on-screen
+    /// keyboard and a phone's gesture bar.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DialogFrame {
         /// Laid out for a narrow screen or for touch: the footer's buttons
         /// stretch across it, the primary one first.
         pub narrow: bool,
-        /// How much of the frame's bottom is covered, by an on-screen keyboard
-        /// or a phone's gesture bar, which a footer pinned to the bottom stays
-        /// above.
-        pub bottom_inset: f32,
         /// The dialog blocks everything else its host shows, so assistive
         /// technology reads it as modal. A dialog that blocks only part of
         /// the host, as one hanging from a tab does, is not.
@@ -237,11 +228,7 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct FrameSpec {
-        pub chrome: FrameChrome,
-        pub content: Option<be_lib_geometry::Rect>,
         pub top_bar: TopBar,
-        /// Set when the frame is shown as a dialog.
-        pub dialog: Option<DialogFrame>,
         /// What the frame shows as to the user, in the view's points: the
         /// tab that shows it, or the rect its parent placed it at when it
         /// has no tab (`child-placement.anchor`); `none` when nothing of it
@@ -327,29 +314,18 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct EditorShown {
-        /// Of an editor that pans and zooms through its host's camera, the part
-        /// of its world it shows and at what scale, which it lays its views out
-        /// against: on its views' requests, so the view and the frame content
-        /// it is drawn in come in one call. `none` where the host keeps no
-        /// camera of it, and after a view, `none` keeps the last one.
-        pub view_frame: Option<ViewFrame>,
         /// Whether it is presented full screen, itself or within an editor that
         /// is.
         pub presenting: bool,
-        /// Lies in a world its placer pans (`child-placement.follows-view`), as
-        /// a block on a canvas does, or within an editor that does. Everyone
-        /// sees the same amount of it: its text is at its usual size, whatever
-        /// text size the person has.
-        pub on_canvas: bool,
         /// Laid out as on a phone, as the shell says of itself (`set-phone-layout`).
         pub on_phone: bool,
-        /// Placed with a size of its own, the size it is laid out at, once the
-        /// person or its placer sized it.
-        pub size: Option<be_lib_geometry::Vec2>,
         /// Nothing shows it, as in a dock tab that is hidden: its views stay as they are, and
         /// it hears what is new, but nothing of them moves and none is painted until it is
         /// shown again.
         pub hidden: bool,
+        /// Set while it is shown as a dialog, by what places it
+        /// (`child-placement.dialog`).
+        pub dialog: Option<DialogFrame>,
     }
 
     /// Maps a view's logical points to the host window's (host
@@ -362,7 +338,7 @@ pub mod types {
     }
 
     /// Where a view's anchored views go. `to-host` maps the view's points to
-    /// host coordinates at the camera this request lays the view out against.
+    /// host coordinates.
     /// `bounds`, in host coordinates, is where its anchored views may go: the
     /// host window for a trusted app, the app's own box for a confined
     /// one, and never more than the bounds of the view that placed this one.
@@ -505,27 +481,13 @@ pub mod types {
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ChildMode {
-        /// Runs the child but keeps every click for the placer until it is
-        /// promoted to `active`.
+        /// Runs the child, which takes the input where it is placed. A block shows in a frame of
+        /// its own there, its bars and panels within its place.
         #[default]
-        Passive,
+        Live,
         /// The host draws the block's preview rather than running its editor.
         /// A block previewed in several places is drawn once, at the largest.
         Preview,
-        /// Promoted by the user: takes input and the frame, until the host
-        /// takes it back on a click outside or Escape. Promoting during a press
-        /// over the child replays that press in it. The serial grows with each
-        /// time the user promotes it: the host takes one back
-        /// (`child-status.taken-back`) and hears a later one as asked anew.
-        Active(std::num::NonZeroU64),
-        /// Live from placement and never taken back: the whole of what the
-        /// placer shows, such as the slide a presentation edits. Takes the
-        /// frame.
-        Live,
-        /// Live from placement but never takes the frame and draws no chrome.
-        /// With an intrinsic size it keeps that layout size and is rendered at
-        /// the placed rect's zoom, so it scales with a canvas's camera.
-        InPlace,
         /// Kept placed but not shown: the child takes no room, the host draws
         /// nothing of it and treats it as not shown (a program window is
         /// suspended), and it keeps reporting the child's status. A placer
@@ -548,8 +510,7 @@ pub mod types {
     /// Where a block is listed: at the root, detached from every parent,
     /// inside a block, or in the account's Unfiled, which the host resolves
     /// to the account's own and where everything made without a place the
-    /// person chose goes. A block in Unfiled reads back as `unfiled`, so an
-    /// editor never learns Unfiled's id.
+    /// person chose goes. A block in Unfiled reads back as `unfiled`.
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen, closed)]
     pub enum BlockParent {
@@ -559,19 +520,44 @@ pub mod types {
         Unfiled,
     }
 
+    /// What a block is picked for.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum PickPurpose {
+        /// To put in the block that asks: one there already, or made in it.
+        #[default]
+        Put,
+        /// To make in this place, or link there.
+        New(BlockParent),
+        /// To go to: any the person may see, the `recent` ones first, or one made
+        /// where `place` lies.
+        GoTo {
+            place: BlockParent,
+            recent: Vec<BlockId>,
+        },
+        /// The place to move these to, a block that others can be put in: whoever asked moves
+        /// them.
+        Move(Vec<MovedBlock>),
+    }
+
+    /// A block to be moved: where it is now, and whether it is only linked there, so that the link
+    /// is what moves.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct MovedBlock {
+        pub block_id: BlockId,
+        pub from: BlockParent,
+        pub linked: bool,
+    }
+
     /// Which blocks a pick offers: of these types (any when empty), never the
-    /// excluded ones, with templates to make new ones from or not, and placed
-    /// in `place` once chosen. One with `recent` is to go to the block chosen,
-    /// any the person may see, and offers these first.
+    /// excluded ones.
     #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockFilter {
-        pub name: String,
+        pub purpose: PickPurpose,
         pub block_types: Vec<BlockTypeId>,
         pub excluded: Vec<BlockId>,
-        pub templates: bool,
-        pub place: Option<BlockParent>,
-        pub recent: Option<Vec<BlockId>>,
     }
 
     /// Where in a block a search found something (`search-hit`): the document
@@ -652,7 +638,6 @@ pub mod types {
         pub content: ChildContent,
         pub rect: be_lib_geometry::Rect,
         pub clip: be_lib_geometry::Rect,
-        pub own_frame: bool,
         pub top_bar: TopBar,
         /// The radius, in the view's points, the host rounds each of the
         /// child's corners by, from its top left clockwise: it shows the child
@@ -661,6 +646,7 @@ pub mod types {
         pub corner_radii: [f32; 4],
         pub layer: ChildLayer,
         pub mode: ChildMode,
+        /// For a preview, the size its editor lays it out at, however large its place is.
         pub intrinsic: Option<be_lib_geometry::Vec2>,
         /// Places the child sized to its content, taking at most this much
         /// room in the view's points: the host asks the child's view for this
@@ -668,11 +654,10 @@ pub mod types {
         /// how much it took, and the host shows it from `rect`'s top-left,
         /// clipped to `rect`.
         pub fit: Option<be_lib_geometry::Vec2>,
-        pub rotation: f32,
+        /// At 0 what the child anchors outside its views is out of sight too.
         pub opacity: f32,
-        pub follows_view: bool,
         /// Set when the editor shows the child as a dialog, which the host
-        /// passes on to the child's frame.
+        /// tells the child (`editor-shown.dialog`).
         pub dialog: Option<DialogFrame>,
         /// The editor's own dock tab whose body the child is placed in: the
         /// child's frame is requested `docked`, and the host splices the
@@ -793,17 +778,6 @@ pub mod types {
         pub blocks_owner: bool,
     }
 
-    /// The part of an editor's world its frame shows, and at what scale.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ViewFrame {
-        pub view: be_lib_geometry::Rect,
-        pub scale: f32,
-        /// No camera shows it: `view` is where the editor's placer put it, at the scale that fits
-        /// the size it says its content wants.
-        pub placed: bool,
-    }
-
     /// An area a view dims beneath itself. The host fills it out to the
     /// display's edges for a view held to an edge of its bounds, past what
     /// of the display the view may use (a phone's bars), and for any other
@@ -822,13 +796,9 @@ pub mod types {
     #[schema(unfrozen)]
     pub struct FrameReport {
         pub screen: crate::ScreenId,
-        /// The content area, as insets from the view's edges, so the host
-        /// finds it for the view's current size while that size changes.
-        /// `none` when the view holds none of the editor's content (a dock
-        /// bar of its tools, a window of its own): the view that reports
-        /// it is where the editor's camera, its active child taking the
-        /// frame, and its frame's features are.
-        pub content: Option<Insets>,
+        /// Whether it is the view that holds the editor's content, whose frame shows the editor's
+        /// features: not a dock bar of its tools or a window of its own.
+        pub holds_content: bool,
         pub painted: Vec<be_lib_geometry::Rect>,
         /// Where the view's overlays take input: their content and the
         /// areas their scrims block, clear or not.
@@ -846,9 +816,6 @@ pub mod types {
         /// and only the overlays above those windows.
         pub marks: Vec<be_lib_geometry::Rect>,
         pub marks_painted: Vec<be_lib_geometry::Rect>,
-        /// Where the view has surfaces a pen draws on, and a finger only while the person lets
-        /// fingers draw (`preferences.canvas-touch`).
-        pub drawing: Vec<be_lib_geometry::Rect>,
         pub claims: Vec<be_lib_ui_types::PressClaim>,
         /// Where a press leaves the keyboard with the app's view that has it (a tool bar in a view
         /// of its own, beside the text it is for).
@@ -871,13 +838,6 @@ pub mod types {
         /// for a view that shows what is behind it (a child placed over a
         /// canvas, a bar, a translucent window).
         pub backdrop: Option<Color>,
-        /// The view the editor was handed when it laid this frame out
-        /// (`editor-shown.view-frame`), for a view showing its content:
-        /// a placer whose host keeps its camera elsewhere (a root) maps the
-        /// children it places that follow its view
-        /// (`child-placement.follows-view`) from it to the view it hands the
-        /// editor next, and knows when a view it handed has been laid out.
-        pub laid_view: Option<ViewFrame>,
     }
 
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -911,6 +871,13 @@ pub mod types {
         /// a picture of a view to keep (a thumbnail) waits for a frame that
         /// does not list it.
         pub loading: Vec<crate::ScreenId>,
+        /// The screens of `painted` whose view lacks something it shows for good (content that does
+        /// not open), and says so in its place: a picture of one shows, but is not kept.
+        pub failed: Vec<crate::ScreenId>,
+        /// The screens of `painted` whose view has nothing to picture (a text with no words, a table
+        /// with no rows): whoever places it as a preview shows the block's icon and name in its
+        /// place (`child-preview.label`).
+        pub empty: Vec<crate::ScreenId>,
         /// What the host draws beneath the screens of `painted` that lie on effects it offered
         /// (`screen-request.effects`). They are of the picture painted: the host shows, keeps and
         /// drops them with it.
@@ -1275,9 +1242,9 @@ pub mod types {
         /// editor that reads settings holds those it reads by at once, where reading each to
         /// learn of the next would have it wait for one after the other.
         pub settings: Vec<(BlockId, BlockTypeId)>,
-        /// Whether editors offer sharing at all (Share, and the access a block
-        /// is viewed at): false for a local account, which has no server to
-        /// share through (projects/be3/guides/hosting.md, Local accounts). Whether the
+        /// Whether the account has a server to share through, which a local account has not
+        /// (projects/be3/guides/hosting.md, Local accounts): its editors show no access a block is
+        /// viewed at, and Share offers to attach it to one that has. Whether the
         /// account may share a given block is its access, apart from this. It
         /// holds for the instance's life, as the account it opens for does.
         pub offers_share: bool,
@@ -1387,10 +1354,15 @@ pub mod types {
     }
 
     /// A stack of tabs. `active` is the tab it shows, `none` where that is
-    /// another owner's or it is empty. `empty` is the view its owner draws in
+    /// another owner's, it is empty, or the one it showed was closed and the
+    /// one shown before that shows. `empty` is the view its owner draws in
     /// it while it holds no tab, which `keep` has it do rather than go. A
     /// `bare` one shows its one tab with no tab bar and takes no other. A
-    /// `hide-empty-bar` one draws no bar while it holds no tab.
+    /// `hide-empty-bar` one draws no bar while it holds no tab. One whose tab is
+    /// the `first-page-of` another stands beside the rest with no tab bar and
+    /// takes no other: a dock with too little room for it lays it over them when
+    /// asked, and a stacked one shows it as the page beneath that other tab. A
+    /// dock has one of them at most.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockStack {
@@ -1403,6 +1375,7 @@ pub mod types {
         pub empty: Option<u64>,
         pub bare: bool,
         pub hide_empty_bar: bool,
+        pub first_page_of: Option<DockNodeId>,
     }
 
     /// Whether the tabs in a tab's body, or in the dock joined in its place,
@@ -1511,15 +1484,12 @@ pub mod types {
         pub closable: bool,
         /// Whether the user may ask to add a document beside it (`dock-tab-event.add`).
         pub adds: bool,
+        /// Whether the user may edit its title in the tab (`dock-tab-event.rename`).
+        pub may_rename: bool,
         /// Whether Back closes the tab it leaves. False for a tab whose closing can lose work, such as
         /// a program's window: Back then returns from it and leaves it open. True promises that the
         /// owner closes it on `dock-tab-event.close`, so a page left over another is out of sight.
         pub back_closes: bool,
-        /// The places above what the tab shows, from the outermost, such as
-        /// the folders it is in: shown before its title where there is room,
-        /// for the user to pick one (`dock-tab-event.go-to`). Empty for the
-        /// pages it lies over (`dock-tab-hold.over`).
-        pub path: Vec<DockPathPlace>,
         /// What is unread in the tab's block, which the tab shows beside its
         /// title as a badge; zero shows none.
         pub unread: u32,
@@ -1545,14 +1515,6 @@ pub mod types {
         /// declaration; a declaring instance leaves it empty. The root runs one
         /// with `shell-message.run-action`.
         pub view: ViewState,
-    }
-
-    /// A place above what a tab shows, which its bar names.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct DockPathPlace {
-        pub title: String,
-        pub glyph: String,
     }
 
     /// A dialog of the dock, which the root presents as it presents its own,
@@ -1672,11 +1634,26 @@ pub mod types {
         pub dialogs: Vec<DockDialog>,
         pub bars: Vec<DockBar>,
         pub closed: Vec<DockClosedTab>,
+        pub lifted: Vec<DockLiftedTab>,
+    }
+
+    /// The tab of what an editor drags out of itself (`drag-start.opens`), which
+    /// `lifted` numbers: one of those declared, or, where it is not open yet, that of
+    /// nothing else declared. Dropped where the root shows tabs, one that is not open
+    /// is asked for (`dock-tab-event.open`), and goes there as it is declared; its owner
+    /// no longer declaring it here without that is how it says that it opens none.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct DockLiftedTab {
+        pub lifted: u64,
+        pub tab: DockTabPath,
+        pub title: String,
+        pub glyph: String,
     }
 
     /// A tab its owner closed and can open again, which the switcher of a
     /// stacked dock lists after the open ones: `tab` is that of nothing else
-    /// declared, and picking it (`dock-tab-event.reopen`) asks its owner to open it.
+    /// declared, and picking it (`dock-tab-event.open`) asks its owner to open it.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct DockClosedTab {
@@ -1938,7 +1915,8 @@ pub mod types {
     /// give a tab the keyboard once it shows, to arrange it as it was, to show a tab full screen,
     /// covering the display it is on (`none` leaves full screen), or to place, move, hide or show
     /// one of its bars. `place-window` puts the floating window holding a tab somewhere, showing
-    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave.
+    /// it unless that is `hidden`; the root keeps it inside what the display's bars leave. `switch`
+    /// opens the list of its tabs, where it shows one at a time.
     #[derive(Clone, Debug, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockRequest {
@@ -1951,6 +1929,7 @@ pub mod types {
         MoveBar(DockBarMove),
         HideBar(DockBarHide),
         PlaceWindow(DockPlacedWindow),
+        Switch,
     }
 
     /// Opens `tab` from the tab `from`, which holds the link followed, else
@@ -2028,24 +2007,23 @@ pub mod types {
     }
 
     /// What the user does with a tab, which its owner carries out: closes one
-    /// that is open, asks for a document to add beside one, opens again one of
-    /// `dock-declaration.closed`, or goes from one to a place above it.
+    /// that is open, asks for a document to add beside one, or opens again one of
+    /// `dock-declaration.closed`.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum DockTabEvent {
         Close(DockTabPath),
         Add(DockTabPath),
-        Reopen(DockTabPath),
-        GoTo(DockGoTo),
+        Open(DockTabPath),
+        Rename(DockRenamed),
     }
 
-    /// `place` counts in the `path` of `tab`. The path may have changed since: its owner ignores a
-    /// place that is gone.
+    /// The user typed `name` in the tab.
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
-    pub struct DockGoTo {
+    pub struct DockRenamed {
         pub tab: DockTabPath,
-        pub place: u32,
+        pub name: String,
     }
 
     /// `event` is in the child's paths; the host tells the tab's owner.
@@ -2774,10 +2752,7 @@ pub mod shell_types {
     pub use be_lib_ui_types::types::ClipItem;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_sdk_descriptors::BlockTypeDescriptor;
-    pub use be_sdk_descriptors::EditorCapabilities;
     pub use be_sdk_descriptors::Edits;
-    pub use be_sdk_descriptors::InteractionMode;
-    pub use be_sdk_descriptors::ResizeMode;
     pub use be_sdk_descriptors::TemplateCategory;
     pub use be_wasm_ops::ids::BlockId;
     pub use be_wasm_ops::ids::BlockTypeId;
@@ -2827,35 +2802,6 @@ pub mod shell_types {
     pub enum Stopped {
         Closed,
         Failed(String),
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum FitArea {
-        World,
-        Centre,
-        Rect(be_lib_geometry::Rect),
-    }
-
-    /// What an editor asks its camera to show: the world's point `world` at `at` in the
-    /// editor's points, at `scale`, or as near it as the camera zooms, or at the scale it has.
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ViewTarget {
-        pub world: be_lib_geometry::Pos2,
-        pub at: be_lib_geometry::Pos2,
-        pub scale: Option<f32>,
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq, Schema)]
-    #[schema(unfrozen, closed)]
-    pub enum ViewChange {
-        Pan(be_lib_geometry::Vec2),
-        Zoom(f32),
-        Show(ViewTarget),
-        KeepFitted(Option<FitArea>),
-        Fit,
-        PanDrag,
     }
 
     /// What an artifact's settings say it is made from, or why they cannot be read.
@@ -2921,20 +2867,12 @@ pub mod shell_types {
         /// Whether it is a picker showing a card the size it wants
         /// (`view-size.card`), which its placer frames.
         pub card: bool,
-        /// For a child that takes its placer's frame, the state of the view
-        /// whose chrome is drawn there, whose menu the placer may show: the
-        /// child's own, or that of the innermost child taking the frame in turn.
+        /// For a live child, the state of the view that holds its content, whose menu the placer may
+        /// show.
         pub frame: ViewState,
         /// Whether it is shown. While it is not, `error` says why; without one its editor is
         /// still opening.
         pub available: bool,
-        pub active: bool,
-        /// The serial of the `child-mode.active` it is placed in, once the host
-        /// took that back.
-        pub taken_back: Option<std::num::NonZeroU64>,
-        pub interaction: InteractionMode,
-        pub capabilities: EditorCapabilities,
-        pub resize: ResizeMode,
         pub error: Option<String>,
         /// Whether its app stopped too often on what it shows for the host to
         /// open it again, until its placer asks to (`reopen-child`): `error`
@@ -2979,6 +2917,9 @@ pub mod shell_types {
         pub name: String,
         pub icon_codepoint: String,
         pub category: TemplateCategory,
+        /// Its place among the common kinds, which are offered at once, the least
+        /// first.
+        pub common: Option<u8>,
         /// The files a block of it is made of: a picker asks for one of them
         /// (`import-blocks`) rather than have the editor make the block.
         pub file: Option<FileFilter>,
@@ -3071,6 +3012,9 @@ pub mod shell_types {
         pub label: String,
         /// Where it is in the view, which it goes back to when nothing takes it.
         pub rect: be_lib_geometry::Rect,
+        /// The number of what it opens as, where it is dropped among the tabs the root
+        /// shows: a random one, which the editor's `open-request.lifted` gives the shell too.
+        pub opens: Option<u64>,
     }
 
     /// The editor stopped drawing a view, closed or failed.
@@ -3126,11 +3070,7 @@ pub mod shell_types {
         /// drop is answered, in the frame it is heard in: until then what was
         /// dropped stays shown where it was let go, or until the next press.
         Dropped(Option<be_lib_geometry::Rect>),
-        /// The editor asks to leave the frame it is shown in.
-        LeaveFrame,
         ViewStopped(ViewEnd),
-        /// The editor asks the host to move its view.
-        ChangeView(ViewChange),
         /// The editor, shown as a dialog, asks to be closed.
         CloseDialog(DialogAnswer),
         /// The editor, shown as an artifact's settings, asks to be closed
@@ -3159,9 +3099,38 @@ pub mod shell_types {
         /// Opens the host's command palette (`open-block.host-palette`) on the
         /// instance's actions and those of the instances around it.
         OpenPalette,
-        /// Something the user asked the editor for failed, and why, said for
-        /// the user to read. The host shows it as it shows its own failures.
-        ReportFailure(String),
+        /// The person asked to attach the account, kept on this device alone
+        /// (`opening.offers-share`), to one on a server. The host leaves the account for
+        /// the pages that do.
+        AttachAccount,
+        /// A finger landed where one draws in the editor and did nothing, as the person has
+        /// touch off on canvases (`preferences.canvas-touch`). The host may say so.
+        TouchIgnored,
+        /// Something the host says to the person for the editor, over whatever it shows.
+        Notify(EditorNotice),
+    }
+
+    /// Something said to the person for an editor. One that says the same as another of that
+    /// editor's still showing takes its place.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct EditorNotice {
+        pub message: String,
+        /// Something went wrong: it reads as an alert and stays until it is dismissed.
+        pub failure: bool,
+        /// What it tells of, when that is said only once however many editors come to tell of it:
+        /// one that names what was told of before is not shown.
+        pub once: Option<String>,
+        pub offer: Option<NoticeOffer>,
+    }
+
+    /// What a notice offers to do: a button that says `label`. Chosen, the notice goes and the
+    /// editor hears `surface-event.notice-taken` with `id`, its own number for it.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct NoticeOffer {
+        pub id: u64,
+        pub label: String,
     }
 
     /// What the instance that draws the window does for a block it shows:
@@ -3184,6 +3153,19 @@ pub mod shell_types {
         pub dialog: ShellDialog,
     }
 
+    /// How the drag of what an editor dragged out of itself ended.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum DragEnd {
+        /// Nothing took it.
+        PutDown,
+        /// An editor took it, or the root's dock moved the tab it is.
+        Taken,
+        /// The root's dock takes it as a tab, which it has the session open: that has no
+        /// need to hear that the drag ended.
+        Opened,
+    }
+
     /// Something that happened to an editor where the host shows it
     /// (`app-input.surface`).
     #[derive(Clone, Debug, PartialEq, Schema)]
@@ -3198,8 +3180,8 @@ pub mod shell_types {
         /// was dragged over it left without being dropped.
         Drag(Option<DragOver>),
         /// What the editor dragged out of itself (`shell-message.drag`) is carried
-        /// no more: an editor took it (`taken`), or it was put down.
-        DragEnded { taken: bool },
+        /// no more.
+        DragEnded(DragEnd),
         /// The user asked to dismiss the dialog the editor is shown as: pressed
         /// Escape or back, or outside it. Sent only once the editor said it
         /// handles dismissal; it answers with `close-dialog`.
@@ -3207,6 +3189,8 @@ pub mod shell_types {
         /// The user ended the full screen the editor asked for: pressed Escape
         /// or back. The editor asks for it no longer (`editor-state.presents`).
         StopPresenting,
+        /// The person took what a notice of the editor's offers (`notice-offer.id`).
+        NoticeTaken(u64),
         /// What the root's docks have for the editor, in order: of the docks it declares, and of
         /// the docks of the children it placed. What it says back travels in its frames, as
         /// `dock-message`s.
@@ -3313,8 +3297,8 @@ pub mod blocks {
         Roots,
         Detached,
         Shared,
-        /// What is in the account's own Unfiled, whose id the editor never
-        /// learns: each such block reads back with the parent `unfiled`.
+        /// What is in the account's own Unfiled: each such block reads back
+        /// with the parent `unfiled`.
         Unfiled,
         Children(BlockId),
         References(BlockId),
@@ -3349,6 +3333,9 @@ pub mod blocks {
         pub parent: Option<BlockParent>,
         pub references: Vec<BlockId>,
         pub access: AccessLevel,
+        /// Edits of the block are refused for now though `access` would allow them, as ones made
+        /// here were discarded. It may still be shared.
+        pub edits_refused: bool,
         pub metadata: BlockMetadata,
         pub locked: bool,
         pub deleted: bool,
@@ -3605,6 +3592,10 @@ pub mod blocks {
         CreateBranch {
             name: String,
         },
+        /// Lets go of what was changed on a branch that is gone.
+        Discard {
+            branch: String,
+        },
         Merge {
             branch: String,
         },
@@ -3637,7 +3628,10 @@ pub mod blocks {
     #[schema(unfrozen)]
     pub struct VersionBranch {
         pub name: String,
-        pub head: CommitId,
+        /// Its newest version; none for a branch that is gone, whose changes are kept.
+        pub head: Option<CommitId>,
+        /// How many blocks were changed on it in this checkout since that no version holds.
+        pub unsaved: u32,
     }
 
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
@@ -3683,6 +3677,15 @@ pub mod blocks {
         pub operations: Vec<VersionOperation>,
     }
 
+    /// Edits of a block that were lost.
+    #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct LostEdits {
+        /// The commit they were made on, if there was one: the same each time the block opens
+        /// until it has another.
+        pub since: Option<CommitId>,
+    }
+
     #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct BlockHistory {
@@ -3694,7 +3697,10 @@ pub mod blocks {
         pub restarted_at: Option<CommitId>,
         /// Edits in other formats of the block's type were lost when
         /// it opened, since this build cannot replay them.
-        pub lost_edits: bool,
+        pub lost_edits: Option<LostEdits>,
+        /// Goes up as the host came by more of the block's versions than it had listed: a name, or a
+        /// version of its own. Listed again (`list-revisions`), they are told.
+        pub versions_read: u64,
     }
 
     /// Where a page an editor opens goes.
@@ -3707,6 +3713,17 @@ pub mod blocks {
         Over,
         /// In a tab of its own.
         Tab,
+    }
+
+    /// What becomes of a block that an editor drags as a tab, by its number (`drag-start.opens`).
+    #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen, closed)]
+    pub enum Lifted {
+        /// It was lifted, and may leave the editor: the shell says which tab it is, or would be
+        /// (`dock-declaration.lifted`).
+        As(u64),
+        /// It is carried no more, and the shell says so no more.
+        LetGo(u64),
     }
 
     /// A block to open or show, through which block and with which editor
@@ -3725,19 +3742,16 @@ pub mod blocks {
         /// editor named, which is then shown whether or not it edits the
         /// block's type. None opens the block's document.
         pub page: Option<PagePlace>,
-    }
-
-    /// A block to show, asked for in `from`, a child the shell places itself,
-    /// or in what that places: a link there. None for one opened otherwise.
-    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
-    #[schema(unfrozen)]
-    pub struct ShowBlock {
-        pub open: OpenRequest,
+        /// It is only dragged, and the shell opens nothing yet.
+        pub lifted: Option<Lifted>,
+        /// The child of the shell it is opened from, or beside: one that shows a link followed
+        /// there, itself or in what it places, as the host tells the shell. Only a shell names one
+        /// itself.
         pub from: Option<crate::ChildId>,
     }
 
     /// A block's version history, at a commit when named, asked for in `from`
-    /// as a block is (`show-block.from`).
+    /// as a block is (`open-request.from`).
     #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
     #[schema(unfrozen)]
     pub struct HistoryRequest {
@@ -3750,7 +3764,7 @@ pub mod blocks {
     #[derive(Clone, Debug, Eq, PartialEq, Schema)]
     #[schema(unfrozen, closed)]
     pub enum ShowRequest {
-        Block(ShowBlock),
+        Block(OpenRequest),
         Panel(HostPanel),
         History(HistoryRequest),
     }
@@ -3842,6 +3856,25 @@ pub mod blocks {
         Members(Result<Vec<BlockMember>, Failure>),
     }
 
+    /// A full-text search over names and content (projects/be3/guides/blocks/host.md, "Search"):
+    /// words, `"quoted phrases"`, the last word a prefix. With no text it lists the blocks there
+    /// are: of `types` the newest first, and of any those opened last before the others.
+    #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd, Schema)]
+    #[schema(unfrozen)]
+    pub struct Search {
+        pub text: String,
+        /// The tree it is within; everything the account views in the open organization, for none.
+        pub within: Option<BlockId>,
+        /// The types whose blocks are found; any, for none.
+        pub types: Vec<BlockTypeId>,
+        /// Blocks it finds none of.
+        pub except: Vec<BlockId>,
+        /// Where a block lies that it does not find, which one deeper in that is found all the same.
+        pub outside: Option<BlockParent>,
+        /// The most blocks found by name.
+        pub most: u32,
+    }
+
     /// A document full-text search found (projects/be3/guides/blocks/host.md, "Search").
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
@@ -3869,16 +3902,21 @@ pub mod blocks {
         pub parent: Option<BlockParent>,
         /// The names of the blocks it lies in, the outermost first.
         pub folders: Vec<String>,
+        /// Whether this account may change it.
+        pub can_edit: bool,
     }
 
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct SearchResults {
-        /// The blocks whose names match, the best first and 50 at most, which are answered at once;
-        /// none for a search within a block.
+        /// The blocks whose names match, the best first, which are answered at once; none for a
+        /// search within a block.
         pub names: Vec<NamedBlock>,
         /// Whether names that are not answered match too.
         pub more: bool,
+        /// The types of all the blocks the account may view, whatever is searched for; none for a
+        /// search within a block.
+        pub kinds: Vec<BlockTypeId>,
         /// Whether more names may yet come: this device has still to learn of all the blocks the
         /// account may view, or some of them do not open yet.
         pub listing: bool,
@@ -3886,6 +3924,9 @@ pub mod blocks {
         pub searched: bool,
         /// The best first.
         pub hits: Vec<SearchHit>,
+        /// Whether few of the best matches were what the search asks for, and there are more that
+        /// were not looked at.
+        pub unread: bool,
         /// Every edit this device made is indexed.
         pub complete: bool,
     }
@@ -3894,15 +3935,8 @@ pub mod blocks {
         /// Follows a subject: its latest value each time it differs from the last told, so the
         /// first is the current one. So does `search`.
         fn watch(subject: BlockSubject) -> Watch<BlockValue>;
-        /// Full-text search over names and content, of everything the account views in the
-        /// open organization or of `within`'s tree: words, `"quoted phrases"`, the last word
-        /// a prefix. The names found are of blocks of `types` alone, unless it names none. It is
-        /// told again whenever a name or an index it read changes.
-        fn search(
-            text: String,
-            within: Option<BlockId>,
-            types: Vec<BlockTypeId>,
-        ) -> Watch<SearchResults>;
+        /// It is told again whenever a name or an index it read changes.
+        fn search(asked: Search) -> Watch<SearchResults>;
         /// What the host asks the editor to show, in order; a request already waiting
         /// moves to the end instead of waiting twice.
         fn show_requests() -> Watch<Vec<ShowRequest>>;
@@ -3981,8 +4015,8 @@ pub mod host {
         /// frame: an app that needs another after it, such as one whose framework
         /// asks for a repaint as it lays out, sends it after `laid-out`. `for_another_app`
         /// is whether it shows what another app asked of this one, such as a block
-        /// to open (`show-requests`): the host draws that before it shows the frame
-        /// it has, so what one press does in both apps shows at once.
+        /// to open (`show-requests`), or a child's menu (`child-status.frame`): the host draws
+        /// that before it shows the frame it has, so what one press does in both apps shows at once.
         fn frame_needed(for_another_app: bool);
         /// Characters no face the app has can draw; the host answers with fonts.
         fn missing_characters(characters: Vec<char>);
@@ -4041,6 +4075,7 @@ pub mod host_services {
     pub use super::account::NotifyMode;
     pub use super::types::BlockParent;
     pub use super::types::Failure;
+    pub use be_lib_ui_types::KeptStorage;
     pub use be_lib_ui_types::types::FileFilter;
     pub use be_lib_ui_types::types::FileSave;
     pub use be_lib_ui_types::types::SavedFile;
@@ -4061,7 +4096,8 @@ pub mod host_services {
         pub commit: CommitId,
         pub time: i64,
         pub current: bool,
-        /// What it is called, if it was kept under a name.
+        /// What it is called, if it was kept under a name. One the host is yet to read lists without
+        /// (`block-history.versions-read`).
         pub name: Option<String>,
     }
 
@@ -4332,11 +4368,18 @@ pub mod host_services {
         /// one cannot, none, the person told why. Answered once they are. The host remembers
         /// them while an editor with that view block is open.
         async fn step_changes(changes: Vec<uuid::Uuid>, undone: bool) -> Stepped;
+        /// Whether any of `changes`, each asked for as those `step-changes` takes, was made: a
+        /// refused one was not, the person told why. Answered once none is under way.
+        async fn changes_made(changes: Vec<uuid::Uuid>) -> bool;
         /// Copies `source` and everything inside it into `parent`.
         async fn copy_blocks(
             source: BlockId,
             parent: BlockParent,
         ) -> Result<Option<ImportedBlock>, Failure>;
+        /// How many people who may not view one of `blocks` may once they are moved into `place`.
+        /// Fails where that can't be told: offline, unless no access is set between where they
+        /// are and `place`, and for a guest, who is told of nobody.
+        async fn count_gaining(blocks: Vec<BlockId>, place: BlockId) -> Result<u32, Failure>;
         /// Everyone who has access to the block or could be given it.
         async fn list_access(block: BlockId) -> Result<AccessListing, Failure>;
         /// Grants `account` `access` to the block. Fails, with the message to show where the person
@@ -4404,6 +4447,10 @@ pub mod host_services {
         /// follows them). Turning them on asks the person's permission, so it must
         /// follow their press; a refusal answers a failure.
         async fn set_push_device(on: bool) -> Result<(), Failure>;
+        /// Whether what this device holds stays kept. A browser that may delete it when it runs
+        /// short of space is asked not to first, if `ask` says so, which may ask the person's
+        /// permission, so it must follow their press.
+        async fn keep_storage(ask: bool) -> Result<KeptStorage, Failure>;
         /// The shell lays out as on a phone, or no longer does. The host tells every
         /// editor it shows (`editor-shown.on-phone`), and that it does not when the shell changes.
         /// Any other app is answered with a failure, and changes nothing.
@@ -4489,8 +4536,8 @@ pub mod account {
     pub use be_wasm_ops::ids::BlockId;
     use be_wasm_schema::Schema;
 
-    /// What the organization open says of the account: what it is there, and the
-    /// base of its links.
+    /// What the organization open says of the account: what it is there, the
+    /// base of its links, and how what it changes there reaches the server.
     #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
     #[schema(unfrozen)]
     pub struct AccountStanding {
@@ -4499,6 +4546,11 @@ pub mod account {
         pub role: Option<AccountRole>,
         /// What links to blocks are made from, empty on a local server.
         pub link_base: String,
+        /// The organization's name, where the account is in several.
+        pub among: Option<String>,
+        /// Whether syncing is held up, with changes waiting or none: the device is offline,
+        /// its server takes nothing, it stopped, or some changes were refused.
+        pub held_up: bool,
     }
 
     /// What the account is in the organization open: an administrator of a
@@ -4543,6 +4595,18 @@ pub mod account {
         pub mode: NotifyMode,
     }
 
+    /// A workspace that came from an account kept on a device alone, as that was attached to this
+    /// one.
+    #[derive(Clone, Debug, Eq, PartialEq, Schema)]
+    #[schema(unfrozen)]
+    pub struct CameFrom {
+        pub block: BlockId,
+        /// That account's name.
+        pub account: String,
+        /// When, in milliseconds since the epoch.
+        pub at: i64,
+    }
+
     pub trait Account {
         fn standing() -> Watch<AccountStanding>;
         /// What the host says of the device, whose `push` `host-services.set-push-device`
@@ -4556,6 +4620,8 @@ pub mod account {
         /// no server). Changes made on other devices arrive as the server tells
         /// the host.
         fn mutes() -> Watch<Option<Vec<BlockMute>>>;
+        /// The workspaces that came from other accounts.
+        fn came_from() -> Watch<Vec<CameFrom>>;
     }
 }
 
@@ -5486,9 +5552,9 @@ pub use be_wasm_ops::access::AccessLevel;
 pub use be_wasm_password::{HoldsSecrets, SecretText};
 pub use blocks::{
     ArtifactAction, ArtifactState, BlockCommand, BlockInfo, BlockMember, BlockMetadata, BlockQuery,
-    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, SearchHit, SearchLocation, SearchResults,
-    StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind, VersionCommand,
-    VersionCommit, VersionOperation, VersionStatus,
+    BlockSize, ConflictSide, NamedBlock, ReplicaFrame, Search, SearchHit, SearchLocation,
+    SearchResults, StoredHead, Unreadable, VersionBranch, VersionChange, VersionChangeKind,
+    VersionCommand, VersionCommit, VersionOperation, VersionStatus,
 };
 pub use debug::debug::{DebugTemplate, PerformanceMeasurement};
 pub use host_services::{
@@ -5498,37 +5564,38 @@ pub use host_services::{
 };
 pub use shell_types::ChildStatus;
 pub use shell_types::{
-    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DropAction,
-    EditorDescriptor, ExporterDescriptor, FitArea, PreviewImage, ShellDialog, Stopped,
-    TemplateDescriptor, ViewChange, ViewTarget,
+    ArtifactDescription, Catalog, ChildPreview, CreationProgress, DialogAnswer, DragEnd,
+    DropAction, EditorDescriptor, ExporterDescriptor, PreviewImage, ShellDialog, Stopped,
+    TemplateDescriptor,
 };
 pub use types::{Action, MenuAction, MenuEntry, MenuPin, MenuSubmenu};
 pub use types::{
     AnchorSpace, AnchoredPlacement, AppInput, ChildContent, ChildLayer, ChildMode, ChildPlacement,
     ChildPlacements, DialogFrame, EditorContext, EditorReport, EditorShown, EditorState, Failure,
-    Focus, FrameChrome, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform,
-    HostView, InputBatch, InputOver, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock,
-    OpenCreation, OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
+    Focus, FrameReport, FrameSpec, Hello, HelloAccepted, HostPanel, HostTransform, HostView,
+    InputBatch, InputOver, Insets, LayoutCommit, Occluder, OpenArtifact, OpenBlock, OpenCreation,
+    OpenHost, OpenJoin, Opening, OpeningKind, Picture, PresentCommit, PresentedFrame,
     ScreenEffects, ScreenLayout, ScreenPlacement, ScreenRequest, ScreenWindow, Scrim,
     SurfaceFormat, SurfaceRect, SurfaceSpec, SurfaceSupport, Surroundings, TimedInput, TopBar,
-    ViewAnchor, ViewEdge, ViewEffects, ViewFrame, ViewPlacement, ViewReport, ViewSize, ViewState,
+    ViewAnchor, ViewEdge, ViewEffects, ViewPlacement, ViewReport, ViewSize, ViewState,
     ViewportMetrics,
 };
 pub use types::{
-    BlockFilter, BlockParent, BlockPick, ExportRequest, OpenExport, OpenPicker, OpenRename,
-    PickedBlock,
+    BlockFilter, BlockParent, BlockPick, ExportRequest, MovedBlock, OpenExport, OpenPicker,
+    OpenRename, PickPurpose, PickedBlock,
 };
 pub use types::{
     DockAlign, DockArea, DockArranged, DockBand, DockBar, DockBarEdge, DockBarHide, DockBarMove,
     DockBarPlace, DockBarPlacement, DockBarWindow, DockCalled, DockCarriedBar, DockChild,
     DockChildEdit, DockChildEvent, DockChildHosted, DockChildRequest, DockClosedTab, DockCompact,
     DockCover, DockDeclaration, DockDeclare, DockDeclaredChild, DockDialog, DockDirection,
-    DockDragStage, DockEdge, DockEdit, DockFree, DockGoTo, DockGoingBack, DockGroupTitle, DockHold,
+    DockDragStage, DockEdge, DockEdit, DockFree, DockGoingBack, DockGroupTitle, DockHold,
     DockHosted, DockHostedArea, DockInstanceEdit, DockInstanceRequest, DockJoined, DockJoinedEdit,
-    DockLeft, DockLength, DockMessage, DockMode, DockNodeId, DockNodeKind, DockNodePlace, DockOpen,
-    DockOpener, DockParent, DockPathPlace, DockPicture, DockPlacedBar, DockPlacedWindow,
-    DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent, DockTabHold,
-    DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening, DockWindowPlace,
+    DockLeft, DockLength, DockLiftedTab, DockMessage, DockMode, DockNodeId, DockNodeKind,
+    DockNodePlace, DockOpen, DockOpener, DockParent, DockPicture, DockPlacedBar, DockPlacedWindow,
+    DockRenamed, DockRequest, DockSide, DockSnap, DockSnapped, DockStack, DockTab, DockTabEvent,
+    DockTabHold, DockTabPath, DockTreeNode, DockUpdate, DockWindowAt, DockWindowOpening,
+    DockWindowPlace,
 };
 pub use types::{
     ViewRef, WindowOpen, WindowOver, WindowPlace, WindowPlacement, WindowRequest, WindowResize,
@@ -5536,8 +5603,10 @@ pub use types::{
 };
 
 pub use account::AccountStorage;
-pub use account::guest::{DeviceWatch, MutesWatch, StandingWatch, StorageUsageWatch};
-pub use account::{AccountRole, AccountStanding, BlockMute, NotifyMode};
+pub use account::guest::{
+    CameFromWatch, DeviceWatch, MutesWatch, StandingWatch, StorageUsageWatch,
+};
+pub use account::{AccountRole, AccountStanding, BlockMute, CameFrom, NotifyMode};
 pub use be_wasm_ops::Watched;
 pub use contacts::HostContact;
 pub use contacts::guest::ContactsWatch;
@@ -5594,14 +5663,14 @@ pub use be_lib_ui_types::{
     PressClaim, SavedFile, ScrollDelta, StoredFile, StoredPick, TouchId, TouchPhase,
 };
 pub use be_lib_ui_types::{
-    CanvasTouch, DisplayMode, HostDevice, InputDevice, MainPointer, Motion, PointerSettings,
-    PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
+    CanvasTouch, DisplayMode, HostDevice, InputDevice, KeptStorage, MainPointer, Motion,
+    PointerSettings, PointerSpeed, PreferenceLayer, Preferences, PushDevice, Rotation, ThemeKind,
 };
 pub use be_lib_ui_types::{ImeArea, WindowEdge, WindowLevel, WindowRequests};
 use be_sdk_descriptors::extension_of;
 pub use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    MAX_STRING_BYTES, PanMode, ParentView, Press, ResizeMode, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, ChildOperations, Edits, MAX_STRING_BYTES, ParentView, Press,
+    TemplateCategory,
 };
 pub use block_ids::BlockIdRole;
 pub use docking::{
@@ -6240,21 +6309,6 @@ impl Insets {
     }
 }
 
-impl FitArea {
-    pub fn fit(self, world: Vec2, room: Vec2) -> (f32, Pos2) {
-        let area = match self {
-            Self::World => Rect::from_min_size(Pos2::ZERO, world),
-            Self::Centre => Rect::from_min_size(Pos2::ZERO + world * 0.5, Vec2::ZERO),
-            Self::Rect(rect) => rect,
-        };
-        let size = area.size();
-        let scale = (room.x.max(1.0) / size.x.max(f32::EPSILON))
-            .min(room.y.max(1.0) / size.y.max(f32::EPSILON))
-            .min(1.0);
-        (scale, area.center())
-    }
-}
-
 impl From<Input> for TimedInput {
     fn from(input: Input) -> Self {
         Self {
@@ -6335,6 +6389,7 @@ impl blocks::embed::Call {
                 VersionCommand::Finish { description: value }
                 | VersionCommand::Switch { branch: value }
                 | VersionCommand::CreateBranch { name: value }
+                | VersionCommand::Discard { branch: value }
                 | VersionCommand::Merge { branch: value }
                 | VersionCommand::NewCheckout { branch: value } => string(value),
                 VersionCommand::Adopt { .. }

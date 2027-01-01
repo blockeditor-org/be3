@@ -18,8 +18,14 @@ fn dragging_a_list_row_moves_it_within_and_between_groups() {
         fixture.set(index, title, DatabaseValue::String(name.into()));
         fixture.set(index, status, DatabaseValue::Enum(state));
     }
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::List));
-    fixture.edit_view(DatabaseView::set_group_by(Some(status.into())));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::List,
+    ));
+    fixture.edit(&DatabaseView::set_group_by(
+        Database::VIEW_ID,
+        Some(status.into()),
+    ));
     fixture.settle();
     let [a, b, c, d] = [0, 1, 2, 3].map(|index| fixture.row(index));
     let line = |row: ObjectId| format!("database-view.list.row.{}", row.as_uuid());

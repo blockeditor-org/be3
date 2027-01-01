@@ -48,9 +48,7 @@ pub(crate) struct Platform {
     pub(crate) data_dir: PathBuf,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) _handoffs: Option<host::Mailbox>,
-    #[cfg(not(target_arch = "wasm32"))]
-    _stops: Option<host::Mailbox>,
-    /// Whether the system stops be-host (`stopping`), which closes it whatever the person or the
+    /// Whether the system stops be-host (`RootShell::stopped`), which closes it whatever the person or the
     /// login session's power would say.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) stopping: bool,
@@ -105,8 +103,6 @@ impl Platform {
             data_dir: PathBuf::new(),
             #[cfg(not(target_arch = "wasm32"))]
             _handoffs: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            _stops: None,
             #[cfg(not(target_arch = "wasm32"))]
             stopping: false,
             #[cfg(target_arch = "wasm32")]
@@ -189,14 +185,6 @@ impl Platform {
             be_host_desktop::remap::frame();
         }
         be_host_base::performance::end_frame();
-    }
-
-    /// Opens the page the root asked to open (`host.open-page`) as an app's link, which a notice
-    /// offers where the browser blocked it. Why it could not open one a notice says.
-    pub(crate) fn open_root_page(&mut self, url: &str) {
-        if let Err(error) = be_host_base::platform::open_link(url) {
-            be_host_base::notices::report(error);
-        }
     }
 
     /// Runs as the desktop: the desktop shell is the session's editor, with the desktop's OS
@@ -358,19 +346,12 @@ impl Platform {
         host::request_repaint();
     }
 
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    pub(crate) fn hear_stop(&mut self) {
-        let (mailbox, post) = desk().mailbox(Self::stopped);
-        self._stops = Some(mailbox);
-        crate::stopping::listen(move || post.send(()));
-    }
-
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    pub(crate) fn stopped(&mut self, (): ()) {
+    /// The system stops be-host.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn stopped(&mut self) {
         self.stopping = true;
         #[cfg(target_os = "linux")]
         self.power.stop();
-        host::request_repaint();
     }
 
     #[cfg(target_os = "linux")]
@@ -606,11 +587,14 @@ impl Platform {
         match command {
             #[cfg(not(target_arch = "wasm32"))]
             HostCommand::Restart => self.restart(),
-            // The page starts again by loading again.
+            // The page starts again by loading again, once this frame ended: asked within it
+            // whether it may go, it cannot say what is unsaved, and the browser asks the person.
             #[cfg(target_arch = "wasm32")]
             HostCommand::Restart => {
                 if let Some(window) = web_sys::window() {
-                    let _ = window.location().reload();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let _ = window.location().reload();
+                    });
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -659,7 +643,6 @@ impl Platform {
         fresh.desktop = self.desktop;
         fresh.login_session_mode = self.login_session_mode;
         fresh._handoffs = self._handoffs.take();
-        fresh._stops = self._stops.take();
         fresh.stopping = self.stopping;
         #[cfg(target_os = "linux")]
         {

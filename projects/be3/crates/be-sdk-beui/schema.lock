@@ -2,6 +2,11 @@
 # field and variant. Rename a member of a frozen type here when you rename it in the source, and
 # confirm a frozen member's removal by writing `retired` before its name.
 
+struct Looked
+  1 x
+  2 y
+  3 scale
+
 struct Recent
   1 open
   2 closed

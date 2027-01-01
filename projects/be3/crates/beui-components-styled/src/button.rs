@@ -10,7 +10,7 @@ use crate::list::List;
 use crate::material::{Material, Pane, unavailable};
 use crate::place::{FIELD_INSET, Place, Placed, TOOL_GAP, WINDOW_RADIUS};
 use crate::progress::{INLINE_PROGRESS_WIDTH, Progress};
-use crate::text::{Icon, Text, TextColor, TextSize, use_icon_size, use_text_room};
+use crate::text::{Icon, Text, TextColor, TextSize, Weight, use_icon_size, use_text_room};
 use crate::theme::use_tap_room;
 use crate::tokens::{CornerSet, Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
@@ -19,6 +19,7 @@ use beui_components_unstyled::{ButtonHandle, MenuItem, Opens, PopupHandle};
 
 use crate::picture::Picture;
 use crate::popover::{PANEL_MAX_WIDTH, PopupFace};
+use beui_view::primitives::Layers;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::Align2;
@@ -30,6 +31,8 @@ mod split;
 
 use split::{ArrowFace, MainFace, SplitFrame};
 
+/// The dot of a marked button.
+const DOT: Size = Size::Custom(8.0);
 const GLYPH_SPACING: Space = Space::Sm;
 /// Beside the label of a filled button in a bar, whose sides show.
 const FILLED_IN_BAR: Space = Space::Lg;
@@ -89,18 +92,17 @@ impl Place {
 
     pub(crate) fn radius(self) -> Radius {
         match self {
-            Place::Bar(_) => Radius::Tab,
             Place::Title | Place::PageTitle | Place::Slab(_) => Radius::None,
-            Place::Field => Radius::Sm,
-            _ => Radius::Md,
+            Place::Field => Radius::Row,
+            _ => Radius::Control,
         }
     }
 
     pub(crate) fn text(self, icon_only: bool) -> TextSize {
         match (self, icon_only) {
-            (Place::Row | Place::Title, true) => TextSize::Xs,
-            (Place::Row | Place::Title, false) => TextSize::Sm,
-            _ => TextSize::Base,
+            (Place::Row | Place::Title, true) => TextSize::Small,
+            (Place::Row | Place::Title, false) => TextSize::Detail,
+            _ => TextSize::Body,
         }
     }
 
@@ -171,13 +173,14 @@ impl ButtonRole {
             return match self {
                 ButtonRole::Primary => ColorRole::AccentSoft,
                 ButtonRole::Destructive => ColorRole::DangerSoft,
-                ButtonRole::Secondary => ColorRole::None,
+                ButtonRole::Secondary if place.plain() => ColorRole::None,
+                ButtonRole::Secondary => ColorRole::Control,
             };
         }
         match (self, hovered, active) {
-            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentActive),
-            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentHover),
-            (ButtonRole::Primary, false, false) => ColorRole::Accent,
+            (ButtonRole::Primary, _, true) => ColorRole::State(StateShade::AccentFillActive),
+            (ButtonRole::Primary, true, false) => ColorRole::State(StateShade::AccentFillHover),
+            (ButtonRole::Primary, false, false) => ColorRole::AccentFill,
             (ButtonRole::Destructive, _, true) => ColorRole::State(StateShade::DangerFillActive),
             (ButtonRole::Destructive, true, false) => ColorRole::State(StateShade::DangerFillHover),
             (ButtonRole::Destructive, false, false) => ColorRole::DangerFill,
@@ -185,7 +188,7 @@ impl ButtonRole {
             (ButtonRole::Secondary, true, false) => ColorRole::State(StateShade::Hover),
             (ButtonRole::Secondary, false, false) => match place.plain() {
                 true => ColorRole::None,
-                false => ColorRole::Surface,
+                false => ColorRole::Control,
             },
         }
     }
@@ -195,14 +198,7 @@ impl ButtonRole {
         self != ButtonRole::Secondary || !place.plain()
     }
 
-    pub(crate) fn border(self, place: Place) -> Option<Border> {
-        (self == ButtonRole::Secondary && !place.plain()).then_some(Border::DEFAULT)
-    }
-
-    pub fn label(self, disabled: bool) -> TextColor {
-        if disabled {
-            return TextColor::Muted;
-        }
+    pub(crate) fn label(self) -> TextColor {
         match self {
             ButtonRole::Primary => TextColor::OnAccent,
             ButtonRole::Destructive => TextColor::OnDanger,
@@ -211,7 +207,7 @@ impl ButtonRole {
     }
 }
 
-/// A button, plain in a bar, a row or beside a field, which are full of them, and outlined on its
+/// A button, plain in a bar, a row or beside a field, which are full of them, and filled on its
 /// own ([`Place`]). It may open a `menu` or, given children, a popover of them. One with an
 /// `on_click` too shows an arrow beside its action that opens them, called `menu_label`; an
 /// `icon_only` one has no room for it, and opens them as a context menu opens. Whether such a
@@ -264,6 +260,9 @@ pub fn Button(
     let place = Placed::here();
     let role = role.memo();
     let label = unstyled::action_label(action.as_ref(), label);
+    let marked = action
+        .as_ref()
+        .map_or(Prop::Static(false), unstyled::Action::marked);
     let busy = busy.memo();
     let disabled = create_memo(move || disabled.get() || busy.get());
     let toggled = toggled.map(|toggled| create_memo(move || toggled.get()));
@@ -340,6 +339,7 @@ pub fn Button(
                             placeholder
                             widest
                             leading
+                            marked
                         />
                     },
                 }
@@ -419,6 +419,9 @@ pub fn ButtonFace(
     #[prop(default = false)] placeholder: Prop<bool>,
     widest: Option<Prop<String>>,
     leading: Option<Child>,
+    /// Shows a dot at the corner of its glyph.
+    #[prop(default = false)]
+    marked: Prop<bool>,
 ) -> NodeId {
     let ButtonHandle {
         hovered,
@@ -443,7 +446,6 @@ pub fn ButtonFace(
         true => piece_material(role.get(), disabled.get(), hovered.get(), held.get()),
         false => Material::None,
     });
-    let border = create_memo(move || role.get().border(place.get()));
     let justify = create_memo(move || match wide.get() || icon_only.get() {
         true => Justify::Center,
         false => Justify::Start,
@@ -469,10 +471,11 @@ pub fn ButtonFace(
             placeholder
             widest
             leading
+            marked
         />
     };
     let face = view! {
-        <Face place material fill border hovered focused width height padding>{content}</Face>
+        <Face place material fill hovered focused width height padding>{content}</Face>
     };
     view! {
         <Tooltip label={tooltip}>
@@ -511,7 +514,7 @@ pub(crate) fn Face(
     place: Placed,
     material: Prop<Material>,
     fill: Memo<ColorRole>,
-    border: Memo<Option<Border>>,
+    #[prop(default = None)] border: Prop<Option<Border>>,
     hovered: ReadSignal<bool>,
     focused: ReadSignal<bool>,
     width: Memo<Length>,
@@ -574,6 +577,7 @@ fn ButtonContent(
     placeholder: Prop<bool>,
     widest: Option<Prop<String>>,
     leading: Option<Child>,
+    #[prop(default = false)] marked: Prop<bool>,
 ) -> NodeId {
     let ButtonHandle {
         disabled,
@@ -584,13 +588,12 @@ fn ButtonContent(
     } = handle;
     // What a piece of a bar is for shows in the piece, not in its text.
     let place = Placed::here();
-    let (piece_color, strength) = unavailable(create_memo(move || {
-        place.get().in_pieces() && disabled.get()
-    }));
-    let label_color = create_memo(move || match (placeholder.get(), place.get().in_pieces()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => piece_color.get(),
-        (false, false) => role.get().label(disabled.get()),
+    let (label_color, strength) = unavailable(disabled, move || {
+        match (placeholder.get(), place.get().in_pieces()) {
+            (true, _) => TextColor::Muted,
+            (false, true) => TextColor::Default,
+            (false, false) => role.get().label(),
+        }
     });
     // The Copy handles the closures below share.
     let image = image.memo();
@@ -601,39 +604,50 @@ fn ButtonContent(
     let text = text.memo();
     let justify = justify.memo();
     let picture = use_icon_size(text);
-    let content = view! {
-        <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
-            <Show value={busy}>
-                <Progress width=INLINE_PROGRESS_WIDTH />
-            </Show>
-            {leading}
-            <Show value={pictured}>
-                <Frame width={picture} height={picture}>
-                    <Picture image />
-                </Frame>
-            </Show>
-            <Show value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}>
-                <Text size={text} color={label_color} align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            </Show>
-            <Show value={move || !icon_only.get()}>
-                <ListItem shrink=1.0>
-                    <ButtonLabel size={text} color={label_color} label={label} justify widest />
-                </ListItem>
-            </Show>
-            <Show value={move || trailing_glyph.with(Option::is_some)}>
-                <Text size={text} color={label_color} align=TextAlign::Center>
-                    <Icon glyph={trailing_glyph} />
-                </Text>
-            </Show>
-        </List>
-    };
-    match place.never_pieces() {
-        true => content,
-        false => view! {
-            <Frame opacity={strength}>{content}</Frame>
-        },
+    let dot = use_text_room(DOT);
+    view! {
+        <Frame opacity={strength}>
+            <List direction=Direction::Horizontal align=Align::Center justify spacing=GLYPH_SPACING>
+                <Show value={busy}>
+                    <Progress width=INLINE_PROGRESS_WIDTH />
+                </Show>
+                {leading}
+                <Show value={pictured}>
+                    <Frame width={picture} height={picture}>
+                        <Picture image />
+                    </Frame>
+                </Show>
+                <Show
+                    value={move || !has_leading && !pictured.get() && glyph.with(Option::is_some)}
+                >
+                    <Layers>
+                        <Text size={text} color={label_color} align=TextAlign::Center>
+                            <Icon glyph={glyph} />
+                        </Text>
+                        <Show value={marked}>
+                            <Frame align={Align2::new(Align::End, Align::Start)}>
+                                <Frame
+                                    width={dot}
+                                    height={dot}
+                                    fill=ColorRole::Accent
+                                    radius=Radius::Full
+                                />
+                            </Frame>
+                        </Show>
+                    </Layers>
+                </Show>
+                <Show value={move || !icon_only.get()}>
+                    <ListItem shrink=1.0>
+                        <ButtonLabel size={text} color={label_color} label={label} justify widest />
+                    </ListItem>
+                </Show>
+                <Show value={move || trailing_glyph.with(Option::is_some)}>
+                    <Text size={text} color={label_color} align=TextAlign::Center>
+                        <Icon glyph={trailing_glyph} />
+                    </Text>
+                </Show>
+            </List>
+        </Frame>
     }
 }
 
@@ -653,7 +667,9 @@ fn ButtonLabel(
         false => TextAlign::Start,
     });
     let shown = view! {
-        <Text size={size} color={color} align overflow=Overflow::Ellipsis>{label}</Text>
+        <Text size={size} weight=Weight::Medium color={color} align overflow=Overflow::Ellipsis>
+            {label}
+        </Text>
     };
     let Some(widest) = widest else {
         return shown;
@@ -661,7 +677,7 @@ fn ButtonLabel(
     view! {
         <List spacing=Space::None>
             <Frame height={Size::Custom(0.0)} opacity=0.0 inert=true>
-                <Text size={size}>{widest}</Text>
+                <Text size={size} weight=Weight::Medium>{widest}</Text>
             </Frame>
             {shown}
         </List>

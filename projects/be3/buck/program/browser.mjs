@@ -20,9 +20,9 @@ const TYPES = {
     ".css": "text/css",
 };
 
-// Playwright's `chromium`: from NODE_PATH, which names projects/monorepo/buck/tools:playwright-modules on a worker,
+// Playwright: from NODE_PATH, which names projects/monorepo/buck/tools:playwright-modules on a worker,
 // else from npm's global modules.
-function playwright() {
+export function playwright() {
     const require = createRequire(import.meta.url);
     const places = [undefined];
     try {
@@ -30,7 +30,7 @@ function playwright() {
     } catch {}
     for (const place of places) {
         try {
-            return require(place ? join(place, "playwright") : "playwright").chromium;
+            return require(place ? join(place, "playwright") : "playwright");
         } catch {}
     }
     console.error(
@@ -44,7 +44,7 @@ function playwright() {
 // socket, so `temporary` is a short directory for it. It exits rather than skipping when there is
 // no browser.
 export async function launch({ args = [], temporary }) {
-    const chromium = playwright();
+    const { chromium } = playwright();
     const executablePath = process.env.BE3_CHROME || chromium.executablePath();
     if (!executablePath || !existsSync(executablePath)) {
         console.error(

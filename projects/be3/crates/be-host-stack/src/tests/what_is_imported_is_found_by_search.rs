@@ -3,8 +3,6 @@ use be_block_graph::BlockParent;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::{FolderContent, WorkspaceContent};
 
-use crate::search::SearchAsk;
-
 fn made(content_type: Uuid, parent: BlockParent, name: &str, text: Option<&str>) -> Uuid {
     let block = Uuid::new_v4();
     let content = text.map(|text| TextBlock::of(text).written());
@@ -15,10 +13,10 @@ fn made(content_type: Uuid, parent: BlockParent, name: &str, text: Option<&str>)
 
 /// Waits until a search for `text` answers with `count` blocks, every queued edit indexed.
 fn finds(text: &str, count: usize) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("found {text:?} {count} times"), |shared| {

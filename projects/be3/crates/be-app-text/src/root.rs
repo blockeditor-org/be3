@@ -1,4 +1,4 @@
-use be_type_text::TextContent;
+use be_type_text::{TextBlock, TextContent};
 #[cfg(test)]
 mod tests;
 
@@ -12,7 +12,7 @@ mod toolbar;
 use be_sdk_beui::beui::dock::{
     DockAlign, DockBar, DockBarPlacement, DockEdge, DockPane, DockTab, Docking, DockingLayout,
 };
-use be_sdk_beui::{Creation, Editor, EditorExt, Loaded, PeopleBar};
+use be_sdk_beui::{Creation, Editor, EditorExt, Loaded, PeopleBar, no_picture_while};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::hex::HexView;
 
 use state::State;
-use surface::TextSurface;
+use surface::{PreviewSurface, TextSurface};
 use toolbar::{
     FormatBar, SettingsDialog, format_actions, format_bar_shown, insert_action, menu_actions,
 };
@@ -42,8 +42,29 @@ impl be_sdk_beui::BeuiRoot for TextRoot {
         }
     }
 
+    #[component]
+    fn Preview(editor: Editor) -> NodeId {
+        view! {
+            <Loaded label="Loading the text">
+                <TextPreview editor={editor} />
+            </Loaded>
+        }
+    }
+
     async fn create_block(creation: Creation) -> Result<Uuid, String> {
         Ok(creation.create(&TextContent::default()))
+    }
+}
+
+/// The text as a picture of it, from its start: it says nothing of where anybody is in it.
+#[component]
+fn TextPreview(editor: Editor) -> NodeId {
+    let state = State::new(editor);
+    let empty = (editor.content_signal::<TextContent>(editor.block_id()))
+        .project(|text| TextBlock::body(text).is_none_or(|body| body.len() == 0));
+    no_picture_while(move || empty.get());
+    view! {
+        <PreviewSurface state={state} />
     }
 }
 
@@ -75,7 +96,6 @@ pub fn TextEditor(editor: Editor) -> NodeId {
                 id=FORMAT
                 parent=TEXT
                 placement={DockBarPlacement::Beside(DockEdge::Bottom, DockAlign::Start)}
-                chrome=true
             >
                 <FormatBar state={state} insert={insert.clone()} formats={formats.clone()} />
             </DockBar>

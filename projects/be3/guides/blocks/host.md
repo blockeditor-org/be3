@@ -256,11 +256,10 @@ and moves the clock past the limit once the wait began (`tests::wait_out`,
 which reads the moment from `Shared::answer_waits`). `stop()` flushes first,
 so organization changes do too, because closing the connection would lose an
 edit on its way; `crash` does not. What a flush kept is sent as the outbox
-drains. Commands that seal the open blocks first (a version snapshot, the
-bookmark a restore keeps) wait the same way in the worker (`after_order`), and
-until the modules took every edit sent before them and no change waits for its
-block to close; then they pass the same
-waits as every other command (`admit`: for their uploads, then their turn
+drains. A version snapshot, which seals the open blocks first, waits the same way in the worker
+(`after_order`), and until the modules took every edit sent before them and no change waits for its
+block to close; then it passes the same
+waits as every other command (`admit`: for its uploads, then its turn
 behind the server lane). One released from those waits while edits are again
 unordered goes back to `after_order`, since its seal must come after them. A
 change of a block whose replica is on its way out (closed while the server has
@@ -270,7 +269,8 @@ command.
 
 A dropped connection (`Connection::closed`, not the broadcast, which outlives
 the socket) leaves content on screen; the worker backs off (`retry_delay`: seconds, but minutes
-where the server is of another build, `Seen::other_build`, which the root says with how to update,
+where the server is of another build, `Seen::other_build`: it is otherwise offline like any other
+(`ClientError::is_unreachable`), and the root says so in a notice, with how to update where the server is the build's own,
 cut short by `retry_now`, which the host calls as the app comes back to the
 foreground, takes the focus or finds the network changed; a root that reaches
 the stack through its instance relays these, with going to the background and a
@@ -391,11 +391,11 @@ the connection a stopping stack closed.
   before it, or read from that commit after a stop: given as typed, it would land in other text.
   The host keeps what each became, as over a restart. An edit that names what that content does
   not hold (made in text of an order that is gone) is told to its editor as not sent.
-  A reload or a stash names as its `through` only what the order holds already
+  A reload names as its `through` only what the order holds already
   (`Replica::entry_through`), never edits still unsent, which a replica opened
-  again would take as ordered, except those a replacement from elsewhere
-  dropped (`Replica::replaced_through`), which are gone and must not be sent
-  onto the content that replaced them.
+  again would take as ordered. The stash of edits a replacement from elsewhere dropped unsent
+  names those (`Dropped::own`): they are gone and must not be sent onto the content that replaced
+  them. Until it is numbered nothing made after them is submitted, which would name them too.
 
   Kept edits that do not open while the block's own key is not on the
   device stay as they are, and the block waits locked until keys arrive
@@ -580,8 +580,8 @@ the connection a stopping stack closed.
   before, goes offline for good (`Session::leave_the_server`) and carries out what still waits its
   turn (`Session::waits`), in order, before it keeps the open blocks: nothing a person did is lost,
   nor waits for the server. A command under way in the lane fails or finishes. What only the server
-  can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version or
-  a restore that waits for the server to order an edit, which no seal here would hold. A notice told
+  can do is refused, and a notice says so (`not_done`), as nobody hears the reply; so is a version
+  that waits for the server to order an edit, which no seal here would hold. A notice told
   once the page takes no more updates is shown past the handover (`Handover::put`). Tests stop as a
   crash would with `crash`: the worker ends without keeping the open blocks. The refs database
   stays open in the process, so what waited to be written survives there; a test that must lose it
@@ -709,7 +709,7 @@ block it needs (`Command::needs`); one that is not order-safe
 command or an import reaches a tree) waits until the lane is empty; a change to
 what a block holds (`ChangeChild`) waits for the version commands there; and none
 overtakes a command deferred before it that needs one of its blocks. An edit from
-an editor, an undo or a restore (`Command::types`) waits for none of that, nor for an
+an editor or an undo (`Command::types`) waits for none of that, nor for an
 upload of another block, only for its block to be imported or made, and opened (by its
 own editor) or replaced: until a replica has it, it is in memory alone. An undo
 is refused, with a notice, while a child's change of its block waits (`Ran::moves`), as it would
@@ -721,11 +721,13 @@ No call's part in the loop waits for the server (`in_loop`): one that did not an
 all typing. Two commands still do (`apply`): a move of a block this device never saw
 (`Command::SetParent`) and new content for a block that is not open (`Command::Replace`). What a call needs of both is read in a task beside the loop, or in the lane
 where two at once would clash (a thumbnail kept), which enters the loop for the replicas'
-part alone (`from_loop`, `LoopCalls`). A restore reads the version so, then waits
-(`LoopAsk::after_order`) for the server to order what was typed in its block, till then too, and
-keeps that as the bookmark, again where something was typed since, before it replaces it; the
-history says so meanwhile. A seal, a bookmark and a replacement are answered only by the server, so
-the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `bookmark`, `replace`). An open block whose key the lane rotates
+part alone (`from_loop`, `LoopCalls`). A restore
+reads the version so and then has the replica replace what the block holds. A stack that stops
+finishes it first (`Tasks::finish`). A seal and a replacement are answered only by the server, so
+the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `replace`). A
+replacement comes to one of three things (`Changed`): made, not made, or sent and never answered
+(`Unsure`), which the person is told as may have been made. Not made, or in doubt, it is not given
+again as the replica opens again (`keep_what_came_of`). An open block whose key the lane rotates
 is resealed once that command ends. A version command (merging included) is
 split: the loop has the open replicas seal, and the rest runs in the lane
 (`Served::version`), which waits for those seals and for the outbox to be sent and then reads and
@@ -1121,10 +1123,18 @@ index and search it locally.
   changed). A search runs in a task over the index of every root the account
   views in the mirror (or of `within`'s root), reading only the parts it needs
   with `Peer::read_part`, and again whenever one of those indexes' heads moves.
+  What it leaves out (another type, `except`, `outside`) takes no place among the hits: it
+  reads more of an index's while too few of them are left (`run`): the best 50 first (`HITS`), then
+  the best 400 (`HITS_MOST`) and no more.
+  Where an index had others still and too few were left, the answer says so (`SearchResults::unread`).
+  Of hits with one score the newest commit comes first, then they go by name and by the
+  folders they lie in (`rank`). Blocks made together, as by an import, are committed at one
+  time, so more are read too while others as good as the last shown are left; of more than
+  `HITS_MOST` in one index, which are read goes by their commits' ids.
   The loop then cuts the shown hits' snippets (`Query::snippet`) from their
   documents' text (`search-text` with the hit's key), kept per document and
   head, and drops hits the mirror shows
-  detached, unviewable or outside `within`; it lists each hit block
+  detached, unviewable or not asked for (`finds`); it lists each hit block
   (`Owner::Search`) and shows a hit only once the mirror holds it. An answer is
   complete only while it answers what the indexes hold now and every hit it
   found is listed: one an index change runs again (`forget_answers`, or a run
@@ -1145,20 +1155,25 @@ index and search it locally.
   (`be_lib_search::fold`); an editor that supports no location ignores it.
 - **Apps** watch a search with `blocks.search` (`Editor::search` in
   be-sdk-beui). It answers the blocks whose names match first (`SearchResults::names`, "The table of
-  names"), then once the index is searched (`searched`) the hits too, which the file tree's filter and the
-  picker list under "In content".
+  names"), then once the index is searched (`searched`) the hits too, which the file tree's filter lists
+  under "In content" and the picker under "Contents". With no text it answers the newest `most` of its
+  `types`, and either way the types of all there are (`SearchResults::kinds`).
 
 ## The table of names
 
 `be-host-stack/src/names.rs` finds a block by name among all this account may
 view, shown here or not. Each search wanted that is within no block is answered from it
-(`Seen::named`), of its `types` alone if it names some: at most 50
+(`Seen::named`), of its `types` alone if it names some, none of `except` nor lying in `outside`
+(`Names::asks`): at most its `most`
 (`NamedBlock`), and whether there are `more`, each with the names of the blocks it lies in, the outermost
 first. Each word of the text must start a word of the block's name or of one
 above it ("bud coast" finds Coast/Budget); words are cut and folded as the
 search index's are. Whole names come first, then blocks with every word in
 their own name, then those a folder's name matches, and among equals the last
-opened here.
+opened here, the shortest name, the newest change (as the server counts them,
+`BlockSummary::changed`; one it has yet to take is the newest), then by name and by the
+folders they lie in (`Names::by_name`). Each block of an import is a change of its own here,
+the last one sent the newest. With no text it is the newest of those types, or of any type the last opened here first.
 
 - **What it is made of.** The table is in memory: a row per block (name, type,
   parent), the rows in each block, and every word in order. It is made from the
@@ -1168,7 +1183,8 @@ opened here.
   reads those into the table, 500 a pass and only once the listings it shows
   are in. A row whose key is not here is read again as keys arrive.
 - **When a search is answered again.** As a row changes, or which blocks are deleted, all it reads of
-  the graph (`Graph::holdings`). What a block holds is neither, so an edit runs no search again.
+  the graph (`Graph::holdings`). What a block holds is neither: an edit runs a search again only as the
+  server counts it (`BlockSummary::changed`), by which matches as good as each other are ordered.
 - **Whether it is whole.** A search says it is `listing` while a tree is still to be listed or
   what was listed to be read, so more names may come; offline it holds all this device knows.
 - **What fills it.** The server is asked once for the whole tree of each entry
@@ -1190,7 +1206,8 @@ opened here.
   summary or name on the device, unless something of it waits unsent; its keys
   stay. A block made here whose creation the server has not taken is never
   asked about, so no answer lets go of it (`Peer::follow_out`).
-- **What a find costs.** It never walks the table. The rarest word gives the
+- **What a find costs.** It never walks the table, one without text apart, which reads
+  every row of its types. The rarest word gives the
   candidates: the blocks with it in their names, and those beneath them or
   with another of the words, whichever are fewer. Each is checked by reading
   its path upward, every folder once, so a folder renamed or moved is one row
@@ -1210,55 +1227,103 @@ starts no editor (projects/be3/decisions/a_thumbnail_is_a_block_its_block_holds.
   Search, `be sync`, block files, duplicates and version snapshots leave it out
   (`be_block_graph::held_by_metadata`). Its content is `be_block::ThumbnailContent`: a PNG of at
   most `THUMBNAIL_PIXELS` along its longer side, its header naming the `source` (the manifest
-  root of the commit it shows, so a rename or define leaves it current), `nested` blocks and the
-  `app` that drew it. It is current while those are still the block's (`thumbnails::current`;
-  a header naming more than `MAX_NESTED` blocks never is); a stale one is still shown while a
-  new one is drawn.
-- **Reading and writing.** `be_host_stack::thumbnails::request(block, Asked::Read)` answers the
+  root of the commit it shows, so a rename or define leaves it current), the
+  `app` that drew it, whether it is `empty` (the block had nothing to picture: a preview shows its
+  label instead, `ShownPreview::Empty`), and whether it was drawn in a `light` theme: a picture has no background, so it
+  is shown in a theme like its own alone. It is current while its `source` and `app` are
+  still the block's; a stale one is still shown while a new one is drawn. Every preview draws its text at the usual size, whatever the
+  person's, as others see it too.
+- **Reading and writing.** `be_host_stack::thumbnails::read` answers the
   picture, whether it is current and the block's `source` now, beside the worker's loop; a
   render keeps that `source` from before its editor opens and writes it, so edits made while it
-  draws leave the picture stale. `Asked::Write` (in the loop) needs Edit on the block and no
+  draws leave the picture stale. `keep` (in the loop) needs Edit on the block and no
   unsaved edits of it: the first write makes the thumbnail block and defines `THUMBNAIL`, later
   ones seal new content (only its header when the picture's bytes are the ones it holds,
   `next_content`), all through the outbox, so a render made offline is published by the next
   drain. Two devices that both make one leave an extra that no reference holds: it stays, unheld
   and listed nowhere, until its block is trashed; redefining `THUMBNAIL` keeps one named. A
   `THUMBNAIL` naming anything but a `THUMBNAIL_TYPE` block under this one names none (any editor
-  writes metadata), and the next write replaces it. One commit holds at most
+  writes metadata), and the next write replaces it, as it does one that does not decode. One commit holds at most
   `MAX_THUMBNAIL_BYTES`, which the server holds it to as it does a search index
-  (`max_thumbnail_bytes`). A reader without Edit keeps its picture on this device alone
-  (`Peer::keep_local_thumbnail`, the refs table `LocalThumbnail`, its picture apart in
+  (`max_thumbnail_bytes`). A picture is kept on this device alone where it would take one from
+  others: by a reader without Edit; and in the other theme than a shared one that is current. So is any
+  whose render was given anything of another block (below), whoever may read that: who may changes with no
+  edit of the block, and whoever reads the block may read all a shared picture shows. This device's own
+  keeps what it was given beside it (`KeptHere`), a content by its `source` and a listing by its hash: it
+  is stale once one stands otherwise, and is forgotten once a block it was given cannot be read any more
+  (the server is asked once of all of them the mirror does not list). What could not be read as it was
+  kept (`UNKNOWN`) equals nothing.
+  There is one own picture a block (`Peer::keep_local_thumbnail`, the refs table `LocalThumbnail`, its picture apart in
   `LocalThumbnailPicture`, which loading a scope skips): sealed under the block's current key,
   at most `LOCAL_THUMBNAIL_BYTES` per organization, those shown longest ago going first (their
   shows kept across restarts), shown only while the mirror says the account may read the block
-  and forgotten once it may not, its key is no longer current or the account loses the block,
-  never synced. A read takes a current shared thumbnail over it.
-- **Drawing.** Under a root a preview reads its thumbnail of the stack's instance first
-  (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`) and asks its host to
-  offer the picture kept (`host.offer-png`, be-host's `serve_pictures`), or draws it live
-  on a host that draws nothing (`surface.render` false): a current one of
-  its place's shape is offered to the placer's app as its picture; otherwise its editor draws
-  it for its preview view at the thumbnail's size, `RENDERS_AT_ONCE` at a time in the order
-  asked (a place that goes takes its queued render with it), giving up `RENDER_TIMEOUT`
-  after its app runs, by the frame clock, if that drew nothing (one whose view says that it still loads gives
-  its turn to the next and is kept once what it waits for has come; past `LATE_AT_ONCE` such, the
-  one waiting longest closes its editor, `Thumb::Late`, as a block is whose content could not be
-  read while the stack is not connected: all are asked for again as the stack connects, one as
-  its block's head moves, and the first each time a render is kept), and the host reads a frame with nothing loading back and offers it to the
-  placer at once (`host.keep-picture`, answering the PNG), which the root keeps through the
-  instance (`be3:stack`'s `keep-thumbnail`), so the editor closes with no second ask. Pictures are decoded and
-  offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`, `MAX_PICTURE_SIDE`). A preview
-  placed live while it draws keeps its editor. A render that fails (its editor does not open,
-  it times out, or its picture is not kept) is remembered per block and `source`
-  (`MOST_FAILED` at most) and not run again for that content. A block whose editor draws no
-  preview gets none. A block
-  an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed
-  live too, since its edits would outdate any kept picture (`Settling::live`), until it no
-  longer does (`Thumb::Beside`). While a preview shows its picture, a head of its block other
-  than the one the picture was read at (`be3:stack`'s `previewed-heads`, the graph's heads of the
-  blocks shown as previews) has it read again, the picture staying until the next is drawn, so an
-  edit sealed as its tab closes, or made on another device, shows without the preview being
-  placed again.
+  and each in it, and forgotten once it may not, its key is no longer current or the account loses the block,
+  never synced. A read answers the one of the theme asked for, a current shared one first
+  (`thumbnails::chosen`).
+- **Drawing.** Under a root a preview first asks the stack's instance for its thumbnail
+  (`be3:stack`'s `thumbnail`, be-sdk-root's `children/thumbnails.rs`, whose `next_turn` says what
+  each does next). One that is current, in the theme and of its place's shape is offered to the
+  placer's app as its picture (`host.offer-png`). Else its editor draws it for its preview view, at
+  the thumbnail's size, and the host reads a frame with nothing loading back, offers it to the placer
+  at once (`host.keep-picture`, answering the PNG) and the root has the instance keep it (`be3:stack`'s
+  `keep-thumbnail`): the editor closes with no second ask. A thumbnail has one shape, that of the place
+  that drew it: while it is current, a place of another shape draws a picture of its own, which is not
+  kept (`own`). Nor is one that lacks something (`Contents::whole`): a preview inside it failed or came
+  late, or the view itself says that it lacks something for good (`presented-frame.failed`), which ends its
+  render as any other does, shown there and not kept. One inside that cannot be read or is gone, that no
+  app opens, or that is the block drawn itself, lacks nothing: it says so in its place. One that is open above the block
+  drawn is left out there alone (`Contents::above`), so that picture is not kept either. Pictures are decoded and offered at most `THUMBNAIL_PIXELS` along a side (`pixels_of`,
+  `MAX_PICTURE_SIDE`). Nothing is drawn in a place under a pixel high or wide. On a host that draws
+  nothing (`surface.render` false) a preview is drawn live; a block whose editor draws no preview gets
+  its label.
+- **What a render was given.** The stack counts what it answers the editor of a preview about any other
+  block (`be_host_stack::given::Counted`, for an editor `count_given`): its content, asked for or
+  refused, each block it was shown where it places it (`show-children`), though it places it no more, what
+  a query lists, of nothing too, and all else it cannot tell apart (`GivenOf`). Not
+  counted are the block's own content, name and head, what its own content references while that is
+  nothing, the app's own data, the account's standing and what a GET or HEAD fetches: no app may fetch an
+  address that a person wrote in a block, which could answer this device alone. Who else is there
+  is not sent to such an editor. The root asks for it as it takes a picture (`be3:stack`'s `given`): of
+  the picture's editor and those placed in it, with what the pictures in it were given, and of when each
+  shows its block (`given_in`), all merged: what two of them were given as it stood otherwise is stale
+  from the start. Past `MOST_FOLLOWED` the access to a block is not followed one by one
+  (`GivenOf::More`): the picture then goes once a listing it was given changes, as any of its blocks may
+  be readable no more, and is not kept on the device. One preview asking for a listing it does not
+  draw from keeps its block's pictures from being shared: ask for it only outside a preview, as a canvas
+  does for the blocks made in it.
+- **The queue.** `RENDERS_AT_ONCE` run at a time, in the order asked; a place that goes takes its
+  turn with it. What a render's own view places as previews is drawn in turns apart (`Editor::lane`),
+  as the render waits for it. One gives up `RENDER_TIMEOUT` after its app runs, by the frame clock, if
+  that drew nothing. One whose view says that it still loads gives its turn to the next and is kept once
+  what it waits for has come; past `LATE_AT_ONCE` such, the one waiting longest closes its editor
+  (`Thumb::Late`), as a block is whose content could not be read while the stack is not connected: all are
+  asked for again as the stack connects, one as its block's head moves, and the first each time a render
+  is kept. A render that fails (its editor does not open, it times out, or its picture is not kept) is
+  remembered per block and `source` (`MOST_FAILED` at most) and not run again for that content; the
+  preview goes on with the picture it had if that suits its place, else with its label
+  (`Thumb::Failed`), which asks again in another theme or shape, and once its block's head or anything
+  it was given changes. In a page that nothing shows (`EditorShown::hidden`) none is drawn, asked for
+  anew or opened live: one that waited its turn there asks again as the page shows. A block
+  that had nothing to picture (`ShownPreview::Empty`) and was edited meanwhile waits for its picture as the page
+  comes, with no label first.
+- **Large previews.** One in a place larger on screen than `THUMBNAIL_PIXELS` is drawn by an editor that
+  stays open (`Thumb::Open`), shown once its own content is in, its thumbnail stretched until then. Only
+  the `MOST_OPEN` largest that show are so (be-sdk-root's `children/most_open.rs`), chosen as the view
+  comes to rest. The others have a picture as large as their place drawn in the queue, which stays on the
+  GPU (`host.offer-picture`) and is kept nowhere; one that was open keeps the last its editor drew. A
+  block an editor shows live anywhere in the root (a presentation's slide on its stage) is previewed live
+  too, whatever its size, since its edits would outdate any picture (`Settling::live`).
+- **Changes.** A preview that shows a picture follows the head of its block and what that picture was
+  given (`shown-child.given`; `be3:stack`'s `previewed-heads` answers how each picture stands, counted
+  only as the graph or what the root shows changes): once one
+  changes it is asked for again, the picture staying until the next is drawn. So an edit shows once it is sealed (and, made
+  elsewhere, once it arrives) and the preview had its turn: a tenth of a second for one alone, and with
+  many changed at once as long as those before it take, two at a time, each up to `RENDER_TIMEOUT`. A
+  block that was deleted or is shared with the person no more stands empty there: its picture goes
+  at once, as does every picture that was given it and a render that draws one.
+- **Preview to live and back.** They are two editors: the one that takes the other's place shows its
+  last picture until it has drawn (`Editor::last`), and none if it cannot be read any more. One left for a
+  preview hands on what it had only while it had drawn nothing itself.
 
 ## Artifacts
 
@@ -1285,7 +1350,6 @@ instance runs each exporter as a headless editor its root opens
   commit before any later command for the block; with none the worker writes
   the type's blank content (`Kind::blank`), so a host or app can make a block of
   a type whose format it does not own. Apps pick the new id themselves.
-  `be_sdk_database::create_database` makes a schema and a database together.
 - **Replacing.** `editor.replace_content` (`write-content`)
   becomes the replica's `Change::Replace`, or a direct publish when nothing has
   the block open. The replica stashes it as a commit (the bytes take the chunked
@@ -1303,9 +1367,7 @@ A block file (`be_block_client::transfer`) holds a tree: a magic, then one
 read, or one inside such a block (a block file opens for anyone, and a copy is not owner-only; the server
 marks only the block made owner-only, so `collect` asks each block above, up
 to one this account may not know of, and fails if it cannot ask),
-starts from the parent when that parent's type is `exported_whole` in its
-manifest (a database view with its database) and this account may view it,
-from the block alone otherwise, and lists the tree a level at a time, leaving
+and lists the tree a level at a time, leaving
 out what this account cannot view and, of a file, what only its owner can read, which refuses a
 copy. A block below whose summary does not read (`Listed::lacks`), or whose metadata does not open,
 refuses both. What lies in the trash is left out. A tree that others move blocks in, add to or
@@ -1372,7 +1434,7 @@ A block an editor just made can be placed before the stack has made it
 parent waits for the graph to list it and checks it then. Unlink
 (`BlockCommand::Unlink`, `Transfers::queue_copy`), only for a container whose manifest says
 `children.replace` and that still names the block, has the stack copy the block and what is in it
-into the container (`files::copy_alone`), then asks the container's type to put the copy in
+into the container (`files::copy_into`), then asks the container's type to put the copy in
 the block's place. The copy is all kept on the device before the container is asked, so the
 container never names a block that does not exist. Until it names the copy, that is held as any
 block being placed (`placing`, and `be_block_graph::Unplaced` for other devices): one it never comes to name is in the trash once the
@@ -1456,7 +1518,8 @@ says `restarted-at`, and the frame answers an undo with nothing left by saying
 show version history at that commit (the shell gets `show-request::history`).
 `lost-edits` says edits of the block were lost (its
 journal held some this build cannot replay, or the server marked them lost since
-the last commit); the frame says so.
+the last commit), and which commit they were made on; the frame of an editor the
+person opened says so, once for each loss.
 
 A move of blocks between two containers (`be_block_content::BlockMove`: its id, its blocks with the
 parent each had, and the containers) is one step to undo, in whichever container the person is. Each

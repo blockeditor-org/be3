@@ -1,6 +1,6 @@
 # Canvas text is edited in its scaled item, with no font-size or scale prop
 
-Canvas text is a `styled::TextArea` in its `scales=true` canvas item both while edited and while read-only (`find=false`, `disabled` while not edited, `size=TextSize::Custom`, `color=TextColor::Custom`); the item only takes presses while edited. Scaled spaces take pointer input through their scale, so zoom comes from the scaled space and the text area has no font-size or scale prop.
+Canvas text is a `styled::TextArea` in its `scales=true` canvas item while it is edited (`find=false`, `size=TextSize::Custom`, `color=TextColor::Custom`), the item that paints it otherwise (projects/be3/guides/canvas.md); the item only takes presses while edited. Scaled spaces take pointer input through their scale, so zoom comes from the scaled space and the text area has no font-size or scale prop.
 
 ## Why
 

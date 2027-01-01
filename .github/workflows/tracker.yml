@@ -13,6 +13,9 @@ name: Tracker
 # built with, run from the default branch rather than anything the pull request brings: this
 # workflow holds the agent's credentials, so it runs no code a pull request
 # brings, and a pull request opened before be existed is still moved.
+#
+# The factory's pull requests (projects/monorepo/guides/parallel_agents.md) name no rows, so it
+# skips them.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, closed]
@@ -24,7 +27,9 @@ jobs:
   move:
     name: move tracker rows
     runs-on: ubuntu-24.04
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'factory/')
     steps:
       - name: Check for the tracker's credentials
         id: credentials

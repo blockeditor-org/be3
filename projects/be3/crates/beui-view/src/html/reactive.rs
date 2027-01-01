@@ -15,7 +15,7 @@ pub(crate) use beui_core_html::frame::{
 pub(crate) use beui_core_html::keys::held_modifiers;
 pub(crate) use beui_core_html::page::{
     pixels_per_point, use_font_changes, use_preference_layers, use_preferences, use_viewport_size,
-    watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
+    utc_offset, watch_main_pointer as use_main_pointer, watch_text_scale as use_text_scale,
 };
 
 pub(crate) fn use_preference_layer(
@@ -38,6 +38,10 @@ pub(crate) fn share(clip: be_lib_window_system::clip::Clip) {
     beui_core_html::page::share(&clip);
 }
 
+pub(crate) fn open_link(link: be_lib_window_system::links::LinkOpen) {
+    beui_core_html::page::open_link(link);
+}
+
 pub(crate) fn use_share_sheet() -> ReadSignal<bool> {
     beui_core_html::page::use_share_sheet()
 }
@@ -46,8 +50,16 @@ pub(crate) fn focus_takes_text() -> bool {
     false
 }
 
+pub(crate) fn fingers_tapped() -> bool {
+    false
+}
+
 pub(crate) fn on_finger_tap(tap: impl Fn(usize) -> bool + 'static) {
     let _ = tap;
+}
+
+pub(crate) fn on_finger_refused(refused: impl Fn() + 'static) {
+    let _ = refused;
 }
 
 pub(crate) fn use_fullscreen() -> ReadSignal<bool> {
@@ -172,6 +184,10 @@ pub(crate) fn use_window_keyboard(_node: impl Fn() -> Option<NodeId> + 'static) 
 }
 
 pub(crate) fn request_paste() {}
+
+pub(crate) fn paste_asked() -> bool {
+    false
+}
 
 pub(crate) fn keep_clear(_node: NodeId, _rects: Prop<Vec<crate::types::Rect>>) {}
 

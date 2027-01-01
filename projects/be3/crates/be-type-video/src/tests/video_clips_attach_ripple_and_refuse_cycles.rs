@@ -16,7 +16,7 @@ impl Sample {
     }
 
     fn run(&mut self, operation: VideoOperation) {
-        let edit = self.content.root().edit_for(&operation);
+        let edit = crate::VideoProject::edit_for(&self.content, &operation);
         self.content.apply(&edit);
     }
 

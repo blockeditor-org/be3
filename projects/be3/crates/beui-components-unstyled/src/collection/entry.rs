@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -8,27 +8,25 @@ use super::drops::{DraggedRow, Held};
 use super::selection::SelectingItems;
 use super::{Arrangement, CollectionItem, CollectionRoot, commanded};
 use crate::button::{Button, ButtonHandle, Opens};
-use crate::layer_stack::on_back;
 use crate::menu_popup::{Menu, MenuPopup};
+use crate::name_field::NameEnd;
 use crate::parting::PartingEntry;
 use crate::roving::{
     CompositeEntry, CompositeEntryHandle, ItemContextMenu, ItemMenu, ItemsWhile, WithMenu, menu_of,
 };
-use crate::text_input::{TextInput, TextInputHandle};
-use crate::{TextAreaGeometry, TextRowHandle};
 use beui_view::primitives::*;
-use beui_view::reactive::KeyAt;
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
-use beui_view::types::KeyPhase;
-use beui_view::types::{BackGesture, CursorIcon, Key, KeyPress, Modifiers, PointerPress};
+use beui_view::types::{CursorIcon, Key, KeyPress, Modifiers, PointerPress};
 
 /// What an entry's face is drawn from, in every arrangement: signals all, as an entry in a list that
 /// builds only the rows in view shows one item after another.
 pub struct CollectionEntryHandle<K: 'static> {
     pub key: Memo<K>,
     pub item: Memo<CollectionItem>,
-    /// Whether it is selected, or the one highlighted.
+    /// How many others it is beneath.
+    pub depth: Memo<usize>,
+    /// Whether it is selected.
     pub selected: Memo<bool>,
     /// Whether this is the item that is open.
     pub current: Memo<bool>,
@@ -67,7 +65,7 @@ pub(super) struct CollectionEntryRoot {
     active: Signal<bool>,
     /// Told as the field for its name takes the keyboard.
     naming: Callback<()>,
-    finish: Callback<Finish>,
+    finish: Callback<NameEnd>,
     has_menu: bool,
 }
 
@@ -76,12 +74,6 @@ impl CollectionEntryRoot {
         use_context::<Self>()
             .unwrap_or_else(|| panic!("a `{part}` is placed in a `CollectionEntry`"))
     }
-}
-
-enum Finish {
-    Commit(String),
-    Leave(String),
-    Cancel,
 }
 
 /// One item of the arrangement it is placed in, by its key: one Tab stop among them all, at the
@@ -156,7 +148,6 @@ fn while_of<T: Clone + PartialEq + 'static>(
 #[derive(PartialEq)]
 struct Flags {
     chosen: bool,
-    highlighted: bool,
     current: bool,
     buries_current: bool,
     landing: bool,
@@ -181,7 +172,6 @@ where
             let named = Some(key.clone());
             Flags {
                 chosen: root.chosen.is_selected(key),
-                highlighted: root.highlighted.is_selected(&named),
                 current: root.opened.is_selected(&named),
                 buries_current: arrangement.buried.is_selected(&named),
                 landing: arrangement.landing.is_selected(&named),
@@ -211,8 +201,8 @@ where
             root.focus(key.clone());
         }
         let item = item.get_untracked();
-        if let Some(on_expand) = arrangement.on_expand.filter(|_| item.expandable) {
-            on_expand.call((key, !item.expanded));
+        if let Some(tree) = arrangement.beneath.filter(|_| item.expandable) {
+            tree.on_expand.call((key, !item.expanded));
         }
     });
     // Its name being typed, it stays where it is: a drag there selects the text.
@@ -262,7 +252,7 @@ where
         hovered,
         active,
         naming: Callback::new(move |()| arrangement.roving.focus(None)),
-        finish: Callback::new(move |finish| finish_edit(root, &key.get_untracked(), item, finish)),
+        finish: Callback::new(move |end| finish_edit(root, &key.get_untracked(), item, end)),
         has_menu,
     });
     let held = match (root.many, has_menu) {
@@ -273,7 +263,9 @@ where
         (false, true) => Held::OpensMenu,
         (false, false) => Held::Lifts,
     };
-    let tree = arrangement.on_expand.is_some();
+    let beneath = arrangement.beneath;
+    let tree = beneath.is_some();
+    let depth = create_memo(move || beneath.map_or(0, |tree| tree.depth.call(key.get())));
     let roving = arrangement.roving;
     view! {
         <DraggedRow lift held across={arrangement.across} dragged>
@@ -289,11 +281,11 @@ where
                 selected={move || Some(selected.get())}
                 current
                 expanded={move || item.with(|item| item.expandable.then_some(item.expanded))}
-                level={move || tree.then(|| item.with(|item| item.depth + 1))}
+                level={move || tree.then(|| depth.get() + 1)}
                 disabled
                 press_clicks=false
                 on_click={move || root.click(&key.get_untracked(), 1, Modifiers::NONE)}
-                on_activate={move || root.choose(&key.get_untracked(), 2)}
+                on_activate={move || root.choose(&key.get_untracked(), 0)}
                 on_key={move |press: KeyPress| {
                     let key = key.get_untracked();
                     // One disabled with the keyboard on it only lets it go on.
@@ -303,7 +295,7 @@ where
                     let held = press.modifiers;
                     if press.key == Key::Enter && commanded(held) && !held.shift && !held.alt {
                         if press.pressed && !press.repeat {
-                            root.open(&key, 2, true);
+                            root.open(&key, 0, true);
                         }
                         return true;
                     }
@@ -344,7 +336,8 @@ where
                 let handle = CollectionEntryHandle {
                     key,
                     item,
-                    selected: create_memo(move || selected.get() || flags.with(|flags| flags.highlighted)),
+                    depth,
+                    selected,
                     current,
                     buries_current: flag(|flags| flags.buries_current),
                     landing: flag(|flags| flags.landing),
@@ -445,18 +438,23 @@ pub(super) fn MoreButton(
     }
 }
 
-/// The field for the name of the [`CollectionEntry`] it is placed in, while its handle reads
+/// What a [`NameField`] for the name of a [`CollectionEntry`] is given.
+#[derive(Clone)]
+pub struct CollectionRenameHandle {
+    pub name: String,
+    pub on_focus: Callback<()>,
+    pub on_end: Callback<NameEnd>,
+}
+
+/// Places the [`NameField`] for the name of the [`CollectionEntry`] it is in, while its handle reads
 /// `editing`.
 ///
-/// It opens focused with everything selected. Enter or losing focus reports `on_rename` with the
-/// trimmed name; Escape, or an empty or unchanged name, reports `on_cancel_edit`. Either way the
-/// caller clears `editing`, and after Enter or Escape the keyboard returns to the entry. Keys
-/// typed here don't reach the collection.
+/// A name typed is told to `on_rename`; Escape, or an empty or unchanged name, to `on_cancel_edit`.
+/// Either way the caller clears `editing`, and after Enter or Escape the keyboard returns to the
+/// entry. Keys typed here don't reach the collection.
 #[component]
 pub fn CollectionEntryRename(
-    geometry: Prop<TextAreaGeometry>,
-    text: RenderFn<TextRowHandle, NodeId>,
-    #[prop(children)] face: Render<TextInputHandle, NodeId>,
+    #[prop(children)] field: Render<CollectionRenameHandle, NodeId>,
 ) -> NodeId {
     let CollectionEntryRoot {
         item,
@@ -464,90 +462,19 @@ pub fn CollectionEntryRename(
         finish,
         ..
     } = CollectionEntryRoot::of("CollectionEntryRename");
-    let initial = item.get_untracked().label;
-    let typed = Rc::new(RefCell::new(initial.clone()));
-    let done = Rc::new(Cell::new(false));
-    let once = move |ending: Finish| {
-        if !done.replace(true) {
-            finish.call(ending);
-        }
-    };
-    let field = NodeRef::new();
-    let escape = once.clone();
-    on_key(
-        KeyAt::Node(field),
-        KeyPhase::Capture,
-        KeyReveal::Focus,
-        move |event| {
-            let escaped = event
-                .press()
-                .is_some_and(|press| press.pressed && press.key == Key::Escape);
-            if escaped {
-                escape(Finish::Cancel);
-            }
-            escaped
-        },
-    );
-    let back = once.clone();
-    on_back(true, move |gesture| {
-        if gesture == BackGesture::Invoked {
-            back(Finish::Cancel);
-        }
-    });
-    let keyboard = use_document_keyboard();
-    let held = Cell::new(keyboard.get_untracked());
-    let (away, left) = (once.clone(), typed.clone());
-    create_effect(move || {
-        let now = keyboard.get();
-        if held.replace(now) && !now {
-            away(Finish::Leave(left.borrow().clone()));
-        }
-    });
-    let (submit, leave, changed) = (once.clone(), once, typed.clone());
-    let built = view! {
-        <TextInput
-            @node_ref=&field
-            value={Binding::new(initial, move |text: String| *changed.borrow_mut() = text)}
-            placeholder={String::new()}
-            label="Name"
-            focused=true
-            select_on_focus=true
-            geometry
-            text
-            face
-            on_submit={move |text: String| submit(Finish::Commit(text))}
-            on_focus_change={move |focused: bool| {
-                match focused {
-                    true => naming.call(()),
-                    false => leave(Finish::Leave(typed.borrow().clone())),
-                }
-            }}
-        />
-    };
-    let measured = measure(field.get());
-    let placed = create_memo(move || measured.with(Option::is_some));
-    create_effect(move || {
-        if placed.get() {
-            field.get().reveal();
-        }
-    });
-    built
+    field.call(CollectionRenameHandle {
+        name: item.get_untracked().label,
+        on_focus: naming,
+        on_end: finish,
+    })
 }
 
-fn finish_edit<K>(root: CollectionRoot<K>, key: &K, item: Memo<CollectionItem>, finish: Finish)
+fn finish_edit<K>(root: CollectionRoot<K>, key: &K, item: Memo<CollectionItem>, end: NameEnd)
 where
     K: Clone + Eq + Hash + 'static,
 {
-    let (typed, refocus) = match finish {
-        Finish::Commit(typed) => (Some(typed), true),
-        Finish::Leave(typed) => (Some(typed), false),
-        Finish::Cancel => (None, true),
-    };
-    let label = item.with_untracked(|item| item.label.clone());
-    let renamed = typed
-        .map(|typed| typed.trim().to_owned())
-        .filter(|name| !name.is_empty() && *name != label);
-    match renamed {
+    let refocus = !matches!(end, NameEnd::Left(_));
+    match item.with_untracked(|item| end.renames(&item.label)) {
         Some(name) => root.on_rename.call((key.clone(), name)),
         None => root.on_cancel_edit.call(key.clone()),
     }

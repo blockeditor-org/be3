@@ -62,6 +62,9 @@ pub enum Action {
     MadeBranch {
         name: String,
     },
+    Discarded {
+        branch: String,
+    },
     Merged {
         branch: String,
     },
@@ -102,6 +105,9 @@ impl Action {
             Self::BroughtIn { branch } => format!("Brought in newer changes from {branch}"),
             Self::Switched { branch } => format!("Moved to {branch}"),
             Self::MadeBranch { name } => format!("Made the branch {name}"),
+            Self::Discarded { branch } => {
+                format!("Threw away what was not saved on {branch}")
+            }
             Self::Merged { branch } => format!("Combined {branch} into this one"),
             Self::Resolved { name, kept } => match kept {
                 Kept::Base => format!("Went back to the older version of {name}"),
@@ -137,7 +143,7 @@ impl Repository {
     pub fn view(&self, checkout: Option<&Checkout>) -> View {
         View {
             branches: (*self.branches).clone(),
-            working: checkout.and_then(|checkout| checkout.working),
+            working: checkout.and_then(Checkout::working),
             branch: checkout
                 .map(|checkout| checkout.branch.clone())
                 .unwrap_or_default(),
@@ -182,44 +188,45 @@ impl Root for Repository {
 
     /// A branch both sides moved, each to its own commit, keeps both: their commit at the
     /// branch's name, which the others already see, and ours at a new branch beside it
-    /// (`kept_beside`), so no snapshot falls off every branch. A moved branch is otherwise one
+    /// (`apart`), so no snapshot falls off every branch. A moved branch is otherwise one
     /// side's change, merged as the model merges any other.
     fn merge_in(
         base: &Document<Self>,
         ours: &Document<Self>,
         theirs: &Document<Self>,
     ) -> (Document<Self>, usize) {
-        let (merged, mut conflicts) = Document::merge(base, ours, theirs);
-        let (base, ours, theirs) = (base.root(), ours.root(), theirs.root());
+        let (merged, conflicts) = Document::merge(base, ours, theirs);
+        let forked = forked(
+            &base.root().branches,
+            &ours.root().branches,
+            &theirs.root().branches,
+        );
+        if forked.is_empty() {
+            return (merged, conflicts);
+        }
         let mut root = merged.root();
-        let mut forked = false;
-        for (name, mine) in ours.branches.iter() {
-            let (before, other) = (base.branch(name), theirs.branch(name));
-            let Some(other) = other else {
-                continue;
-            };
-            if before == Some(*mine) || before == Some(other) || *mine == other {
-                continue;
-            }
-            root = root.with_branch(name, Some(other));
-            let beside = kept_beside(&root, name);
-            root = root.with_branch(&beside, Some(*mine));
-            conflicts = conflicts.saturating_sub(1);
-            forked = true;
+        for (name, mine, other) in &forked {
+            root = root.with_branch(name, Some(*other));
+            root = root.with_branch(&apart(name, *mine), Some(*mine));
         }
-        match forked {
-            true => (Document::new(&root), conflicts),
-            false => (merged, conflicts),
-        }
+        (Document::new(&root), conflicts.saturating_sub(forked.len()))
     }
 }
 
-/// The first free name for a branch kept beside `name` by a merge: `name-2`, `name-3` and so on.
-pub fn kept_beside(repository: &Repository, name: &str) -> String {
-    (2..)
-        .map(|count| format!("{name}-{count}"))
-        .find(|beside| repository.branch(beside).is_none())
-        .expect("a free name")
+/// The names both sides moved since `base`, each to a commit of its own: ours, then theirs.
+fn forked(
+    base: &BTreeMap<String, CommitId>,
+    ours: &BTreeMap<String, CommitId>,
+    theirs: &BTreeMap<String, CommitId>,
+) -> Vec<(String, CommitId, CommitId)> {
+    ours.iter()
+        .filter_map(|(name, mine)| Some((name, *mine, *theirs.get(name)?)))
+        .filter(|(name, mine, other)| {
+            let before = base.get(*name);
+            before != Some(mine) && before != Some(other) && mine != other
+        })
+        .map(|(name, mine, other)| (name.clone(), mine, other))
+        .collect()
 }
 
 pub type RepositoryContent = Document<Repository>;
@@ -239,11 +246,43 @@ pub enum ConflictKind {
 #[schema(unfrozen)]
 pub struct Checkout {
     pub repository: Option<BlockRef>,
+    /// The branch its blocks show.
     pub branch: String,
-    pub working: Option<CommitId>,
+    /// The working change of each branch gone to here, the shown one's among them: edits no
+    /// version holds yet stay on their branch while another is shown. One whose branch is gone
+    /// stays too, and so does one another device made of the same branch's (`apart`).
+    pub changes: Map<String, CommitId>,
+    pub written: Written,
     pub root: Option<BlockRef>,
-    pub clean: Map<Uuid, CommitId>,
+    /// The head each block had as it was last written or moved out of what the checkout shows,
+    /// where it had content: one with another was edited since.
+    pub clean: Map<Uuid, Option<CommitId>>,
     pub conflicts: List<CheckoutConflict>,
+}
+
+/// The last writing of a checkout's blocks as the change it shows.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+#[schema(unfrozen)]
+pub struct Written {
+    /// Another each time another change is shown: which of two devices apart did that.
+    pub turn: Uuid,
+    /// The changes its blocks may read as still, with edits made since on top: one, or as many as
+    /// devices apart wrote. None once they are written.
+    pub over: Vec<CommitId>,
+}
+
+/// The name in `Checkout::changes` of the change `id`, kept beside another of `branch`. No branch
+/// may have such a name (`is_apart`).
+pub fn apart(branch: &str, id: CommitId) -> String {
+    format!("{branch} ({})", id.short())
+}
+
+/// Whether `name` is one that `apart` gives.
+pub fn is_apart(name: &str) -> bool {
+    let id = name
+        .strip_suffix(')')
+        .and_then(|name| name.rsplit_once(" ("));
+    id.is_some_and(|(_, id)| id.len() == 8 && id.bytes().all(|of| of.is_ascii_hexdigit()))
 }
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
@@ -257,15 +296,97 @@ pub struct CheckoutConflict {
     pub theirs: Option<BlockRef>,
 }
 
-impl CheckoutConflict {
-    pub fn versions(&self) -> impl Iterator<Item = Uuid> + '_ {
-        let versions = [self.base, self.ours, self.theirs].into_iter();
-        versions.flatten().map(|BlockRef(version)| version)
+impl Checkout {
+    /// The working change of the branch shown.
+    pub fn working(&self) -> Option<CommitId> {
+        self.change(&self.branch)
+    }
+
+    pub fn change(&self, branch: &str) -> Option<CommitId> {
+        self.changes.get(branch).copied()
+    }
+
+    pub fn set_change(&mut self, branch: &str, change: Option<CommitId>) {
+        let mut changes: BTreeMap<String, CommitId> = (*self.changes).clone();
+        match change {
+            Some(change) => changes.insert(branch.to_owned(), change),
+            None => changes.remove(branch),
+        };
+        self.changes = changes.into_iter().collect();
+    }
+
+    /// Puts the change of the branch `from` on `to`, and shows `to` where `from` was shown.
+    pub fn move_change(&mut self, from: &str, to: &str) {
+        let change = self.change(from);
+        self.set_change(to, change);
+        self.set_change(from, None);
+        if self.branch == from {
+            self.branch = to.to_owned();
+        }
+    }
+
+    /// Whether its blocks are still to be written as the change shown: until then they don't say
+    /// what was changed on it.
+    pub fn unwritten(&self) -> bool {
+        !self.written.over.is_empty()
     }
 }
 
 impl Root for Checkout {
     const CONTENT_TYPE: Uuid = Uuid::from_u128(0x6be3_7c5e_0a1d_4f6e_9c20_636b_6f75_0001);
+
+    /// A change both sides rewrote keeps both: ours for its branch, theirs beside it (`apart`).
+    /// One that only one side rewrote stays though the other took it off its branch.
+    ///
+    /// The branch shown is that of the side that turned to another change, or ours if both did:
+    /// this device's blocks reach the server after this does, and would mix into theirs. Where the
+    /// other turned too, wrote what was still to be written, or sealed edits, the blocks are a mix
+    /// and are to be written again.
+    fn merge_in(
+        base: &Document<Self>,
+        ours: &Document<Self>,
+        theirs: &Document<Self>,
+    ) -> (Document<Self>, usize) {
+        let (merged, conflicts) = Document::merge(base, ours, theirs);
+        let (base, ours, theirs) = (base.root(), ours.root(), theirs.root());
+        let mut root = merged.root();
+        let mut left = conflicts;
+        let names: BTreeSet<&String> = ours.changes.keys().chain(theirs.changes.keys()).collect();
+        for name in names {
+            let [before, mine, other] = [&base, &ours, &theirs].map(|side| side.change(name));
+            if mine == before || other == before || mine == other {
+                continue;
+            }
+            left = left.saturating_sub(1);
+            root.set_change(name, mine.or(other));
+            if let (Some(_), Some(other)) = (mine, other) {
+                root.set_change(&apart(name, other), Some(other));
+            }
+        }
+        if ours.written.turn != theirs.written.turn {
+            let turned = |side: &Self| side.written.turn != base.written.turn;
+            let (shown, other) = match turned(&ours) {
+                true => (&ours, &theirs),
+                false => (&theirs, &ours),
+            };
+            root.branch = shown.branch.clone();
+            root.written = shown.written.clone();
+            if root.working().is_none() {
+                root.set_change(&shown.branch, shown.working());
+            }
+            if other.written != base.written || other.working() != base.working() {
+                let sides = [shown, other];
+                let over = sides
+                    .iter()
+                    .flat_map(|side| side.working().into_iter().chain(side.written.over.clone()));
+                let over: BTreeSet<CommitId> = over.collect();
+                root.written.over = over.into_iter().collect();
+            }
+            // What each side says of the blocks is told anew as they are written.
+            left = 0;
+        }
+        (Document::new(&root), left)
+    }
 }
 
 pub type CheckoutContent = Document<Checkout>;

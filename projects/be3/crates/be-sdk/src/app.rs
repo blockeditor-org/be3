@@ -5,8 +5,8 @@ use be_lib_geometry::{Pos2, Rect, Vec2};
 #[cfg(target_arch = "wasm32")]
 use be_sdk_api::SurfaceRect;
 use be_sdk_api::{
-    AnchorSpace, AnchoredPlacement, EffectSlab, FrameChrome, FrameSpec, Insets, TimedInput, View,
-    ViewEffects, ViewId, ViewRef, WindowRequests,
+    AnchorSpace, AnchoredPlacement, EffectSlab, FrameSpec, Insets, TimedInput, View, ViewEffects,
+    ViewId, ViewRef, WindowRequests,
 };
 use uuid::Uuid;
 
@@ -111,7 +111,7 @@ pub struct ShownView {
     pub scale_factor: f32,
     pub raster: f32,
     pub pixels: [u32; 2],
-    pub spec: FrameSpec,
+    pub frame: Option<FrameSpec>,
     /// The number of the accessibility tree the host holds of the view, whose changes the view
     /// describes each frame: another number is another tree (its screen changed), which it
     /// describes whole. None for a view the host takes no tree of.
@@ -141,10 +141,6 @@ impl ShownView {
             view: self.view.id,
         }
     }
-
-    pub fn chrome_drawn(&self) -> bool {
-        self.spec.chrome == FrameChrome::Drawn
-    }
 }
 
 pub fn fitted_pixels(fitted: be_lib_geometry::Vec2, raster: f32) -> (u32, u32) {
@@ -172,7 +168,6 @@ pub struct Frame {
     /// overlays, and of `floating_painted`, `marks_painted` (`frame-report.marks`).
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
-    pub drawing: Vec<Rect>,
     pub claims: Vec<be_sdk_api::PressClaim>,
     pub keeps_focus: Vec<Rect>,
     pub window: WindowRequests,
@@ -190,6 +185,10 @@ pub struct Frame {
     pub backdrop: Option<be_sdk_api::accessibility::Color>,
     /// What the view shows still waits for something (`presented-frame.loading`).
     pub loading: bool,
+    /// It lacks something for good (`presented-frame.failed`).
+    pub failed: bool,
+    /// It has nothing to picture (`presented-frame.empty`).
+    pub empty: bool,
     /// The slabs of effects the host draws under it, in the points of what is drawn of it
     /// (`presented-frame.effects`). One whose slabs changed has `changed`.
     pub effects: Vec<EffectSlab>,

@@ -14,7 +14,13 @@ fn a_replacement_mid_drag_ends_it() {
     let mut replacement = ChecklistContent::default();
     let (_, added) = Checklist::add("replaced");
     replacement.apply(&added);
-    assert!(sim.change(1, Change::Replace(replacement.encode())));
+    assert!(sim.change(
+        1,
+        Change::Replace {
+            bytes: replacement.encode(),
+            restores: false
+        }
+    ));
     sim.settle();
     assert!(told_ended(&mut sim, 0, 1));
     assert_eq!(texts(sim.mirror(0, 2)), ["replaced"]);

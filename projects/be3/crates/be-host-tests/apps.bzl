@@ -52,8 +52,8 @@ GROUP = 8
 #
 # The tests named in `thorough` are grouped apart, as :test-thorough-<apps>-<n>,
 # each group a thorough test of its own (THOROUGH in projects/monorepo/buck/dev/test.bzl), which
-# ./scripts/verify leaves out.
-def host_test_apps(apps, thorough = []):
+# ./scripts/verify leaves out. Each named in `alone` has a process to itself.
+def host_test_apps(apps, thorough = [], alone = []):
     every = [package.removeprefix("projects/be3/crates/be-app-") for package in app_packages()]
     hosts = {"host-with-all": every + ROOTS}
     apart_env = {}
@@ -82,12 +82,12 @@ def host_test_apps(apps, thorough = []):
     for name, staged in hosts.items():
         _host_with(name, staged, "include" if name == "host-with-all" else "exclude")
     _host_with("host-libraries", every, "only")
-    for test in thorough:
+    for test in thorough + alone:
         if test not in tests:
-            fail("thorough names {}, which is no test under projects/be3/crates/be-host-tests/src/tests".format(test))
+            fail("thorough or alone names {}, which is no test under projects/be3/crates/be-host-tests/src/tests".format(test))
     by_host = {}
     for test in sorted(tests):
-        kind = "thorough" if test in thorough else "shared"
+        kind = "thorough" if test in thorough else "alone-" + test if test in alone else "shared"
         by_host.setdefault((kind, hosted.get(test, "host-with-all")), []).append(test)
     groups = {}
     for (kind, host), grouped in by_host.items():

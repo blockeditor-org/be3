@@ -170,20 +170,22 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 ::std::vec![#(<#types as ::be_block_model::Field>::blank()),*]
             }
 
-            fn read(tree: &::be_block_model::Tree, id: ::be_block_model::ObjectId) -> Self {
+            fn read(reading: ::be_block_model::Reading<'_>, id: ::be_block_model::ObjectId) -> Self {
+                let tree = reading.tree();
                 let fields = tree.fields(id);
                 let _ = fields;
                 Self {
-                    #(#idents: <#types as ::be_block_model::Field>::read(tree, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
+                    #(#idents: <#types as ::be_block_model::Field>::read(reading, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
                     #read_unknown
                 }
             }
 
-            fn reread(self, tree: &::be_block_model::Tree, id: ::be_block_model::ObjectId) -> Self {
+            fn reread(self, reading: ::be_block_model::Reading<'_>, id: ::be_block_model::ObjectId) -> Self {
+                let tree = reading.tree();
                 let fields = tree.fields(id);
                 let _ = fields;
                 Self {
-                    #(#idents: <#types as ::be_block_model::Field>::reread(self.#idents, tree, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
+                    #(#idents: <#types as ::be_block_model::Field>::reread(self.#idents, reading, &::be_block_model::Fields::read_as::<#types>(fields, #positions)),)*
                     #read_unknown
                 }
             }
@@ -248,10 +250,10 @@ fn derive(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
                 fn examples(depth: u32) -> ::std::vec::Vec<Self> {
                     let _ = depth;
                     s::examples_within(|| {
-                        ::std::vec![Self {
+                        ::std::vec![::be_block_model::schema::as_read(Self {
                             #(#idents: ::be_block_model::schema::example::<#types>(depth),)*
                             #example_unknown
-                        }]
+                        })]
                     })
                 }
             }

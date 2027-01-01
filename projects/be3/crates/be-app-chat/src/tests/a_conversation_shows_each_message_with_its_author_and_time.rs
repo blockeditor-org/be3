@@ -18,4 +18,5 @@ fn a_conversation_shows_each_message_with_its_author_and_time() {
         "You 09:03 It is. I'm writing the notes now."
     );
     chat.snapshot("a_conversation_shows_each_message_with_its_author_and_time");
+    chat.editor.snapshot_looks("a_conversation");
 }

@@ -45,7 +45,7 @@ fn a_flush_seals_what_was_typed_while_the_one_before_it_waited() {
     });
     harness.relay().hold_requests(false);
     crate::wait_until("the server ordered what was typed", |shared| {
-        (shared.owing > 0).then_some(())
+        (shared.owing > 0 || shared.unsealed == 0).then_some(())
     });
     crate::types::hang(false);
     for flushed in [first, second] {

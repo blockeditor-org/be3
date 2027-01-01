@@ -57,7 +57,7 @@ be BE-7K3Q2M page append "Fixed in #412."
 be BE-7K3Q2M page edit                  its page in $EDITOR, merged with changes since
 be Issues option Status Shipped closed=yes --new
                                         add a choice (without --new, change one)
-be Issues schema                        columns and options
+be Issues fields                        its fields and their options
 be Issues add-column "Blocked by" relation --links Issues --multiple --inverse Blocking
 be Issues import issues.csv             Linear's export, or any CSV
 be Issues download issues.block         a block and everything in it, as one file
@@ -72,14 +72,20 @@ ignoring case. A relation of several rows takes `FIELD=A,B`, `FIELD+=A` and `FIE
 does its inverse column. `new-database` and `upload` without `--in` go into the one workspace the
 account may write in.
 
+`move` and `delete` have the block's parent let go of it through the parent's type
+(`Change::Child`), whatever that is: a row whose page is moved or deleted has none then. A
+parent that names the block and keeps it, as a text keeps its links, is refused with nothing
+changed. `ls` lists a row's page as any child, and counts what is inside only the blocks whose type
+takes children people add.
+
 ### Row ids and prefixes
 
 A row id is its database's prefix plus six characters derived from the row's own id, so it is
 stable and needs no coordination. A row id alone resolves only through the prefix registries
 (`be_block::PrefixRegistry`, a workspace settings kind, projects/be3/guides/settings.md); a prefix no
 registry lists fails, and one shared by two databases asks you to name the database.
-`new-database`, `upload` and the database editor register databases; moves keep the registries
-right.
+`new-database`, `upload` (by the prefix in a block's metadata, `ROW_PREFIX`) and the database
+editor register databases; moves keep the registries right.
 
 ### Block files
 

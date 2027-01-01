@@ -1,4 +1,5 @@
 use be_block_model::{Document, List, Misread, Model, ObjectId};
+use be_type_infinite_canvas::CanvasArea;
 use be_wasm_schema::Schema;
 
 use super::*;
@@ -11,16 +12,16 @@ struct NewerCanvas {
 
 #[derive(Clone, Debug, Default, Model, PartialEq)]
 #[schema(unfrozen)]
-struct NewerEntity {
+pub(super) struct NewerEntity {
     shape: Option<NewerShape>,
-    center: CanvasPoint,
-    size: CanvasPoint,
+    position: CanvasPoint,
+    area: CanvasArea,
 }
 
 /// As `CanvasShape`, with one more.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
 #[schema(unfrozen, closed)]
-enum NewerShape {
+pub(super) enum NewerShape {
     Rectangle,
     Ellipse,
     Diamond,
@@ -32,6 +33,7 @@ enum NewerShape {
     Editor,
     Frame,
     Raster,
+    Group,
     Star,
 }
 
@@ -42,8 +44,8 @@ fn an_entity_of_a_newer_version_is_a_box_that_says_so_and_can_only_be_deleted() 
     let (star, plain) = (Uuid::from_u128(1), Uuid::from_u128(2));
     let entity = NewerEntity {
         shape: Some(NewerShape::Star),
-        center: CanvasPoint::new(-120.0, 0.0),
-        size: CanvasPoint::new(180.0, 120.0),
+        position: CanvasPoint::new(-120.0, 0.0),
+        area: CanvasArea::centered(CanvasPoint::default(), CanvasPoint::new(180.0, 120.0)),
     };
     let newer = Document::new(&NewerCanvas {
         entities: List::with_ids([(ObjectId::from_uuid(star), entity)]),
@@ -54,11 +56,11 @@ fn an_entity_of_a_newer_version_is_a_box_that_says_so_and_can_only_be_deleted() 
         CanvasContent::from_bytes(&newer.to_bytes()).expect("the canvas reads"),
     );
     let mut ellipse = shaped(plain, CanvasShape::Ellipse);
-    ellipse.transform = CanvasTransform::new(
+    ellipse.set_transform(CanvasTransform::new(
         CanvasPoint::new(120.0, 0.0),
         CanvasPoint::new(180.0, 120.0),
         0.0,
-    );
+    ));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Add {

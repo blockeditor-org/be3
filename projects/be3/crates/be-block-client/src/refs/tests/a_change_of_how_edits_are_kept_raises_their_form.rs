@@ -17,8 +17,8 @@ fn a_change_of_how_edits_are_kept_raises_their_form() {
     assert_eq!(
         (EDITS_FORM, Hash::of(&types).to_string().as_str()),
         (
-            1,
-            "1ba6ce73d4e6f62f5dd3ed57c54b89d821be14fb7c6447e22c2a423c80b1fe92"
+            3,
+            "6cd30ef9a3a2adbbec789fec69aa5a98bd04ed24db287e0678052888a59dc4c4"
         )
     );
 }

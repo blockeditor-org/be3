@@ -50,7 +50,7 @@ fn the_style_popover_restyles_the_selection() {
     assert_eq!(style.look, CanvasLook::HandDrawn);
     assert_eq!(style.roughness, 2.0);
     assert_eq!(style.text_size, CanvasTextSize::Medium);
-    assert_eq!(restyled.transform, rectangle.transform);
+    assert_eq!(restyled.transform(), rectangle.transform());
 
     editor.click("infinite-canvas.background.none");
     let [cleared] = entities(&editor).try_into().unwrap();

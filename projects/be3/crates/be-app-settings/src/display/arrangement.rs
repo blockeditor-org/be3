@@ -283,7 +283,7 @@ pub(super) fn ArrangementRow(
                 height={Length::Size(Size::Custom(AREA.y))}
                 fill=ColorRole::Background
                 border={Border::DEFAULT}
-                radius=Radius::Sm
+                radius=Radius::Inner
             >
                 <Canvas view={canvas} width={AREA.x} height={AREA.y}>
                     <CanvasItem
@@ -343,7 +343,7 @@ fn ArrangedTile(
     let text_scale = use_text_scale();
     let says_main = create_memo(move || {
         // Two lines of its text, at half again their size for the line's leading, in its padding.
-        let room = TextSize::Xs.at(text_scale.get()) * 3.0 + Space::Xs.px() * 2.0;
+        let room = TextSize::Small.at(text_scale.get()) * 3.0 + Space::Xs.px() * 2.0;
         is_main.get() && shown_size.get().y >= room
     });
     let drag_source = beui::styled::DragSource::new(drag)
@@ -376,13 +376,13 @@ fn ArrangedTile(
                             false => ColorRole::Surface,
                         }}
                         border={Border::DEFAULT}
-                        radius=Radius::Xs
+                        radius=Radius::Mark
                         align=Align2::CENTER
                         padding={Padding::all(Space::Xs)}
                     >
                         <List spacing=Space::None align=Align::Stretch>
                             <Text
-                                size=TextSize::Xs
+                                size=TextSize::Small
                                 align=TextAlign::Center
                                 overflow=Overflow::Ellipsis
                             >
@@ -390,7 +390,7 @@ fn ArrangedTile(
                             </Text>
                             <Show value={says_main}>
                                 <Text
-                                    size=TextSize::Xs
+                                    size=TextSize::Small
                                     color=TextColor::Accent
                                     align=TextAlign::Center
                                 >

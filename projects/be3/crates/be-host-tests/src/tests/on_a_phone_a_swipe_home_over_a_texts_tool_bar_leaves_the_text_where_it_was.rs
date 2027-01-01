@@ -9,7 +9,7 @@ fn on_a_phone_a_swipe_home_over_a_texts_tool_bar_leaves_the_text_where_it_was() 
     let mut host = HostTest::start(Options::default());
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
     host.run(&["tap", &kind]);

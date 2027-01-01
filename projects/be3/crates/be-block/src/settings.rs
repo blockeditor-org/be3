@@ -24,6 +24,8 @@ pub struct Settings {
     pub kinds: Map<Uuid, BlockRef>,
     pub profiles: Map<BlockRef, ()>,
     pub sessions: Map<BlockRef, ()>,
+    /// The pages of the files that are no block's own (`FilesSection`).
+    pub pages: Map<BlockRef, ()>,
     pub device_profiles: Map<Uuid, BlockRef>,
     pub device_sessions: Map<(Uuid, Uuid), BlockRef>,
     pub policies: Map<Uuid, BlockRef>,
@@ -36,6 +38,7 @@ impl Settings {
                 kinds: union(&upper.kinds, &lower.kinds),
                 profiles: union(&upper.profiles, &lower.profiles),
                 sessions: union(&upper.sessions, &lower.sessions),
+                pages: union(&upper.pages, &lower.pages),
                 device_profiles: union(&upper.device_profiles, &lower.device_profiles),
                 device_sessions: union(&upper.device_sessions, &lower.device_sessions),
                 policies: union(&upper.policies, &lower.policies),
@@ -134,6 +137,16 @@ impl Settings {
             .into()
     }
 
+    pub fn lists_page(&self, page: Uuid) -> bool {
+        self.pages.contains_key(&BlockRef(page))
+    }
+
+    pub fn list_page(page: Uuid) -> Edit {
+        Self::PAGES
+            .put(ObjectId::ROOT, &BlockRef(page), Some(&()))
+            .into()
+    }
+
     pub fn use_session(shell: Uuid, client: Uuid, session: Uuid) -> Edit {
         Self::DEVICE_SESSIONS
             .put(ObjectId::ROOT, &(client, shell), Some(&BlockRef(session)))
@@ -170,6 +183,7 @@ impl Settings {
         for (listed, field) in [
             (&self.profiles, Self::PROFILES),
             (&self.sessions, Self::SESSIONS),
+            (&self.pages, Self::PAGES),
         ] {
             if listed.contains_key(&old) {
                 changes.push(field.put(ObjectId::ROOT, &old, None));

@@ -243,7 +243,9 @@ layer, as `unstyled::layer_policy::targets` says, the same on both cores:
 - Back (Android's gesture, the Back key or mouse button): the topmost layer
   with an enabled `on_back` handler or an `on_dismiss`, stopping at the first
   layer that blocks everything; the root's handlers come last. Within a layer,
-  a step back (`steps_back`) counts for back alone.
+  a step back (`steps_back`) counts for back alone. In a top-level window beside the
+  main one (platforms.md) it reaches only what is in that window, and what nothing there
+  takes the system does, which closes the window.
 - A press outside: every layer it is outside of, top down, until it lands in
   one or one that blocks everything shuts it out; then up the chain of blocking
   layers that one is nested in, so a press outside a submenu closes the whole
@@ -470,28 +472,29 @@ reveal button).
 
 ## Collections
 
-`Collection` (unstyled and styled) is items named by keys: it holds the selection, renaming,
+`Collection` (unstyled and styled) is items named by keys: it does the selecting, renaming,
 menus, pastes, dragging and opening, and lays out nothing. In it goes an arrangement, which says
 which keys are shown, how they are laid out and what the arrow keys do. Everything else is the
 collection's, so a program that changes the arrangement (the files pane's tree and icons, the demo's)
 puts one `Collection` around a `Dynamic` and keeps what was selected.
 
-- `CollectionTree`: rows indented by their `depth`, Up and Down along them, Left and Right to
+- `CollectionTree`: rows indented by their `depth` (a function of the key), Up and Down along them, Left and Right to
   collapse and expand (`on_expand`). Choosing a row never expands, collapses or scrolls anything;
   given `ancestors`, it offers a button that shows a current item scrolled away or collapsed, and
-  reports `on_reveal` for the caller to expand. The styled one's `size` is a `TreeSize`: compact, or
-  comfortable, whose taller rows touch. Left out it goes by the main pointer; what a row shows asks
+  reports `on_reveal` for the caller to expand. The styled one's `size` is a `TreeSize`: compact,
+  comfortable, whose taller rows touch, or `Pictured`, tall enough for a picture and two lines. Left out it goes by the main pointer; what a row shows asks
   `use_tree_size()`, never the pointer.
 - `CollectionGrid`: tiles in rows that wrap, Left and Right along them, Up and Down to the nearest
   tile of the row above or below as they wrapped (measured, so tiles of any width), a list box to
   assistive technology. `container` is the item whose children the tiles are, for what is dropped
-  among them. The styled one takes a `TileSize`, which also sizes the picture its `leading` shows.
+  among them. The styled one's tiles are outlined cards that fill the width. It takes a `TileSize`, which
+  also sizes the picture its `leading` shows.
 - `CollectionList`: rows along a `direction`, down a column or side by side (a strip of slides, which
   Left and Right walk), none beneath another. Styled's rows measure as an `ActionRow` does and show the
   item's label over its description unless given `content`, and a button for its menu; it has no
   `Scroll`, so lists under headings go in one scroll, each a `Collection` with the same `current` (the demo's
   catalogue). Given an `item_size`, about how tall a row is, it builds only the rows in view (a
-  board's columns).
+  board's columns). `cards=true` lays each row on a fill of its own (a board's cards).
 - Styled's `CollectionTable`: the cells of a table its children lay out, a `CollectionCell` for each
   key, walked as a grid's tiles are. It places the cells wherever they go in the rows, so a table may
   have headings and empty places (a game's moves). A cell shows its label alone; the item's
@@ -503,7 +506,10 @@ puts one `Collection` around a `Dynamic` and keeps what was selected.
 In unstyled, an arrangement's face lays out a `CollectionEntry` for each key, and an entry's face
 places its parts, which find it through context: a `CollectionEntryArea` where a press selects, a
 `CollectionTreeToggle`, a `CollectionEntryRename` while its handle reads `editing`, and a
-`CollectionEntryMenuButton`. An arrangement too long to build whole is laid out in a `VirtualList`
+`CollectionEntryMenuButton`. The rename's face is given what a `NameField` takes, the field something
+is named in where its name stands (a dock's tab and a table's cell as well): it opens with all of it
+selected, or behind what was typed already (`select=false`), and tells once how it was left (`NameEnd`:
+Enter, the keyboard gone elsewhere, or Escape), and the caller takes it away. An arrangement too long to build whole is laid out in a `VirtualList`
 given its handle's `entries` and, as its `node_ref`, `virtual_list`: a row that left the view
 is handed on to another entry, so an entry's face reads its handle's `key`, a `Memo`, as a signal
 (only a heading and an entry, or one with a menu and one without, are built apart), and the focus sent to a row not built, or
@@ -522,12 +528,16 @@ A collection behaves one way, whatever its arrangement:
   and a selection of all or of a range pass it by. Its chevron still shows what is beneath it, and
   its menu opens, so give it one (`menu`) only for what can be done with it.
 
-One given `on_select` selects several, which is all that tells it to; any other picks one item, and
+One given `on_select` selects several, which is all that tells it to. Its selection is the caller's,
+who gives it as `selected`: `on_select` only asks for another, when a person selects, with the entries
+shown first and in their order. What is selected and has no entry shown (a layer that is folded away)
+stays so while others are put in or taken out, is counted, and is dragged along; a caller that wants
+none of that leaves it out of `selected`, as the file tree does. Any other picks one item, and
 in it a click with Ctrl (Command) opens an item beside, as a middle click does, and Shift changes
 nothing. Where several are selected, none of these opens anything:
 
 - A click with Ctrl and Ctrl+Space put an item in what is selected or take it out.
-- A click with Shift selects from the item last chosen up to it (with Ctrl too, adding to what is
+- A click with Shift selects from the item last chosen or put in, while that is still selected, up to it (with Ctrl too, adding to what is
   selected), and Shift with a key that moves the focus selects as far as it went.
 - Ctrl+A selects every item shown.
 - An item that is a `heading` over others is never one of several: all of these pass it by, and a
@@ -536,16 +546,16 @@ nothing. Where several are selected, none of these opens anything:
   a `CollectionSelection` (styled's `Collection` places it, a bar beneath the arrangement) says how
   many there are, selects all and has their menu, which is the `menu` of the first of them. "Select",
   first in an item's menu unless a mouse or a key opened it (`keys_at_hand`), starts the same. It ends with its close
-  button, Escape, back, no selected item being shown any more, or a drag that dropped them somewhere,
-  and what was selected with it. The bar is beneath all that the `Collection` holds, so a `Scroll`
+  button, Escape, back, nothing being selected any more, or a drag that dropped them somewhere, which leaves
+  what is selected as it is. A caller that has something else selected then, or ends it for a reason of its
+  own, as the file tree does both, holds the signal that says so and passes it as `selecting`. The bar is beneath all that the `Collection` holds, so a `Scroll`
   goes in the collection, not around it, or the bar is at the scroll's far end.
 
 `on_open` is given a `CollectionOpen`: the key, whether it is to open `beside`, and how many
-`clicks` it was, two for a double click and for Enter, by which the link picker takes the item it
-selects on one. `current` is the item that is open, which is not the selection: it is what gets
-selected when it changes, and an entry that is current and not selected shows it apart. `on_select`
-reports what is selected of the entries shown, in their order, for what acts on all of it, as the
-menu of any of several selected rows does in the files pane. An item's `menu` is an `ItemMenu`, which
+`clicks` it was, two for a double click (whose first asked too) and none for Enter, by which the link picker takes the item it
+selects on one. `current` is the item that is open, which is not the selection: where one item is
+picked it is what gets picked when it changes, Shift selects on from it, and an entry that is current
+and not selected shows it apart. An item's `menu` is an `ItemMenu`, which
 builds its items as it opens. `label` names the collection to a screen reader. F2 asks to rename (`on_edit`), leaving the field keeps the name, and Escape and back do not. The file tree
 and the beui inspector are the full examples.
 
@@ -576,9 +586,9 @@ open for. One that may sort its entries gives `RowDrops::placed(places, commit)`
 item is lifted whether it goes where it is pointed (`RowPlaces::pointed`, what `new` is, which may also answer another
 place for one: into a folder, for among children it keeps no order of) or to the one
 place the sort has for it, wherever over the collection it is (`RowPlaces::sorted`). Entries that
-change under a carry give it its place anew. `CollectionApi::visited` is whether what is
-carried has a place there (a board outlines that column), and `lands_in` whether it goes into one
-entry, or into what they are all in. A finger lifts an entry by holding it,
+change under a carry give it its place anew. `CollectionApi::over` is the place there of what is
+carried: a board outlines a column that has one, a page itself once it goes into that, and the note
+beneath what is carried (`Carry::noted`) says what a release would do. A finger lifts an entry by holding it,
 or where that opens its `menu` or selects it, by dragging it across the way the entries scroll;
 along it, the finger scrolls. Where a hold selects, moving on from it lifts all that is selected.
 
@@ -595,8 +605,7 @@ back button over a page it goes back from.
 outside asks layers to close (`Document::pressed_outside` does both). An
 `Interactive` with `drawing` is a pen canvas a finger can't reach while
 `CanvasTouch::Off` ([decision](../../decisions/touch_off_toggle_instead_of_palm_rejection.md)).
-An app reports `Document::press_claims` and `drawing_rects` to its host so the
-host keeps those presses too.
+An app reports `Document::press_claims` to its host so the host keeps those presses too.
 
 ## Layers that escape their window
 

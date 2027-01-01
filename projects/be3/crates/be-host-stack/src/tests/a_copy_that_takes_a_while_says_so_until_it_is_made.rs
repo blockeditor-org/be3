@@ -25,7 +25,7 @@ fn a_copy_that_takes_a_while_says_so_until_it_is_made() {
     flush_and_send();
 
     harness.relay().hold_requests(true);
-    let copying = files::copy_alone(folder, other);
+    let copying = files::copy_into(folder, other);
     assert_eq!(notices_about("Copying"), Vec::<String>::new());
     // The worker waits for the server, so only the page's updates say that it told.
     let told = loop {

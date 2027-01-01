@@ -97,8 +97,8 @@
   "build-helper": {
     "files": {
       "": {
-        "sha256": "97a8bda8ec755260f851047b45505a763d432ea023278128c472ee59e8e180f5",
-        "size": 7556824
+        "sha256": "562500e9cf96f3e51493d94e6aada5f3c104e65fb313df192857352606497a52",
+        "size": 7569472
       }
     },
     "version": "2026-12-30"
@@ -197,6 +197,16 @@
       }
     },
     "version": "1.98.0"
+  },
+  "firefox": {
+    "files": {
+      "": {
+        "sha256": "b0905e84427cc162b9a6e4392be14e5e54e0ade911c83639962c8078b273565e",
+        "size": 114822786,
+        "url": "https://cdn.playwright.dev/builds/firefox/1543/firefox-ubuntu-24.04.zip"
+      }
+    },
+    "version": "1543"
   },
   "getopts": {
     "files": {
@@ -335,11 +345,11 @@
   "re-storage": {
     "files": {
       "": {
-        "sha256": "481b63bab90912a35c6220f7dfde4c7fd53ebf2ef3d81b0bd89a1822981100cd",
-        "size": 11798520
+        "sha256": "c4c910ffbc6b54a9bbff6f7a0acd03bdac0e50f3ace7a8b7494e32b71553abac",
+        "size": 12143696
       }
     },
-    "version": "2026-12-29"
+    "version": "2026-12-31"
   },
   "rust-nightly": {
     "files": {
@@ -495,6 +505,16 @@
       }
     },
     "version": "152.2.0"
+  },
+  "three": {
+    "files": {
+      "": {
+        "sha256": "1ee2f935c4f555814b388e87b5ef78a44856bd2e9d0feb88643a6e193fb42856",
+        "size": 9405899,
+        "url": "https://registry.npmjs.org/three/-/three-0.160.0.tgz"
+      }
+    },
+    "version": "0.160.0"
   },
   "ubuntu-snapshot": {
     "files": {

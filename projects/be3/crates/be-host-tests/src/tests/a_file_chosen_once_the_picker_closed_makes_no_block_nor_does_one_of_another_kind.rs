@@ -18,10 +18,10 @@ fn a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_k
     let image = kind_of_block(&mut host, "Image");
     host.run(&["--no-settle", "click", &image]);
     host.run(&["--no-settle", "key", "Escape"]);
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     let new = files_button(&mut host, "new");
     host.run(&["upload", &red, &new]);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.run(&["settle"]);
     assert!(!host.shown("TreeItem \"Red.png\""), "{}", host.tree());
 
@@ -29,7 +29,7 @@ fn a_file_chosen_once_the_picker_closed_makes_no_block_nor_does_one_of_another_k
     host.run(&["upload", &notes, &image]);
     host.wait("notes.txt can't be read as this kind of block.");
     host.click("Button \"Dismiss\"");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     assert!(!host.shown("TreeItem \"notes.txt\""), "{}", host.tree());
     choose_file_type(&mut host, "Image", &red);
     host.wait("TreeItem \"Red.png\"");

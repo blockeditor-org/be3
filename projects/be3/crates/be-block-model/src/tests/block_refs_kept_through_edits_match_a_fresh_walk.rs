@@ -56,7 +56,7 @@ fn block_refs_kept_through_edits_match_a_fresh_walk() {
     links.apply(&EditedLinks::MAIN.set(ObjectId::ROOT, &None).into());
     assert_eq!(kept(&links), fresh(&links));
 
-    links.apply(&Change::remove(outer).into());
+    links.apply(&links.removal(outer, &[]).into());
     assert_eq!(kept(&links), fresh(&links));
     let mut left = vec![main, first];
     left.sort();

@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::rc::{Rc, Weak};
 
 use be_lib_graphemes::is_grapheme_boundary;
-use beui_types::{FontId, LineBox, Pos2, Rect, Vec2, pos2, vec2};
+use beui_types::{FontId, LineBox, Pos2, Rect, Vec2, Weight, pos2, vec2};
 
 use crate::rich::{RichLayout, SpanKind};
 
@@ -16,7 +16,7 @@ pub struct GlyphId {
     pub glyph: u32,
     pub pixel_size: u32,
     pub subpixel: u32,
-    pub bold: bool,
+    pub weight: Weight,
     pub italic: bool,
     pub raster: u32,
 }

@@ -136,7 +136,7 @@ impl<H: Host> Replicas<H> {
                     let sent: Vec<CommitId> = waiting
                         .into_iter()
                         .chain([local])
-                        .filter(|commit| !left.contains(commit))
+                        .filter(|commit| !left.contains(commit) && !peer.taken_back(*commit))
                         .collect();
                     if !sent.is_empty() {
                         self.drained((peer, shared), block, false, sent);

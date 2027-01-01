@@ -46,7 +46,6 @@ pub fn SearchList(
 ) -> NodeId {
     let search_accessibility = search_node(label);
     let columns = create_memo(move || columns.get().max(1));
-    let gridded = create_memo(move || columns.get() > 1);
     let list_height = create_memo(move || list_height.get().px());
     view! {
         <CommandPaletteList
@@ -54,7 +53,6 @@ pub fn SearchList(
             items
             query
             highlighted
-            gridded
             focused
             search_accessibility
             on_select
@@ -79,7 +77,7 @@ pub fn SearchList(
 
 /// A search whose field and results a page places where they go, apart from each other and among
 /// what else it shows: a [`SearchField`], and, in a [`SearchResultList`], a [`SearchResult`] for
-/// each of `results`, in their order (one shown another way, as a tree's row, has none), which
+/// each of `results`, in their order, which
 /// the app finds itself from the `query` typed. The keyboard stays in the field: its
 /// arrows walk the results and Enter chooses the highlighted one. Where the results are all there is
 /// under the field, a [`SearchList`].
@@ -95,8 +93,6 @@ pub fn SearchResults<K>(
     pending: Prop<bool>,
     /// What a screen reader is told of what is found, as it changes; else how many `results`.
     said: Option<Prop<String>>,
-    /// Told what Enter chooses as it changes: nothing while the field is without the keyboard.
-    on_highlight: Callback<Option<K>>,
     on_select: Callback<K>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId
@@ -104,19 +100,10 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let search_accessibility = search_node(label);
-    let typing = create_signal(false);
-    create_effect(move || {
-        let chosen = match typing.get() {
-            true => highlighted.get(),
-            false => None,
-        };
-        untrack(|| on_highlight.call(chosen));
-    });
     view! {
         <unstyled::SearchList
             query
             highlighted
-            on_focus_change={typing}
             rank={move |_: String| results.get()}
             search_accessibility
             pending
@@ -173,8 +160,16 @@ where
     let size = RowSize::here();
     view! {
         <unstyled::SearchListRow key label>|row: SearchListRowHandle|
-            <RowFace hovered={row.hovered} selected={row.highlighted} size>{children}</RowFace>
+            <RowFace hovered={row.highlighted} size>{children}</RowFace>
         </unstyled::SearchListRow>
+    }
+}
+
+/// What is behind the one item of a list or a menu that the pointer or the keys went to last.
+pub(crate) fn highlight(highlighted: bool) -> ColorRole {
+    match highlighted {
+        true => ColorRole::State(StateShade::Hover),
+        false => ColorRole::None,
     }
 }
 
@@ -239,31 +234,25 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
         image,
         disabled,
         highlighted,
-        hovered,
         ..
     } = handle;
     let truncated = create_signal(false);
     let pictured = create_memo(move || image.with(Option::is_some));
-    let fill = create_memo(move || match (highlighted.get(), hovered.get()) {
-        (true, true) => ColorRole::State(StateShade::PickedHover),
-        (true, false) => ColorRole::Picked,
-        (false, true) => ColorRole::State(StateShade::Hover),
-        (false, false) => ColorRole::None,
-    });
+    let fill = create_memo(move || highlight(highlighted.get()));
     let color = create_memo(move || match disabled.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
     });
     view! {
         <Tooltip label disabled={move || !truncated.get()}>
-            <Frame fill radius=Radius::Md padding={Padding::all(TILE_PADDING)}>
+            <Frame fill radius=Radius::Group padding={Padding::all(TILE_PADDING)}>
                 <List align=Align::Center spacing=TILE_SPACING>
                     <Show
                         value={pictured}
                         fallback={move || view! {
                             <Frame width=TILE_ICON height=TILE_ICON>
                                 <List align=Align::Center spacing=Space::None>
-                                    <Text size=TextSize::Xl color align=TextAlign::Center>
+                                    <Text size=TextSize::Title color align=TextAlign::Center>
                                         <Icon glyph />
                                     </Text>
                                 </List>
@@ -275,7 +264,7 @@ fn TileFace(handle: CommandPaletteRowHandle) -> NodeId {
                         </Frame>
                     </Show>
                     <Text
-                        size=TextSize::Sm
+                        size=TextSize::Small
                         color
                         align=TextAlign::Center
                         overflow=Overflow::Ellipsis

@@ -1,4 +1,4 @@
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -49,6 +49,14 @@ pub struct Leaving {
 
 type OnLeave = Rc<dyn Fn(Leaving) -> bool>;
 
+/// A list whose rows are carried from one to another.
+struct List {
+    id: u64,
+    /// The node its rows are in.
+    area: NodeRef,
+    accepts: sites::Accepts,
+}
+
 pub struct Board {
     space: Rc<dyn Space>,
     orders: RefCell<HashMap<NodeId, (Vec<usize>, WindowId)>>,
@@ -57,8 +65,7 @@ pub struct Board {
     scrolling: RefCell<Option<Scrolling>>,
     next: Cell<u64>,
     sites: RefCell<Vec<Site>>,
-    /// The node each list's rows are in (`over_another_list`).
-    lists: RefCell<Vec<(u64, NodeRef)>>,
+    lists: RefCell<Vec<List>>,
     /// The lists under the point being placed, found once for all that ask of it.
     under: RefCell<Option<(DragPoint, Vec<NodeRef>)>>,
     /// The carries held, one per pointer, in the order they were lifted.
@@ -140,14 +147,14 @@ impl Board {
             .map(|(order, _)| order.clone())
     }
 
-    /// Counts `area` among the lists whose rows are carried from one to another, for as long as the
-    /// current scope lives.
-    pub(crate) fn add_list(self: &Rc<Self>, area: NodeRef) {
+    /// Counts the list with its rows in `area`, which takes the payloads it `accepts`, among those
+    /// whose rows are carried from one to another, for as long as the current scope lives.
+    pub(crate) fn add_list(self: &Rc<Self>, area: NodeRef, accepts: sites::Accepts) {
         let id = self.next.get();
         self.next.set(id + 1);
-        self.lists.borrow_mut().push((id, area));
+        self.lists.borrow_mut().push(List { id, area, accepts });
         let board = Rc::clone(self);
-        on_cleanup(move || board.lists.borrow_mut().retain(|(list, _)| *list != id));
+        on_cleanup(move || board.lists.borrow_mut().retain(|list| list.id != id));
     }
 
     /// Whether `point` is over a list and not over the one in `area`, whose places near by are not
@@ -162,15 +169,24 @@ impl Board {
     }
 
     fn lists_under(&self, point: DragPoint) -> Vec<NodeRef> {
-        let over = |list: &NodeRef| {
-            list.try_get().is_some_and(|list| {
-                let shown = self.space.visible(list);
-                self.window(list) == point.window
-                    && shown.is_some_and(|shown| shown.contains(point.pos))
-            })
-        };
         let lists = self.lists.borrow();
-        lists.iter().map(|(_, list)| *list).filter(over).collect()
+        let lists = lists.iter().map(|list| list.area);
+        lists.filter(|area| self.shows_at(*area, point)).collect()
+    }
+
+    fn shows_at(&self, area: NodeRef, point: DragPoint) -> bool {
+        area.try_get().is_some_and(|area| {
+            let shown = self.space.visible(area);
+            self.window(area) == point.window
+                && shown.is_some_and(|shown| shown.contains(point.pos))
+        })
+    }
+
+    /// Whether `point` is over a list that takes `payload`.
+    fn over_list_taking(&self, payload: &dyn Any, point: DragPoint) -> bool {
+        let lists = self.lists.borrow();
+        let mut takes = lists.iter().filter(|list| (list.accepts)(payload));
+        takes.any(|list| self.shows_at(list.area, point))
     }
 
     /// Whether anything is carried.
@@ -229,9 +245,9 @@ impl Board {
     }
 
     /// Scrolls the innermost scroller whose edge band holds `point`, for the carry of its
-    /// pointer, unless that carry scrolls nothing or another pointer's carry is scrolling.
+    /// pointer, unless that carry does not scroll there or another pointer's carry is scrolling.
     fn edge_scroll(&self, point: DragPoint) {
-        if !self.carrying() || self.outside.get() || !self.placing_scrolls(point.pointer) {
+        if !self.carrying() || self.outside.get() || !self.placing_scrolls(point) {
             self.stop_edge_of(point.pointer);
             return;
         }
@@ -346,8 +362,10 @@ impl Driver for Board {
                 self.place(away.by(PointerId::Relayed), false);
                 return;
             }
-            self.place(point, false);
-            self.edge_scroll(point);
+            match self.place(point, false) {
+                Some(read) => self.edge_scroll(read),
+                None => self.stop_edge_of(point.pointer),
+            }
         }
     }
 

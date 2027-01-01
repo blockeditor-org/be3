@@ -9,7 +9,7 @@ fn the_canvas_dock_opens_the_add_menu_at_its_block_button() {
     let (button_x, button_y, button_width, _) = host.place("#infinite-canvas.dock.block");
 
     host.click("#infinite-canvas.dock.block");
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     let (menu_x, menu_y, menu_width, menu_height) = host.place("#picker.child");
     assert!(
         menu_y + menu_height <= button_y && menu_y + menu_height > button_y - 40.0,
@@ -27,6 +27,6 @@ fn the_canvas_dock_opens_the_add_menu_at_its_block_button() {
     );
     host.snapshot("the_canvas_dock_opens_the_add_menu_at_its_block_button");
     host.key("Escape");
-    host.gone("#picker.search");
+    host.gone("#picker.page");
     host.close();
 }

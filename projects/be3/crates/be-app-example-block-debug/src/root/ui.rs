@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
-use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
+use be_sdk_beui::beui::{Direction, NodeId};
 use be_sdk_beui::{BlockQuery, ChildBlock, ChildLayer, ChildMode, ChildTarget, Editor, LiveExt};
 
 use super::entries::{self, Row};
@@ -35,12 +35,17 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
                 CollectionItem::default,
                 |row: &Row| CollectionItem {
                     label: row.label.clone(),
-                    depth: row.depth,
                     expandable: row.expandable,
                     expanded: row.expanded,
                     ..CollectionItem::default()
                 },
             )
+        })
+    });
+    let depth = Func::new(move |path: String| {
+        rows.with(|rows| {
+            let row = rows.iter().find(|row| row.path == path);
+            row.map_or(0, |row| row.depth)
         })
     });
     // The block's first child, in an editor of its own: a block is never placed inside itself.
@@ -70,12 +75,16 @@ pub fn BlockDebug(editor: Editor) -> NodeId {
     view! {
         <List spacing=Space::None>
             <Frame padding={Padding::symmetric(PADDING, Space::Xs)}>
-                <Preview editor target />
+                <List direction=Direction::Horizontal spacing=Space::Sm>
+                    <Preview editor target />
+                    <Notice editor />
+                </List>
             </Frame>
             <ListItem grow=1.0>
                 <Collection item={item}>||
                     <CollectionTree
                         keys={keys}
+                        depth
                         padding=PADDING
                         entry_test_id={Func::new(|path: String| format!("block-debug.{path}"))}
                         on_expand={move |(path, _): (String, bool)| {
@@ -120,6 +129,21 @@ fn Preview(editor: Editor, target: Memo<Option<ChildTarget>>) -> NodeId {
                 />
             </Frame>
         </Button>
+    }
+}
+
+/// Has the host say something with a button, whose presses it counts.
+#[component]
+fn Notice(editor: Editor) -> NodeId {
+    let answered = create_signal(0);
+    let ask = move |()| {
+        editor.offer("Knock knock", "Answer", move || {
+            answered.update(|answered| *answered += 1)
+        });
+    };
+    let label = create_memo(move || format!("Notice, {} answered", answered.get()));
+    view! {
+        <Button label @test_id={"block-debug.notice"} on_click={ask} />
     }
 }
 

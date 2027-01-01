@@ -1,10 +1,11 @@
+use super::found;
 use be_block_content::{ChildChange, Edit, ObjectId, Root};
 use be_type_database::database::{Database, DatabaseContent, DatabaseRow, DatabaseValue, RowRef};
 use uuid::Uuid;
 
 use super::{ALLOCATIONS, edited};
 use crate::{
-    Canvas, CanvasContent, CanvasEntity, CanvasProfile, CanvasShape, CanvasTransform,
+    Canvas, CanvasContent, CanvasEntity, CanvasPoint, CanvasProfile, CanvasShape, CanvasTransform,
     InfiniteCanvasOperation,
 };
 use be_type_database::database::Made;
@@ -68,14 +69,13 @@ fn row(database: &DatabaseContent, index: usize) -> ObjectId {
 fn canvas(items: usize) -> CanvasContent {
     let canvas = Canvas::with_entities((0..items).map(|item| {
         let (shape, block) = match item {
-            1 => (CanvasShape::Editor, Some(SHOWN)),
+            1 => (CanvasShape::Block, Some(SHOWN)),
             _ => (CanvasShape::Rectangle, None),
         };
-        CanvasEntity {
-            id: Uuid::from_u128(item as u128 + 1),
-            block,
-            ..CanvasEntity::new(shape, CanvasTransform::default())
-        }
+        let mut entity = CanvasEntity::new(shape, CanvasTransform::default());
+        entity.id = Uuid::from_u128(item as u128 + 1);
+        entity.block = block;
+        entity
     }));
     let canvas = CanvasContent::new(&canvas);
     canvas.block_refs();
@@ -125,11 +125,8 @@ fn an_action_builds_only_what_it_touches() {
     let on_a_canvas: [fn(&CanvasContent) -> Edit; 4] = [
         |held| Canvas::set_profile(held, CanvasProfile::Vector),
         |held| {
-            let mut entity = held
-                .read::<crate::Entity>(ObjectId::from_uuid(Uuid::from_u128(1)))
-                .and_then(|entity| entity.view(ObjectId::from_uuid(Uuid::from_u128(1))))
-                .unwrap();
-            entity.transform.center.x += 1.0;
+            let mut entity = found(held, Uuid::from_u128(1));
+            entity.shift(CanvasPoint::new(1.0, 0.0));
             let entities = vec![entity];
             Canvas::edit_in(held, &InfiniteCanvasOperation::Update { entities })
         },

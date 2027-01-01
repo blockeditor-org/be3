@@ -138,11 +138,11 @@ fn RotationTile(
                         <LittleScreen size={size} />
                     </Frame>
                 </TileButton>
-                <Text size=TextSize::Xs color=TextColor::Muted align=TextAlign::Center>
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Center>
                     {label}
                 </Text>
                 <Show value={now}>
-                    <Text size=TextSize::Xs color=TextColor::Accent>"Now"</Text>
+                    <Text size=TextSize::Small color=TextColor::Accent>"Now"</Text>
                 </Show>
             </List>
         </Frame>
@@ -157,13 +157,13 @@ fn LittleScreen(size: Memo<(f32, f32)>) -> NodeId {
             height={move || Length::Size(Size::Custom(size.get().1))}
             fill=ColorRole::Background
             border={Border::DEFAULT}
-            radius=Radius::Xs
+            radius=Radius::Mark
         >
             <List spacing=Space::None>
                 <Frame height=TITLE_BAR fill=ColorRole::Accent />
                 <ListItem grow=1.0>
                     <Frame align=Align2::CENTER>
-                        <Text size=TextSize::Xs>"Aa"</Text>
+                        <Text size=TextSize::Small>"Aa"</Text>
                     </Frame>
                 </ListItem>
             </List>

@@ -1,0 +1,60 @@
+(context, exit, if, match, struct, with) := #import("std")
+(CardGame, Deck, Pile, Seat, Seats, dealOut, pile, seats, shuffle, until) := #import("../cards")
+
+oldMaid := CardGame(
+  title: "Old Maid"
+  goal: "Don't be the one left holding the odd queen."
+  play: play
+)
+
+Player := struct(
+  hand: Pile = pile("hand", .private)
+)
+
+Table := struct(
+  pairs: Pile = pile("pairs", .faceUp)
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 3, most: .some(6), best: 4) { Player() }) { with(table, Table()) {
+    pairs := table.*.pairs
+    pairs.fill(Deck.without(.standard, .queen, .clubs))
+    shuffle(pairs)
+    dealOut(pairs, players.*.piles((p) p.state.hand))
+    players.*.each((you) { layOutPairs(you) })
+    exit((finish "finish playing": _) {
+      players.*.from(players.*.random()).around((you) {
+        if(!you.state.hand.isEmpty()) {
+          takeTurn(you)
+        }
+        if(players.*.piles((p) p.state.hand).cards().count() == 1) {
+          finish()
+        }
+      })
+    })
+    players.*.where((p) p.state.hand.isEmpty()).win()
+  } }
+}
+
+takeTurn "take a turn" := (you: Seat(Player)) {
+  match(players.*.from(you).where((p) p != you && !p.state.hand.isEmpty()).firstOrNone()
+    (.some(neighbor)) {
+      you.pick(neighbor.state.hand, "choose a card to take").moveTo(you.state.hand)
+      layOutPairs(you)
+    }
+    (.none) ()
+  )
+}
+
+layOutPairs "lay out your pairs" := (you: Seat(Player)) {
+  hand := you.state.hand
+  hand.ranks().each((rank "that rank": _) {
+    until({ hand.where((card) card.rank() == rank).count() < 2 }) {
+      hand.where((card) card.rank() == rank).take(2).moveTo(table.*.pairs)
+    }
+  })
+}

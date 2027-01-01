@@ -8,22 +8,21 @@ use crate::border::Separator;
 use crate::frame::{Border, ColorRole, Frame, Radius};
 use crate::list::List;
 use crate::scroll::Scroll;
-use crate::text::{Text, TextStyle};
+use crate::text::{Text, TextColor, TextStyle};
 use crate::tokens::{Padding, Space};
 
 const WIDTH: f32 = 680.0;
 const NARROW_WIDTH: f32 = 420.0;
-const INSET: Space = Space::Xl2;
+const INSET: Space = Space::Xl3;
 const SMALL_INSET: Space = Space::Lg;
 const SMALL_BELOW: f32 = 480.0;
-const PADDING_VERTICAL: Space = Space::Xl2;
-const PAGE_SPACING: Space = Space::Xl3;
+const SMALL_PADDING_VERTICAL: Space = Space::Xl2;
+const PAGE_SPACING: Space = Space::Xl2;
 const SECTION_SPACING: Space = Space::Md;
 const CONTENT_SPACING: Space = Space::Lg;
 const HEADING_SPACING: Space = Space::Sm;
 const GROUPED_HEADING_INSET: Padding = Padding::horizontal(Space::Xs);
 const LINE_PADDING: Padding = Padding::horizontal(Space::Xl);
-const SECTION_TITLE: TextStyle = TextStyle::HEADING.bold();
 
 /// A page of an app: its title and description over its sections, inset from the edges, no
 /// wider than reads well and scrolling as a whole. A `ListItem sticky=true` in it, filled so what
@@ -44,8 +43,8 @@ pub fn Page(
     view! {
         <unstyled::Container>|size| {
             let padding = create_memo(move || match size.get().x < SMALL_BELOW {
-                true => Padding::symmetric(SMALL_INSET, PADDING_VERTICAL),
-                false => Padding::symmetric(INSET, PADDING_VERTICAL),
+                true => Padding::symmetric(SMALL_INSET, SMALL_PADDING_VERTICAL),
+                false => Padding::all(INSET),
             });
             view! {
                 <Scroll>
@@ -54,10 +53,11 @@ pub fn Page(
                             <unstyled::Container>|_size|
                                 <List spacing=PAGE_SPACING>
                                     <Heading
-                                        style=TextStyle::TITLE
+                                        style=TextStyle::PAGE
                                         inset=Padding::ZERO
                                         title
                                         description
+                                        about={TextStyle::BODY.color(TextColor::Muted)}
                                     />
                                     {sections.call()}
                                 </List>
@@ -93,7 +93,7 @@ pub fn Section(
     };
     view! {
         <List spacing=SECTION_SPACING>
-            <Heading style=SECTION_TITLE inset title description />
+            <Heading style=TextStyle::SECTION inset title description about=TextStyle::CAPTION />
             {content}
         </List>
     }
@@ -104,7 +104,7 @@ pub fn Section(
 fn Group(#[prop(children)] content: Build<Children<ListItem>>) -> NodeId {
     Ground::Filled(ColorRole::Surface).provide();
     view! {
-        <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Lg>
+        <Frame fill=ColorRole::Surface border={Border::DEFAULT} radius=Radius::Card>
             <Rows rows={content.call()} />
         </Frame>
     }
@@ -157,6 +157,7 @@ fn Heading(
     inset: Padding,
     title: Prop<String>,
     description: Prop<String>,
+    about: TextStyle,
 ) -> DynamicSegment<ListItem> {
     let title = title.memo();
     let description = description.memo();
@@ -170,7 +171,7 @@ fn Heading(
                         <Text style>{title}</Text>
                     </Show>
                     <Show value={described}>
-                        <Text style=TextStyle::CAPTION>{description}</Text>
+                        <Text style=about>{description}</Text>
                     </Show>
                 </List>
             </Frame>

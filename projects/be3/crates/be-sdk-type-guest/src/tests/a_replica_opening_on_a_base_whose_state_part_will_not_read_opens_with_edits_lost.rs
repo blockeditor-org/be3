@@ -35,7 +35,7 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
         sim.advance(1_000);
     }
     assert_eq!(prose(&sim.content(2)), "c b start\n");
-    assert!(!sim.devices[2].undo.lost_edits);
+    assert!(sim.devices[2].undo.lost_edits.is_none());
 
     // Reads never land: it gives the part up and opens on the commit, edits lost.
     sim.fail_reads = usize::MAX;
@@ -49,7 +49,10 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
         "c b start\n",
         "it opened on the commit, and took the holder's next seal, which holds what it lacked"
     );
-    assert!(sim.devices[3].undo.lost_edits, "and says edits were lost");
+    assert!(
+        sim.devices[3].undo.lost_edits.is_some(),
+        "and says edits were lost"
+    );
 
     // An operation the journal holds goes by its part, which never reads: the replica opens on
     // the commit with the journal's edits lost, rather than replay without it.
@@ -75,7 +78,10 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
         format!("{large}start\n"),
         "it opened on the commit, and took the next seal"
     );
-    assert!(sim.devices[2].undo.lost_edits, "and says edits were lost");
+    assert!(
+        sim.devices[2].undo.lost_edits.is_some(),
+        "and says edits were lost"
+    );
     // Only a holder starts the journal over (the server keeps a trim from the holder alone,
     // be-server's `a_trim_from_other_than_the_holder_is_not_kept`): the participants keep what
     // they applied.
@@ -146,7 +152,7 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
             crate::wire::Submitted::decode(&entry.payload),
             Some(crate::wire::Submitted {
                 entry: crate::wire::Entry::Reload {
-                    restart: true,
+                    replaced: None,
                     state: be_block_session::Payload::Part(_),
                     ..
                 },
@@ -171,5 +177,8 @@ fn a_replica_opening_on_a_base_whose_state_part_will_not_read_opens_with_edits_l
     for _ in 0..20 {
         sim.advance(60_000);
     }
-    assert!(sim.devices[2].undo.lost_edits, "it says edits were lost");
+    assert!(
+        sim.devices[2].undo.lost_edits.is_some(),
+        "it says edits were lost"
+    );
 }

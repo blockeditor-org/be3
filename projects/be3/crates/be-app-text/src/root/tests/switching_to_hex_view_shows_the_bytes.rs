@@ -3,7 +3,7 @@ use be_sdk_test::prelude::*;
 
 #[test]
 fn switching_to_hex_view_shows_the_bytes() {
-    let mut editor = editor("hello").with_top_bar(false);
+    let mut editor = editor("hello").with_top_bar();
 
     editor.pick_menu("text.hex");
 

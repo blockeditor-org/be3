@@ -3,7 +3,7 @@
 //! carried from the switcher is put on a half, for which the page parts as the dock's panes do.
 
 use beui_components_unstyled::{DragSource, use_overlay_presence};
-use beui_view::drag::{Candidate, DragSpec, closest};
+use beui_view::drag::{Candidate, CarryScrolls, DragSpec, closest};
 use beui_view::measure::window_rect;
 
 use super::*;
@@ -132,7 +132,8 @@ impl State {
         })
     }
 
-    /// The halves of the page that a document carried goes to.
+    /// The halves of the page that a document carried goes to: one an editor drags by the outer edge
+    /// alone, as what lies further in may take it itself (`spec`).
     fn halves_spec(&self, dragged: DockDragged) -> DragSpec<fluid::DockPlace> {
         let state = self.state.get_untracked();
         let along = untrack(|| self.stacks_along());
@@ -152,6 +153,10 @@ impl State {
             let place = self.place(&state, dragged, DockDrop::Half { side })?;
             let mut zone = Rect::from_min_size(Pos2::ZERO, size);
             match side {
+                _ if matches!(dragged, DockDragged::Lifted(_)) => {
+                    let length = side.direction().main(size);
+                    zone = fluid::band(zone, side, fluid::outer_edge(length));
+                }
                 Side::Left => zone.max.x = middle.x,
                 Side::Right => zone.min.x = middle.x,
                 Side::Above => zone.max.y = middle.y,
@@ -477,12 +482,19 @@ impl DockCardCarry {
     pub(super) fn new(dock: State, entry: Memo<Entry>) -> Self {
         Self { dock, entry }
     }
+
+    /// Whether it is carried.
+    pub(crate) fn carried(&self) -> Memo<bool> {
+        let (dock, entry) = (self.dock, self.entry);
+        create_memo(move || dock.carries(DockDragged::Entry(entry.get())))
+    }
 }
 
 /// A card of the switcher, `carry`'s document lifted by holding it, or by a mouse's drag. The
 /// switcher closes meanwhile (`State::leave_to_carry`), and stays built until it is let go.
 #[component]
 pub(crate) fn DockCarriedCard(carry: DockCardCarry, children: NodeId) -> NodeId {
+    let carried = carry.carried();
     let DockCardCarry { dock, entry } = carry;
     let preview = dock.preview;
     let drag = Func::new(move |_: PointerPress| {
@@ -491,12 +503,12 @@ pub(crate) fn DockCarriedCard(carry: DockCardCarry, children: NodeId) -> NodeId 
         let icons = create_memo(move || dock.entry_icons(entry));
         Some(
             Carry::new(dock.carry(DockDragged::Entry(entry)))
+                .scrolls(CarryScrolls::Lists)
                 .preview(move || preview.call(DockPreviewHandle::Floating { title, icons })),
         )
     });
     let source = DragSource::new(drag).lifts_on_long_press(true).build();
     if let Some(presence) = use_overlay_presence() {
-        let carried = create_memo(move || dock.carries(DockDragged::Entry(entry.get())));
         presence.linger_while(carried, source.node());
     }
     view! {

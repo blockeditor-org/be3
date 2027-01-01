@@ -8,13 +8,8 @@ fn a_replaced_child_repoints_the_entity_that_shows_it() {
     let new = Uuid::from_u128(0x0200_0000_0000_4000_8000_0000_0000_0012);
     let mut content = CanvasContent::default();
     for block in [Some(old), None] {
-        let entity = CanvasEntity {
-            block,
-            ..CanvasEntity::new(
-                CanvasShape::Editor,
-                CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(1.0, 1.0), 0.0),
-            )
-        };
+        let mut entity = CanvasEntity::new(CanvasShape::Block, rectangle().transform());
+        entity.block = block;
         let edit = Canvas::edit_in(
             &content,
             &InfiniteCanvasOperation::Add {
@@ -29,17 +24,12 @@ fn a_replaced_child_repoints_the_entity_that_shows_it() {
         .expect("the canvas takes the replacement");
     content.apply(&edit);
 
-    let embeds = content
-        .root()
-        .entities()
+    let embeds = Canvas::entities(&content)
         .into_iter()
         .map(|entity| (entity.shape, entity.block))
         .collect::<Vec<_>>();
     assert_eq!(
         embeds,
-        [
-            (CanvasShape::Editor, Some(new)),
-            (CanvasShape::Editor, None)
-        ]
+        [(CanvasShape::Block, Some(new)), (CanvasShape::Block, None)]
     );
 }

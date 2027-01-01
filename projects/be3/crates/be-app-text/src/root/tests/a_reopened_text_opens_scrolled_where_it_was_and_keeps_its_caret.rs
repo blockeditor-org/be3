@@ -32,7 +32,9 @@ fn opened(
 
 fn saved(editor: &mut BeuiTest<TextRoot>, view: Uuid) -> (EditorViewContent, Option<Position>) {
     let content = editor.kept_view(Some(view));
-    let position = content.root().view_state::<Position>().and_then(Result::ok);
+    let block = editor.editor().block_id();
+    let position = content.root().view_state::<Position>(Some(block));
+    let position = position.and_then(Result::ok);
     (content, position)
 }
 
@@ -102,8 +104,8 @@ fn a_reopened_text_opens_scrolled_where_it_was_and_keeps_its_caret() {
     // still where the person left it.
     let size = first.size();
     first.presence_visible(false);
-    first.resize_embed(Vec2::new(size.x / 4.0, 40.0));
-    first.resize_embed(Vec2::new(size.x, 1.0));
+    first.set_size(Vec2::new(size.x / 4.0, 40.0));
+    first.set_size(Vec2::new(size.x, 1.0));
     let (kept, squeezed) = saved(&mut first, view);
     assert_eq!(
         squeezed.as_ref().map(|kept| &kept.line_start),

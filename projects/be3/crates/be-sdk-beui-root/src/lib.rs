@@ -50,6 +50,7 @@ use be_lib_ui_types::{ClipItem, Fonts, ImeArea, PressClaim};
 use be_lib_window_system::app::{SafeArea, Setup, Waker};
 use be_lib_window_system::clip::Clip;
 use be_lib_window_system::clipboard::PasteAnswer;
+use be_lib_window_system::links::Unopened;
 use be_lib_window_system::platform::{Lost, PlatformHandle};
 use be_sdk_root::{Delivery, OwnShown, OwnSurface, OwnTree};
 use be_wasm_root_api::host::guest as host;
@@ -87,6 +88,8 @@ struct Shared {
     epoch: Instant,
     /// The frame clock's time and the wall clock at it, as the host handed them last.
     clock: Cell<(Duration, Duration)>,
+    /// How far the local time is ahead of UTC, in seconds, as the host said last.
+    utc_offset: Cell<i32>,
     /// Whether the host delivers the paste shortcut as a paste itself (`host.paste-shortcut`).
     paste_shortcut: Cell<bool>,
     /// Whether the host has the platform's share sheet (`host.share-sheet`).
@@ -94,6 +97,20 @@ struct Shared {
     /// The person's preferences as the root resolved them last (be-sdk-root's
     /// `settings::preferences`).
     preferences: Cell<Preferences>,
+}
+
+impl Shared {
+    /// Has every surface draw again.
+    fn draw_again(&self) {
+        let mut surfaces = self.surfaces.borrow_mut();
+        surfaces.retain(|(woken, _)| woken.strong_count() > 0);
+        for (woken, wake) in surfaces.iter() {
+            if let Some(woken) = woken.upgrade() {
+                woken.store(true, Ordering::Release);
+                wake();
+            }
+        }
+    }
 }
 
 impl BeuiRoot {
@@ -146,6 +163,7 @@ impl BeuiRoot {
             surfaces: RefCell::default(),
             epoch: real.checked_sub(time).unwrap_or(real),
             clock: Cell::new((time, wall_clock)),
+            utc_offset: Cell::new(0),
             paste_shortcut: Cell::new(false),
             share_sheet: Cell::new(false),
             preferences: Cell::new(Preferences::default()),
@@ -172,9 +190,13 @@ impl BeuiRoot {
     }
 
     /// The host's clocks for the frame being drawn: the frame clock's `time` and the wall
-    /// clock at it, which every document reads as its now.
-    pub fn set_clock(&self, time: Duration, wall_clock: Duration) {
+    /// clock at it, which every document reads as its now, `utc_offset` seconds ahead of UTC where
+    /// the device is.
+    pub fn set_clock(&self, time: Duration, wall_clock: Duration, utc_offset: i32) {
         self.0.clock.set((time, wall_clock));
+        if self.0.utc_offset.replace(utc_offset) != utc_offset {
+            self.0.draw_again();
+        }
     }
 
     /// The person's preferences as the root resolves them (be-sdk-root's `settings::preferences`), which
@@ -223,23 +245,17 @@ impl BeuiRoot {
                     .map(|face| FontData::new(FontBytes::Shared(Arc::from(face.data)), face.index))
                     .collect(),
             );
-            let mut surfaces = root.surfaces.borrow_mut();
-            surfaces.retain(|(woken, _)| woken.strong_count() > 0);
-            for (woken, wake) in surfaces.iter() {
-                if let Some(woken) = woken.upgrade() {
-                    woken.store(true, Ordering::Release);
-                    wake();
-                }
-            }
+            root.draw_again();
         });
     }
 
-    /// Pins beui's clocks for `context` to the host's.
+    /// Pins beui's clocks for `context` to the host's, where the device is.
     fn pin(&self, context: &Context) {
         let (time, wall_clock) = self.0.clock.get();
         let now = self.0.epoch + time;
         context.clock().set(now);
         beui_core::timer::pin_wall_clock(Some((now, wall_clock)));
+        beui_core::timer::set_utc_offset(self.0.utc_offset.get());
     }
 }
 
@@ -432,6 +448,16 @@ impl PlatformHandle for Window {
 
     fn has_share_sheet(&self) -> bool {
         self.share_sheet
+    }
+
+    /// Opens it through the host (`host.open-page`), which says itself what it could not open.
+    fn open_link(&mut self, url: &str) -> Result<(), Unopened> {
+        let url = url.to_owned();
+        be_wasm_ops::guest::spawn(async move {
+            // A host that cannot hear it has stopped, which the root hears from its frames.
+            let _ = host::open_page(url).await;
+        });
+        Ok(())
     }
 
     /// Asks the host for the first of `formats` its clipboard holds; the answer reaches the
@@ -776,9 +802,8 @@ impl BeuiSurface {
         self.woken.store(false, Ordering::Release);
         self.root.pin(self.runner.context());
         // The host's preferences are the system's, as a platform's are to a program.
-        self.runner.windows()[0]
-            .reports
-            .system_preferences(self.root.0.preferences.get().into());
+        let reports = &self.runner.windows()[0].reports;
+        reports.system_preferences(self.root.0.preferences.get().into());
         let mut window = Window {
             paste_shortcut: self.root.0.paste_shortcut.get(),
             share_sheet: self.root.0.share_sheet.get(),
@@ -790,7 +815,8 @@ impl BeuiSurface {
             right: self.safe_area.right * raster,
             bottom: self.safe_area.bottom * raster,
         };
-        let frame = self.runner.frame(&mut window, safe_area);
+        self.runner.windows()[0].reports.covered(safe_area);
+        let frame = self.runner.frame(&mut window);
         self.runner.present();
         if let Some(past) = self.requests().tabbed_past {
             self.tabbed_past = Some(past);

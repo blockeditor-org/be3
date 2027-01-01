@@ -29,7 +29,6 @@ use beui::Rect;
 
 mod a_block_is_followed_only_while_something_reads_it;
 mod a_blocks_agent_is_made_rotated_and_removed_through_the_host;
-mod a_canvas_that_moves_after_the_first_frame_has_its_items_right_in_that_frame;
 mod a_child_block_hears_what_its_childs_bar_asked_for;
 mod a_child_block_reports_its_placement_and_follows_its_status;
 mod a_dismissed_pick_that_makes_a_block_leaves_the_keys_to_its_page;
@@ -54,6 +53,7 @@ mod a_pick_for_another_block_at_the_same_button_opens_in_the_first_ones_place;
 mod a_pick_that_makes_a_block_is_let_finish_though_another_is_asked;
 mod a_placed_window_hears_its_status_and_is_asked_to_close;
 mod a_popped_out_bar_stays_above_a_window_raised_over_it_until_covered;
+mod a_preview_draws_its_text_at_the_usual_size_whatever_the_persons;
 mod a_resized_editors_content_is_placed_in_that_frame_and_wants_no_other;
 mod a_shortcut_on_punctuation_reaches_the_editor;
 mod a_standalone_docks_layout_is_kept_on_this_device_and_every_instance_follows_it;
@@ -69,7 +69,6 @@ mod an_editor_describes_its_actions_to_the_host_and_runs_one_it_asks_for;
 mod an_editor_opens_a_link_through_its_host;
 mod an_editor_whose_dock_comes_after_it_was_docked_joins_with_it;
 mod an_editor_with_no_block_of_its_own_picks_into_unfiled;
-mod an_editors_canvas_below_a_bar_shows_the_world_where_the_hosts_camera_puts_it;
 mod an_editors_messages_to_the_shell_keep_the_order_it_made_them_in;
 mod an_event_goes_to_the_component_shown_by_what_came_with_it;
 mod an_input_capture_starts_anew_each_time_it_is_listened_for;
@@ -77,17 +76,17 @@ mod ctrl_z_in_a_text_field_is_left_to_the_field;
 mod ctrl_z_undoes_a_block_that_owns_its_frame_without_a_top_bar;
 mod ctrl_z_undoes_the_block_through_the_frames_undo;
 mod dragging_a_popped_out_bars_grip_lifts_it_out_of_its_window_and_opens_no_menu;
+mod editors_that_opened_and_closed_leave_nothing_in_their_app;
 mod edits_from_elsewhere_land_in_order;
 mod every_failure_an_editor_reports_reaches_the_host_in_order;
 mod instances_whose_docks_hold_other_tabs_do_not_go_on_following_each_other;
 mod keep_hosting_is_in_the_frame_menu_while_this_device_hosts_the_block;
 mod keeping_one_kind_of_view_state_wakes_no_reader_of_another;
+mod lost_edits_are_told_of_by_an_editor_the_person_opened_and_named_by_the_commit_they_were_made_on;
 mod narrowing_one_kind_of_block_watch_keeps_the_others;
 mod offline_the_peers_are_gone_and_back_online_nothing_is_left_to_send;
 mod tapping_with_two_fingers_undoes_and_three_redoes;
-mod text_on_a_canvas_keeps_its_size_whatever_text_size_the_person_has;
 mod the_frame_offers_one_menu_on_a_phone_and_a_desktop_and_runs_what_is_picked;
-mod the_menu_offers_close_only_to_a_framed_child;
 mod the_menu_opens_the_command_palette;
 mod two_editors_of_one_view_each_keep_an_entry_the_other_hears;
 mod undo_at_a_session_restart_says_so_and_offers_version_history;
@@ -161,7 +160,7 @@ fn status(test: &BeuiTest<ChildRoot>) -> String {
 
 fn undoable_editor() -> (BeuiTest<ChildRoot>, Uuid) {
     let block = Uuid::new_v4();
-    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar(false);
+    let mut test = BeuiTest::<ChildRoot>::editing(block).with_top_bar();
     test.set_histories([(
         block,
         be_sdk_beui::BlockHistory {
@@ -370,13 +369,13 @@ thread_local! {
 }
 struct Picks;
 fn pick(editor: Editor, what: &'static str) {
-    let filter = BlockFilter {
-        name: what.to_owned(),
-        ..BlockFilter::default()
-    };
-    editor.pick_block(filter, PickAnchor::Rect(Rect::ZERO), move |picked| {
-        PICKED.with_borrow_mut(|all| all.push((what, picked.block_id)));
-    });
+    editor.pick_block(
+        BlockFilter::default(),
+        PickAnchor::Rect(Rect::ZERO),
+        move |picked| {
+            PICKED.with_borrow_mut(|all| all.push((what, picked.block_id)));
+        },
+    );
 }
 #[component]
 impl BeuiRoot for Picks {

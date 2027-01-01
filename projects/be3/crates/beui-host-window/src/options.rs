@@ -43,23 +43,8 @@ impl Default for RunOptions {
 impl RunOptions {
     /// Keeps the program's preferences in `program`'s directory of the user's configuration.
     pub fn saving_preferences(mut self, program: &str) -> Self {
-        self.saved_preferences =
-            config_directory().map(|directory| directory.join(program).join("preferences.json"));
+        self.saved_preferences = be_lib_directories::Directories::of(program)
+            .map(|directories| directories.configuration.join("preferences.json"));
         self
     }
-}
-
-fn config_directory() -> Option<std::path::PathBuf> {
-    let variable = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !value.is_empty())
-            .map(std::path::PathBuf::from)
-    };
-    if cfg!(target_os = "windows") {
-        return variable("APPDATA");
-    }
-    if cfg!(target_os = "macos") {
-        return variable("HOME").map(|home| home.join("Library/Application Support"));
-    }
-    variable("XDG_CONFIG_HOME").or_else(|| variable("HOME").map(|home| home.join(".config")))
 }

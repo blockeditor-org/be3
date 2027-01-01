@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 
 /// The nodes a canvas of `count` shapes holds once it settles, seen at `scale`.
 fn nodes(count: u128, scale: f32) -> usize {
@@ -17,7 +17,7 @@ fn nodes_after(count: u128, scales: &[f32]) -> usize {
                 (row as f32 - (count / columns) as f32 / 2.0) * 130.0,
             );
             let mut shape = placed(index + 1, CanvasShape::Rectangle, at);
-            shape.transform.size = CanvasPoint::new(100.0, 100.0);
+            shape.set_size(CanvasPoint::new(100.0, 100.0));
             shape
         })
         .collect();
@@ -25,7 +25,7 @@ fn nodes_after(count: u128, scales: &[f32]) -> usize {
     let size = editor.rect().size();
     let center = pos2(size.x / 2.0, size.y / 2.0);
     for scale in scales {
-        editor.set_view(Rect::from_center_size(center, size * *scale), *scale);
+        look(&mut editor, center, *scale);
         editor.run();
         editor.settle();
     }

@@ -21,8 +21,11 @@ fn a_finger_that_strays_lifts_only_what_it_is_already_held_by() {
             );
         view! {
             <Layers>
-                <Window id={Some(home)} size={vec2(200.0, 200.0)} placement={placed("home")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(home)}
+                    size={vec2(200.0, 200.0)}
+                    placement={placed("home")}
+                >|_handle: WindowHandle|
                     <Interactive
                         presses={row.presses()}
                         on_pointer={row.on_pointer()}
@@ -31,8 +34,11 @@ fn a_finger_that_strays_lifts_only_what_it_is_already_held_by() {
                         <Frame />
                     </Interactive>
                 </Window>
-                <Window id={Some(other)} size={vec2(200.0, 200.0)} placement={placed("other")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(other)}
+                    size={vec2(200.0, 200.0)}
+                    placement={placed("other")}
+                >|_handle: WindowHandle|
                     <Frame />
                 </Window>
             </Layers>

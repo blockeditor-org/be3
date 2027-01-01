@@ -4,8 +4,6 @@ use be_block_store::ObjectStore;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 fn note(workspace: Uuid, text: &str) -> Uuid {
     let block = Uuid::new_v4();
     create(
@@ -53,10 +51,10 @@ fn note(workspace: Uuid, text: &str) -> Uuid {
 
 /// Waits until a search for `text` answers once every queued edit is indexed.
 fn found(text: &str) -> usize {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(&format!("answered a search for {text:?}"), |shared| {

@@ -16,6 +16,7 @@ use crate::types::TextAlign;
 use crate::types::TextCaret;
 use crate::types::TextGlyph;
 use crate::types::TextMark;
+use crate::types::Weight;
 use crate::types::icons::Glyph;
 use crate::types::text::DEFAULT_FONT_SIZE;
 use std::rc::Rc;
@@ -78,7 +79,7 @@ pub fn Span(
     #[prop(default = None)] font: Prop<Option<FontId>>,
     #[prop(default = None)] size: Prop<Option<f32>>,
     #[prop(default = None)] family: Prop<Option<FontFamily>>,
-    #[prop(default = None)] bold: Prop<Option<bool>>,
+    #[prop(default = None)] weight: Prop<Option<Weight>>,
     #[prop(default = None)] italic: Prop<Option<bool>>,
     #[prop(default = None)] color: Prop<Option<Color>>,
     #[prop(default = None)] underline: Prop<Option<bool>>,
@@ -97,7 +98,7 @@ pub fn Span(
         font,
         size,
         family,
-        bold,
+        weight,
         italic,
         color,
         underline,

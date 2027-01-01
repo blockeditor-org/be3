@@ -19,22 +19,14 @@ uuid = { workspace = true, features = ["default", "v4", "v7"] }
 be-wasm-panic = { path = "../be-wasm-panic" }
 be-wasm-threads = { path = "../be-wasm-threads" }
 
-[target.'cfg(all(unix, not(target_os = "android"), not(target_arch = "wasm32")))'.dependencies]
+[target.'cfg(all(unix, not(target_arch = "wasm32")))'.dependencies]
 libc.workspace = true
-
-[target.'cfg(target_os = "android")'.dependencies]
-beui-platform-android = { path = "../beui-platform-android" }
-jni.workspace = true
-libc.workspace = true
-
-[target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true, features = ["Win32_System_Time"] }
 
 # The browser's program (wasm32-wasip1-threads, whose target has atomics).
 [target.'cfg(all(target_arch = "wasm32", target_feature = "atomics"))'.dependencies]
 js-sys.workspace = true
 wasm-bindgen.workspace = true
-web-sys = { workspace = true, features = ["Window", "console"] }
+web-sys = { workspace = true, features = ["console"] }
 
 [dev-dependencies]
 be-host-stack-guest-testing = { path = "../be-host-stack-guest-testing" }

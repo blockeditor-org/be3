@@ -6,8 +6,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
 use be_sdk_descriptors::{
-    AppIdentity, BlockTypeDescriptor, ChildOperations, EditorCapabilities, Edits, InteractionMode,
-    ParentView, Press, ResizeMode, TemplateCategory,
+    AppIdentity, BlockTypeDescriptor, ChildOperations, Edits, ParentView, Press, TemplateCategory,
 };
 
 use crate::{
@@ -91,13 +90,6 @@ pub struct EditorDocument {
     /// The add menu's entries, in the order written. An editor with none is never offered.
     #[serde(default)]
     pub templates: InOrder<TemplateDocument>,
-    /// Whether an embedded instance runs live or shows a preview until focused.
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub interaction: InteractionMode,
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub capabilities: EditorCapabilities,
-    #[serde(default, with = "be_wasm_schema_json::within")]
-    pub resize: ResizeMode,
     /// The screens the host may give an instance: `Main`, `Preview`, `ArtifactSettings`.
     #[serde(with = "be_wasm_schema_json::within")]
     pub views: Vec<ParentView>,
@@ -145,10 +137,6 @@ pub struct BlockTypeDocument {
     /// The app's type module. Every type of an app names the same one, which the host runs
     /// once per app.
     pub module: String,
-    /// Exporting a child of a block of this type exports the whole block (a database view,
-    /// so its database never leaves without it).
-    #[serde(default)]
-    pub exported_whole: bool,
     /// The type has a plain-file form, so the file tree offers export before the module has
     /// run. A be-tool-cli test holds every manifest to its module.
     #[serde(default)]
@@ -178,6 +166,10 @@ pub struct TemplateDocument {
     pub icon: Option<String>,
     #[serde(default)]
     pub category: CategoryDocument,
+    /// Its place among the common kinds, which New offers at once, the least first; the others are
+    /// under More kinds.
+    #[serde(default)]
+    pub common: Option<u8>,
     /// The block is made of a file: the picker opens the file chooser for one of these rather
     /// than the editor, and the block's type takes the file.
     #[serde(default)]
@@ -201,10 +193,9 @@ pub struct FilesDocument {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-/// Where the block picker offers a template: among the common kinds, only once More kinds is
-/// asked for, there under Games, or as a template of the declaring editor.
+/// Where More kinds lists a template: among the kinds, under Games, under Testing, or as a template
+/// of the declaring editor.
 pub enum CategoryDocument {
-    Important,
     #[default]
     Regular,
     Game,
@@ -215,7 +206,6 @@ pub enum CategoryDocument {
 impl From<CategoryDocument> for TemplateCategory {
     fn from(category: CategoryDocument) -> Self {
         match category {
-            CategoryDocument::Important => Self::Important,
             CategoryDocument::Regular | CategoryDocument::Debug => Self::Regular,
             CategoryDocument::Game => Self::Game,
             CategoryDocument::Template => Self::Template,
@@ -351,7 +341,6 @@ impl BlockTypeDocument {
                 early: !self.frozen && !self.setup,
             },
             module: self.module,
-            exported_whole: self.exported_whole,
             counts_unread: self.counts_unread,
             frozen: self.frozen,
         })
@@ -372,6 +361,7 @@ impl EditorDocument {
                     name: template.name.unwrap_or_else(|| self.display_name.clone()),
                     icon: template.icon.unwrap_or_else(|| self.icon.clone()),
                     category: template.category.into(),
+                    common: template.common,
                     debug: template.category == CategoryDocument::Debug,
                     file: template.file,
                     block_type: match template.block_type {
@@ -390,9 +380,6 @@ impl EditorDocument {
             display_name: self.display_name,
             icon: self.icon,
             templates,
-            interaction: self.interaction,
-            capabilities: self.capabilities,
-            resize: self.resize,
             views: self.views,
             accepts: self.accepts,
             opens: self

@@ -112,17 +112,21 @@ build id rebuilds nothing else:
   (projects/monorepo/guides/build_server.md). `.buckconfig.local` is only ever a person's
   (projects/monorepo/guides/running/local_buck2.md).
 - **An HTTPS proxy relay.** buck2's remote execution client never reads `HTTPS_PROXY`, so when it
-  is set `./scripts/buck` builds `scripts/internal/re-relay` with Go (1.24+) and runs one relay, on a
-  port picked from the checkout's path, which carries every call, executions and storage alike,
-  through nl.be3.pfg.pw's tunnel (projects/monorepo/guides/build_server.md); errors go to `target/re-relay.log`. The
+  is set `./scripts/buck` runs one relay, `bootstrap re-relay serve`
+  (projects/monorepo/crates/be-tool-bootstrap/src/relay.rs) from a copy of the bootstrap in
+  `target/tools/re-relay-*/` that outlives the command, on a port picked from the checkout's path, which carries every call, executions and storage alike,
+  through nl.be3.pfg.pw's tunnel (projects/monorepo/guides/build_server.md); errors go to `target/re-relay.log`. It reaches
+  the proxy `HTTPS_PROXY` names (`http://` or `https://`) unless `NO_PROXY` names the server, and trusts the machine's certificates or `SSL_CERT_FILE`'s. Its
+  version is a hash of the bootstrap and of what it took from that environment. A command that finds another version starts its own, which
+  asks the one before for the port once it is ready; that one finishes the calls under way. The
   relay remembers which blobs the server said it holds and answers `FindMissingBlobs` about them
   itself, and holds back a caller asking about a blob another is uploading, so a slow link carries
-  each blob once (`cas.go`). It forgets a blob when the server says it is missing (an `Execute`
+  each blob once (`relay/cas.rs`). An upload waits in a file beside the relay, not in memory. It forgets a blob when the server says it is missing (an `Execute`
   refused FAILED_PRECONDITION, a read NOT_FOUND), which is why one relay carries both: the
   `Execute` that finds an input missing has to reach the cache that answers `FindMissingBlobs`.
   buck2's daemon keeps its own record for `cas_ttl_secs`, which only `./scripts/buck kill` clears.
   The relay also preloads the server's recent action results and answers cache lookups itself
-  (`results.go`, projects/monorepo/guides/build_server.md).
+  (`relay/results.rs`, projects/monorepo/guides/build_server.md).
 - **Retries.** buck2 exits 2 on an infrastructure error, such as a reset partway through a
   download, and does not retry; the wrapper runs the command three times in all
   (`BE3_BUCK_ATTEMPTS`). For `run` it retries the build, not the program: it builds with
@@ -220,7 +224,8 @@ Every test is one rule, `be_test` (projects/monorepo/buck/dev/test.bzl): a harne
 binary, or a wasm module, a fuzz target, a browser script), its arguments and environment, run
 through projects/monorepo/crates/be-tool-run-test, which gives it a short `TMPDIR` of its own, its
 `LD_LIBRARY_PATH`, `BE3_NO_FSYNC` (a `FileStore`'s `sync` and a wasm guest's `fd_sync` then wait for no disk, and
-do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20) and the outputs below, stops what the test
+do not flush the writes of every action beside it on a worker), a time limit (`TEST_TIME_LIMIT`, 5 minutes, and a thorough test's `THOROUGH_TIME_LIMIT`, 20, since a test of it last
+ended, so a suite may take longer, or since it started when it is not libtest's) and the outputs below, stops what the test
 left running in its process group, and ends the output with the CPU the test's processes used
 (projects/be3/guides/performance.md, Keeping verify cheap). Its
 `TestRunInfo` says what it runs. buck2 test runs it again every time unless
@@ -283,7 +288,7 @@ the snapshot. A test that failed leaves an
 earlier report at its path, so neither reads the reports of a package with a failed test, nor
 any when something else failed (a compile, which may have kept a test from running at all):
 be-tool-verify's failures.rs reads which from the event log. It only reports. Otherwise it is an
-empty directory and nothing runs. `./scripts/ci --reports BASE OUT` sets `monorepo.again` (`-c`) to
+empty directory and nothing runs. `./scripts/ci --reports BASE OUT` sets `monorepo.again`, in a config file, to
 the accepted snapshots the branch changed since its merge base with BASE, so a run after a
 snapshot was accepted, by the author's verify or by CI's autofix, still checks it. The second run's
 action is keyed on the test's code as the first is, so it runs once per build of such a test and
@@ -309,7 +314,8 @@ test the accepted snapshots (`hidden`), which it compares in-process to pass or 
 - Tests that draw (beui-renderer-wgpu, be-host-wayland, beui-platform-drm, ...) use lavapipe from
   `third-party/sysroot:amd64-test` (`amd64-xr` adds Monado). The workers replace `LD_LIBRARY_PATH`, so a
   test's `env` that names it reaches the test through the launcher's `--library-path`.
-- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl) run on a worker like any
+- **Browser tests** (`web_drive_test` and `page_test` in projects/be3/buck/program/drive.bzl, the groups of the page in
+  projects/citygame/defs.bzl; `BROWSER_ENV` in projects/monorepo/buck/node/defs.bzl) run on a worker like any
   test, with Node, Playwright and Playwright's headless Chromium as pinned downloads (projects/monorepo/buck/tools) and the
   libraries Chromium and Node load from `third-party/sysroot:amd64-browser`
   (projects/be3/guides/testing_a_gui.md, 7). Nothing is installed on the machine that builds. be3's paint
@@ -391,6 +397,12 @@ as unused. They are:
   as `:test-<file>`: be-block-type-host's
   `each_edit_counts_once_wherever_a_network_or_a_process_stops`, 100 seeded runs of three devices,
   45 CPU seconds. `:test` keeps the named runs and the sweep that go with it (13).
+- cvl's long random edits (projects/cvl/BUCK), as `//projects/cvl:edits-*`, seeded, each comparing 500 builds with
+  one from nothing. `:edits` keeps a short run (projects/cvl/guides/compiler.md).
+- the city game's checks of the page (`//projects/citygame:page-*`), of the player (`:player-*`) and of every room
+  (`:days-inside`), in groups (projects/citygame/AGENTS.md): about 4,300, 3,800 and 220 CPU
+  seconds after an edit beneath them, and a page takes 3 to 4.5 GB, so those are four tests of several pages in
+  turn. `:city-checks`, `:days-checks` and `:life-checks`, 60 to 90 CPU seconds each, stay in verify.
 - the HTML core's tests: beui's and beui-view's `html-test` and be-server-portal-ui's `test`
   (`linux_x86_64_html`), and the browser tests `//projects/be3/crates/beui-demo:web-html-test` and
   `//projects/be3/crates/beui-tests:web-test` (`wasi_html`). Each configuration compiles beui's component
@@ -409,7 +421,8 @@ the execution platform, so it is always checked.
   their closures as `lib-<SHA-256>.wasm`; `apps.json` lists the manifests, which is how every
   platform finds its apps. Nothing is compiled ahead: V8 compiles each module as it loads.
 - Every `program()` also has `[archive]`, its directory as one zstd file (projects/be3/crates/be-host-archive);
-  `buck2 run` and `:dev` download only that and unpack it into `target/apps/<name>-<hash>/`.
+  `buck2 run` and `:dev` download only that and unpack it into `target/apps/<name>-<hash>/`,
+  removing the directories there that no running program is from.
   The program's source files, such as `build-info.json`, are left out of it and copied in
   beside it on each run (`--beside`), so a new build id repacks nothing.
 - `:web` is be-host for `wasi` and the gpu shim for `wasm32_bindgen` through wasm-bindgen, with the page

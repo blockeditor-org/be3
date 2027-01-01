@@ -13,14 +13,14 @@ fn a_layer_carried_up_the_panel_parts_the_layers_it_passes() {
             let mut shape = card();
             shape.id = Uuid::from_u128(index);
             shape.shape = kinds[index as usize - 1];
-            shape.transform.center = CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0);
+            shape.center_at(CanvasPoint::new(index as f32 * 60.0 - 120.0, 0.0));
             shape
         })
         .collect();
     let [back, middle, front] = [shapes[0].id, shapes[1].id, shapes[2].id];
     let mut editor = open_sized(&vector(shapes), false, &[], Some(Vec2::new(900.0, 1400.0)));
     let row = |editor: &BeuiTest<CanvasRoot>, id: Uuid| {
-        editor.rect_of(&format!("infinite-canvas.layer.{id}"))
+        editor.rect_of(&format!("infinite-canvas.layer.{id}.row"))
     };
 
     let grab = row(&editor, back).center();

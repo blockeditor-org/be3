@@ -1,12 +1,16 @@
 use be_block_commit::CommitId;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
 #[schema(unfrozen, closed)]
 pub enum Resume {
     Empty,
     UpToDate,
     FastForward {
         to: CommitId,
+        /// How far that holds edits of an origin the server never answered, which the order may
+        /// yet number (be-block-commit's `Commit::unanswered`): merged with it, the content has
+        /// them.
+        unanswered: Vec<(u64, u64)>,
     },
     Publish {
         from: CommitId,
@@ -15,6 +19,8 @@ pub enum Resume {
         base: Option<CommitId>,
         ours: CommitId,
         theirs: CommitId,
+        /// As `FastForward`'s, of either side.
+        unanswered: Vec<(u64, u64)>,
     },
     /// The remote head's history holds a seal of the order the replica is in, which holds all it
     /// sealed: its news, not a head to merge. The host tells this by the commit's

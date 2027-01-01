@@ -1,5 +1,4 @@
-use be_sdk_beui::Fit;
-use be_sdk_beui::beui::canvas::{Bleed, Canvas, CanvasItem, Interactive};
+use be_sdk_beui::beui::canvas::{self, Camera, Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::dock::styled::{DockBarGrip, DockBarSurface};
 use be_sdk_beui::beui::dock::{DockAlign, DockBarPlacement, DockEdge};
 use be_sdk_beui::beui::dock::{DockBar, DockPane, DockSplit, DockTab, Docking, SplitSize};
@@ -7,7 +6,7 @@ use be_sdk_beui::beui::icons::ICON_PANEL_LEFT_OPEN;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{CursorIcon, NodeId, Rect, Vec2, pos2, vec2};
-use be_sdk_beui::{Editor, EditorExt, LiveExt, ZoomBar};
+use be_sdk_beui::{Editor, EditorExt, ZoomBar};
 
 const STAGE: &str = "stage";
 const CARDS_TAB: &str = "cards";
@@ -100,21 +99,26 @@ pub fn PanZoom(editor: Editor) -> NodeId {
     let selected = create_signal(None::<usize>);
     let stage = NodeRef::new();
     editor.frame(&stage);
-    editor.keep_fitted(|| Some(Fit::Area(Rect::from_min_size(pos2(0.0, 0.0), WORLD))));
+    let camera = editor.camera(Camera::new(Some(Rect::from_min_size(
+        pos2(0.0, 0.0),
+        WORLD,
+    ))));
 
     view! {
         <Docking>
             <DockSplit size={SplitSize::First(SIDEBAR_WIDTH)}>
                 <Show value={open}>
-                    <DockPane id="sidebar" chrome=true>
+                    <DockPane id="sidebar">
                         <DockTab id=CARDS_TAB title="Cards" on_close={move || open.set(false)}>
-                            <Sidebar editor selected />
+                            <Sidebar camera selected />
                         </DockTab>
                     </DockPane>
                 </Show>
                 <DockPane stage=true>
                     <DockTab id=STAGE>
-                        <Stage @node_ref={&stage} editor={editor} selected={selected} />
+                        <Frame @node_ref={&stage}>
+                            <Stage camera selected />
+                        </Frame>
                     </DockTab>
                 </DockPane>
             </DockSplit>
@@ -122,7 +126,6 @@ pub fn PanZoom(editor: Editor) -> NodeId {
                 id=ZOOM
                 parent=STAGE
                 placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::End)}
-                chrome=true
             >
                 <ZoomBar editor />
             </DockBar>
@@ -131,7 +134,6 @@ pub fn PanZoom(editor: Editor) -> NodeId {
                     id=REOPEN
                     parent=STAGE
                     placement={DockBarPlacement::Over(DockEdge::Top, DockAlign::Start)}
-                    chrome=true
                 >
                     <ReopenBar open />
                 </DockBar>
@@ -158,20 +160,20 @@ fn ReopenBar(open: Signal<bool>) -> NodeId {
 }
 
 #[component]
-fn Sidebar(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
+fn Sidebar(camera: Camera, selected: Signal<Option<usize>>) -> NodeId {
     let chosen = create_memo(move || match selected.get() {
         Some(index) => format!("Selected {}", CARDS[index].name),
         None => "Nothing selected".to_owned(),
     });
     view! {
         <List spacing=PANEL_SPACING>
-            <Text size=TextSize::Lg @test_id={"pan_zoom.title"}>"Pan and Zoom"</Text>
-            <Text size=TextSize::Sm color=TextColor::Muted @test_id={"pan_zoom.selected"}>
+            <Text size=TextSize::Name @test_id={"pan_zoom.title"}>"Pan and Zoom"</Text>
+            <Text size=TextSize::Detail color=TextColor::Muted @test_id={"pan_zoom.selected"}>
                 {chosen}
             </Text>
             <List spacing=Space::Xs>
                 <ForEach value={card_indices()}>|index: usize|
-                    <FocusRow index editor={editor} selected={selected} />
+                    <FocusRow index camera selected />
                 </ForEach>
             </List>
         </List>
@@ -179,11 +181,11 @@ fn Sidebar(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
 }
 
 #[component]
-fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> NodeId {
+fn FocusRow(camera: Camera, index: usize, selected: Signal<Option<usize>>) -> NodeId {
     let card: &'static Card = &CARDS[index];
     let focus = move || {
         selected.set(Some(index));
-        editor.reveal(card.rect());
+        camera.reveal(card.rect());
     };
     view! {
         <Button label={card.name} on_click={focus} @test_id={format!("pan_zoom.focus.{index}")} />
@@ -191,24 +193,15 @@ fn FocusRow(editor: Editor, index: usize, selected: Signal<Option<usize>>) -> No
 }
 
 #[component]
-fn Stage(editor: Editor, selected: Signal<Option<usize>>) -> NodeId {
-    let scale = editor.scale().signal();
-    let canvas = NodeRef::new();
-    editor.name_canvas(&canvas);
+fn Stage(camera: Camera, selected: Signal<Option<usize>>) -> NodeId {
     view! {
-        <Frame>
-            <Bleed>
-                <Canvas
-                    @node_ref=&canvas
-                    view={editor.canvas().signal()}
-                    @test_id={"pan_zoom.stage"}
-                >
-                    <ForEach value={card_indices()}>|index: usize|
-                        <CardView index scale={scale} selected={selected} />
-                    </ForEach>
-                </Canvas>
-            </Bleed>
-        </Frame>
+        <canvas::PanZoom @test_id={"pan_zoom.stage"} camera>
+            <Canvas view={camera.view()}>
+                <ForEach value={card_indices()}>|index: usize|
+                    <CardView index scale={camera.scale()} selected />
+                </ForEach>
+            </Canvas>
+        </canvas::PanZoom>
     }
 }
 

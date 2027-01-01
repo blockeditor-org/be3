@@ -1,13 +1,16 @@
 use std::cell::RefCell;
 
+use be_sdk_beui::be_block_content::ViewStateKind;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::{Image, Rect, Vec2};
-use be_sdk_beui::{ContentProjection, Editor, Payload, PerformanceReporter, Waker};
+use be_sdk_beui::{ContentProjection, Editor, EditorExt, Payload, PerformanceReporter, Waker};
 
 use crate::pane::Pane;
 
 use super::DEFAULT_PAGE_SIZE;
 use be_type_pdf::PdfContent;
+use be_wasm_schema::Schema;
+use uuid::Uuid;
 
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct Shown {
@@ -22,6 +25,15 @@ impl Shown {
     pub(crate) fn size(&self) -> Vec2 {
         self.page_size.unwrap_or(DEFAULT_PAGE_SIZE)
     }
+}
+
+/// The page an editor shows, by its tab's view block: none at the first.
+#[derive(PartialEq, Schema)]
+#[schema(unfrozen)]
+struct ShownPage(u32);
+
+impl ViewStateKind for ShownPage {
+    const ID: Uuid = Uuid::from_u128(0x7b0c_61e4_90d2_4c57_8f1a_3e5d_a9c4_6b20);
 }
 
 #[derive(Clone, Copy)]
@@ -55,6 +67,19 @@ impl Pages {
 
     pub(crate) fn page(&self) -> usize {
         self.page.get_untracked()
+    }
+
+    /// Shows the page its tab was left at.
+    pub(crate) fn keep(&self, editor: Editor) {
+        let page = self.page;
+        let kept = editor.view_state::<ShownPage>().of(editor.block_id());
+        kept.keep(
+            move |kept| page.set(kept.map_or(0, |kept| kept.0 as usize)),
+            move || match page.get() {
+                0 => None,
+                page => u32::try_from(page).ok().map(ShownPage),
+            },
+        );
     }
 
     pub(crate) fn go(&self, page: usize) {

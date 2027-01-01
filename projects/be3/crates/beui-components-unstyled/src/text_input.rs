@@ -7,8 +7,8 @@ use accesskit::{Node, Role};
 
 use beui_text_editor_core::{EditorCommand, TextBuffer, TextLanguage};
 
+use beui_view::types::CursorIcon;
 use beui_view::types::PickedFile;
-use beui_view::types::{CursorIcon, Rect};
 
 use crate::ContextMenuApi;
 use crate::MenuContentApi;
@@ -19,6 +19,7 @@ use crate::TextAreaState;
 use crate::TextRowHandle;
 use crate::browser::{self, HeldElement};
 use crate::form::Posted;
+use crate::secrets::Copies;
 use crate::text_menu::TextContextMenu;
 use beui_view::reactive::NodeId;
 
@@ -160,7 +161,8 @@ pub fn TextInput(
     let clear = Callback::new(move |()| {
         state.execute(EditorCommand::ReplaceWholeFile(b""));
     });
-    let copy = Callback::new(move |()| beui_view::reactive::copy(Clip::text(text_of(state))));
+    let copies = Copies::here();
+    let copy = Callback::new(move |()| copies.copy(Clip::text(text_of(state))));
     let content_changed = state.content();
     create_effect(move || {
         content_changed.track();
@@ -205,8 +207,7 @@ pub fn TextInput(
             />
         };
         let clear = Callback::new(move |()| value.set(String::new()));
-        let copy =
-            Callback::new(move |()| beui_view::reactive::copy(Clip::text(value.get_untracked())));
+        let copy = Callback::new(move |()| copies.copy(Clip::text(value.get_untracked())));
         return face.call(TextInputHandle {
             field,
             browser,
@@ -219,12 +220,6 @@ pub fn TextInput(
         });
     }
 
-    let opener = StoredCell::new(None::<Callback<Option<Rect>>>);
-    let open_menu = move |at: Option<Rect>| {
-        if let Some(open) = opener.get() {
-            open.call(at);
-        }
-    };
     let surround = move |field: NodeId| {
         view! {
             <TextContextMenu
@@ -232,8 +227,7 @@ pub fn TextInput(
                 state={state}
                 masked={masked}
                 disabled={disabled}
-            >|open: Callback<Option<Rect>>| {
-                opener.set(Some(open));
+            >|| {
                 face.call(TextInputHandle {
                     field,
                     browser,
@@ -270,7 +264,6 @@ pub fn TextInput(
             keyboard_on_focus
             disabled={disabled}
             accessibility
-            on_toolbar={open_menu}
             on_submit={submit}
             on_image_paste={on_image_paste}
             on_focus_change={move |focused: bool| {

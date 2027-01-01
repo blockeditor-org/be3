@@ -42,7 +42,7 @@ fn pen_strokes_are_smooth_curves_at_any_zoom() {
     editor.snapshot("pen_strokes_are_smooth_curves_at_any_zoom_100");
 
     let corner = editor.rect_of("infinite-canvas.canvas").right_bottom() - Vec2::splat(10.0);
-    editor.zoom_view(corner, 4.0);
+    zoom_at(&mut editor, corner, 4.0);
     editor.settle();
     draw_strokes(&mut editor);
     editor.settle();

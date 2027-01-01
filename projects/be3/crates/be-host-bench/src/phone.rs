@@ -13,7 +13,6 @@ const TEXT: &str = "#text.surface";
 const FILES: &str = "195,500";
 const CANVAS: &str = "Canvas";
 const CANVAS_SURFACE: &str = "#infinite-canvas.canvas";
-const FILTER: &str = "SearchInput \"Search files\"";
 const LINE: &str = "Call the office about the keys, then buy bread.\n";
 /// How many lines fill the page.
 const LINES: usize = 20;
@@ -29,6 +28,8 @@ const BEFORE: &[&str] = &["swipe", "80,37", "260,37"];
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
+    host.run(&["tap", "TreeItem \"My files\""])?;
+    host.wait("#dock.back")?;
     host.imports("import", settings, NOTES, &notes(COUNT))?;
     let (short, long) = (row(1), row(10));
     host.run(&["tap", &format!("TreeItem \"{NOTES}\"")])?;
@@ -84,7 +85,7 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.wait(&short)?;
     let new = host.files_button("new")?;
     host.run(&["tap", &new])?;
-    host.run(&["tap", &format!("ListBoxOption \"{CANVAS}\"")])?;
+    host.run(&["tap", &format!("Button \"{CANVAS}")])?;
     host.within(LONG, &["wait", CANVAS_SURFACE])?;
     host.run(BACK)?;
     host.wait(&short)?;
@@ -96,11 +97,15 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     let name = "swipe to a canvas";
     swipes(&mut host, name, 5, CANVAS, &copied, CANVAS_SURFACE)?;
     host.wait(&short)?;
-    host.run(&["tap", FILTER])?;
+    host.run(&["tap", "#file-tree.search"])?;
+    host.wait("#picker.search")?;
+    host.run(&["tap", "#picker.search"])?;
     host.run(&["resize", TYPING])?;
-    host.gesture("search for a note", &["type", "note 37"], Some(&[&row(37)]))?;
-    host.run(&["key", "ctrl+a", "Delete"])?;
+    let found = format!("ListBoxOption \"{}", note_name(37));
+    host.gesture("search for a note", &["type", "note 37"], Some(&[&found]))?;
     host.run(&["resize", SIZE])?;
+    host.run(BACK)?;
+    host.wait(&short)?;
     host.run(&["blur"])?;
     host.run(&["background"])?;
     host.left_alone("put away")?;
@@ -113,14 +118,14 @@ pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), S
     host.run(&["tap", "195,300"])?;
     host.run(&["key", "Enter", "Enter", "Up"])?;
     host.run(&["tap", "#text.insert-block"])?;
-    host.run(&["tap", &format!("MenuItem \"{CANVAS}\"")])?;
-    let embedded = format!("Pane \"{CANVAS}\"");
-    host.within(LONG, &["wait", &embedded])?;
+    host.run(&["tap", &format!("ListBoxOption \"{CANVAS}, Lost")])?;
+    let embedded = "#text.embed.0";
+    host.within(LONG, &["wait", embedded])?;
     host.within(LONG, &["settle"])?;
     host.run(BACK)?;
     host.wait(&long)?;
     host.run(&["tap", &long])?;
-    host.within(LONG, &["wait", &embedded])?;
+    host.within(LONG, &["wait", embedded])?;
     host.run(STILL)?;
     let name = "scroll a note with a canvas";
     host.twice(name, &UP, None, &[DOWN, DOWN, STILL])?;
@@ -190,7 +195,7 @@ fn swipes(
     host.run(&["key", "ctrl+End", "Enter"])?;
     host.run(&["type", link])?;
     host.run(&["tap", &format!("Label value=\" {other} \"")])?;
-    host.run(&["tap", "#text.embed.open"])?;
+    host.run(&["tap", "#text.embed.0.open"])?;
     host.wait(shows)?;
     host.run(BACK)?;
     host.wait(&tools)?;
@@ -213,7 +218,8 @@ fn link(host: &mut Host, name: &str) -> Result<String, String> {
         .find(|word| word.starts_with("#file-tree.") && word.ends_with(".more"))
         .ok_or("the row has no menu")?;
     host.run(&["tap", more])?;
-    host.run(&["tap", "MenuItem \"Copy\""])?;
+    host.run(&["tap", "#file-tree.more"])?;
+    host.run(&["tap", "#file-tree.copy"])?;
     let copied = host.run(&["clipboard"])?;
     let link = copied
         .split_whitespace()

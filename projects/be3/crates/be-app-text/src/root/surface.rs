@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{Arrival, EditorExt, LiveExt, OpenRequest, be_sdk_ui::BlockLabel, keep};
+use be_sdk_beui::{Arrival, EditorExt, LiveExt, be_sdk_ui::BlockLabel, keep};
 use be_type_image::BlobFile as _;
 use be_type_image::ImageContent;
 use beui::NodeId;
@@ -10,21 +10,47 @@ use beui::styled::*;
 use beui_text_editor_core::{CursorLeftRightStop, EditorCommand};
 
 use super::embeds::ResolvedEmbed;
-use super::large_embed::{LargeEmbed, embed_previews};
+use super::large_embed::{LargeEmbed, open_embed};
 use super::position::bring_unplaced_caret_in_view;
-use super::state::{FocusedEmbed, State};
+use super::state::State;
 use beui::{Align, PickedFile, Pos2};
+
+/// The blocks the text embeds, which follow what it says.
+fn widgets_of(state: State) -> Memo<Vec<TextWidget>> {
+    create_effect(move || {
+        state.text.content().track();
+        state.refresh_embeds();
+    });
+    let embeds = state.embeds;
+    create_memo(move || {
+        let embeds = embeds.get();
+        embeds.iter().map(ResolvedEmbed::widget).collect()
+    })
+}
+
+/// The text as `TextSurface` shows it, with nothing in it to press.
+#[component]
+pub(crate) fn PreviewSurface(state: State) -> NodeId {
+    let widgets = widgets_of(state);
+    let embed_row = move |widget: usize| {
+        view! {
+            <LargeEmbed state widget />
+        }
+    };
+    view! {
+        <TextArea
+            state={state.text}
+            widgets={widgets}
+            line_numbers={state.line_numbers}
+            keyboard_on_focus=false
+            block={embed_row}
+        />
+    }
+}
 
 #[component]
 pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
-    let embeds = state.embeds;
-    let widgets = create_memo(move || {
-        embeds
-            .get()
-            .iter()
-            .map(ResolvedEmbed::widget)
-            .collect::<Vec<TextWidget>>()
-    });
+    let widgets = widgets_of(state);
     let cursors = state.text.cursors();
     let remote_cursors = create_memo(move || {
         cursors.track();
@@ -58,14 +84,18 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
     };
     let open_row = move |widget: usize| {
         view! {
-            <OpenEmbed state widget />
+            <List spacing=Space::None align=Align::Start>
+                <Frame padding={Padding::ZERO.top(Space::Sm)}>
+                    <Button
+                        label="Open"
+                        @test_id={format!("text.embed.{widget}.open")}
+                        on_click={move || open_embed(state, widget)}
+                    />
+                </Frame>
+            </List>
         }
     };
 
-    create_effect(move || {
-        state.text.content().track();
-        state.refresh_embeds();
-    });
     let visible = state.editor.visible().signal();
     create_effect_on(
         move || {
@@ -92,13 +122,7 @@ pub(crate) fn TextSurface(state: State, content: NodeRef) -> NodeId {
             @node_ref={&surface}
             keyboard_on_focus=false
             @test_id={"text.surface"}
-            on_widget_press={move |widget: Option<usize>| match widget {
-                Some(widget) => focus_embed(state, widget),
-                None => {
-                    state.leave_embed();
-                    false
-                }
-            }}
+            on_widget_open={move |widget: usize| open_embed(state, widget)}
             on_image_paste={move |image: PickedFile| paste_image(state, image)}
             block={embed_row}
             selected_widget={open_row}
@@ -136,12 +160,12 @@ fn caret_when_given_the_keyboard(state: State, content: NodeRef, surface: NodeRe
             let empty = state.text.bytes().is_empty();
             // The text's scroll has the focus where the window gave it to its first focusable (a
             // window that has just taken the keyboard does), which is not the person's choice, and
-            // in an empty text nothing is; a field or an embed they pressed into is. The focus may
+            // in an empty text nothing is; a field they pressed into is. The focus may
             // still be in another text, whose window had the keyboard before this one's.
             let focus_in = |node: NodeRef| node.try_get().and_then(kept_focus_within).is_some();
             let find = state.text.find_open().get_untracked();
             let chosen = !empty && focus_in(content) && (find || !focus_in(surface));
-            if !chosen && state.entered.get_untracked().child().is_none() {
+            if !chosen {
                 state.text.focus();
                 unseen.set(true);
             }
@@ -162,48 +186,6 @@ fn caret_when_given_the_keyboard(state: State, content: NodeRef, surface: NodeRe
             }
         });
     });
-}
-
-#[component]
-fn OpenEmbed(state: State, widget: usize) -> NodeId {
-    let target = state
-        .embeds
-        .get_untracked()
-        .get(widget)
-        .map(|embed| (embed.id, embed.block_type));
-    view! {
-        <List spacing=Space::None align=Align::Start>
-            <Frame padding={Padding::ZERO.top(Space::Sm)}>
-                <Button
-                    label="Edit"
-                    @test_id={"text.embed.open"}
-                    on_click={move || {
-                        if let Some((id, block_type)) = target {
-                            state.editor.open(OpenRequest::of(id, block_type));
-                        }
-                    }}
-                />
-            </Frame>
-        </List>
-    }
-}
-
-fn focus_embed(state: State, widget: usize) -> bool {
-    let embeds = state.embeds.get_untracked();
-    let Some(embed) = embeds.get(widget) else {
-        return false;
-    };
-    if !embed.available {
-        return false;
-    }
-    let key = FocusedEmbed {
-        id: embed.id,
-        widget,
-    };
-    if !embed_previews(state, key) {
-        state.enter_embed(key);
-    }
-    true
 }
 
 /// The byte of the text an embed dropped at `at`, in the window's points, goes in at.

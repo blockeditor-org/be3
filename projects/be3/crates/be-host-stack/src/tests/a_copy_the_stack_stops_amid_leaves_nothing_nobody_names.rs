@@ -24,7 +24,7 @@ fn a_copy_the_stack_stops_amid_leaves_nothing_nobody_names() {
     flush();
 
     wait_on_a_hung_module(copied);
-    let copying = files::copy_alone(copied, container);
+    let copying = files::copy_into(copied, container);
     assert_eq!(copying.answer(), None);
     stop_now();
     crate::types::hang(false);

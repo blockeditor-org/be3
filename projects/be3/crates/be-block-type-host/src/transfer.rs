@@ -95,14 +95,9 @@ pub trait Open {
         read: BlockRead,
     ) -> Asked<'a, Result<Option<Vec<u8>>, ClientError>>;
 
-    /// What `content`, of a block of `content_type`, says of itself in `organization`: none when no
-    /// type module reads it.
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>>;
+    /// What `content`, of a block of `content_type`, says of itself: none when no type module reads
+    /// it.
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>>;
 }
 
 impl Open for Modules {
@@ -122,14 +117,9 @@ impl Open for Modules {
         Box::pin(Modules::readable(self, peer, read))
     }
 
-    fn describe(
-        &mut self,
-        content_type: Uuid,
-        content: Vec<u8>,
-        organization: Uuid,
-    ) -> Asked<'_, Option<Description>> {
+    fn describe(&mut self, content_type: Uuid, content: Vec<u8>) -> Asked<'_, Option<Description>> {
         Box::pin(async move {
-            let described = Modules::describe(self, content_type, &content, organization);
+            let described = Modules::describe(self, content_type, &content);
             described.await.ok()
         })
     }
@@ -138,10 +128,8 @@ impl Open for Modules {
 /// `top` and every block below it this account may view, breadth first, the first the outermost
 /// (a `parent` is a position in the list). A block only its author can read, or one inside
 /// such a block, is refused, as neither a block file nor a copy keeps it so; one below that only
-/// its author reads is left out of a file, and refuses a copy, which would be less than whole. When `top`'s parent is a type `exported_whole` says goes only whole
-/// (a database view with its database), the export starts from that parent, if this account
-/// may view it; otherwise, or when this account may not know of the parent, from `top` alone.
-/// A block above that cannot be read for any other reason, a block listed inside itself, or one
+/// its author reads is left out of a file, and refuses a copy, which would be less than whole.
+/// A block above that cannot be read, but for one this account may not know of, a block listed inside itself, or one
 /// below whose summary does not read fails it all. What lies in the trash is left out. Each block
 /// carries its content as `open` holds it, or else as readers outside its session see it, and its
 /// signed log when its type keeps one. A tree whose blocks move while it is read is read again;
@@ -150,17 +138,14 @@ impl Open for Modules {
 pub async fn collect<S: ObjectStore>(
     peer: &Peer<S>,
     top: Uuid,
-    exported_whole: impl Fn(Uuid) -> bool,
     collected_for: For,
     open: &mut impl Open,
 ) -> Result<Collected, NotCollected> {
-    let picked = peer.summary(top).await?;
     // The server marks only the block made readable by its author alone, not what lies in it,
     // so each block above is asked too, up to the first this account may not know of. Any other
     // failure to read one fails the export: what cannot be checked is not exported.
-    let mut parent = None;
-    let mut seen = HashSet::from([picked.id]);
-    let mut above = Some(picked.clone());
+    let mut seen = HashSet::from([top]);
+    let mut above = Some(peer.summary(top).await?);
     while let Some(summary) = above {
         if summary.owner_only {
             return Err(NotCollected::OwnerOnly);
@@ -183,17 +168,10 @@ pub async fn collect<S: ObjectStore>(
             },
             _ => None,
         };
-        if summary.id == picked.id {
-            parent = above.clone();
-        }
     }
-    let top = match parent {
-        Some(whole) if whole.access.can_view() && exported_whole(whole.content_type) => whole,
-        _ => picked,
-    };
     let mut before = None;
     for _ in 0..ATTEMPTS {
-        let Some(read) = below(peer, top.id, collected_for, open).await? else {
+        let Some(read) = below(peer, top, collected_for, open).await? else {
             before = None;
             continue;
         };
@@ -369,10 +347,7 @@ async fn read<S: ObjectStore>(
         };
         let mut metadata = peer.metadata(&summary)?;
         let described = match &content {
-            Some(content) => {
-                let (kind, organization) = (summary.content_type, peer.organization());
-                open.describe(kind, content.clone(), organization).await
-            }
+            Some(content) => open.describe(summary.content_type, content.clone()).await,
             None => None,
         };
         let whole = match &described {

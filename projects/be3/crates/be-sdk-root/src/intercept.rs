@@ -336,9 +336,8 @@ impl Embedding {
                 .windows
                 .focused(window)
                 .is_none_or(|focused| focused.id != layer)
-                || (routed.iter()).any(|delivery| {
-                    delivery.target == layer && crate::presses(&delivery.input) == Some(false)
-                }))
+                || (routed.iter())
+                    .any(|delivery| delivery.target == layer && crate::presses(&delivery.input)))
         {
             self.intercepting.taken_back = None;
         }

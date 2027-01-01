@@ -11,7 +11,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
     let mut shape = card();
     shape.text = "Plan".into();
     let mut source = editor(std::slice::from_ref(&shape));
-    source.click("infinite-canvas.dock.tool.Select");
+    source.click("infinite-canvas.dock.tool.Cursor");
     let item = format!("infinite-canvas.entity.{}", shape.id);
     let home = source.rect_of(&item);
     source.down(home.center(), PointerButton::Primary);
@@ -66,7 +66,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
         let place = target.rect_of(&format!("infinite-canvas.entity.{}", landed[0].id));
         assert_eq!(place.center(), shown.center());
         let left = target.content::<CanvasContent>(Some(from));
-        left.root().entities().len()
+        Canvas::entities(&left).len()
     };
     let (owned, read) = (AccessLevel::Manage, AccessLevel::View);
     assert_eq!(drop(DropAction::Move, owned, true), 0, "a move takes it");
@@ -77,7 +77,7 @@ fn a_shape_dragged_from_another_canvas_leaves_it_unless_copied() {
         "as does a canvas only read"
     );
 
-    source.drag_ended(false);
+    source.drag_ended(be_sdk_beui::DragEnd::PutDown);
     source.run();
     assert_eq!(source.rect_of(&item), home, "it goes home when put down");
     assert_eq!(entities(&source), [shape]);

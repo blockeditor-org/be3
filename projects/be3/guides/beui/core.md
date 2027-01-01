@@ -560,7 +560,9 @@ them:
   instead. A window copies at most one move a frame, by a whole number of
   pixels; with two or more, none is copied (`Context::settle_moves`). What its
   other documents and shapes paint under the moved area, by their shapes rather
-  than their bounds (a document's root spans its window), takes the copy away;
+  than their bounds (a document's root spans its window), takes the copy away,
+  but for a fill or a hole (`Shape::Punch`, what glass shows through) that looks
+  the same all over it (`paint::even`);
   what they paint over it, and what they damaged in it, is painted again where
   it is and where the copy carried it (the inspector beside a page, its repaint
   flashes). A move inside `Context::clipped` or `scaled` (screen simulation, a
@@ -575,6 +577,9 @@ them:
   landed. `settle_moves` checks whole pixels at the window's scale only, so a presenter drawing at a scale of its own (a mirrored DRM screen)
   checks again at that scale and paints the move again when it is not whole.
   An app's view erased under its overlays paints a move meeting one again. A
+  layer that escapes its window (an app's sheet, dialog or menu) has damage and a
+  move of its own, settled in its host's coordinates (`Document::escaped_views`),
+  and is painted whole only when it is placed anew. A
   frame's `opacity` records a `Group::Mask` that fades its
   subtree as one picture: beui-renderer-wgpu draws it as a Vello opacity layer,
   and a painting holds it as a `Content::Group` the rasterizer
@@ -583,26 +588,36 @@ them:
   drawing or a filter goes offscreen: its bounds within the damage are drawn
   onto a layer of its own (`group.rs`), which is painted at the opacity. A group
   holding one shape that cannot overlap itself takes the opacity into its colour
-  when the display is recorded (`paint.rs`, `folded`) instead. A punch inside a
+  when the display is recorded (`paint.rs`, `folded`) instead, and the renderer
+  does the same with a group of a few shapes that lie apart (`apart`), as a
+  disabled row's icon and text do. A punch inside a
   group also erases the target beneath it at the group's opacity. A Vello
   layer costs textures as large as itself and draws what it holds twice, so the
-  renderer keeps to layers for what needs one. A square hole on whole pixels at
+  renderer keeps to layers for what needs one. Those textures go with the first
+  frame that shows nothing drawn on one (`Renderer::keep_layers`); Vello's renderer, which each surface has one
+  of, stays. A square hole on whole pixels at
   full strength takes none: what lies before it in the scene is drawn around it
   (`scene::clipped`), and what earlier scenes, drawings and filters left there is
-  cleared before its scene is (`Onto::erased`). Each run of shapes is drawn once in
+  cleared before its scene is (`Onto::erased`). A punch over nothing, as a glass
+  sheet's in its own see-through surface, is left out, and a scrim alone beneath
+  one is filled around it (`punches::settle`). Each run of shapes is drawn once in
   each rect of the damage, since Vello draws what is clipped to a rect as
   rects but makes strips of everything clipped to a path. A rounded, turned,
-  half-covering or fractional hole, one in a group or a fade, is erased
+  half-covering or fractional hole, one in a group or a fade, over anything else is erased
   destination-out, on layers of the damage's size. Edge fades (`fade_edges`)
   over one opaque colour, as a page mostly is, take none either: the items are
   drawn as they are and the colour over them, as a gradient across each faded
-  edge (`scene::run`, `scene::lays`). Over anything else only what lies on a
+  edge (`scene::run`, `scene::lays`), and a lone fill on a ramp is filled with the
+  gradient itself. Over anything else only what lies on a
   ramp, and within the damage, goes on an isolated layer, with a
   destination-in gradient across each faded edge. A frame's `clip` records a
   `Group::Clip`, or with round corners or a turn a `Group::Round`: the renderer
   clips to its path only the runs it cuts something of (`Rounding::holds`), and a
   painting keeps it in each primitive's `rounds`. Each shape is cut by itself, so
   where several overlap on the curve draw an outline over it.
+  A rect's edges and widths are rounded to whole pixels as it is drawn, and so is a stroked path
+  of level and upright lines alone, a pixel wide or more (`beui_vello::stroked_path`); any other
+  path is drawn where it is.
 - **Checking paint.** Tests install beui-devtools' `PaintVerifier` on their
   thread (`beui_core::paint_tools::install_paint_tools`): every frame then
   paints again from scratch and fails when the retained painting differs or

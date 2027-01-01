@@ -10,8 +10,8 @@ the API.
   and how a choice is shown when there is no room.
 - A button's look follows its role, which the app states, and its place, which it knows by itself.
   In a bar, a `Toolbar` or a row it is plain: its label or glyph alone, filled when it is pointed
-  at, pressed, toggled or open. On its own, a dialog's or a form's, it is outlined. A primary or a
-  destructive button is filled in either. Its size is its place's too. What holds controls says
+  at, pressed, toggled or open. On its own, a dialog's or a form's, it has a quiet fill. A primary or a
+  destructive button has its colour in either. Its size is its place's too. What holds controls says
   where they are (`Place`, inside the styled layer), and a dialog, a sheet or a popover opened from
   a bar is a place of its own again. An app that lays out buttons beside what they act on puts them
   in a `Toolbar`; no prop makes a button plain or smaller. `Place` stays the containers' to say:
@@ -45,7 +45,7 @@ free, and the styled layer can change its look without touching apps. Apps writt
 model each pick their own page padding, rebuild labelled fields and grouped lists by hand, and
 fix dialog widths in pixels, which is what the audit behind the plan found.
 
-A bar of outlined buttons is all outlines, and a plain button alone on a page does not look like
+A bar of filled buttons is all boxes, and a plain button alone on a page does not look like
 one, so which of the two is right depends on the place and nothing else. While it was a role
 (`Quiet`) and a size, every caller picked both by hand: two bars or two rows rarely looked alike,
 and `Quiet` took the place of saying what the button means.

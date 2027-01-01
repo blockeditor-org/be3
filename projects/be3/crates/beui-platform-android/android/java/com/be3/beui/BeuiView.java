@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.graphics.Insets;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -51,10 +52,15 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private static final Handler REFRESHES = Handler.createAsync(Looper.getMainLooper());
     private static int penButton = PEN_TIP;
 
+    /** The window it shows, and what stays of it as another view does. */
+    final long window;
+    private final BeuiActivity.Kept kept;
     private final InputMethodManager input;
     private boolean keyboard;
     // Whether what is typed stays hidden: a password.
     private boolean masked;
+    // Whether an image can be pasted where the focus is.
+    private boolean takesImages;
     // Whether the soft keyboard is on screen, and whether it was when the window
     // last lost focus, as it does when the phone locks.
     private boolean keyboardVisible;
@@ -67,9 +73,11 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     private ImeText ime = new ImeText(0, "", 0, 0, -1, -1, 0);
     private long imeSerial;
 
-    BeuiView(Context context) {
-        super(context);
-        input = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+    BeuiView(BeuiActivity activity) {
+        super(activity);
+        window = activity.window;
+        kept = activity.kept;
+        input = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
         getHolder().addCallback(this);
         setFocusable(true);
         setFocusableInTouchMode(true);
@@ -87,18 +95,14 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     @Override
     public void surfaceCreated(SurfaceHolder holder) {}
 
-    /**
-     * The view whose surface beui draws into. An activity opened as the one before it closes has
-     * its surface before that one's goes, which then no longer counts.
-     */
-    private static BeuiView drawn;
-
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        if (drawn != null && drawn != this) nativeSurfaceDestroyed();
-        drawn = this;
+        // An activity made again as the one before it closes may have its surface before that one's
+        // goes, which then no longer counts.
+        if (kept.drawn != null && kept.drawn != this) nativeSurfaceDestroyed(window);
+        kept.drawn = this;
         reportPreferences(getResources().getConfiguration());
-        nativeSurfaceChanged(holder.getSurface(), width, height,
+        nativeSurfaceChanged(window, holder.getSurface(), width, height,
                 getResources().getDisplayMetrics().density);
     }
 
@@ -106,7 +110,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     // presents a frame to the surface, so unlocking never shows a blank or stale one.
     @Override
     public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable drawingFinished) {
-        if (!nativeRedrawNeeded(drawingFinished)) drawingFinished.run();
+        if (!nativeRedrawNeeded(window, drawingFinished)) drawingFinished.run();
     }
 
     // Before API 26 Android asks only this, on the UI thread, and shows the window
@@ -115,7 +119,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     public void surfaceRedrawNeeded(SurfaceHolder holder) {
         if (Build.VERSION.SDK_INT >= 26) return;
         CountDownLatch drawn = new CountDownLatch(1);
-        if (!nativeRedrawNeeded(drawn::countDown)) return;
+        if (!nativeRedrawNeeded(window, drawn::countDown)) return;
         try {
             drawn.await(REDRAW_WAIT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException interrupted) {
@@ -179,9 +183,9 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     @Override
     public void surfaceDestroyed(SurfaceHolder holder) {
-        if (drawn != this) return;
-        drawn = null;
-        nativeSurfaceDestroyed();
+        if (kept.drawn != this) return;
+        kept.drawn = null;
+        nativeSurfaceDestroyed(window);
     }
 
     @Override
@@ -206,15 +210,15 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 bottom = Math.max(bottom, cutout.getSafeInsetBottom());
             }
         }
-        nativeInsets(left, top, right, bottom);
+        nativeInsets(window, left, top, right, bottom);
         return insets;
     }
 
-    private static void reportInsets(WindowInsets insets) {
+    private void reportInsets(WindowInsets insets) {
         Insets safe = insets.getInsets(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
         Insets ime = insets.getInsets(WindowInsets.Type.ime());
-        nativeInsets(safe.left, safe.top, safe.right, Math.max(safe.bottom, ime.bottom));
+        nativeInsets(window, safe.left, safe.top, safe.right, Math.max(safe.bottom, ime.bottom));
     }
 
     // Reports the insets of each frame of the keyboard's slide, so the layout moves
@@ -239,7 +243,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         @Override
         public WindowInsets onProgress(WindowInsets insets,
                 List<WindowInsetsAnimation> running) {
-            if (view.keyboardSliding) reportInsets(insets);
+            if (view.keyboardSliding) view.reportInsets(insets);
             return insets;
         }
 
@@ -247,7 +251,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         public void onEnd(WindowInsetsAnimation animation) {
             if (!slidesKeyboard(animation)) return;
             view.keyboardSliding = false;
-            if (view.latestInsets != null) reportInsets(view.latestInsets);
+            if (view.latestInsets != null) view.reportInsets(view.latestInsets);
         }
     }
 
@@ -280,16 +284,16 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         }
     }
 
-    private static void touch(MotionEvent event, int index, int phase) {
+    private void touch(MotionEvent event, int index, int phase) {
         touch(event, index, phase, event.getHistorySize());
     }
 
-    private static void touch(MotionEvent event, int index, int phase, int sample) {
+    private void touch(MotionEvent event, int index, int phase, int sample) {
         if (isPen(event, index)) {
             pen(event, index, PEN_PHASES[phase], sample);
             return;
         }
-        nativeTouch(event.getDeviceId(), event.getPointerId(index), phase,
+        nativeTouch(window, event.getDeviceId(), event.getPointerId(index), phase,
                 axis(event, MotionEvent.AXIS_X, index, sample),
                 axis(event, MotionEvent.AXIS_Y, index, sample),
                 axis(event, MotionEvent.AXIS_PRESSURE, index, sample), ago(event, sample));
@@ -321,11 +325,11 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         return tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER;
     }
 
-    private static void pen(MotionEvent event, int index, int phase) {
+    private void pen(MotionEvent event, int index, int phase) {
         pen(event, index, phase, event.getHistorySize());
     }
 
-    private static void pen(MotionEvent event, int index, int phase, int sample) {
+    private void pen(MotionEvent event, int index, int phase, int sample) {
         double tilt = axis(event, MotionEvent.AXIS_TILT, index, sample);
         double orientation = axis(event, MotionEvent.AXIS_ORIENTATION, index, sample);
         float tiltX = (float) Math.toDegrees(Math.atan(Math.sin(-orientation) * Math.tan(tilt)));
@@ -334,7 +338,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
             boolean barrel = (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
             penButton = barrel ? PEN_BARREL : PEN_TIP;
         }
-        nativePen(phase, penButton, axis(event, MotionEvent.AXIS_X, index, sample),
+        nativePen(window, phase, penButton, axis(event, MotionEvent.AXIS_X, index, sample),
                 axis(event, MotionEvent.AXIS_Y, index, sample),
                 axis(event, MotionEvent.AXIS_PRESSURE, index, sample), tiltX, tiltY,
                 event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER, ago(event, sample));
@@ -359,7 +363,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
             }
         }
         if (event.getActionMasked() == MotionEvent.ACTION_SCROLL) {
-            nativeScroll(-event.getAxisValue(MotionEvent.AXIS_HSCROLL),
+            nativeScroll(window, -event.getAxisValue(MotionEvent.AXIS_HSCROLL),
                     event.getAxisValue(MotionEvent.AXIS_VSCROLL));
             return true;
         }
@@ -376,9 +380,9 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         return key(event, false) || super.onKeyUp(code, event);
     }
 
-    private static boolean key(KeyEvent event, boolean pressed) {
+    private boolean key(KeyEvent event, boolean pressed) {
         int meta = event.getMetaState();
-        return nativeKey(event.getKeyCode(), event.getScanCode(), pressed,
+        return nativeKey(window, event.getKeyCode(), event.getScanCode(), pressed,
                 event.getRepeatCount(), meta, event.getUnicodeChar(meta), event.getUnicodeChar(0));
     }
 
@@ -401,6 +405,7 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
                 | (masked ? EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0);
         info.initialSelStart = ime.index(ime.selectionStart);
         info.initialSelEnd = ime.index(ime.selectionEnd);
+        if (takesImages) info.contentMimeTypes = new String[] { "image/*" };
         connection = new BeuiInputConnection(this, ime);
         return connection;
     }
@@ -459,9 +464,14 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         input.updateSelection(this, start, end, composingStart, composingEnd);
     }
 
-    public void setKeyboard(boolean shown, boolean masked) {
+    boolean takesImages() {
+        return takesImages;
+    }
+
+    public void setKeyboard(boolean shown, boolean masked, boolean takesImages) {
         post(() -> {
             this.masked = masked;
+            this.takesImages = takesImages;
             if (connection != null) {
                 connection.close();
                 connection = null;
@@ -484,11 +494,15 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
     }
 
     public void reveal() {
-        BeuiActivity.revealed = true;
+        kept.revealed = true;
     }
 
     public void setBackHandled(boolean handled) {
         post(() -> ((BeuiActivity) getContext()).setBackHandled(handled));
+    }
+
+    public void describe(String title, int side, byte[] coverage, int plate, int glyph) {
+        post(() -> ((BeuiActivity) getContext()).describe(title, side, coverage, plate, glyph));
     }
 
     public void setLightBars(boolean light) {
@@ -504,8 +518,13 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         });
     }
 
+    /** On the program's thread, so what it throws says why the link did not open. */
+    public void openLink(String url) {
+        getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+    }
+
     public void finishActivity() {
-        post(() -> ((Activity) getContext()).finish());
+        post(() -> ((BeuiActivity) getContext()).end());
     }
 
     public void pickFile(long id, String mimeTypes) {
@@ -532,46 +551,53 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
         }
     }
 
-    static native void nativeCreate(Activity activity, BeuiView view, AssetManager assets,
+    static native void nativeCreate(long window, Activity activity, BeuiView view, AssetManager assets,
             String files);
 
+    /** The person closed `window`, or the system did for them. */
+    static native void nativeClosed(long window);
 
-    static native void nativeFocus(boolean focused);
+    static native void nativeFocus(long window, Activity activity, boolean focused);
 
     static native void nativeLifecycle(int change);
 
-    static native void nativeBack(int phase, float progress, int edge);
+    static native void nativeBack(long window, int phase, float progress, int edge);
 
-    private static native void nativeSurfaceChanged(Surface surface, int width, int height,
+    private static native void nativeSurfaceChanged(long window, Surface surface, int width, int height,
             float density);
 
-    private static native void nativeSurfaceDestroyed();
+    private static native void nativeSurfaceDestroyed(long window);
 
-    private static native boolean nativeRedrawNeeded(Runnable drawingFinished);
+    private static native boolean nativeRedrawNeeded(long window, Runnable drawingFinished);
 
     private static native void nativeRefresh(long nanosecondsAgo, float rate);
 
-    private static native void nativeInsets(int left, int top, int right, int bottom);
+    private static native void nativeInsets(long window, int left, int top, int right, int bottom);
 
     private static native void nativePreferences(boolean dark, boolean light, boolean reduceMotion,
             float fontScale);
 
     private static native void nativeHeld(int meta);
 
-    private static native void nativeTouch(int device, int id, int phase, float x, float y,
+    private static native void nativeTouch(long window, int device, int id, int phase, float x, float y,
             float pressure, long agoNanos);
 
-    private static native void nativePen(int phase, int button, float x, float y, float pressure,
+    private static native void nativePen(long window, int phase, int button, float x, float y, float pressure,
             float tiltX, float tiltY, boolean eraser, long agoNanos);
 
-    private static native void nativeScroll(float x, float y);
+    private static native void nativeScroll(long window, float x, float y);
 
-    private static native boolean nativeKey(int code, int scanCode, boolean pressed, int repeat,
+    private static native boolean nativeKey(long window, int code, int scanCode, boolean pressed, int repeat,
             int meta, int character, int layoutCharacter);
 
-    static native void nativeIme(int kind, long first, long second, String text, long serial);
+    static native void nativeIme(long window, int kind, long first, long second, String text, long serial);
 
     static native void nativeFilePicked(long id, String name, int file, String error);
+
+    /** An image the keyboard gave `window`. */
+    static native void nativeImageGiven(long window, byte[] png);
+
+    static native void nativeImageRead(long id, byte[] png);
 
     static native void nativeFileSaved(long id, boolean saved, String error);
 }

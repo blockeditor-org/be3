@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use be_lib_geometry::{Rect, Vec2};
+use be_lib_geometry::Rect;
 use be_sdk_api::blocks::{ChannelEvent, MemberEvent, ShowRequest};
 use be_sdk_api::{SearchLocation, ShellDialog, ViewId};
 use uuid::Uuid;
@@ -23,7 +23,6 @@ pub enum ShellRequest {
 #[derive(Default)]
 pub(crate) struct Happened {
     pub(crate) reveals: Events<SearchLocation>,
-    pub(crate) resizes: Events<Vec2>,
     pub(crate) members: Events<MemberEvent>,
     pub(crate) channel: Events<ChannelEvent>,
     pub(crate) requests: Events<ShellRequest>,
@@ -36,7 +35,6 @@ impl Happened {
     /// told (`Events::tell`).
     pub(crate) fn tell(&self, settle: fn()) {
         self.reveals.tell(settle);
-        self.resizes.tell(settle);
         self.members.tell(settle);
         self.channel.tell(settle);
         self.requests.tell(settle);

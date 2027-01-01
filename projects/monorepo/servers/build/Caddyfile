@@ -1,7 +1,7 @@
 # The build server's front door on the public internet, on port 443 with a certificate Caddy gets from Let's Encrypt
-# itself. buck2 connects directly over TLS, or through scripts/internal/re-relay behind an HTTPS proxy; this forwards
+# itself. buck2 connects directly over TLS, or through the bootstrap's relay behind an HTTPS proxy; this forwards
 # each call to re-storage over cleartext HTTP/2. Requests with `Authorization: Bearer NL_TUNNEL_TOKEN` reach the store,
-# the tunnel and the build records; a browser with the cookie `be3_dash=NL_DASH_TOKEN` reaches the dashboard (both
+# the tunnel and the build records; a browser with the cookie `be3_dash=NL_DASH_TOKEN` reaches the dashboard and the factory's page (both
 # tokens are in /var/lib/nl-secrets/caddy.env, default.nix). be-launcher reaches the build helper, and nothing else, with
 # `Authorization: Bearer NL_BUILDS_TOKEN`. Without any of them, /gate, a page that sets the cookie, is all
 # there is.
@@ -32,8 +32,8 @@
 
 	@authorized header Authorization "Bearer {env.NL_TUNNEL_TOKEN}"
 	handle @authorized {
-		# re-relay's tunnel (scripts/internal/re-relay/tunnel.go), for a client behind a proxy that handles few
-		# requests a second: every call inside a few long HTTP/1.1 requests.
+		# The relay's tunnel (`re-storage tunnel`, projects/monorepo/crates/be-tool-re-storage/src/tunnel.rs), for a client behind a
+		# proxy that handles few requests a second: every call inside a few long HTTP/1.1 requests.
 		handle /__be3-tunnel/* {
 			reverse_proxy 127.0.0.1:50070 {
 				header_up -Authorization
@@ -57,7 +57,14 @@
 	# The dashboard (Grafana, dashboard/), for a browser holding the cookie /gate sets.
 	@dashboard header Cookie *be3_dash={env.NL_DASH_TOKEN}*
 	handle @dashboard {
-		reverse_proxy 127.0.0.1:3000
+		# The agents' software factory (factory/factory.py).
+		@factory path /factory /factory/*
+		handle @factory {
+			reverse_proxy 127.0.0.1:50081
+		}
+		handle {
+			reverse_proxy 127.0.0.1:3000
+		}
 	}
 	handle /gate {
 		root * {$NL_SITE}

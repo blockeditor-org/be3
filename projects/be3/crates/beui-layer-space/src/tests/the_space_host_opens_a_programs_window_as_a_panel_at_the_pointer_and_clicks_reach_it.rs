@@ -1,5 +1,4 @@
 use super::*;
-use be_lib_window_system::app::SafeArea;
 use beui_host::WindowHandle;
 use beui_host::styled::Window;
 use beui_host::{WindowId, WindowReport};
@@ -74,7 +73,7 @@ fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_r
         )
         .expect("the renderer loads");
     for _ in 0..3 {
-        runner.frame(&mut Nowhere, SafeArea::default());
+        runner.frame(&mut Nowhere);
     }
 
     let heard = heard.get_untracked();
@@ -103,7 +102,7 @@ fn the_space_host_opens_a_programs_window_as_a_panel_at_the_pointer_and_clicks_r
             pressed,
         });
     }
-    runner.frame(&mut Nowhere, SafeArea::default());
+    runner.frame(&mut Nowhere);
     assert_eq!(
         clicks.get_untracked(),
         1,

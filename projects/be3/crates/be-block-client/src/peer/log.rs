@@ -1315,7 +1315,7 @@ impl<S: ObjectStore> Peer<S> {
             return Ok(None);
         };
         let signed = entry_statement(entry.organization, entry.block, entry.id, said.hash(app));
-        self.verify_authored(entry.author, &signed, &entry.signature, None)
+        self.verify_history(entry.author, &signed, &entry.signature)
             .await
             .map(Some)
     }

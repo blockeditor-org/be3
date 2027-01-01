@@ -32,11 +32,13 @@ enum Entry
 
 struct Entry#Keep
   1 commit
+  2 dropped_by
 
 struct Entry#Reload
   1 commit
-  2 restart
+  2 retired restart
   3 state
+  4 replaced
 
 struct Folder
   1 entries
@@ -48,7 +50,7 @@ enum FromEditor
   1 Operate
   2 Gesture
   3 Break
-  4 Replace
+  4 retired Replace
   5 ShowPresence
   6 SendToPeers
   7 Resend

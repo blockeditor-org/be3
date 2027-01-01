@@ -11,7 +11,7 @@ use be_sdk::toolkit::{DragHeard, Toolkit};
 use be_sdk::{DropAction, EditorInstanceId, StoredFile, ViewRef};
 use be_sdk_api::ClipItem;
 use be_sdk_api::clipboard::{Blocks, ClipBlock, ClipFormat, StoredFiles};
-use be_sdk_api::shell_types::{DragOver, DragPointer, DragStart};
+use be_sdk_api::shell_types::{DragEnd, DragOver, DragPointer, DragStart};
 use be_sdk_beui_platform_api::Views;
 use beui::drag::{Carry, CarryId, DragPoint, Driver};
 use beui::native::Document;
@@ -86,8 +86,8 @@ pub(crate) struct Drags {
 
 impl Drags {
     /// Hands each carry of `document`'s board that can leave it to the host of the view it was
-    /// lifted in, once its pointer is over none of that editor's views; `view_in` finds a view by its
-    /// window.
+    /// lifted in, once its pointer is over none of that editor's views, nor of the windows it
+    /// floats; `view_in` finds a view by its window.
     pub(crate) fn of(
         document: &mut Document,
         views: Views,
@@ -100,7 +100,14 @@ impl Drags {
                 let Some((view, toolkit)) = view_in(leaving.lifted.window) else {
                     return false;
                 };
-                let over = view_in(leaving.at.window).and_then(|(over, _)| views.view(over));
+                let window = leaving.at.window;
+                let of_editor = |(over, held): &(ViewRef, WindowId)| {
+                    *held == window && over.instance == view.instance
+                };
+                if views.floated().iter().any(of_editor) {
+                    return false;
+                }
+                let over = view_in(window).and_then(|(over, _)| views.view(over));
                 if over.is_some_and(|over| {
                     over.id.instance == view.instance
                         && Rect::from_min_size(Pos2::ZERO, over.size).contains(leaving.at.pos)
@@ -122,6 +129,7 @@ impl Drags {
                     items: leaving.clip.items.clone(),
                     label: leaving.clip.label.clone(),
                     rect: leaving.home.scaled(1.0 / ratio),
+                    opens: leaving.clip.opens.as_ref().map(|tab| tab.number),
                 }));
                 leaves.set(Some((view.instance, leaving.id)));
                 true
@@ -190,13 +198,14 @@ impl Drags {
                         drag_board().track(at.by(PointerId::Relayed), &order_of);
                     }
                 }
-                DragHeard::Ended { taken } => {
+                DragHeard::Ended(end) => {
                     if let Some((_, carry)) = self.left.get().filter(|(from, _)| *from == instance)
                     {
                         self.left.set(None);
-                        match taken {
-                            true => drag_board().taken(carry),
-                            false => drag_board().put_down(carry),
+                        match end {
+                            DragEnd::Taken => drag_board().taken(carry),
+                            DragEnd::Opened => drag_board().opened(carry),
+                            DragEnd::PutDown => drag_board().put_down(carry),
                         }
                     }
                 }

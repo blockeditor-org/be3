@@ -5,9 +5,10 @@ use beui::Image;
 use beui::dock::{
     DockAlign, DockBand, DockBarMove, DockBarPlacement, DockCompact, DockDeclaration,
     DockDeclaredBar, DockDeclaredClosed, DockDeclaredDialog, DockDeclaredGroup, DockDeclaredHost,
-    DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted, DockHostedArea, DockMode,
-    DockOpener, DockPathPlace, DockRequest, DockSnap, DockSpec, DockSpecBar, DockSpecEntry,
-    DockSpecNode, DockSpecPane, DockState, DockWindowOpening, DockWindowPlace, TabId, joined_host,
+    DockDeclaredLifted, DockDeclaredTab, DockDragStage, DockEdge, DockGoingBack, DockHosted,
+    DockHostedArea, DockMode, DockOpener, DockRequest, DockSnap, DockSpec, DockSpecBar,
+    DockSpecEntry, DockSpecNode, DockSpecPane, DockState, DockWindowOpening, DockWindowPlace,
+    TabId, joined_host,
 };
 use beui::icons::Glyph;
 
@@ -93,6 +94,17 @@ pub fn declaration_to_api(
                     .unwrap_or_default(),
             })
             .collect(),
+        lifted: (declaration.lifted.iter())
+            .map(|lifted| api::DockLiftedTab {
+                lifted: lifted.lifted,
+                tab: own(lifted.tab),
+                title: lifted.title.clone(),
+                glyph: lifted
+                    .icon
+                    .map(|icon| icon.as_str().to_owned())
+                    .unwrap_or_default(),
+            })
+            .collect(),
         tabs: declaration
             .described()
             .filter_map(|tab| {
@@ -108,15 +120,8 @@ pub fn declaration_to_api(
                         .unwrap_or_default(),
                     closable: tab.closable,
                     adds: tab.adds,
+                    may_rename: tab.may_rename,
                     back_closes: tab.back_closes,
-                    path: (tab.path.iter())
-                        .map(|place| api::DockPathPlace {
-                            title: place.title.clone(),
-                            glyph: (place.icon)
-                                .map(|icon| icon.as_str().to_owned())
-                                .unwrap_or_default(),
-                        })
-                        .collect(),
                     unread: tab.unread,
                     side_pane_of: declaration.spec.side_panes.get(&tab.tab).copied().map(own),
                     group: tab.group.clone(),
@@ -213,13 +218,8 @@ pub(crate) fn declaration_from_api(
             picture: paths.picture(&tab.tab, tab.picture.as_ref()),
             closable: tab.closable,
             adds: tab.adds,
+            may_rename: tab.may_rename,
             back_closes: tab.back_closes,
-            path: (tab.path.iter())
-                .map(|place| DockPathPlace {
-                    title: place.title.clone(),
-                    icon: Glyph::from_codepoint(&place.glyph),
-                })
-                .collect(),
             unread: tab.unread,
             group: tab.group.clone(),
             notice: tab.notice.clone(),
@@ -252,8 +252,6 @@ pub(crate) fn declaration_from_api(
             placement: placement_from_api(&bar.placement),
             display: bar.display.clone(),
             like: bar.like.as_ref().map(|like| paths.tab(like)),
-            // The host leaves out what a child of its editor holds.
-            shown: true,
         })
         .collect();
     let hosts = joined_roots(&spec)
@@ -283,6 +281,14 @@ pub(crate) fn declaration_from_api(
                 tab: paths.tab(&closed.tab),
                 title: closed.title.clone(),
                 icon: Glyph::from_codepoint(&closed.glyph),
+            })
+            .collect(),
+        lifted: (declaration.lifted.iter())
+            .map(|lifted| DockDeclaredLifted {
+                lifted: lifted.lifted,
+                tab: paths.tab(&lifted.tab),
+                title: lifted.title.clone(),
+                icon: Glyph::from_codepoint(&lifted.glyph),
             })
             .collect(),
         arranged: None,
@@ -590,6 +596,7 @@ pub fn request_to_api(request: &DockRequest) -> Option<api::DockRequest> {
         }),
         DockRequest::GiveKeyboard(tab) => api::DockRequest::GiveKeyboard(own(*tab)),
         DockRequest::Restore(_) => return None,
+        DockRequest::Switch => api::DockRequest::Switch,
         DockRequest::Fullscreen(None) => api::DockRequest::Fullscreen(None),
         DockRequest::Fullscreen(Some(tab)) => api::DockRequest::Fullscreen(Some(own(*tab))),
         DockRequest::PlaceBar(bar, placement) => api::DockRequest::PlaceBar(api::DockBarPlace {
@@ -630,6 +637,7 @@ pub(crate) fn request_from_api(
         ),
         api::DockRequest::GiveKeyboard(tab) => DockRequest::GiveKeyboard(paths.tab(tab)),
         api::DockRequest::Arrange(_) => return None,
+        api::DockRequest::Switch => DockRequest::Switch,
         api::DockRequest::Fullscreen(None) => DockRequest::Fullscreen(None),
         api::DockRequest::Fullscreen(Some(tab)) => DockRequest::Fullscreen(Some(paths.tab(tab))),
         api::DockRequest::PlaceBar(place) => DockRequest::PlaceBar(

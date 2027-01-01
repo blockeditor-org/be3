@@ -587,6 +587,10 @@ pub fn pan_zoom<M1, M2>(
             on_zoom.call(zoom);
             true
         }
+        WheelInput::PinchMoved(by) => {
+            on_pan.call(by);
+            true
+        }
         WheelInput::Scroll(_) => false,
     });
     PanZoom {

@@ -15,6 +15,7 @@ fn a_write_that_changes_nothing_copies_nothing() {
         Change::SetIf {
             object: root,
             field: Everything::NAME.index(),
+            list: None,
             expected: crate::stored::encode(&"other".to_owned()),
             value: crate::stored::encode(&"new".to_owned()),
         },

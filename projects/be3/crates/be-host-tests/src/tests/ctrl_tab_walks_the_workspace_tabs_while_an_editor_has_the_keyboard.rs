@@ -20,7 +20,9 @@ fn ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard() {
     host.key("ctrl+tab");
     host.wait("Tab \"One\" selected");
     host.key("ctrl+shift+tab");
-    host.wait("Tab \"Two\" selected");
+    host.wait("Tab \"My files\" selected");
+    host.click("Tab \"Two\"");
+    host.click("#text.surface");
 
     start_adding_to_my_files(&mut host, "Text");
     host.key("ctrl+a");
@@ -39,7 +41,7 @@ fn ctrl_tab_walks_the_workspace_tabs_while_an_editor_has_the_keyboard() {
         host.wait(text);
     }
     host.run(&["keydown", "ctrl"]);
-    for shown in ["One", "Two", "Three", "One"] {
+    for shown in ["One", "Two", "My files", "Three", "One"] {
         host.key("tab");
         host.wait(&format!("Tab \"{shown}\" selected"));
     }

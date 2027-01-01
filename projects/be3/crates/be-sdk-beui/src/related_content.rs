@@ -6,7 +6,7 @@ use uuid::Uuid;
 use be_block_content::Root;
 use be_block_content::be_block_model::{Document, FieldRef, List, Model, ObjectId, ReadWhole};
 
-use crate::{ContentProjection, Editor, EditorExt};
+use crate::{ContentProjection, Editor, EditorExt, Objects};
 
 /// The content of a block that may be another later, as one a setting or a field names: with none,
 /// and until it arrives, it reads as the default.
@@ -105,6 +105,17 @@ where
             None => items.reconcile_owned([]),
         });
         items
+    }
+
+    pub fn objects<M: 'static, T>(
+        &self,
+        owner: ObjectId,
+        field: FieldRef<M, List<T>>,
+    ) -> ReadSignal<Objects<T>>
+    where
+        T: Model + 'static,
+    {
+        self.each(move |content| content.objects(owner, field))
     }
 
     pub fn field<M: 'static, F>(&self, object: ObjectId, field: FieldRef<M, F>) -> ReadSignal<F>

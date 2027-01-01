@@ -5,7 +5,6 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
-be-lib-texture-quad = { path = "../be-lib-texture-quad" }
 be-wasm-schema = { path = "../be-wasm-schema" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 be-lib-parts = { path = "../be-lib-parts" }

@@ -14,6 +14,8 @@ be-sdk-beui = { path = "../be-sdk-beui" }
 uuid = { workspace = true, features = ["default"] }
 
 [dev-dependencies]
+be-block-commit = { path = "../be-block-commit" }
+be-lib-parts = { path = "../be-lib-parts" }
 be-sdk-test = { path = "../be-sdk-test" }
 
 [lints]

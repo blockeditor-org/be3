@@ -9,14 +9,9 @@
       "display_name": "Map",
       "icon": "\ue110",
       "templates": {
-        "main": {}
-      },
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": true,
-        "pan": "OneFinger",
-        "max_zoom": 32768
+        "main": {
+          "common": 7
+        }
       },
       "views": [
         "Main",

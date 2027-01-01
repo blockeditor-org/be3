@@ -7,7 +7,7 @@ use be_sdk_beui::beui::{PenPhase, PointerButton};
 #[test]
 fn the_pen_tool_asks_for_every_sample_before_its_stroke_begins() {
     let mut editor = editor(&[]);
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     assert!(
         !editor.window().every_sample,
         "the select tool lets the host merge a frame's moves"
@@ -40,7 +40,7 @@ fn the_pen_tool_asks_for_every_sample_before_its_stroke_begins() {
     let entities = entities(&editor);
     assert_eq!(entities[0].shape, CanvasShape::Freehand);
     assert_eq!(
-        entities[0].points.len(),
+        entities[0].stroke().len(),
         4,
         "the press and each move short of the threshold in its frame are points"
     );

@@ -412,7 +412,7 @@ alias(
     actual = ":caddy-" + _caddy_host,
 )
 
-# What the browser tests run on a worker (web_drive_test and page_test, projects/be3/buck/program/drive.bzl): Node, Playwright's two
+# What the browser tests run on a worker (BROWSER_ENV, projects/monorepo/buck/node/defs.bzl): Node, Playwright's two
 # packages, and the headless Chromium that Playwright version installs. The libraries Chromium and Node load come
 # from third-party/sysroot:amd64-browser.
 dependency_archive(
@@ -436,6 +436,14 @@ dependency_archive(
     name = "chrome-headless-shell",
     dependency_name = "chrome-headless-shell",
     strip_prefix = "chrome-headless-shell-linux64",
+    visibility = ["PUBLIC"],
+)
+
+# The Firefox that Playwright version drives (firefox_program, projects/be3/buck/program/drive.bzl).
+dependency_archive(
+    name = "firefox",
+    dependency_name = "firefox",
+    strip_prefix = "firefox",
     visibility = ["PUBLIC"],
 )
 

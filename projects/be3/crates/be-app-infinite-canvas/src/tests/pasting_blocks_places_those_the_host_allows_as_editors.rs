@@ -56,5 +56,5 @@ fn pasting_blocks_places_those_the_host_allows_as_editors() {
         panic!("only the block the host allowed is placed, placed {placed:?}");
     };
     assert_eq!(placed.block, Some(Uuid::from_u128(2)));
-    assert_eq!(placed.shape, CanvasShape::Editor);
+    assert_eq!(placed.shape, CanvasShape::Block);
 }

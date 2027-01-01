@@ -2,12 +2,12 @@ use super::*;
 
 use be_block_content::LiveEdit;
 use be_block_graph::Access;
-use be_sdk_api::{BlockCommand, Failure, VersionCommand};
+use be_sdk_api::{AccessLevel, BlockCommand, BlockQuery, Failure, VersionCommand};
 use be_type_example_counter::{Counter, CounterContent};
 
 /// An editor of a block the account may only view changes nothing of it, whatever call it
 /// makes: not its content, what is defined of it, where it is or its history, nor what is
-/// inside it.
+/// inside it. It is told of the block at that access.
 #[test]
 fn an_editor_at_view_changes_no_block() {
     let harness = be_host_testing::Harness::start();
@@ -19,6 +19,18 @@ fn an_editor_at_view_changes_no_block() {
     let before = parent(viewed);
     let inside = || BlockParent::Block(viewed);
     let mut editor = Editor::open(viewed, counter);
+    let told = editor.watch(BlockSubject::Blocks(BlockQuery::Block(viewed)));
+    let access = |told: &BlockValue| match told {
+        BlockValue::Blocks(Ok(blocks)) => blocks.first().map(|block| block.access),
+        _ => None,
+    };
+    editor.until("the editor is told of the block", |_| {
+        told.borrow().iter().any(|told| access(told).is_some())
+    });
+    assert_eq!(
+        told.borrow().iter().find_map(access),
+        Some(AccessLevel::View)
+    );
 
     let content = CounterContent::default().written();
     assert!(editor.denied(|| blocks::write_content(viewed, counter, content)));

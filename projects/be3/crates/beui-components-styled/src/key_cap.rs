@@ -32,11 +32,11 @@ pub fn KeyCap(label: Prop<String>, #[prop(default = false)] muted: Prop<bool>) -
         false => TextColor::Default,
     });
     view! {
-        <Frame fill={fill} border={border} radius=Radius::Sm padding=PADDING>
+        <Frame fill={fill} border={border} radius=Radius::Inner padding=PADDING>
             <Text
                 overflow=Overflow::Ellipsis
-                size=TextSize::Sm
-                weight=Weight::Bold
+                size=TextSize::Small
+                weight=Weight::Semibold
                 color={color}
                 align=TextAlign::Center
             >

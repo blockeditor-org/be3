@@ -1,60 +1,128 @@
 //! The items of a block row's menu that every editor listing blocks offers the same way (the
 //! files pane, a folder): move it to a workspace, delete it, export it, and rename it, refusing
-//! a name too long with a toast that says why. Each editor puts them in its own menu, beside its
+//! a name too long with a notice that says why. Each editor puts them in its own menu, beside its
 //! own items, for a `MenuBlock` it describes its row as.
 
 use std::cell::RefCell;
 
 use be_sdk::be_sdk_ui::BlockTypes;
-use beui::icons::{ICON_DOWNLOAD, ICON_MOVE_UP, ICON_TRASH};
+use beui::icons::{ICON_DOWNLOAD, ICON_FOLDER_INPUT, ICON_TRASH};
 use beui::reactive::*;
 use beui::styled::*;
 use uuid::Uuid;
 
-use crate::{AccessLevel, BlockParent, Editor, EditorExt, FileSave, LiveExt, Task};
+use crate::moving::{Done, called, move_blocks};
+use crate::sections::is_workspace;
+use crate::{
+    AccessLevel, BlockFilter, BlockInfo, BlockParent, Editor, EditorExt, FileSave, LiveExt,
+    MovedBlock, PickAnchor, PickPurpose, Task,
+};
 
 /// A block as a row's menu acts on it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MenuBlock {
     pub id: Uuid,
     pub block_type: Uuid,
+    /// What it is called where it is listed.
+    pub name: String,
     /// Where the row lists it: the block it is listed in, or the top of the files pane.
     pub source: BlockParent,
     /// It is listed in a block that only links to it: it lives elsewhere.
     pub is_reference: bool,
     pub access: AccessLevel,
+    /// It is a workspace, which is at the top and nowhere else, and not a link to one.
+    pub workspace: bool,
+    /// Whether an edit of it is taken now (`BlockInfo::can_edit`).
+    pub can_edit: bool,
     /// It may be taken out of where it is listed: deleted, moved or cut.
     pub can_delete: bool,
 }
 
 impl MenuBlock {
-    /// Whether it may be taken out of where it is listed and put elsewhere: moved or cut.
-    pub fn can_move(&self) -> bool {
-        self.access.can_edit() && self.can_delete
+    /// Block `block` as it is listed in `containing`, or where it lives with none, `info` reading
+    /// what is known of a block.
+    pub fn of(
+        types: &dyn BlockTypes,
+        block: &BlockInfo,
+        containing: Option<Uuid>,
+        info: impl Fn(Uuid) -> Option<BlockInfo>,
+    ) -> Self {
+        let containing = containing.map(BlockParent::Block);
+        let is_reference = containing.is_some() && block.parent != containing;
+        let source = containing.or(block.parent).unwrap_or(BlockParent::Detached);
+        let can_delete = match source {
+            BlockParent::Root | BlockParent::Unfiled => true,
+            BlockParent::Detached => false,
+            BlockParent::Block(id) => info(id).is_some_and(|holder| {
+                types.child_operations(holder.block_type).delete && holder.can_edit()
+            }),
+        };
+        Self {
+            id: block.id,
+            block_type: block.block_type,
+            name: block.label(types).name,
+            source,
+            is_reference,
+            workspace: !is_reference && is_workspace(block),
+            access: block.access,
+            can_edit: block.can_edit(),
+            can_delete,
+        }
     }
 
-    fn is_in(&self, container: Uuid) -> bool {
-        self.source.block() == Some(container)
+    /// Why it is not moved or cut, if it isn't: neither taken out of where it is listed nor put
+    /// elsewhere.
+    pub fn stays(&self) -> Option<&'static str> {
+        match self.can_edit {
+            true => self.kept(),
+            false => Some(CANT_EDIT),
+        }
+    }
+
+    /// Why it is not deleted, if it isn't.
+    pub fn kept(&self) -> Option<&'static str> {
+        match (self.can_delete, self.is_reference || self.can_edit) {
+            (true, _) => None,
+            (false, false) => Some(CANT_EDIT),
+            (false, true) => Some("You can\u{2019}t change where it is"),
+        }
     }
 }
 
-/// The toast that says why a rename was refused, one at a time.
-pub const RENAME_REFUSED: u64 = 0x6669_6c65_7472_6565;
+/// Why what changes a block is not done to one that takes no edit of this account now.
+pub const CANT_EDIT: &str = "You can\u{2019}t edit it now";
 
-/// Names block `id` `name`. Refused (a name too long), the name stays as it was, and the editor
-/// says why. Answers the change's id, for `Editor::step_changes`, if it was named.
-pub fn rename_block(editor: Editor, id: Uuid, name: &str) -> Option<Uuid> {
-    let named = editor.set_name(id, Some(name.to_owned()));
-    if let Err(reason) = &named {
-        editor.notify(Toast {
-            id: RENAME_REFUSED,
-            title: "Not renamed".to_owned(),
-            message: reason.clone(),
-            danger: true,
-            ..Toast::default()
-        });
+/// Whether a menu of `blocks` offers Move: this account may edit one of them. They go only together,
+/// so not where one is a workspace, which stays at the top.
+pub fn movable(blocks: &[MenuBlock]) -> bool {
+    blocks.iter().any(|block| block.access.can_edit())
+        && !blocks.iter().any(|block| block.workspace)
+}
+
+/// Whether a menu of `blocks` offers Delete. Not for My files, which would only come back.
+pub fn deletable(editor: Editor, blocks: &[MenuBlock]) -> bool {
+    let my_files = be_block::my_files(editor.organization_id(), editor.account_id());
+    let may = |block: &MenuBlock| block.is_reference || block.access.can_edit();
+    blocks.iter().any(may) && blocks.iter().all(|block| block.id != my_files)
+}
+
+/// Names block `id` `name`, if it was called otherwise. Refused (a name too long), the name stays as
+/// it was, and the host says why.
+pub fn rename_block(editor: Editor, id: Uuid, name: &str) -> Option<Done> {
+    let was = editor.info(id).get().and_then(|info| info.name());
+    if was.as_deref() == Some(name) {
+        return None;
     }
-    named.ok()
+    match editor.set_name(id, Some(name.to_owned())) {
+        Ok(change) => Some(Done {
+            changes: vec![change],
+            said: format!("Renamed to \u{201c}{name}\u{201d}"),
+        }),
+        Err(reason) => {
+            editor.report_failure(format!("The block could not be renamed. {reason}"));
+            None
+        }
+    }
 }
 
 /// What a block is exported as.
@@ -203,105 +271,108 @@ pub fn ExportAs(exporter: Exporter, block: Memo<Option<MenuBlock>>, named: Strin
     }
 }
 
-/// "Move to", with an item for each of `destinations` (a workspace's id and name) that one of
-/// `blocks` is not already in; `named` names it for tests, and `{named}.{id}` each. Where one may
-/// not be taken out of where it is, or not edited, they all stay. `on_changed` is given the
-/// changes it asked for (`Editor::step_changes`).
+/// "Move…", named `named` for tests, which asks for the place `blocks` go to (`PickPurpose::Move`).
+/// Where one may not be taken out of where it is, or not edited, they all stay.
 #[component]
-pub fn MoveTo(
+pub fn MoveItem(
     editor: Editor,
     blocks: Memo<Vec<MenuBlock>>,
-    destinations: Memo<Vec<(Uuid, String)>>,
     named: String,
-    on_changed: Callback<Vec<Uuid>>,
+    on_done: Callback<Done>,
 ) -> MenuItem {
-    let shown = create_memo(move || {
-        let elsewhere = |target: Uuid| {
-            blocks
-                .with(|blocks| blocks.is_empty() || blocks.iter().any(|block| !block.is_in(target)))
-        };
-        destinations.with(|shown| {
-            shown
-                .iter()
-                .filter(|(id, _)| elsewhere(*id))
-                .cloned()
-                .collect::<Vec<_>>()
-        })
-    });
-    let keys = create_memo(move || {
-        shown.with(|shown| shown.iter().map(|(id, _)| *id).collect::<Vec<_>>())
-    });
-    let rooted = move || !blocks.with(|blocks| all(blocks, MenuBlock::can_move));
-    let prefix = named.clone();
+    let stays = create_memo(move || blocks.with(|blocks| why(blocks, MenuBlock::stays)));
     view! {
-        <MenuItem label="Move to" glyph=ICON_MOVE_UP disabled={rooted} @test_id={named}>
-            <ForEach value={keys}>|target: Uuid| {
-                let label = move || {
-                    shown.with(|shown| {
-                        shown
-                            .iter()
-                            .find(|(id, _)| *id == target)
-                            .map(|(_, name)| name.clone())
-                            .unwrap_or_default()
-                    })
-                };
-                view! {
-                    <MenuItem
-                        label={label}
-                        @test_id={format!("{prefix}.{target}")}
-                        on_click={move || {
-                            let mut changes = Vec::new();
-                            for block in blocks.get_untracked() {
-                                if block.is_in(target) {
-                                    continue;
-                                }
-                                changes.push(editor.move_block(
-                                    block.id,
-                                    block.block_type,
-                                    block.source,
-                                    target,
-                                    block.is_reference,
-                                ));
-                            }
-                            on_changed.call(changes);
-                        }}
-                    />
-                }
-            }</ForEach>
-        </MenuItem>
+        <MenuItem
+            label="Move\u{2026}"
+            glyph=ICON_FOLDER_INPUT
+            detail={move || stays.get().unwrap_or_default().to_owned()}
+            disabled={move || stays.get().is_some()}
+            @test_id={named}
+            on_click={move || ask_to_move(editor, &blocks.get_untracked(), on_done)}
+        />
     }
 }
 
-/// "Delete", or "Remove link" for links alone: takes `blocks` out of where they are listed, into
-/// Recently Deleted but for a link. `on_changed` is as for `MoveTo`.
+/// Asks for the place `blocks` go to, and moves them there.
+pub fn ask_to_move(editor: Editor, blocks: &[MenuBlock], on_done: Callback<Done>) {
+    let named = called(blocks.iter().map(|block| &block.name));
+    let moved = blocks.iter().map(|block| {
+        let moved = MovedBlock {
+            block_id: block.id,
+            from: block.source,
+            linked: block.is_reference,
+        };
+        (moved, block.block_type)
+    });
+    let moved: Vec<_> = moved.collect();
+    let filter = BlockFilter {
+        purpose: PickPurpose::Move(moved.iter().map(|(moved, _)| *moved).collect()),
+        ..BlockFilter::default()
+    };
+    editor.pick_block(filter, PickAnchor::Centre, move |place| {
+        let name = place.name.unwrap_or_default();
+        on_done.call(move_blocks(editor, &moved, &named, (place.block_id, &name)));
+    });
+}
+
+/// "Delete", or "Remove link" for links alone, named `named` for tests: takes `blocks` out of where
+/// they are listed, into Recently Deleted but for a link.
 #[component]
 pub fn DeleteBlocks(
     editor: Editor,
     blocks: Memo<Vec<MenuBlock>>,
-    on_changed: Callback<Vec<Uuid>>,
+    named: String,
+    on_done: Callback<Done>,
 ) -> MenuItem {
+    let links = |blocks: &[MenuBlock]| all(blocks, |block| block.is_reference);
     let label = move || {
-        blocks.with(|blocks| match all(blocks, |block| block.is_reference) {
+        blocks.with(|blocks| match links(blocks) {
             true if blocks.len() > 1 => "Remove links".to_owned(),
             true => "Remove link".to_owned(),
             false => "Delete".to_owned(),
         })
     };
-    let disabled = move || !blocks.with(|blocks| all(blocks, |block| block.can_delete));
-    let delete = move || {
-        let blocks = blocks.get_untracked();
-        let delete =
-            |block: &MenuBlock| editor.delete_block(block.id, block.block_type, block.source);
-        on_changed.call(blocks.iter().map(delete).collect());
-    };
+    let kept = create_memo(move || blocks.with(|blocks| why(blocks, MenuBlock::kept)));
     view! {
         <MenuItem
             label={label}
             glyph=ICON_TRASH
-            disabled={disabled}
+            detail={move || kept.get().unwrap_or_default().to_owned()}
+            disabled={move || kept.get().is_some()}
             danger=true
-            on_click={delete}
+            @test_id={named}
+            on_click={move || {
+                let done = blocks.with_untracked(|blocks| delete_blocks(editor, blocks));
+                on_done.call(done);
+            }}
         />
+    }
+}
+
+/// Takes `blocks` out of where they are listed, into Recently Deleted but for a link.
+pub fn delete_blocks(editor: Editor, blocks: &[MenuBlock]) -> Done {
+    let changes = blocks
+        .iter()
+        .map(|block| editor.delete_block(block.id, block.block_type, block.source));
+    let said = match (all(blocks, |block| block.is_reference), blocks) {
+        (true, [block]) => format!("Link to \u{201c}{}\u{201d} removed", block.name),
+        (true, blocks) => format!("{} links removed", blocks.len()),
+        (false, blocks) => format!(
+            "{} moved to Recently Deleted",
+            called(blocks.iter().map(|block| &block.name))
+        ),
+    };
+    Done {
+        changes: changes.collect(),
+        said,
+    }
+}
+
+/// Why `blocks` are left as they are: the first thing `each` says of one of them.
+fn why(blocks: &[MenuBlock], each: fn(&MenuBlock) -> Option<&'static str>) -> Option<&'static str> {
+    match blocks {
+        [] => Some(CANT_EDIT),
+        blocks => blocks.iter().find_map(each),
     }
 }
 

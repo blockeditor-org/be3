@@ -8,14 +8,6 @@
       "edits": "6465742d-6761-6d65-2d62-6c6f636b0001",
       "display_name": "Game",
       "icon": "\ue0e9",
-      "interaction": "Live",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": false,
-        "pan_and_zoom": true,
-        "pan": "OneFinger"
-      },
-      "resize": "Both",
       "views": [
         "Main"
       ]

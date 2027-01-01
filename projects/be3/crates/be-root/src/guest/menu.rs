@@ -3,11 +3,11 @@
 use super::*;
 use be_sdk_api::HostPanel;
 use beui::icons::{
-    ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD_ALERT,
-    ICON_CLOUD_CHECK, ICON_CLOUD_OFF, ICON_CLOUD_SYNC, ICON_CONTACT, ICON_GAUGE, ICON_INFO,
-    ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER, ICON_PUZZLE,
-    ICON_RADIO_TOWER, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHIELD_ALERT, ICON_USER_COG,
-    ICON_USER_PLUS, ICON_USERS,
+    ICON_ARCHIVE_RESTORE, ICON_ARROW_LEFT_RIGHT, ICON_BOT, ICON_BUG, ICON_CLOUD, ICON_CLOUD_ALERT,
+    ICON_CLOUD_CHECK, ICON_CLOUD_OFF, ICON_CLOUD_SYNC, ICON_CONTACT, ICON_DATABASE, ICON_GAUGE,
+    ICON_INFO, ICON_KEY, ICON_LAYERS, ICON_LAYOUT_PANEL_LEFT, ICON_LINK, ICON_MAIL, ICON_POWER,
+    ICON_PUZZLE, ICON_RADIO_TOWER, ICON_REFRESH_CW, ICON_SETTINGS, ICON_SHIELD_ALERT,
+    ICON_USER_COG, ICON_USER_PLUS, ICON_USERS,
 };
 use beui::{ScrollPosition, Vec2};
 
@@ -47,7 +47,7 @@ fn sync_label(sync: &SyncState) -> &'static str {
         SyncState::Connecting => "Connecting…",
         SyncState::Syncing => "Syncing changes…",
         SyncState::Offline(_) => "Offline",
-        SyncState::OtherBuild(_) => UPDATE_TO_SYNC,
+        SyncState::OtherBuild(_) => "Different versions",
         SyncState::Failed(_) => "Changes could not sync",
     }
 }
@@ -78,9 +78,7 @@ fn waiting_detail(waiting: u32) -> String {
 fn sync_detail(sync: &SyncState) -> String {
     match sync {
         SyncState::Saved | SyncState::Connecting | SyncState::Syncing => String::new(),
-        SyncState::Offline(waiting) => waiting_detail(*waiting),
-        SyncState::OtherBuild(0) => "The server runs another version".to_owned(),
-        SyncState::OtherBuild(waiting) => waiting_detail(*waiting),
+        SyncState::Offline(waiting) | SyncState::OtherBuild(waiting) => waiting_detail(*waiting),
         SyncState::Failed(error) => error.clone(),
     }
 }
@@ -120,7 +118,8 @@ pub(super) enum MenuShape {
 /// one would; its unsent edits while there are
 /// some; why the escrow key is not trusted yet, while it is not; the blocks it keeps hosting, each
 /// to stop; contacts and opening a share link; inviting a member to a company's organization, and
-/// its members and invitations for an administrator; agents, the account's settings, sessions,
+/// its members and invitations for an administrator; agents, the account's settings, the blocks
+/// those hold (its profiles, sessions and tags), sessions,
 /// switching organization or account, and a new recovery phrase; About, and Close be-host where the
 /// host can close; every host panel, and the host's inspector. Each row has be-host's test id.
 #[component]
@@ -157,14 +156,15 @@ pub(super) fn HostMenu(
         done.call(());
     };
     let sync = create_memo(move || saving.with(|saving| saving.sync.clone()));
-    let sync_label = create_memo(move || sync.with(sync_label).to_owned());
     let sync_detail = create_memo(move || sync.with(sync_detail));
     let sync_glyph = create_memo(move || sync.with(sync_glyph));
     let update = create_memo(move || {
         let other_build = sync.with(|sync| matches!(sync, SyncState::OtherBuild(_)));
-        other_build
-            .then(|| core.with(|view| view.host.update.clone()))
-            .flatten()
+        other_build.then(|| core.with(RootView::update)).flatten()
+    });
+    let sync_label = create_memo(move || match update.with(Option::is_some) {
+        true => UPDATE_TO_SYNC.to_owned(),
+        false => sync.with(sync_label).to_owned(),
     });
     let unsent = create_memo(move || core.with(|view| view.stack.unsent.len()));
     let has_unsent = create_memo(move || unsent.get() > 0);
@@ -302,6 +302,15 @@ pub(super) fn HostMenu(
                     done.call(());
                 }}
             />
+            <MenuItem
+                @test_id={"host.menu.system"}
+                label="System"
+                glyph=ICON_DATABASE
+                on_click={move || {
+                    open_block(OpenableBlock { contents: true, ..settings.get_untracked() });
+                    done.call(());
+                }}
+            />
         </Show>
         <MenuItem
             @test_id={"host.menu.switch-session".to_owned()}
@@ -322,6 +331,22 @@ pub(super) fn HostMenu(
                 label="New recovery phrase"
                 glyph=ICON_KEY
                 on_click={move || command(CoreCommand::NewRecoveryPhrase)}
+            />
+            <MenuItem
+                @test_id={"host.menu.detach".to_owned()}
+                label="Detach from account"
+                glyph=ICON_CLOUD_OFF
+                detail="Keep files here only"
+                on_click={move || command(CoreCommand::DetachAccount)}
+            />
+        </Show>
+        <Show value={move || !served.get()}>
+            <MenuItem
+                @test_id={"host.menu.attach".to_owned()}
+                label="Attach to an account"
+                glyph=ICON_CLOUD
+                detail="Sync and share these files"
+                on_click={move || command(CoreCommand::AttachAccount)}
             />
         </Show>
         <MenuItem

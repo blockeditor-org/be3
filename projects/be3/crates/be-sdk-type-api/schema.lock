@@ -32,12 +32,18 @@ struct Change#Move
   3 into
   4 made
 
+struct Change#Replace
+  1 bytes
+  2 retired kept_as
+  3 restores
+
 enum Changed
   1 Not
   2 Made
   3 Moved
   4 Moves
   5 Locked
+  6 Unsure
 
 struct Description
   1 derived
@@ -157,6 +163,8 @@ struct HostStashArgs
   3 sealed_through
   4 retired restarts
   5 run
+  6 retired named
+  7 before_restoring
 
 struct HostSubmitArgs
   1 epoch
@@ -200,6 +208,9 @@ struct LogPlace
   1 seq
   2 arrival
 
+struct LostEdits
+  1 since
+
 struct Merged
   1 bytes
   2 conflicts
@@ -219,7 +230,7 @@ struct NotAppended
 struct Opening
   1 block
   2 content_type
-  3 organization
+  3 retired organization
   4 account
   5 client
   6 tag
@@ -287,7 +298,7 @@ struct ReplicasClaimsArgs
 struct ReplicasDescribeArgs
   1 content_type
   2 bytes
-  3 organization
+  3 retired organization
 
 struct ReplicasMerge3Args
   1 content_type
@@ -300,7 +311,7 @@ struct ReplicasMergePartsArgs
   2 base
   3 ours
   4 theirs
-  5 organization
+  5 retired organization
 
 struct ReplicasOfStoredFileArgs
   1 content_type
@@ -318,7 +329,7 @@ struct ReplicasReplayArgs
   4 content
   5 held
   6 commits
-  7 organization
+  7 retired organization
 
 struct ReplicasReplicaAllResentArgs
 

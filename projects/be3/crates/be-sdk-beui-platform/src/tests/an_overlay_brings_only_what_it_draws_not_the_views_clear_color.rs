@@ -26,7 +26,7 @@ fn an_overlay_brings_only_what_it_draws_not_the_views_clear_color() {
                             width={styled::Size::Custom(CARD)}
                             height={styled::Size::Custom(CARD)}
                             fill=styled::ColorRole::Surface
-                            radius=styled::Radius::Lg
+                            radius=styled::Radius::Card
                         />
                     </beui::canvas::Overlay>
                 </styled::Layers>

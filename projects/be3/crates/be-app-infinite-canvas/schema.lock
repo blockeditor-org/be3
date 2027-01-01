@@ -23,8 +23,8 @@ struct NewerCanvas
 
 struct NewerEntity
   1 shape
-  2 center
-  3 size
+  33 position
+  34 area
 
 enum NewerShape
   1 Rectangle
@@ -38,16 +38,17 @@ enum NewerShape
   9 Editor
   10 Frame
   11 Raster
-  12 Star
+  12 Group
+  13 Star
 
 struct RuinedCanvas
   1 entities
 
 struct RuinedEntity
   1 shape
-  2 center
-  3 size
   14 stroke_color
+  33 position
+  34 area
 
 struct TimedCanvas
   1 entities
@@ -58,9 +59,9 @@ struct TimedComponent
 
 struct TimedEntity
   1 shape
-  2 center
-  3 size
   30 components
+  33 position
+  34 area
 
 enum TimedValue
   1 String

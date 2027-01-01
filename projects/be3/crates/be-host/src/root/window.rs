@@ -9,7 +9,7 @@ use std::{
 };
 
 use be_host_desktop::desktop_host::{DesktopHost, Host, PictureSurface, WindowPicture};
-use be_host_root::keeper::{AppShot, Place, Shot};
+use be_host_root::keeper::{AppShot, Place, Placed, Shot, WindowFrame};
 use be_lib_layers::{Layer, LayerList, Surface};
 use be_lib_texture_quad::{Pipelines, Quad, Quads};
 use be_lib_ui_types::window::{
@@ -765,6 +765,16 @@ impl Surfaces {
         }
     }
 
+    /// What each window of `root` shows now, but for be-reports over it.
+    pub(super) fn framed(&self, root: &Root) -> Vec<WindowFrame> {
+        let main = window_frame(None, root, &self.main, self.background, self.top);
+        let opened = self.opened.get_untracked().into_iter().map(|opened| {
+            let shown = opened.composited.borrow();
+            window_frame(Some(opened.id), root, &shown, opened.background, 0.0)
+        });
+        std::iter::once(main).chain(opened).collect()
+    }
+
     /// The surfaces of apps the host's own window shows, each with a copy the gpu makes of its
     /// texture now.
     pub(super) fn apps(&self) -> Vec<AppShot> {
@@ -829,6 +839,11 @@ impl Surfaces {
         }
     }
 
+    /// Whether what draws the windows' glass is being made (`Glazier::making`).
+    pub(super) fn making_glass(&self) -> bool {
+        self.glazier.making()
+    }
+
     /// Waits until what draws glass on `device` is made.
     #[cfg(test)]
     pub(super) fn glass_made(&self, device: &wgpu::Device) {
@@ -837,12 +852,71 @@ impl Surfaces {
         }
     }
 
+    /// What the host's own window has drawn (`Glazed::drew`).
+    #[cfg(test)]
+    pub(super) fn drew(&self) -> (u64, u64) {
+        self.main.glazed.borrow().drew
+    }
+
     /// Lets go of what is kept to draw the windows again quickly, since no one sees them.
     pub(super) fn hide(&self) {
         self.main.glazed.take();
         for opened in self.opened.get_untracked() {
             opened.composited.borrow().glazed.take();
         }
+    }
+}
+
+/// What `composited` shows of `root`'s `window`, which starts `top` points down in it.
+fn window_frame(
+    window: Option<WindowId>,
+    root: &Root,
+    composited: &Composited,
+    background: Signal<Option<[u8; 4]>>,
+    top: f32,
+) -> WindowFrame {
+    let drawn = composited.drawn.borrow();
+    let layers = drawn
+        .iter()
+        .filter(|(layer, _)| layer.surface != Surface::Root(REPORTS_PAINTED));
+    let placed = layers.map(|(layer, shown)| {
+        let behind = match layer.surface {
+            Surface::Screen { instance, surface } | Surface::Anchored { instance, surface } => {
+                root.is_behind(instance, surface)
+            }
+            Surface::Root(_) | Surface::Host(_) | Surface::Fill => false,
+        };
+        Placed {
+            id: layer.id,
+            surface: layer.surface,
+            present: match shown {
+                // Without the epoch of the gpu it was made on.
+                Shown::Texture(texture) => Some(texture.serial & u64::from(u32::MAX)),
+                Shown::Window(_) | Shown::Painted | Shown::Fill | Shown::Glass(_) => None,
+            },
+            size: layer.size,
+            transform: be_lib_layers::Affine {
+                y: layer.transform.y - top,
+                ..layer.transform
+            },
+            clip: layer.clip,
+            corner_radii: layer.corner_radii,
+            opacity: layer.opacity,
+            fill: layer.fill,
+            effect: layer.effect.clone(),
+            held: layer.held || behind,
+        }
+    });
+    let Eye {
+        size,
+        pixels_per_point,
+    } = composited.eye;
+    WindowFrame {
+        window: window.map(WindowId::raw),
+        size: [size.x, size.y - top],
+        pixels_per_point,
+        background: background.get_untracked().unwrap_or_default(),
+        layers: placed.collect(),
     }
 }
 
@@ -1183,6 +1257,7 @@ fn OpenedWindow(opened: Opened, covered: Signal<bool>) -> NodeId {
             size: size.get(),
             placement: placement.clone(),
             title: None,
+            icon: None,
             notice: None,
             role,
             level,
@@ -1244,6 +1319,19 @@ fn in_root(report: WindowReport, window: WindowId) -> WindowReport {
             pixels_per_point,
         },
         WindowReport::Moved { origin, .. } => WindowReport::Moved { window, origin },
+        WindowReport::Covered {
+            left,
+            top,
+            right,
+            bottom,
+            ..
+        } => WindowReport::Covered {
+            window,
+            left,
+            top,
+            right,
+            bottom,
+        },
         WindowReport::Focused { focused, .. } => WindowReport::Focused { window, focused },
         WindowReport::Closed(_) => WindowReport::Closed(window),
     }
@@ -1428,7 +1516,7 @@ pub(super) fn start(
         granted,
         clock: sim.map_or_else(Default::default, |sim| sim.clock.clone()),
         net: Arc::new(net),
-        audio: be_host_audio::output(),
+        audio: Arc::new(crate::audio::Device),
         // The root decides which instance is granted which, and the host serves it.
         platform: Arc::new(be_host_grants::platform_grant::platform()),
         recorder,
@@ -1827,8 +1915,7 @@ impl Draw for ShownLayers {
         at: DrawAt,
     ) {
         let pipelines = Pipelines::of(device, at.renderer);
-        let ready = |format| pipelines.pipeline_by(format, |make| self.display.making(make));
-        ready(at.format);
+        pipelines.pipeline_by(at.format, |make| self.display.making(make));
         let mut steps = Vec::new();
         let layers = self.layers.borrow();
         self.keep_pixels(at.renderer, &layers);
@@ -1836,6 +1923,7 @@ impl Draw for ShownLayers {
             Some(_) => self.glazier.glass(device, &self.display),
             None => None,
         };
+        let mut slabs = 0;
         for (layer, shown) in layers.iter() {
             // Its fill first, over its whole clip, under its surface.
             if let Some(fill) = layer
@@ -1850,8 +1938,12 @@ impl Draw for ShownLayers {
                 };
                 steps.push(Step::Quad(pipelines.bind(&pixel), quad));
             }
-            if glass.is_some() && matches!(shown, Shown::Glass(_)) {
-                steps.push(Step::Glass);
+            if let (Some(_), Shown::Glass(cut)) = (&glass, shown) {
+                // One none of which shows is laid among the others, and drawn nowhere.
+                if cut.shows(layer, glass::seen_by(at)) {
+                    steps.push(Step::Glass(slabs));
+                }
+                slabs += 1;
                 continue;
             }
             // An effect not drawn shows what fills each of its panes.
@@ -1917,14 +2009,15 @@ impl Draw for ShownLayers {
             }
         }
         let mut glazed = self.glazed.borrow_mut();
-        match &glass {
-            Some(glass) => {
-                ready(be_lib_glass::FORMAT);
-                let drawing = (&*self.glazier, &**glass);
+        let glazes = steps.iter().any(|step| matches!(step, Step::Glass(_)));
+        match glass.as_ref().filter(|_| glazes) {
+            Some(made) => {
+                pipelines.pipeline_by(be_lib_glass::FORMAT, |_| made.quads.clone());
+                let drawing = (&*self.glazier, &made.glass);
                 let onto = (&*pipelines, queue);
                 steps = vec![glazed.draw(drawing, onto, encoder, &steps, &layers, at)];
             }
-            None => *glazed = Glazed::default(),
+            None => glazed.forget(),
         }
         self.quads.prepare(
             &pipelines,
@@ -1939,7 +2032,7 @@ impl Draw for ShownLayers {
                         ..*quad
                     },
                 )),
-                Step::Glass => None,
+                Step::Glass(_) => None,
             }),
         );
     }

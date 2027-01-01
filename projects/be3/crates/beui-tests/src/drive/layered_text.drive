@@ -1,0 +1,7 @@
+# A text in a layer builds its lines, and its menu shows over it, whatever cuts off the place the
+# layer has in the tree.
+clock stop
+touch down '#layered.text+30,14'
+pause 600
+touch up
+wait 'Copy'

@@ -15,7 +15,7 @@ fn a_text_field_of_one_line_takes_all_the_lines_pasted_into_it() {
     }));
     harness.settle();
     harness.frame(vec![Input::Paste(crate::ClipItem::text(
-        "1. one    2. two\n\n3. three\r\n",
+        "1. one    2. two\n   \n3. three\r\n",
     ))]);
     assert_eq!(value.get_untracked(), "1. one    2. two 3. three");
 }

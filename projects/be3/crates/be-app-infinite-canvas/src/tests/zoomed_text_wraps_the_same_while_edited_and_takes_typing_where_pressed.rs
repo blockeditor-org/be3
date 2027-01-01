@@ -1,7 +1,7 @@
 use super::*;
 use be_sdk_beui::beui::native::with_reactive_scope;
 use be_sdk_beui::beui::styled::{TextAreaApi, TextAreaSurfaceApi};
-use be_sdk_beui::beui::{Key, Modifiers, Pos2, Rect, pos2};
+use be_sdk_beui::beui::{Key, Modifiers, Pos2, pos2};
 use be_type_infinite_canvas::CanvasTextStyle;
 
 fn zoom_to(editor: &mut BeuiTest<CanvasRoot>, label: &str) {
@@ -23,26 +23,16 @@ fn index_at(editor: &mut BeuiTest<CanvasRoot>, field: &str, at: Pos2) -> usize {
     with_reactive_scope(&mut document, || text.index_at(at))
 }
 
-fn layout(editor: &mut BeuiTest<CanvasRoot>, field: &str) -> Vec<usize> {
-    let rect = editor.rect_of(field);
-    let (columns, rows) = (7, 12);
-    (0..rows)
-        .flat_map(|row| (0..columns).map(move |column| (row, column)))
-        .map(|(row, column)| {
-            let x = rect.left() + rect.width() * (column as f32 + 0.5) / columns as f32;
-            let y = rect.top() + rect.height() * (row as f32 + 0.5) / rows as f32;
-            index_at(editor, field, pos2(x, y))
-        })
-        .collect()
-}
-
 #[test]
 fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     let text = "The quick brown fox jumps over the lazy dog and runs off again";
     let mut note = entity(Uuid::from_u128(1));
     note.shape = CanvasShape::Text;
-    note.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(150.0, 140.0), 0.0);
+    note.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(150.0, 140.0),
+        0.0,
+    ));
     note.text_style = CanvasTextStyle {
         wrap: true,
         ..CanvasTextStyle::default()
@@ -52,38 +42,27 @@ fn zoomed_text_wraps_the_same_while_edited_and_takes_typing_where_pressed() {
     let field = format!("infinite-canvas.text.{}", note.id);
     zoom_to(&mut editor, "125%");
 
-    let resting = editor.rect_of(&field);
-    let shown = layout(&mut editor, &field);
-    let starts = (0..12)
-        .map(|row| shown[row * 7])
-        .collect::<HashSet<_>>()
-        .len();
-    assert!(starts >= 3, "the text wraps onto several lines: {shown:?}");
+    let item = format!("infinite-canvas.entity.{}", note.id);
+    let resting = editor.rect_of(&item);
+    let shown = drawn_words(&editor);
     editor.double_click(pos2(resting.left() + 8.0, resting.top() + 8.0));
+    assert_eq!(editor.rect_of(&item), resting, "the text stays put to edit");
+    assert!(editor.rect_of(&field).height() > 0.0);
     assert_eq!(
-        editor.rect_of(&field),
-        resting,
-        "the text stays put to edit"
-    );
-    assert_eq!(
-        layout(&mut editor, &field),
+        drawn_words(&editor),
         shown,
         "the text wraps the same while it is edited"
     );
     editor.key(Key::Escape, Modifiers::NONE);
 
     let band = editor.content_rect().expect("the canvas reports its stage");
-    editor.set_view(
-        Rect::from_center_size(band.center(), band.size() * 2.0),
-        2.0,
-    );
+    look(&mut editor, band.center(), 2.0);
     editor.settle();
     assert_eq!(editor.label("editor.zoom"), "200%");
-    let resting = editor.rect_of(&field);
-    let pressed = pos2(resting.center().x, resting.center().y);
+    let pressed = editor.rect_of(&item).center();
+    editor.double_click(pressed);
     let at = index_at(&mut editor, &field, pressed);
     assert!(0 < at && at < text.len(), "the press lands inside the text");
-    editor.double_click(pressed);
     editor.type_text("!");
     let mut written = text.to_owned();
     written.insert(at, '!');

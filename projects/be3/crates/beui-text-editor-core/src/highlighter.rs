@@ -560,10 +560,12 @@ impl Highlighter {
         };
         let bytes: Arc<[u8]> = read.slice(0..read.len()).into();
         if self.language == Language::RichText {
-            return match read.formats() {
+            let highlight = match read.formats() {
                 Some(formats) => SyntaxHighlight::rich(formats, bytes, Arc::clone(&self.schema)),
                 None => SyntaxHighlight::plaintext(bytes.len()),
             };
+            self.held = Some((revision, highlight.styles.clone()));
+            return highlight;
         }
         drop(read);
         let held = self.held.take().map(|(_, styles)| styles);

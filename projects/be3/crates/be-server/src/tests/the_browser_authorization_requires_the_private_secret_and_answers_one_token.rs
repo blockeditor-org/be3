@@ -81,4 +81,18 @@ async fn the_browser_authorization_requires_the_private_secret_and_answers_one_t
         "the answer to a second poll was {again:?}"
     );
     assert!(harness.sign_in(&token).await.is_ok());
+    // One that nobody waits for any more ends with that session, for who has the secret.
+    for (tried, ends) in [("wrong secret", false), (&*secret, true)] {
+        let step = DeviceLoginStep::End {
+            code: code.clone(),
+            secret: be_block_protocol::Secret(tried.to_owned()),
+        };
+        let ended = harness.once(|peer| server::client::device_login(peer, step));
+        assert_eq!(ended.await, Ok(DeviceLoginAnswer::Ended));
+        assert_eq!(harness.sign_in(&token).await.is_err(), ends, "with {tried}");
+    }
+    assert!(matches!(
+        poll_login(&harness, &code, &secret).await,
+        Ok(BrowserLoginState::Expired)
+    ));
 }

@@ -1,12 +1,15 @@
 [package]
 name = "be-root-accounts-ui"
-description = "The account picker of be-host and its root, built from props and callbacks so that it runs on either of beui's cores"
+description = "The pages of be-host's root that a device's accounts are opened and added on, built from props and callbacks so that it runs on either of beui's cores"
 edition.workspace = true
 version.workspace = true
 license.workspace = true
 
 [dependencies]
+be-lib-qr = { path = "../be-lib-qr" }
 be-lib-window-system = { path = "../be-lib-window-system" }
+be-sdk-ui = { path = "../be-sdk-ui" }
+be-wasm-stack-api = { path = "../be-wasm-stack-api" }
 beui = { path = "../beui" }
 
 [target.'cfg(not(beui_html))'.dev-dependencies]

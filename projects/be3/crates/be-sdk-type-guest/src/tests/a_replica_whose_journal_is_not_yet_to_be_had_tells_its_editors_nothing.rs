@@ -6,7 +6,13 @@ use super::*;
 fn a_replica_whose_journal_is_not_yet_to_be_had_tells_its_editors_nothing() {
     let (mut sim, _) = opened_on_a_form_of_its_own(2);
     sim.fail_publishes = usize::MAX;
-    assert!(sim.change(0, Change::Replace(measured(4.5, 5.5))));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: measured(4.5, 5.5),
+            restores: false
+        }
+    ));
     sim.settle();
     let entries = &sim
         .journal

@@ -13,7 +13,9 @@ the merge.
 - **The entries** are those past what A holds (`Commit::ordered`) through the lower of the two
   sides' counts, a count being the run and then the number (`Ordered::count`).
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
-  replayed: as when a side is a seal the other holds all of.
+  replayed: as when a side is a seal the other holds all of. A seal the server let go of before
+  the device could read it is made again: what it goes on from, with the entries it sealed
+  (`CommitStore::resealed`).
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
   merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
   are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where
@@ -21,6 +23,20 @@ the merge.
   so once and neither merges nor seals until the order goes on or the head moves
   (`Resume::Uncombined`), and another device that holds the lease can still save it. Until one
   does, the journal is not trimmed. While no module serves the type, nothing is set aside.
+- **An edit the server was sent and never answered** may be in the order and in a commit that
+  does not count it. The commit says so (`Commit::unanswered`: how far it holds the edits of which
+  replica's origin), and what goes on from it does, until a seal of the run its merge started. A
+  merge with a side that counts more of the order replays those of its further entries too
+  (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
+  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does not know the field refuses the commit, as it would count
+  the edit twice in silence.
+- **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
+  far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
+  such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them
+  which holds A and just those the order took past it (`CommitStore::holding_unanswered`): a commit
+  that marks edits holds nothing else past its parent, and a session's merge what it merged. Where
+  no commit holds just that, or the state no longer names an origin, what waits is set aside
+  (`Aside::Uncombined`).
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.
@@ -83,8 +99,8 @@ Tests in be-block-type-host: `each_edit_counts_once_where_two_seals_of_one_run_m
 
 ## Rejected
 
-- Asking the server for entries the device lacks: its journal starts at or past what its head
-  holds, and what both sides hold is no more than that.
+- Asking the server for entries both sides count and the device lacks: its journal starts at or
+  past what its head holds, and what both sides hold is no more than that.
 - Keeping each seal's or stash's session state with it on the device: replaying from the base
   gives it, and one more record would have to be kept, trimmed and let go.
 - The seal of one side that the other holds by number, as the base: it may go on from an older

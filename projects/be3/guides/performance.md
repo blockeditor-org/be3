@@ -86,6 +86,9 @@ The suite's `app-recorder` (`host-bench recorder`) does the same gestures, scrol
 everything alone for a minute, by one host, with recording for bug reports off, on, on and off again
 (`off-1` to `off-2`) after a pass that is not measured, and prints the performance report's
 `recorder:` line: compare the two offs first, as they say how far two passes differ by themselves.
+Then a host that draws and is filmed, as only a window that is seen has frames to record, drags a shape
+in its canvas, the canvas out to a window and that window about: `drawn.*.recorded-a-frame` is how much
+each frame wrote of what it was put together from.
 
 The suite's `app-drags` (`host-bench drags`) drags a tab along its bar, into a split, home, to a window
 and onto a further display, a window by its title bar and the splitter, with a mouse and a finger, 90
@@ -97,8 +100,8 @@ The suite's `app-sheets` (`host-bench sheets`) opens the host menu and the files
 phone's size, moves each by its grip as `app-drags` drags, and closes it. The first is drawn on a surface
 of the root's own and the second by an app, so what is in the root's step of both is the root's.
 
-The suite's `app-glass` (`host-bench glass`) scrolls the list of the New menu's sheet at a phone's size and moves the
-sheet itself, solid and then of glass, each step drawn by a software GPU. `drawn` is the time that took, the measure of what the
+The suite's `app-glass` (`host-bench glass`) slides a page back under a phone's bar, scrolls the list of the New menu's
+sheet and moves the sheet itself, solid and then of glass, each step drawn by a software GPU. `drawn` is the time that took, the measure of what the
 window composes; `HOST_BENCH_SHOT=PATH` writes what it shows beside `PATH`.
 
 The suite's `app-starts` (`host-bench starts`) starts be-host again and again over what its
@@ -123,8 +126,14 @@ only grows, of 100, 10,000 and 100,000 things (`documents::board`: shapes, strok
 pictures, notes and chess games among them): opening it first and again, panning and zooming near
 and far, drawing, adding, moving everything, undoing, a move in a game, leaving it alone for a
 minute, closing. Besides what `app-gestures` reports it says what be-host and each app hold.
-`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps for
-each gesture, in every scenario.
+`HOST_BENCH_THINGS=N` does one board of N things, and `HOST_BENCH_STEPS=1` prints each app's steps and
+the CPU time of each of be-host's threads for each gesture, in every scenario.
+
+The suite's `app-embeds` (`host-bench embeds`) opens a canvas of 50 texts, then databases, then
+canvases, each large in view, on a desktop's dense display and on a phone's, zooms it out and in
+again and says what each zoom costs once it rested, and what be-host holds. It draws, on a
+software GPU, as an embed is a picture: read its CPU time, which leaves that drawing out, and not how long it took.
+`HOST_BENCH_SHOT=PATH` keeps a shot of each.
 
 ### beui
 
@@ -182,9 +191,15 @@ each gesture, in every scenario.
 - An editor's `examples/` are built for the host too (`app()` in projects/be3/buck/wasm/defs.bzl), which is
   how an editor gets a benchmark.
 
+### Tables
+
+`//projects/be3/crates/be-app-database:example-sheet-bench` (the suite's `sheet`) opens a table of 5,000 rows and
+six fields through be-sdk-test and prints the wall time of a frame that scrolls, steps the selection a row down,
+takes a letter into a cell and goes on to the cell below.
+
 ### The canvas
 
-`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|ink|long] [COUNT]`
+`//projects/be3/crates/be-app-infinite-canvas:example-canvas-bench -- [open|pan|zoom|drag|frame|frames|notes|cards|ink|long] [COUNT]`
 opens the canvas through be-sdk-test on 100 and 10,000 shapes and prints each frame's wall time
 (the whole host round trip, including the test host applying each edit), beui's phases, and the
 most nodes a frame measured, placed, painted and described. For ink it counts frames from a pen
@@ -210,6 +225,8 @@ What keeps a gesture's cost independent of the document's size:
   host's worker encodes a snapshot only every few hundred operations; and pending edits rebase
   under a peer's numbered before them by what either touched (`Document::rebase`), with editors
   told by a `Beneath` operation rather than a snapshot (projects/be3/guides/blocks/apps.md).
+- A frame's contents are drawn beneath one node (projects/be3/guides/canvas.md, "The model"), so
+  dragging a frame with 1,000 shapes in it takes 3 ms a step, and 2 ms with them beside it.
 - A pan, zoom or pen move places and paints only what is in view, found through a grid of world
   cells. A pen lift reads only the new stroke: the editor's catalog of frames, embedded blocks
   and bounds is fed by the entities each change touched, and only changed items are refiled in
@@ -322,7 +339,7 @@ device, the build and the apps, never what the person works on: keep it so when 
 
 - Its head: the build's tree hash, the device, refresh rate, each core's clock, the thermal status
   (Android), the nice values of the threads a frame waits on and whether a performance hint session
-  names them (Android, crates/be-host/src/frame_threads.rs) and, for each guest, how many of its modules came from V8's code cache and how much
+  names them (Android, projects/be3/guides/beui/platforms.md) and, for each guest, how many of its modules came from V8's code cache and how much
   optimised code is kept of them. The GPU, its driver, the pipelines this start had it make and in
   how long and, on Android, the bytes of them an earlier start kept, how long reading those took
   and the bytes there are now: a first start after an install, which found none, against the
@@ -417,6 +434,10 @@ as lines of KiB, each wasm guest's memory too, for plotting elsewhere.
   buffers of Wayland programs' windows, which their own processes count too.
 - An app's wasm memory never shrinks, so it is that app's peak heap
   (`be_wasm_host::memories`, kept by be-wasm-host after each call into the guest).
+- What an app holds is mostly its tree: the memos, effects and nodes of its components, not its
+  documents. In a native release build a shape of a canvas, a component of its own, holds about 30 KB,
+  a button of a bar 50 KB and a text area 340 KB; in wasm, about half. So what there are hundreds of is
+  painted, and has a component for what is worked with alone.
 - `malloc heap, free` is what glibc holds and has not given back (`mallinfo2`). If it grows
   while nothing leaks, the allocator is fragmenting, not leaking. The code cache's thread hands
   it back after each write (`give_back_freed_memory` in be-wasm-host's `cache.rs`), as compiling

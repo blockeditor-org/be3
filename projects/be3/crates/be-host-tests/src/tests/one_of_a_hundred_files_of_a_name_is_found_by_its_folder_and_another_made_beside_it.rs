@@ -45,8 +45,8 @@ fn budgets() -> Vec<u8> {
     encode(blocks)
 }
 
-/// The picker finds one Budget of a hundred by its folder's name, and goes into the folder, where
-/// it makes a text: from Ctrl+K on the desktop, and from Add in a phone's switcher.
+/// The search finds one Budget of a hundred by its folder's name, and makes a text beside it: from
+/// Ctrl+K on the desktop, and from Add in a phone's switcher.
 #[test]
 fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_beside_it() {
     let file = std::env::temp_dir().join(format!("be3-budgets-{}.block", std::process::id()));
@@ -65,9 +65,11 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
         host.wait("#picker.new.import");
         slide(&mut host, phone);
         host.run(&["upload", &file.to_string_lossy(), "#picker.new.import"]);
-        host.wait("TreeItem \"Years\"");
+        if !phone {
+            host.wait("TreeItem \"Years\"");
+        }
         slide(&mut host, phone);
-        host.gone("#picker.search");
+        host.gone("#picker.page");
         open_add_to_my_files(&mut host);
         choose_type(&mut host, "Text");
         host.wait("Pane \"Text\"");
@@ -85,28 +87,40 @@ fn one_of_a_hundred_files_of_a_name_is_found_by_its_folder_and_another_made_besi
             "one_of_a_hundred_files_is_found_by_its_folder_{size}"
         ));
         host.click("ListBoxOption \"Budget, My files / Years / 1987\"");
-        host.gone("#picker.search");
+        host.gone("#picker.page");
         host.wait("MultilineTextInput value=\"Rent\"");
         slide(&mut host, phone);
         host.wait("MultilineTextInput value=\"Rent\" focused");
 
+        // The folder the document lies in is where another is made.
         go_to(&mut host, phone);
+        host.type_text("budget draft");
+        host.wait("ListBoxOption \"New “budget draft”, in 1987\"");
+        host.click("#picker.create.named");
+        // The page slides in.
+        host.pause(600);
         host.wait("Heading \"New in 1987\"");
-        host.click("#picker.out");
-        host.wait("Heading \"Years\"");
-        host.pause(600);
-        host.click("ListBoxOption \"70 more…\"");
-        host.click("ListBoxOption \"1961\"");
-        host.wait("Heading \"New in 1961\"");
-        host.pause(600);
-        host.wait("ListBoxOption \"Budget\"");
-        host.run(&["settle"]);
-        host.snapshot(&format!("a_folder_gone_into_in_the_picker_{size}"));
         choose_type(&mut host, "Text");
+        slide(&mut host, phone);
 
         go_to(&mut host, phone);
-        host.type_text("text 1961");
-        host.wait("ListBoxOption \"Text, My files / Years / 1961\"");
+        host.type_text("draft 1987");
+        host.wait("ListBoxOption \"budget draft, My files / Years / 1987\"");
+        if phone {
+            // Every one says it, and the one chosen is one more document of the tab shown.
+            host.key("ctrl+a");
+            host.type_text("rent");
+            host.wait("ListBoxOption \"Budget, My files / Years / ");
+            host.run(&["settle"]);
+            host.snapshot("files_found_by_their_words_on_a_phone");
+            host.key("enter");
+            host.gone("#picker.page");
+            host.wait("MultilineTextInput value=\"Rent\"");
+            slide(&mut host, phone);
+            host.run(&["tap", "#dock.switch"]);
+            host.wait("This tab");
+            assert_eq!(host.count("Other tabs"), 0, "it has no tab of its own");
+        }
         host.close();
     }
     let _ = std::fs::remove_file(&file);
@@ -130,5 +144,5 @@ fn go_to(host: &mut HostTest, phone: bool) {
     } else {
         host.key("ctrl+k");
     }
-    host.wait("#picker.search");
+    host.wait("#picker.page");
 }

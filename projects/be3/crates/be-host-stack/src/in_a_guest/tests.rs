@@ -26,6 +26,7 @@ mod a_pressed_notifications_block_never_listed_is_answered_as_not_opened;
 mod a_pressed_notifications_block_opens_once_the_stack_lists_it;
 mod a_push_is_not_dropped_when_the_stacks_state_did_not_open;
 mod a_sign_in_approved_while_the_app_was_away_adds_its_account;
+mod a_sign_in_through_a_gateway_is_kept_with_its_token_or_ended;
 mod an_edit_has_the_stacks_instance_count_all_it_is_watched_for_once;
 mod the_stacks_instance_acts_on_each_change_of_the_apps_it_is_told;
 mod the_stacks_instance_answers_a_secret_its_core_hands_over_in_a_later_step;
@@ -323,6 +324,11 @@ impl Served {
 
     /// Opens `block`'s editor in the root's instance `INSTANCE`, by a grant named "editor".
     fn open(&mut self, block: Uuid) -> (be_wasm_stack_api::OpenedEditor, App) {
+        self.open_for(block, false)
+    }
+
+    /// `open`, for a `preview` of the block or not.
+    fn open_for(&mut self, block: Uuid, preview: bool) -> (be_wasm_stack_api::OpenedEditor, App) {
         let app = self.grant("editor");
         let shown = be_wasm_stack_api::Shown::Block(be_wasm_stack_api::ShownBlock {
             block,
@@ -333,6 +339,7 @@ impl Served {
             &mut self.connection,
             INSTANCE,
             shown,
+            preview,
             "editor".to_owned(),
         );
         (self.answer(opening).expect("the editor opens"), app)

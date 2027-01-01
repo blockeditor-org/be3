@@ -15,7 +15,7 @@ use be_host_base::notices;
 use be_host_stack::Device;
 use be_host_stack::accounts::{ACCOUNTS_FILE, AccountStore};
 use be_host_stack::instance::{Answer, Core, Settings, SettingsLayers};
-use be_lib_ui_types::ThemeKind;
+use be_lib_ui_types::{CanvasTouch, ThemeKind};
 use be_wasm_host_types::DisplayChange;
 use be_wasm_password::Password;
 use be_wasm_stack_api::{
@@ -49,6 +49,8 @@ pub struct InstanceCore {
     /// The address a browser's subscription was registered at, as its host registered it
     /// (`note_push_address`): its host registers it again as each stack connects.
     registered_push: Option<String>,
+    /// The accounts it signed out, each until it is told that the server heard.
+    signing_out: Vec<be_host_base::host::Mailbox>,
     /// Whether what the stack shows the person may have changed since `view` last built it: a
     /// call that changed its state, a letter delivered, or what the block stack changed.
     dirty: bool,
@@ -96,6 +98,8 @@ struct Marks {
     showing: Option<Uuid>,
     clock_ahead: Option<i64>,
     opening: Option<Opening>,
+    attaching: Option<be_wasm_stack_api::Attaching>,
+    detaching: Option<be_wasm_stack_api::Detaching>,
 }
 
 impl Marks {
@@ -110,6 +114,8 @@ impl Marks {
             showing: stack.showing,
             clock_ahead: be_host_stack::clock_ahead(),
             opening: stack.opening(),
+            attaching: stack.attaching_view(),
+            detaching: stack.detaching_view(),
         }
     }
 
@@ -128,6 +134,8 @@ impl Marks {
             && self.clock_ahead == other.clock_ahead
             && self.showing == other.showing
             && self.opening == other.opening
+            && self.attaching == other.attaching
+            && self.detaching == other.detaching
     }
 }
 
@@ -179,6 +187,7 @@ impl InstanceCore {
             device: be_block::DeviceClass::Desktop,
             changes: be_host_stack::ChangeWatch::new(),
             registered_push: None,
+            signing_out: Vec::new(),
             connected: false,
             apps: Apps::InUse,
             leaves: 0,
@@ -216,10 +225,7 @@ impl InstanceCore {
             && state.signed_in
             && std::mem::take(&mut state.scheduled_organization_list)
         {
-            let mut account = state.account.clone();
-            account.last_organization_id = None;
-            let _ = state.store.set_last_organization(&account, None);
-            state.switch_account(account);
+            state.choose_organization_of(state.account.clone());
         }
         let opened = |event: &StackEvent| {
             matches!(
@@ -293,12 +299,15 @@ impl InstanceCore {
             return;
         }
         if let Some(config) = state.stack_config(self.data.clone()) {
-            state.publish_standing();
             be_host_stack::start(config);
         }
         // The session it shows, once the stack lists its block; none while the person chooses
         // another.
-        if state.choosing_session {
+        state.serve_attaching(!changes.is_empty());
+        state.serve_detaching();
+        if state.attaching.is_some() || state.detaching.is_some() {
+            // Nothing is made in the account, nor shown of it, before the person answered.
+        } else if state.choosing_session {
             state.ensure_settings();
         } else {
             state.awaited = state.ensure_session(self.device.clone(), &state.device_name.clone());
@@ -316,17 +325,30 @@ impl InstanceCore {
                 // The session ends with this device's endpoint, which the server forgets for the
                 // account (`note_push_address`, `keep_push_address`).
                 StackEvent::SignedOut {
-                    url,
+                    server,
                     token,
-                    last: _,
+                    last,
                     push_address,
                 } => {
                     // A browser's subscription, which its host registered, or the endpoint this
                     // device keeps beside its own keys (Android's).
                     let push_address = self.registered_push.clone().or(push_address);
-                    be_host_stack::spawn_request(async move {
-                        let _ = be_host_stack::accounts::logout(url, token, push_address).await;
-                    });
+                    let url = server.url();
+                    self.signing_out.push(crate::request(
+                        be_host_stack::accounts::logout(url, token, push_address),
+                        move |stack, _| {
+                            if last {
+                                stack.store.signed_out(&server);
+                            }
+                        },
+                    ));
+                }
+                StackEvent::GivenUp(local) => {
+                    let forgotten = be_host_stack::refs_in(&self.data)
+                        .and_then(|refs| refs.forget("", local, local));
+                    if let Err(error) = forgotten {
+                        eprintln!("be-host-core: what a detach left was not let go of: {error}");
+                    }
                 }
                 // The root opens it, through its host's `open-page`.
                 StackEvent::SignInPage(page) => self.pages.push(page),
@@ -339,9 +361,6 @@ impl InstanceCore {
                     be_host_stack::offline_choice::forget();
                     be_host_stack::unread::forget();
                 }
-                // Asking the browser to keep a local account's storage is the root's
-                // (`host.ask-host`'s `keep-storage`).
-                StackEvent::LocalAccountAdded => {}
             }
         }
     }
@@ -620,6 +639,10 @@ impl Settings for InstanceSettings {
 
     fn set_theme(&mut self, theme: Option<ThemeKind>) {
         device_settings::set_theme(&mut self.display, theme);
+    }
+
+    fn set_canvas_touch(&mut self, touch: CanvasTouch) {
+        device_settings::set_canvas_touch(&mut self.display, touch);
     }
 
     fn step(&mut self) {

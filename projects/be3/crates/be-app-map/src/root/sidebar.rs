@@ -16,6 +16,8 @@ use beui::{Align, Direction};
 
 const PREVIEW_HEIGHT: Size = Size::Custom(130.0);
 
+const MAX_LONGITUDE: f64 = 180.0;
+
 const COLOR_PRESETS: [(&str, MapColor); 5] = [
     ("Default", MapColor::Default),
     (
@@ -57,11 +59,8 @@ pub(crate) fn MapInspector(state: MapState) -> NodeId {
     let selected = create_memo(move || state.selected.get());
 
     view! {
-        <List spacing=Space::Md>
-            <Text style=TextStyle::HEADING>"Map"</Text>
-            <Separator />
+        <List spacing=Space::Xl>
             <RegionInspector state={state} />
-            <Separator />
             <Show
                 value={move || selected.with(Option::is_some)}
                 fallback={move || view! {
@@ -78,14 +77,12 @@ pub(crate) fn MapInspector(state: MapState) -> NodeId {
 fn RegionInspector(state: MapState) -> NodeId {
     let region = state.preview_region;
     let fixed = create_memo(move || region.with(Option::is_some));
-    let loose_color = TextColor::Muted;
     view! {
-        <List spacing=Space::Sm>
-            <Text>"Preview region"</Text>
+        <Section title="Preview region">
             <Checkbox
                 label="Show a fixed region"
                 checked={Binding::new(fixed, move |on: bool| {
-                    let region = on.then(|| state.visible_region.get_untracked());
+                    let region = on.then(|| state.visible_region());
                     state.record(Map::set_preview_region(region));
                 })}
                 @test_id={"map.preview-region"}
@@ -93,12 +90,10 @@ fn RegionInspector(state: MapState) -> NodeId {
             <Show
                 value={fixed}
                 fallback={move || view! {
-                    <Text style=TextStyle::CAPTION color={loose_color}>
-                        "Previews show the whole world."
-                    </Text>
+                    <Text style=TextStyle::CAPTION>"Previews show the whole world."</Text>
                 }}
             >
-                <List spacing=Space::Sm>
+                <List spacing=Space::Lg>
                     <RegionEdges state={state} />
                     <List
                         direction=Direction::Horizontal
@@ -110,101 +105,52 @@ fn RegionInspector(state: MapState) -> NodeId {
                             label="Use current view"
                             @test_id={"map.capture-region"}
                             on_click={move || {
-                                let region = Some(state.visible_region.get_untracked());
+                                let region = Some(state.visible_region());
                                 state.record(Map::set_preview_region(region));
                             }}
                         />
-                        <Button label="Zoom to region" on_click={move || state.request_fit()} />
+                        <Button
+                            label="Zoom to region"
+                            on_click={move || state.show_preview_region()}
+                        />
                     </List>
                 </List>
             </Show>
-        </List>
+        </Section>
     }
 }
 
 #[component]
 fn RegionEdges(state: MapState) -> NodeId {
-    let edge = |label: &'static str,
-                read: fn(&MapRegionEdges) -> f64,
-                write: fn(&mut MapRegionEdges, f64)| {
+    let edge = move |label: &'static str,
+                     limit: f64,
+                     read: fn(&MapRegionEdges) -> f64,
+                     write: fn(&mut MapRegionEdges, f64)| {
         let value = create_memo(move || {
             state
                 .preview_region
                 .get()
                 .map_or(0.0, |region| read(&MapRegionEdges::from(region)))
         });
-        (label, value, move |next: f64| {
+        let set = move |next: f64| {
             let Some(region) = state.preview_region.get_untracked() else {
                 return;
             };
             let mut edges = MapRegionEdges::from(region);
             write(&mut edges, next);
             state.record(Map::set_preview_region(Some(edges.into())));
-        })
+        };
+        view! {
+            <Coordinate state label limit value={Binding::new(value, set)} />
+        }
     };
-    let (north_label, north, set_north) = edge(
-        "North",
-        |edges| edges.north,
-        |edges, value| edges.north = value,
-    );
-    let (south_label, south, set_south) = edge(
-        "South",
-        |edges| edges.south,
-        |edges, value| edges.south = value,
-    );
-    let (west_label, west, set_west) = edge(
-        "West",
-        |edges| edges.west,
-        |edges, value| edges.west = value,
-    );
-    let (east_label, east, set_east) = edge(
-        "East",
-        |edges| edges.east,
-        |edges, value| edges.east = value,
-    );
     view! {
-        <List spacing=Space::Xs>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <ListItem grow=0.5>
-                    <Coordinate
-                        label={north_label}
-                        value={north}
-                        limit=MAX_LATITUDE
-                        on_change={set_north}
-                        on_scrub={move |change| state.drag_value(change)}
-                    />
-                </ListItem>
-                <ListItem grow=0.5>
-                    <Coordinate
-                        label={south_label}
-                        value={south}
-                        limit=MAX_LATITUDE
-                        on_change={set_south}
-                        on_scrub={move |change| state.drag_value(change)}
-                    />
-                </ListItem>
-            </List>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-                <ListItem grow=0.5>
-                    <Coordinate
-                        label={west_label}
-                        value={west}
-                        limit=180.0
-                        on_change={set_west}
-                        on_scrub={move |change| state.drag_value(change)}
-                    />
-                </ListItem>
-                <ListItem grow=0.5>
-                    <Coordinate
-                        label={east_label}
-                        value={east}
-                        limit=180.0
-                        on_change={set_east}
-                        on_scrub={move |change| state.drag_value(change)}
-                    />
-                </ListItem>
-            </List>
-        </List>
+        <Form>||
+            {edge("North", MAX_LATITUDE, |edges| edges.north, |edges, to| edges.north = to)}
+            {edge("South", MAX_LATITUDE, |edges| edges.south, |edges, to| edges.south = to)}
+            {edge("West", MAX_LONGITUDE, |edges| edges.west, |edges, to| edges.west = to)}
+            {edge("East", MAX_LONGITUDE, |edges| edges.east, |edges, to| edges.east = to)}
+        </Form>
     }
 }
 
@@ -232,22 +178,24 @@ impl From<MapRegionEdges> for be_type_map::MapRegion {
     }
 }
 
+/// A field of a `Form` for degrees, up to `limit` either way.
 #[component]
 fn Coordinate(
+    state: MapState,
     label: &'static str,
-    value: Memo<f64>,
     limit: f64,
-    on_change: be_sdk_beui::beui::reactive::Callback<f64>,
-    on_scrub: be_sdk_beui::beui::reactive::Callback<ValueDrag>,
+    #[prop(required)] value: Binding<f64>,
 ) -> NodeId {
     view! {
-        <NumberInput
-            value={Binding::new(value, move |next: f64| on_change.call(next))}
-            on_scrub={on_scrub}
-            min={-limit}
-            max={limit}
-            label={label.to_owned()}
-        />
+        <Field label>
+            <NumberInput
+                value
+                on_scrub={move |change| state.drag_value(change)}
+                min={-limit}
+                max={limit}
+                label
+            />
+        </Field>
     }
 }
 
@@ -262,24 +210,24 @@ fn PointList(state: MapState) -> NodeId {
             .collect::<Vec<Uuid>>()
     });
     let empty = create_memo(move || ids.with(Vec::is_empty));
-    let hint = TextColor::Muted;
     view! {
-        <List spacing=Space::Sm>
-            <Text>"Points of interest"</Text>
+        <Section title="Points of interest">
             <Show
                 value={empty}
                 fallback={|| view! {
                     <Text style=TextStyle::CAPTION>"Select a marker to edit it."</Text>
                 }}
             >
-                <Text style=TextStyle::CAPTION color={hint}>
+                <Text style=TextStyle::CAPTION>
                     "Add blocks with the + button, by dragging them in from Files, or by pasting an image."
                 </Text>
             </Show>
-            <ForEach value={ids}>|id: Uuid|
-                <PointRow state id />
-            </ForEach>
-        </List>
+            <List spacing=Space::None>
+                <ForEach value={ids}>|id: Uuid|
+                    <PointRow state id />
+                </ForEach>
+            </List>
+        </Section>
     }
 }
 
@@ -331,7 +279,7 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
     });
 
     view! {
-        <List spacing=Space::Md>
+        <List spacing=Space::Xl>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                 <BackButton
                     label="Back to all points"
@@ -339,10 +287,10 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
                     on_click={move || state.select(None)}
                 />
                 <ListItem grow=1.0>
-                    <Text overflow=Overflow::Ellipsis>{label}</Text>
+                    <Text style=TextStyle::HEADING overflow=Overflow::Ellipsis>{label}</Text>
                 </ListItem>
             </List>
-            <Frame height=PREVIEW_HEIGHT radius=Radius::Sm>
+            <Frame height=PREVIEW_HEIGHT radius=Radius::Row>
                 <ChildBlock
                     editor={editor}
                     block={block}
@@ -382,53 +330,55 @@ fn PointDetails(state: MapState, selected: Memo<Option<Uuid>>) -> NodeId {
                     }}
                 />
             </List>
-            <Text>"Position"</Text>
-            <NumberInput
-                value={Binding::new(latitude, move |value: f64| {
-                    let Some(mut point) = point.get_untracked() else {
-                        return;
-                    };
-                    point.position.latitude = value;
-                    state.record(Map::update(&[point]));
-                })}
-                min={-MAX_LATITUDE}
-                max=MAX_LATITUDE
-                label="Latitude"
-                on_scrub={move |change| state.drag_value(change)}
-            />
-            <NumberInput
-                value={Binding::new(longitude, move |value: f64| {
-                    let Some(mut point) = point.get_untracked() else {
-                        return;
-                    };
-                    point.position.longitude = value;
-                    state.record(Map::update(&[point]));
-                })}
-                min=-180.0
-                max=180.0
-                label="Longitude"
-                on_scrub={move |change| state.drag_value(change)}
-            />
-            <Text>"Colour"</Text>
-            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                <ForEach
-                    value={COLOR_PRESETS.map(|(name, _)| name.to_owned()).to_vec()}
-                >|name: String|
-                    <ColorPreset state point={point} name />
-                </ForEach>
-            </List>
-            <ColorInput
-                on_drag_change={move |change| state.drag_value(change)}
-                value={Binding::new(custom, move |color: Color32| {
-                    let Some(mut point) = point.get_untracked() else {
-                        return;
-                    };
-                    let [red, green, blue, _] = color.to_array();
-                    point.color = MapColor::Rgb { red, green, blue };
-                    state.record(Map::update(&[point]));
-                })}
-                label="Custom colour"
-            />
+            <Section title="Position">
+                <Form>||
+                    <Coordinate
+                        state
+                        label="Latitude"
+                        limit=MAX_LATITUDE
+                        value={Binding::new(latitude, move |value: f64| {
+                            let Some(mut point) = point.get_untracked() else {
+                                return;
+                            };
+                            point.position.latitude = value;
+                            state.record(Map::update(&[point]));
+                        })}
+                    />
+                    <Coordinate
+                        state
+                        label="Longitude"
+                        limit=MAX_LONGITUDE
+                        value={Binding::new(longitude, move |value: f64| {
+                            let Some(mut point) = point.get_untracked() else {
+                                return;
+                            };
+                            point.position.longitude = value;
+                            state.record(Map::update(&[point]));
+                        })}
+                    />
+                </Form>
+            </Section>
+            <Section title="Colour">
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                    <ForEach
+                        value={COLOR_PRESETS.map(|(name, _)| name.to_owned()).to_vec()}
+                    >|name: String|
+                        <ColorPreset state point={point} name />
+                    </ForEach>
+                </List>
+                <ColorInput
+                    on_drag_change={move |change| state.drag_value(change)}
+                    value={Binding::new(custom, move |color: Color32| {
+                        let Some(mut point) = point.get_untracked() else {
+                            return;
+                        };
+                        let [red, green, blue, _] = color.to_array();
+                        point.color = MapColor::Rgb { red, green, blue };
+                        state.record(Map::update(&[point]));
+                    })}
+                    label="Custom colour"
+                />
+            </Section>
         </List>
     }
 }

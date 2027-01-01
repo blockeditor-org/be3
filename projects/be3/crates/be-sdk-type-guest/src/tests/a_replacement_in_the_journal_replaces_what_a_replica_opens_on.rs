@@ -16,7 +16,7 @@ fn a_replacement_in_the_journal_replaces_what_a_replica_opens_on() {
     sim.operate(0, 1, add("before"));
     let mut replacement = ChecklistContent::default();
     replacement.apply(&add("replacement"));
-    sim.send_from_editor(0, 1, FromEditor::Replace(replacement.encode()));
+    sim.replace(0, &replacement);
     sim.settle();
     sim.operate(0, 1, add("after"));
     sim.settle();

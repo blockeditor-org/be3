@@ -1,7 +1,7 @@
 use be_sdk_beui::beui::Vec2;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::Root;
-use be_sdk_beui::{Creation, Editor};
+use be_sdk_beui::{Creation, Editor, Loaded};
 use be_type_example_pan_zoom::PanZoomContent;
 
 mod ui;
@@ -16,7 +16,9 @@ impl be_sdk_beui::BeuiRoot for PanZoomRoot {
     fn View(editor: Editor) -> Root {
         view! {
             <Root>
-                <PanZoom editor={editor} />
+                <Loaded>||
+                    <PanZoom editor={editor} />
+                </Loaded>
             </Root>
         }
     }

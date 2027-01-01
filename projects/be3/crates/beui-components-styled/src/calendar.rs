@@ -199,7 +199,7 @@ fn WeekdayLabel(weekday: Weekday) -> NodeId {
     view! {
         <Frame height={use_text_room(WEEKDAY_HEIGHT)}>
             <Text
-                size=TextSize::Sm
+                size=TextSize::Small
                 color=TextColor::Muted
                 align=TextAlign::Center
                 vertical_align=TextAlign::Center
@@ -232,12 +232,12 @@ fn CellFace(handle: CalendarCellHandle) -> NodeId {
         create_memo(move || cell_fill(selected.get(), disabled.get(), hovered.get(), active.get()));
     let ink = create_memo(move || cell_ink(selected.get(), disabled.get(), outside.get()));
     view! {
-        <FocusRing focused radius=Radius::Md offset=Stroke::Hairline>
+        <FocusRing focused radius=Radius::Row offset=Stroke::Hairline>
             <Frame
                 height=height
                 fill={fill}
                 border={move || (marked.get() && !selected.get()).then_some(Border::new(ColorRole::Accent))}
-                radius=Radius::Md
+                radius=Radius::Row
             >
                 <Text color={ink} align=TextAlign::Center vertical_align=TextAlign::Center>
                     {label}
@@ -250,7 +250,7 @@ fn CellFace(handle: CalendarCellHandle) -> NodeId {
 fn cell_fill(selected: bool, disabled: bool, hovered: bool, active: bool) -> ColorRole {
     match (selected, disabled, active, hovered) {
         (true, true, _, _) => ColorRole::Track,
-        (true, false, _, _) => ColorRole::Accent,
+        (true, false, _, _) => ColorRole::AccentFill,
         (false, true, _, _) => ColorRole::None,
         (false, false, true, _) => ColorRole::State(StateShade::Pressed),
         (false, false, false, true) => ColorRole::State(StateShade::Hover),

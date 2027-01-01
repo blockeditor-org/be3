@@ -36,6 +36,7 @@ fn a_build_that_failed_says_why_and_is_asked_for_again() {
     phone.until(|model| matches!(model.builds.progress.get(), Some(Progress::Lost(_))));
     let said = phone.model.builds.progress.get_untracked();
     assert_eq!(said, Some(Progress::Lost(unreached)));
+    phone.test.snapshot("a_build_that_could_not_be_asked_for");
 
     let built = published(&phone.network, b"a build");
     phone.network.build(COMMIT, 0, &built);

@@ -348,9 +348,6 @@ pub mod types {
             pos: be_lib_geometry::Pos2,
             force: Option<f32>,
         },
-        /// So many fingers tapped together, told by a host that took them for itself (a camera's
-        /// pinch), so that what they landed on heard them called off or not at all.
-        FingerTap(u32),
         Pen {
             phase: PenPhase,
             pos: be_lib_geometry::Pos2,
@@ -550,6 +547,15 @@ pub mod types {
         Moved {
             window: crate::window::WindowId,
             origin: be_lib_geometry::Pos2,
+        },
+        /// So much of each of its edges is covered from now on, in points: by the system's bars, a
+        /// cutout or a soft keyboard.
+        Covered {
+            window: crate::window::WindowId,
+            left: f32,
+            top: f32,
+            right: f32,
+            bottom: f32,
         },
         Closed(crate::window::WindowId),
         Focused {
@@ -773,7 +779,7 @@ pub use be_lib_ui_preferences::{
 };
 pub use be_wasm_password::Masked;
 pub use clipboard::ClipItem;
-pub use device::{HostDevice, PushDevice};
+pub use device::{HostDevice, KeptStorage, PushDevice};
 pub use devices::{
     DisplayConfig, DisplaySetup, InputConfig, InputRemap, KeyboardConfig, PointerDevice,
     PointerSetup, Pointing,

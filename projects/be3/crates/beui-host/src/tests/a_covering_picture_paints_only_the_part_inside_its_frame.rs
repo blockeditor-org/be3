@@ -9,7 +9,7 @@ fn a_covering_picture_paints_only_the_part_inside_its_frame() {
     let document = build_node(move || {
         view! {
             <Frame width=10.0 height=10.0>
-                <Picture image={Some(image)} fit=ImageFit::Cover radius=Radius::Sm />
+                <Picture image={Some(image)} fit=ImageFit::Cover radius=Radius::Inner />
             </Frame>
         }
     });

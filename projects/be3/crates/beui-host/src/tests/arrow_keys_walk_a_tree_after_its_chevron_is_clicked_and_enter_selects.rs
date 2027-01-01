@@ -17,7 +17,6 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
         });
         let item = move |key: usize| CollectionItem {
             label: format!("row {key}"),
-            depth: usize::from(key > 0),
             expandable: key == 0,
             expanded: expanded.get(),
             ..CollectionItem::default()
@@ -30,6 +29,7 @@ fn arrow_keys_walk_a_tree_after_its_chevron_is_clicked_and_enter_selects() {
             >||
                 <CollectionTree
                     keys
+                    depth={|key: usize| usize::from(key > 0)}
                     entry_test_id={|key: usize| format!("tree.{key}")}
                     on_expand={move |(_, open): (usize, bool)| expanded.set(open)}
                 >|row: CollectionEntryHandle<usize>|

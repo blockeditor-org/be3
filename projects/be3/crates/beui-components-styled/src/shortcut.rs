@@ -15,7 +15,7 @@ pub fn Shortcut(keys: Prop<String>, description: Prop<String>) -> NodeId {
         <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
             <Chip label={keys} />
             <ListItem grow=1.0>
-                <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Start>
+                <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::Start>
                     {description}
                 </Text>
             </ListItem>

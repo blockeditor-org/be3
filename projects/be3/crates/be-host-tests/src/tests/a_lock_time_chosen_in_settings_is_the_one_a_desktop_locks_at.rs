@@ -15,6 +15,7 @@ fn a_lock_time_chosen_in_settings_is_the_one_a_desktop_locks_at() {
     const LOCKED: &str = "TextInput \"Password\"";
     open_the_desktops_settings(&mut host);
     host.click("#settings.display");
+    host.run(&["find", "#display.screen-off", "reveal"]);
     host.click("#display.lock-after");
     host.key("Home");
     for _ in 0..3 {

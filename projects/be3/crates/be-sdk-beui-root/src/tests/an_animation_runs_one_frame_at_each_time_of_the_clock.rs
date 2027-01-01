@@ -34,7 +34,7 @@ fn an_animation_runs_one_frame_at_each_time_of_the_clock() {
     )
     .expect("the surface shows");
     let mut frames = |millis| {
-        root.set_clock(Duration::from_millis(millis), Duration::ZERO);
+        root.set_clock(Duration::from_millis(millis), Duration::ZERO, 0);
         let before = steps.get();
         for _ in 0..3 {
             surface.frame();

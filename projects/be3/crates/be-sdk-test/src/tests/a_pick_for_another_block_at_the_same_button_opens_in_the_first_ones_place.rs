@@ -17,7 +17,6 @@ impl BeuiRoot for Adding {
         ADD.set(Some(Callback::new(move |parent: Uuid| {
             editor.pick_block(
                 be_sdk_beui::BlockFilter {
-                    name: "Block".to_owned(),
                     excluded: vec![parent],
                     ..be_sdk_beui::BlockFilter::default()
                 },

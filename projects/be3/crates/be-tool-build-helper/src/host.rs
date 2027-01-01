@@ -2,7 +2,7 @@ use std::{
     fs, io,
     os::unix::process::CommandExt as _,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Command, ExitStatus, Stdio},
     sync::{
         Mutex,
         mpsc::{self, RecvTimeoutError},
@@ -38,6 +38,8 @@ const TOOL: &str = "//projects/be3/crates/be-tool-local:release";
 const TARGETS: &str = "projects/be3/buck/program/BUCK";
 
 const FETCH: Duration = Duration::from_secs(40);
+/// How long git may look for something in what was fetched.
+const LOOK: Duration = Duration::from_secs(5);
 const CLONE: Duration = Duration::from_secs(900);
 const STOP_BUCK: Duration = Duration::from_secs(60);
 
@@ -124,27 +126,41 @@ impl Backend for Host {
 
     fn allowed(&self, commit: &str) -> Result<(), Refused> {
         let _git = self.git.lock().unwrap();
-        let stop = Stop::after(FETCH);
-        let git = |arguments: &[&str]| {
+        let git = |time: Duration, arguments: &[&str]| {
             let mut said = Vec::new();
             let mut command = self.command("git");
-            self.run(command.args(arguments), &stop, &mut |piece| {
+            if arguments[0] != "fetch" {
+                // Every branch's commits are here now. Asking the repository for this one could also fail
+                // as if it were not there.
+                command.env("GIT_NO_LAZY_FETCH", "1");
+            }
+            let ran = self.finish(command.args(arguments), &Stop::after(time), &mut |piece| {
                 said.extend_from_slice(piece)
+            });
+            let said = String::from_utf8_lossy(&said);
+            match ran {
+                Ok((status, out)) if status.code() == Some(0) => Ok(Some(out)),
+                // How `cat-file` says that something is not there.
+                Ok((status, _)) if status.code() == Some(1) => Ok(None),
+                Ok((status, _)) => Err(format!("{status}: {said}")),
+                Err(error) => Err(error),
+            }
+            .map_err(|error| {
+                tracing::warn!("git {arguments:?}: {error}");
+                Refused::Later("The build service could not read the repository.".to_owned())
             })
-            .map_err(|error| format!("{error}: {}", String::from_utf8_lossy(&said).trim()))
         };
         let heads = "+refs/heads/*:refs/remotes/origin/*";
-        git(&["fetch", "--quiet", "--prune", "origin", heads]).map_err(|error| {
-            tracing::warn!("fetching: {error}");
-            Refused::Later("The build service could not read the repository.".to_owned())
-        })?;
-        // git fails on a commit that no branch ever had.
-        let branches = git(&["branch", "-r", "--contains", commit]).unwrap_or_default();
-        if branches.trim_ascii().is_empty() {
+        git(FETCH, &["fetch", "--quiet", "--prune", "origin", heads])?;
+        let branches = match git(LOOK, &["cat-file", "-e", commit])? {
+            Some(_) => git(LOOK, &["branch", "-r", "--contains", commit])?,
+            None => None,
+        };
+        if branches.is_none_or(|branches| branches.trim_ascii().is_empty()) {
             let why = "No branch of the repository has this commit: its branch is gone, or it is a fork's.";
             return Err(Refused::Never(why.to_owned()));
         }
-        let targets = git(&["ls-tree", commit, TARGETS]).map_err(Refused::Later)?;
+        let targets = git(LOOK, &["ls-tree", commit, TARGETS])?.unwrap_or_default();
         if targets.is_empty() {
             let why = "This commit is from before 18 December 2026 and has no app that can be built here.";
             return Err(Refused::Never(why.to_owned()));
@@ -175,6 +191,8 @@ impl Backend for Host {
 impl Host {
     /// Makes the checkout, or puts right what a stop in the middle of something left of it.
     pub fn prepare(&self) -> Result<(), String> {
+        fs::create_dir_all(&self.state)
+            .map_err(|error| format!("{}: {error}", self.state.display()))?;
         let git = self.checkout.join(".git");
         if git.exists() {
             return remove_locks(&git).map_err(|error| format!("{}: {error}", git.display()));
@@ -207,6 +225,17 @@ impl Host {
     }
 
     fn check_out(&self, commit: &str, stop: &Stop, log: &Log) -> Result<(), String> {
+        // A git that was killed in an earlier build left these, which nothing but a build takes. A fetch
+        // may hold the others now.
+        for lock in ["index.lock", "HEAD.lock"] {
+            let path = self.checkout.join(".git").join(lock);
+            match fs::remove_file(&path) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                    return Err(format!("{}: {error}", path.display()));
+                }
+                _ => {}
+            }
+        }
         let mut checkout = self.command("git");
         checkout.args(["checkout", "--quiet", "--detach", "--force", commit]);
         self.logged(&mut checkout, stop, log)?;
@@ -404,15 +433,32 @@ impl Host {
         self.run(command, stop, &mut |said| log.write(said))
     }
 
-    /// Runs `command` and returns its standard output. It is stopped, with all that it began in its
-    /// process group, when `stop` says so. What it leaves running in another
-    /// group, as buck2's daemon is, is not waited for.
+    /// Runs `command`, which has to succeed, and returns its standard output.
     pub(crate) fn run(
         &self,
         command: &mut Command,
         stop: &Stop,
         said: &mut dyn FnMut(&[u8]),
     ) -> Result<Vec<u8>, String> {
+        let (status, out) = self.finish(command, stop, said)?;
+        match status.success() {
+            true => Ok(out),
+            false => Err(format!(
+                "{} failed ({status})",
+                command.get_program().to_string_lossy()
+            )),
+        }
+    }
+
+    /// Runs `command` to its end, and returns that and its standard output. It is stopped, with all that
+    /// it began in its process group, when `stop` says so. What it leaves running in another group, as
+    /// buck2's daemon is, is not waited for.
+    fn finish(
+        &self,
+        command: &mut Command,
+        stop: &Stop,
+        said: &mut dyn FnMut(&[u8]),
+    ) -> Result<(ExitStatus, Vec<u8>), String> {
         let shown = command.get_program().to_string_lossy().into_owned();
         let told = |error: io::Error| format!("{shown}: {error}");
         let mut child = command
@@ -462,10 +508,17 @@ impl Host {
             let _ = kill_process_group(group, Signal::KILL);
             return Err(format!("{why}, so {shown} was stopped"));
         }
-        match status.success() {
-            true => Ok(collected),
-            false => Err(format!("{shown} failed ({status})")),
+        // What it said last may not have been read yet. Something it left running can hold the pipes open
+        // for ever, so there is an end to it.
+        let ends = Instant::now() + TICK;
+        while let Some(left) = ends.checked_duration_since(Instant::now()) {
+            match heard.recv_timeout(left) {
+                Ok((true, piece)) => collected.extend(piece),
+                Ok((false, piece)) => said(&piece),
+                Err(_) => break,
+            }
         }
+        Ok((status, collected))
     }
 }
 

@@ -17,7 +17,8 @@ fn a_child_placed_in_a_popover_shows_above_it() {
         .to_owned();
     host.click(&close);
     host.gone("Tab \"Canvas\"");
-    host.run(&["click", "TreeItem \"Canvas\"", "right"]);
+    host.run(&["click", "#file-tree.files > TreeItem \"Canvas\"", "right"]);
+    host.click("#file-tree.more");
     host.click("#file-tree.open-with");
     host.click("#file-tree.open-with.777b1dfa-5369-402e-b22d-7eb56877ad4d");
     host.wait("#block-debug.preview");

@@ -1,11 +1,12 @@
 use super::*;
 
 use be_block_content::LiveEdit;
-use be_sdk_api::BlockCommand;
+use be_sdk_api::{AccessLevel, BlockCommand, BlockQuery};
 use be_type_example_counter::{Counter, CounterContent};
 
 /// An editor of a revision preview, or of a block nested in one, changes nothing: not the
-/// preview, not the block it is of, and nothing else, whatever call it makes.
+/// preview, not the block it is of, and nothing else, whatever call it makes. It is told so of the
+/// blocks around it, as that it may only see them.
 #[test]
 fn a_revision_preview_cannot_change_any_block() {
     let harness = be_host_testing::Harness::start();
@@ -22,8 +23,22 @@ fn a_revision_preview_cannot_change_any_block() {
         operation: CounterContent::encode_operation(&Counter::add(99)),
     };
 
+    let access = |told: &BlockValue| match told {
+        BlockValue::Blocks(Ok(blocks)) => blocks.first().map(|block| block.access),
+        _ => None,
+    };
+    let told = |editor: &mut Editor| {
+        let told = editor.watch(BlockSubject::Blocks(BlockQuery::Block(child)));
+        editor.until("the editor is told of the other block", |_| {
+            told.borrow().iter().any(|told| access(told).is_some())
+        });
+        told.borrow().iter().find_map(access).expect("just checked")
+    };
+    assert!(told(&mut holder).can_edit());
+
     for shown in [preview, nested] {
         let mut editor = Editor::open(shown, counter);
+        assert_eq!(told(&mut editor), AccessLevel::View);
         editor.to_replica(shown, counter, &FromEditor::Resend);
         let sent = editor.from_replica_until(shown, |sent| !sent.is_empty());
         assert!(

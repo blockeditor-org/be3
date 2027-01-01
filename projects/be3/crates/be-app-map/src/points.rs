@@ -12,14 +12,13 @@ use uuid::Uuid;
 const MARKER_SIZE: TextSize = TextSize::Custom(20.0);
 const PIN_SIZE: f32 = MARKER_SIZE.px() * ICON_SCALE;
 const RING_SIZE: f32 = PIN_SIZE + 6.0;
-const LABEL_HEIGHT: f32 = 18.0;
+/// What there is for its label, which is as high as its own line.
+const LABEL_ROOM: Size = Size::Custom(20.0);
 const LABEL_WIDTH: f32 = 168.0;
 const HIT_RADIUS: f32 = 14.0;
 const DEFAULT_COLOR: Color32 = Color32::from_rgb(224, 49, 49);
 const LABEL_BACKGROUND: Color32 = Color32::from_rgba_unmultiplied(255, 255, 255, 190);
 const LABEL_COLOR: Color32 = Color32::from_gray(30);
-
-pub(crate) const MARKER_HEIGHT: f32 = RING_SIZE + LABEL_HEIGHT;
 
 pub(crate) fn marker_color(color: MapColor) -> Color32 {
     match color {
@@ -40,7 +39,8 @@ pub(crate) fn Marker(
     let x = create_memo(move || tip.get().x - LABEL_WIDTH / 2.0 * unit.get());
     let y = create_memo(move || tip.get().y - RING_SIZE * unit.get());
     let width = create_memo(move || LABEL_WIDTH * unit.get());
-    let height = create_memo(move || MARKER_HEIGHT * unit.get());
+    let label_room = use_text_room(LABEL_ROOM);
+    let height = create_memo(move || (RING_SIZE + label_room.get().px()) * unit.get());
     let named = create_memo({
         let label = label.clone();
         move || !label.with(String::is_empty)
@@ -67,9 +67,8 @@ pub(crate) fn Marker(
                     view! {
                         <Frame
                             fill={ColorRole::Custom(LABEL_BACKGROUND.into())}
-                            radius=Radius::Xs
+                            radius=Radius::Mark
                             padding={Padding::horizontal(Space::Xs2)}
-                            height={Size::Custom(LABEL_HEIGHT)}
                         >
                             <Text
                                 style=TextStyle::CAPTION

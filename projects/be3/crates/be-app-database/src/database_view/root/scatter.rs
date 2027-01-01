@@ -3,21 +3,25 @@ use be_sdk_beui::beui::canvas::{Canvas, CanvasItem, Interactive};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{NodeId, Pos2, Rect, TextAlign, Vec2};
+use be_sdk_database_view::table::Line;
 use be_type_database::database::{DatabaseRow, DatabaseValue};
 use be_type_database::database_schema::DatabaseField;
 use uuid::Uuid;
 
-use crate::database_view::root::data::{Data, Line};
+use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, Whole};
 
 /// The room for the values beside the plot, and for those and the X field's name beneath it.
 const AXIS_LEFT: Size = Size::Custom(48.0);
-const AXIS_BOTTOM: Size = Size::Custom(32.0);
+const AXIS_BOTTOM: Size = Size::Custom(40.0);
 const AXIS_RIGHT: f32 = 12.0;
+/// The least height of the plot, in a place so low that it scrolls with the heading.
+const PLOT_LEAST: f32 = 240.0;
 const RULE: f32 = 1.0;
 const POINT: f32 = 8.0;
 const SELECTED_POINT: f32 = 14.0;
 const HIT_RADIUS: f32 = 12.0;
-const LABEL_HEIGHT: Size = Size::Custom(16.0);
+const LABEL_HEIGHT: Size = Size::Custom(20.0);
 const VALUE_WIDTH: Size = Size::Custom(60.0);
 const NAME_WIDTH: Size = Size::Custom(120.0);
 const NOTE_WIDTH: Size = Size::Custom(260.0);
@@ -34,27 +38,29 @@ struct Point {
 }
 
 #[component]
-pub fn Scatter(data: Data) -> NodeId {
+pub fn Scatter(data: Data, heading: Memo<Heading>) -> NodeId {
     let axes = axis_fields(data);
     let ready = create_memo(move || axes.get().is_some());
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=Space::Lg>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose X and Y fields to use the scatter view."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Plot data={data} axes={axes} />
-                    </ListItem>
-                </Show>
-            </List>
+            <Whole data={data} heading={heading}>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
+                            <Frame padding=Space::Lg>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose X and Y fields to use the scatter view."
+                                </Text>
+                            </Frame>
+                        }}
+                    >
+                        <ListItem grow=1.0 min=PLOT_LEAST>
+                            <Plot data={data} axes={axes} />
+                        </ListItem>
+                    </Show>
+                </List>
+            </Whole>
         </Frame>
     }
 }
@@ -142,8 +148,8 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
     let pick = move |at: Pos2| {
         let chosen = placed.with_untracked(|placed| nearest(placed, at));
         match chosen {
-            Some(row) => data.select(Line::Row(row), None),
-            None => data.deselect(),
+            Some(row) => data.open_row(row),
+            None => data.cells.deselect(),
         }
     };
     let press = beui::styled::Press::new()
@@ -201,9 +207,10 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
 fn Dot(point: ReadSignal<Point>, data: Data) -> CanvasItem {
     let row = point.get_untracked().row;
     let selected = create_memo(move || {
-        data.selected
+        data.cells
+            .picked
             .get()
-            .is_some_and(|selection| selection.line == Line::Row(row))
+            .is_some_and(|selection| selection.row == Line::Row(row))
     });
     let side = create_memo(move || match selected.get() {
         true => SELECTED_POINT,

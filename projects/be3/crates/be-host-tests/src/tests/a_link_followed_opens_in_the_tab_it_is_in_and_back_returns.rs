@@ -8,15 +8,15 @@ fn open_tabs(host: &mut HostTest) -> Vec<String> {
         let shown = rest.starts_with(" selected");
         Some(format!("{name}{}", if shown { "*" } else { "" }))
     });
-    lines.filter(|tab| tab != "Files*").collect()
+    lines.filter(|tab| !tab.starts_with("My files")).collect()
 }
 
 /// Presses the link to Source in Notes and opens it.
 fn follow(host: &mut HostTest) {
     host.click("Label value=\" Source \"");
-    host.click("#text.embed.open");
+    host.click("#text.embed.0.open");
     host.pause(600);
-    host.gone("#text.embed.open");
+    host.gone("#text.embed.0.open");
 }
 
 /// Notes names Source, which is closed, then in the same tab, then in a tab of its own; each time
@@ -30,11 +30,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
     }
-    let menu = row_menu(&mut host, "Source");
-    host.click(&menu);
-    host.click("MenuItem \"Copy\"");
-    let copied = host.run(&["clipboard"]);
-    let url = copied.split_whitespace().last().expect("a URL").to_owned();
+    let url = link_of(&mut host, "Source");
     host.click("TreeItem \"Notes\"");
     host.click("#text.surface");
     host.type_text(&format!(" {url}"));
@@ -42,7 +38,7 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
 
     let close = |host: &mut HostTest| {
         host.run(&["click", "Tab \"Source\"", "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.wait("Tab \"Notes\" selected");
         assert_eq!(open_tabs(host), ["Notes*"]);
     };
@@ -100,9 +96,10 @@ fn a_link_followed_opens_in_the_tab_it_is_in_and_back_returns() {
     // Back to the files takes what the link brought with the document it was in.
     close(&mut host);
     host.run(&["click", "Tab \"Notes\"", "right"]);
-    host.click("MenuItem \"Close tab\"");
+    host.click("#dock.tab.close");
     host.gone("Tab \"Notes\"");
     phone(&mut host, true);
+    goes_into(&mut host, "My files");
     let row = file_row(&mut host, "Notes");
     host.click(&row);
     host.wait("Toolbar \"Notes tools\"");

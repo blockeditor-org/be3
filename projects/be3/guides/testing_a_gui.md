@@ -71,8 +71,8 @@ reaches the editor and a call the app refuses fails the test. It holds each bloc
 else the app sent (the `take_*` methods). It drops what an editor that may only view a block sends,
 as the host does: whether it may edit is `test.host().set_editable` for its own block, and
 for another the access it was added with (`add_block`). Why it is a fake, and what it costs less
-than the real host: projects/be3/decisions/editor_tests_run_on_a_fake_host.md. Give it host-side state (view, chrome, a drag) through
-its own calls (`set_view`, `set_chrome`, `drag_block`): setting it on `test.host()` directly
+than the real host: projects/be3/decisions/editor_tests_run_on_a_fake_host.md. Give it host-side state (a top bar, a drag) through
+its own calls (`with_top_bar`, `drag_block`): setting it on `test.host()` directly
 skips the protocol, and the session overwrites it on the next frame. `drag_files` drags files
 over the editor as files dragged in from outside the window, each a name and its bytes, at a
 point in the view's points: hovers (`dropped` false) and the drop are separate calls, as the host
@@ -151,12 +151,10 @@ several seeds.
 ### The region
 
 The region is 800×600 points at scale 1; `with_size`, `with_scale_factor` and `set_raster`
-change it (a phone, a high-density screen, a VR panel drawn finer than it is laid out). An
-editor whose manifest claims `pan_and_zoom` calls `in_viewport()`, and the harness then holds
-a zoom and offset and answers pan, zoom and fit as the host does (projects/be3/guides/pan_and_zoom.md),
-within the `max_zoom` the manifest gives the editor: `beui_app!` implements `AppEditor` for
-each root it names (`a | b => Root` for one root two editors share), which tells the harness
-the app's manifest and the root's editors in it. A root a test defines for itself becomes an
+change it (a phone, a high-density screen, a VR panel drawn finer than it is laid out). A test finds the camera of a `PanZoom` by its node (`document.api::<Camera>`), as the canvas's
+`camera(&editor)` does. `beui_app!` implements `AppEditor` for each root it names (`a | b => Root`
+for one root two editors share), which tells the harness the app's manifest and the root's editors
+in it. A root a test defines for itself becomes an
 editor of a bare test manifest with `be_sdk_test::test_editor!(Root)`.
 
 ## 4. Snapshots of the painting
@@ -166,6 +164,8 @@ Cargo.toml: the shapes and glyphs beui's renderer would hand the GPU, each glyph
 coverage image, compressed to a few kilobytes and compared exactly
 (projects/be3/decisions/paint_snapshots_instead_of_screenshots.md). `record()` keeps the current frame, and
 `snapshot` then writes every kept frame, so a test can show how the editor got somewhere.
+`snapshot_looks(name)` writes a page once more in a light theme, on e-paper, on a phone and with large
+text.
 A host test's `record_frame()` keeps the next frame as it is, without settling
 (`--no-settle paint`), for frames stepped one at a time. Turn on `step on` first (with the clock
 stopped, as host tests start): each command then runs only its own frames, and each frame starts
@@ -375,7 +375,8 @@ compares the layers alone, not what the placers were told of their children nor 
   with the variables `drive env` gives programs. Its window is still open as the host closes,
   which closes it first as its session ends (`close` answers once it has). drive's `settle` waits for a
   program window shown to draw what it was last configured to (be-host-wayland's
-  `Compositor::busy`), so a painting of it is settled once its program answered.
+  `Compositor::busy`), so a painting of it is settled once its program answered. It waits for
+  what draws glass too, which is made beside the frames (`Glazier`).
 - Paintings are `drive paint` and fail on overflow (`drive overflows`) in the host or any app
   shown, whatever the crop.
 - Each test names the apps it uses in `APPS` in projects/be3/crates/be-host-tests/BUCK (the comment there
@@ -533,11 +534,11 @@ Debugging:
   host tests once and runs the tests whose names contain NAME N times (20), K at a time (twice
   the cores). Each run is the test's own command, its `[command]` sub-target (projects/monorepo/buck/dev/test.bzl:
   projects/monorepo/crates/be-tool-run-test with the test's environment), which stops the run and everything it
-  started once it takes more than SECONDS (300). It prints how many
+  started once no test of it ended for SECONDS (300). It prints how many
   runs failed, grouped by the panic's message with the numbers blurred and the first logs of
   each group, which are under target/stress/NAME/: a failing run's output as N.log, and in
   N.logs/ the whole log of each program it drove, which each writes there as it runs, so a run
-  stopped for passing SECONDS keeps them too (a failure carries only the end of one, and says
+  stopped at that limit keeps them too (a failure carries only the end of one, and says
   when it logged nothing). Every run uses `:test`, the host that has every app, unless
   `--apart`: then each test runs as its own `:test-NAME`, staging only the apps it names in
   `APPS`, as verify does, which changes the timing, so try both (with several tests matched,

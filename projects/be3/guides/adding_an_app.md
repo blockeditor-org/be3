@@ -19,7 +19,7 @@ This guide is the how-to for writing one. The rest is under `projects/be3/guides
   host: the `Editor`'s calls, the graph, picking and renaming a block,
   watches and host calls, and adding to the protocol.
 - [apps/children.md](apps/children.md): placing other editors inside yours:
-  `Subregion` and `ChildBlock`, modes, focus, a child that takes the frame,
+  `Subregion` and `ChildBlock`, modes, focus,
   docks that join across apps, program windows.
 - [apps/framework.md](apps/framework.md): be-sdk and be-sdk-beui: views,
   windows, anchored views, input, fonts and the GPU, for work on the framework
@@ -149,7 +149,7 @@ you would anyway; ending it again sends nothing.
 
 Unasked, the host's news arrives as signals on the `Editor`, written at the top
 of the frame it was delivered for: `drag()`, `files()`, `audio()` and so on. How the editor is
-shown (`editable()`, `visible()`, `chrome_shown()`, `canvas()`/`scale()`) and what the host knows of
+shown (`editable()`, `visible()`, `presenting()`, `placed()`) and what the host knows of
 blocks and people is a `Live`: `history(block)`, `focused()`, `peers::<P>()`, `blocks().info(id)`, read with
 `.get()`, tracked as any signal is, with `.current()` where nothing should follow it, or as a memo
 with `.signal()`. An effect that reads one
@@ -167,7 +167,7 @@ An editor that lists `Preview` among its manifest views writes
 `BeuiRoot::Preview`, which the host asks for wherever it paints the block
 rather than opening it: a canvas entity, a slide, a block embedded in text.
 The host maps that screen onto the quad it paints, so Preview fills its
-screen, has no background (what is behind the block shows through) and lets
+screen, says nothing of who sees it (no presence, no view state kept), has no background (what is behind the block shows through) and lets
 the host place, rotate and fade it. It gets an `Editor` of its own, so its
 children are placed apart from the main view's. A frame, unlike a preview, is
 cleared to its `Root`'s `clear_color`.
@@ -177,7 +177,7 @@ cleared to its `Root`'s `clear_color`.
 The counter editor is the smallest; checklist a larger retained document;
 the deterministic game a block made with another beneath it; the
 presentation children, playback and a preview; the pan-and-zoom example a
-camera with nothing stored; `projects/be3/crates/be-app-example-triangle` an app with no UI
+camera of its own with nothing stored; `projects/be3/crates/be-app-example-triangle` an app with no UI
 framework.
 
 ### Testing
@@ -248,8 +248,8 @@ The `be_sdk_manifest` types document every field. What is easy to get wrong:
   desktop, Files, the picker): opened only on its own view block, never
   offered by Open with or the add menu, and refused if it declares templates.
 - `icon` is a codepoint of the Lucide icon font, not a name.
-- An editor with no `templates` is never in the add menu. Templates appear in
-  the order written; `category` picks the menu tab, and `file` makes the block of a file
+- An editor with no `templates` is never in New. `common` gives a template its place among the kinds New
+  offers at once, `category` its heading under More kinds, and `file` makes the block of a file
   (projects/be3/guides/apps/editor.md, Making a new block).
 - `accepts` and `opens` are for shell editors: which requests from editors
   inside it it handles (`show_block`, `dialog`, `panel`, `window`; `pick` and `rename`

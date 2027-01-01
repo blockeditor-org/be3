@@ -46,7 +46,7 @@ fn open_with_opens_a_block_in_the_editor_chosen_for_it() {
     my_files(&mut fixture, vec![listed]);
     fixture.settle();
 
-    fixture.choose(block, "Open with");
+    fixture.choose_more(block, "Open with");
     fixture
         .test
         .snapshot("open_with_opens_a_block_in_the_editor_chosen_for_it");

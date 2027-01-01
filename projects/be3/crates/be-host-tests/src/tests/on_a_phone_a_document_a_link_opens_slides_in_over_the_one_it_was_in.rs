@@ -19,11 +19,7 @@ fn on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in() {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
         if name != "Notes" {
-            let menu = row_menu(&mut host, name);
-            host.click(&menu);
-            host.click("MenuItem \"Copy\"");
-            let copied = host.run(&["clipboard"]);
-            urls.extend(copied.split_whitespace().last().map(str::to_owned));
+            urls.push(link_of(&mut host, name));
         }
     }
     host.click("TreeItem \"Notes\"");
@@ -34,17 +30,18 @@ fn on_a_phone_a_document_a_link_opens_slides_in_over_the_one_it_was_in() {
     host.synced();
     for name in ["First", "Second"] {
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.gone(&format!("Tab \"{name}\""));
     }
     host.become_a_phone("390x844");
 
-    for name in ["First", "Second"] {
+    for (at, name) in ["First", "Second"].into_iter().enumerate() {
+        let open = format!("#text.embed.{at}.open");
         host.click(&format!("Label value=\" {name} \""));
-        host.wait("#text.embed.open");
+        host.wait(&open);
         host.run(&["present", "late"]);
         host.run(&["step", "on"]);
-        host.run(&["--no-settle", "click", "#text.embed.open"]);
+        host.run(&["--no-settle", "click", &open]);
         let mut lefts = Vec::new();
         let mut bare = 0;
         for frame in 0..20 {

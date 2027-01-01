@@ -21,7 +21,17 @@ fn what_a_killed_git_left_is_put_right() {
     assert!(!git.join("index.lock").exists());
     assert!(!git.join("refs/remotes/origin/main.lock").exists());
 
-    // The checkout is there, and has no ./scripts/buck.
+    // A checkout that was cut short while the service went on, beside a fetch. This one is there, and has
+    // no ./scripts/buck.
+    let fetching = git.join("refs/remotes/origin/main.lock");
+    for lock in [&git.join("index.lock"), &git.join("HEAD.lock"), &fetching] {
+        fs::write(lock, "").unwrap();
+    }
+    let failed = host.build(&new, &log(&host)).unwrap_err();
+    assert!(failed.contains("scripts/buck"), "{failed}");
+    assert!(fetching.exists());
+    fs::remove_file(fetching).unwrap();
+
     host.limits.git = 0;
     let failed = host.build(&new, &log(&host)).unwrap_err();
     assert!(failed.contains("scripts/buck"), "{failed}");

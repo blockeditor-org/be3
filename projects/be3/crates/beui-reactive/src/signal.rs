@@ -1,8 +1,9 @@
+use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::marker::PhantomData;
 use std::rc::{Rc, Weak};
 
-use crate::arena::{self, Key};
+use crate::arena::{self, Key, push_to_short};
 
 use crate::computation::{Computation, State, no_computation};
 use crate::runtime::{RUNTIME, check_tracked_read, untrack};
@@ -53,7 +54,7 @@ impl Subscribers {
                 slot
             }
             None => {
-                self.slots.push(Some(subscriber));
+                push_to_short(&mut self.slots, Some(subscriber));
                 self.slots.len() - 1
             }
         }
@@ -90,7 +91,7 @@ impl Subscribers {
     }
 }
 
-pub(crate) trait Tracked {
+pub(crate) trait Tracked: Any {
     fn source(&self) -> &Node;
 }
 
@@ -100,7 +101,7 @@ impl Tracked for Node {
     }
 }
 
-impl<T> Tracked for Value<T> {
+impl<T: 'static> Tracked for Value<T> {
     fn source(&self) -> &Node {
         &self.source
     }
@@ -117,7 +118,7 @@ pub(crate) fn track(tracked: Rc<dyn Tracked>) {
                 })
             {
                 let version = tracked.source().version.get();
-                probe.read.push((tracked, version, 0));
+                push_to_short(&mut probe.read, (tracked, version, 0));
             }
         });
         return;
@@ -142,7 +143,7 @@ pub(crate) fn track(tracked: Rc<dyn Tracked>) {
                 .borrow_mut()
                 .add(Rc::downgrade(&observer));
             let version = source.version.get();
-            dependencies.push((tracked, version, slot));
+            push_to_short(&mut dependencies, (tracked, version, slot));
         }
     }
 }

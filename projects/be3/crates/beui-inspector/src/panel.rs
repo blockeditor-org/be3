@@ -370,6 +370,7 @@ fn TreePanel(
                         >||
                             <CollectionTree
                                 keys
+                                depth={move |key: Key| depth(&entries, key)}
                                 ancestors={move |key: Key| ancestors(selection.read_only(), key)}
                                 padding=BODY_PADDING
                                 entry_test_id={move |key: Key| key.test_id()}
@@ -1032,17 +1033,24 @@ fn ancestors(selection: ReadSignal<Vec<Key>>, key: Key) -> Vec<Key> {
     })
 }
 
+fn depth(entries: &Entries, key: Key) -> usize {
+    entries.with(|entries| entries.get(&key).map_or(0, |entry| entry.depth))
+}
+
 fn item(entries: &Entries, key: Key) -> CollectionItem {
     entries.with(|entries| {
         entries
             .get(&key)
             .map(|entry| CollectionItem {
                 label: entry_label(entry),
-                depth: entry.depth,
                 expandable: entry.expandable,
                 expanded: entry.expanded,
                 ..CollectionItem::default()
             })
-            .unwrap_or_default()
+            // What is picked in the window may be in a branch that is closed.
+            .unwrap_or_else(|| CollectionItem {
+                label: "Picked node".to_owned(),
+                ..CollectionItem::default()
+            })
     })
 }

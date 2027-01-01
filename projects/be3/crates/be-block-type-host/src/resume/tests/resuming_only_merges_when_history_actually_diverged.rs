@@ -10,7 +10,10 @@ fn resuming_only_merges_when_history_actually_diverged() {
     assert_eq!(resume(&commits, None, None, None).unwrap(), Resume::Empty);
     assert_eq!(
         resume(&commits, None, Some(base), None).unwrap(),
-        Resume::FastForward { to: base }
+        Resume::FastForward {
+            to: base,
+            unanswered: Vec::new()
+        }
     );
     assert_eq!(
         resume(&commits, Some(base), None, Some(base)).unwrap(),
@@ -22,7 +25,10 @@ fn resuming_only_merges_when_history_actually_diverged() {
     );
     assert_eq!(
         resume(&commits, Some(base), Some(ahead), Some(base)).unwrap(),
-        Resume::FastForward { to: ahead }
+        Resume::FastForward {
+            to: ahead,
+            unanswered: Vec::new()
+        }
     );
     assert_eq!(
         resume(&commits, Some(ahead), Some(base), Some(ahead)).unwrap(),
@@ -34,6 +40,7 @@ fn resuming_only_merges_when_history_actually_diverged() {
             base: Some(base),
             ours,
             theirs: ahead,
+            unanswered: Vec::new(),
         }
     );
 

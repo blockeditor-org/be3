@@ -20,7 +20,7 @@ fn a_message_carries_the_blocks_attached_to_it() {
     chat.editor.block_types(vec![BlockTypeDescriptor {
         block_type: TEXT,
         display_name: "Text".to_owned(),
-        color: None,
+        color: Some([0x4f, 0x8d, 0xf5]),
         icon_codepoint: "\u{e0cc}".to_owned(),
         children: ChildOperations::default(),
         press: Press::Open,
@@ -119,6 +119,7 @@ fn a_message_carries_the_blocks_attached_to_it() {
         "a message with no text has none to edit"
     );
     chat.snapshot("a_message_carries_the_blocks_attached_to_it");
+    chat.editor.snapshot_looks("blocks_attached_to_messages");
 
     // A deletion the server refuses leaves what the message carries listed; one it takes
     // unlists it.

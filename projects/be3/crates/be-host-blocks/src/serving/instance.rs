@@ -88,6 +88,10 @@ impl Serving {
             return false;
         };
         entry.state.published.watch(open, self.published.get(&open));
+        // What the account is, and what links are made from, says nothing of a block.
+        if open != <be_sdk_api::StandingWatch as be_sdk_api::ops::Watched>::OPEN {
+            self.given_other(instance);
+        }
         true
     }
 
@@ -111,12 +115,8 @@ impl Serving {
     ) -> bool {
         let op = started.op;
         let shell = self.is_shell(instance);
-        let role = self.role(instance);
         let queued = self.blocks.get_mut(&instance).is_some_and(|entry| {
-            let preview = role
-                .and_then(|role| role.block())
-                .is_some_and(|block| be_host_stack::revisions::source(block.id).is_some());
-            !preview && entry.state.published.call(started, shell)
+            !entry.previews_revision() && entry.state.published.call(started, shell)
         });
         let outcome = match queued {
             true => Outcome::returned(&()),
@@ -308,6 +308,48 @@ impl Serving {
                     .push(call.refuse(OpError::Unsupported));
                 false
             }
+        }
+    }
+}
+
+/// What an editor that draws a picture is given of other blocks (`be_host_stack::given`).
+impl Serving {
+    /// Counts from now on what `instance` is given.
+    pub fn count_given(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.given = Some(be_host_stack::given::Counted::default());
+        }
+    }
+
+    /// What `instance` was given, if that is counted.
+    pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
+        Some(self.blocks.get(&instance)?.given.as_ref()?.given())
+    }
+
+    /// `instance` is shown `blocks` where it places them, which its picture may show from now on, though
+    /// it places them no more when that is taken.
+    pub fn given_shown(
+        &mut self,
+        instance: EditorInstanceId,
+        blocks: impl IntoIterator<Item = uuid::Uuid>,
+    ) {
+        if let Some(entry) = self.blocks.get_mut(&instance)
+            && let Some(given) = &mut entry.given
+        {
+            let own = entry.role.block().map(|own| own.id);
+            blocks
+                .into_iter()
+                .filter(|block| Some(*block) != own)
+                .for_each(|block| given.content(block));
+        }
+    }
+
+    /// `instance` is given what is not told apart.
+    pub(super) fn given_other(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance)
+            && let Some(given) = &mut entry.given
+        {
+            given.other();
         }
     }
 }

@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use super::*;
-use crate::clock;
 use crate::datetime::DateTime;
 use crate::reactive::*;
 use crate::styled::*;
@@ -23,7 +22,7 @@ fn now_in_a_date_field_is_the_devices_time_wherever_it_is() {
     let at = DateTime::parse_iso("2026-03-04 22:30").unwrap();
     let wall = Duration::from_secs(u64::try_from(at.to_minutes() * 60).unwrap());
     pin_wall_clock(Some((now(), wall)));
-    clock::set_utc_offset(3 * 3600);
+    (harness.simulation().expect("the dummy platform's window")).set_utc_offset(3 * 3600);
     harness.frame(Vec::new());
 
     harness.key(Key::Tab, Modifiers::NONE);
@@ -32,7 +31,6 @@ fn now_in_a_date_field_is_the_devices_time_wherever_it_is() {
         harness.key(Key::ArrowRight, Modifiers::NONE);
     }
 
-    clock::set_utc_offset(0);
     pin_wall_clock(None);
     assert_eq!(
         picked.get_untracked(),

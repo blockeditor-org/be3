@@ -1,180 +1,321 @@
-use std::collections::HashSet;
+//! What a page of the files shows of a block beside its name: its picture, on a card or at the start of
+//! a row.
 
-use be_sdk_beui::beui::icons::{ICON_FILE, ICON_FOLDER};
+use be_sdk_beui::be_block_content::metadata::ICON_COLOR;
+use be_sdk_beui::be_sdk_ui::BlockTypes as _;
+use be_sdk_beui::beui::icons::{Glyph, ICON_FILE, ICON_FOLDER};
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::beui::{Align, ImageFit, NodeId, Overflow, TextAlign};
+use be_sdk_beui::beui::{Align, Align2, Color32, Direction, ImageFit, NodeId, Overflow, Track};
 use be_sdk_beui::{
-    ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor, block_icon_color,
+    BlockQuery, ChildBlock, ChildMode, ChildPreview, ChildState, ChildTarget, Editor, LiveExt,
+    block_icon_color, label_glyph,
 };
+use uuid::Uuid;
 
+use super::marks::Marks;
 use super::menu::RowTools;
 use super::rows::{Row, RowKey};
-use super::ui::{PADDING, row_test_id};
+use super::ui::{detail, name_color, name_weight, row_test_id};
 
-/// The children of the container a page is of, as a grid of icons in place of the tree, below
-/// `above`.
+/// How many of a folder's children its picture shows.
+const INSIDE: usize = 4;
+/// How large a picture at the start of a row is, and how far its name is from it beyond the row's own
+/// spacing.
+const IN_ROW: Size = Size::Touch;
+pub(crate) const ROW_MARGIN: Padding = Padding::ZERO.right(Space::Sm);
+
+/// What the page lists as cards, below `above`.
 #[component]
-pub(crate) fn IconGrid(
+pub(crate) fn Cards(
     tools: RowTools,
-    size: TileSize,
+    size: Memo<TileSize>,
     shown: Memo<Vec<RowKey>>,
+    padding: Memo<Padding>,
     above: BuildFn<NodeId>,
 ) -> NodeId {
-    // The rows' places, and the one row a note shows: another row's change runs neither.
-    let (places, finding) = (tools.tree.outline(), tools.tree);
-    // What the container holds directly: a filter keeps a folder holding a match, as the tree
-    // does, and the folder is opened to see it.
-    let tiles = create_memo(move || {
-        shown.with(|shown| {
-            let shown: HashSet<&RowKey> = shown.iter().collect();
-            places.with(|rows| {
-                let tiles = rows.iter().filter(|row| row.depth == 0 && row.id.is_some());
-                let tiles = tiles.filter(|row| shown.contains(&row.key));
-                tiles.map(|row| row.key.clone()).collect::<Vec<_>>()
-            })
-        })
-    });
-    // With nothing to show, what the tree would say in its place: still loading, empty, or
-    // why it could not be listed.
-    let note = create_memo(move || {
-        if !tiles.with(Vec::is_empty) {
-            return None;
-        }
-        let key = places.with(|rows| {
-            let mut notes = rows.iter().filter(|row| row.depth == 0 && row.id.is_none());
-            notes.next().map(|row| row.key.clone())
-        })?;
-        finding.find(&key).map(|row| row.label)
-    });
-    let container = tools.tree.root();
+    let tree = tools.tree;
     view! {
         <CollectionGrid
-            keys={tiles}
-            container
+            keys={shown}
+            container={tree.root()}
             size
-            padding=PADDING
-            above={move || view! {
-                <List spacing=Space::None>
-                    {above.call()}
-                    <Show value={note}>|note: ReadSignal<String>|
-                        <Text style=TextStyle::CAPTION @test_id={"file-tree.icons.note"}>
-                            {note}
-                        </Text>
-                    </Show>
-                </List>
-            }}
+            padding
+            above={move || above.call()}
             entry_test_id={|key: RowKey| row_test_id(&key)}
-            leading={move |tile: CollectionEntryHandle<RowKey>| view! {
-                <TilePicture
-                    editor={tools.editor}
-                    row={tools.tree.row(move || tile.key.get())}
-                    size
-                />
+            leading={move |tile: CollectionEntryHandle<RowKey>| {
+                let row = tree.row(move || tile.key.get());
+                view! {
+                    <ListItem grow=1.0>
+                        <Dynamic value={size}>|size: TileSize|
+                            <BlockPicture editor={tools.editor} row at=PictureAt::Card(size) />
+                        </Dynamic>
+                    </ListItem>
+                }
             }}
         >|tile: CollectionEntryHandle<RowKey>|
-            <TileName row={tools.tree.row(move || tile.key.get())} item={tile.item} size />
+            <CardFoot tools row={tree.row(move || tile.key.get())} item={tile} size />
         </CollectionGrid>
     }
 }
 
+/// The name of a card's block with what its row alone says of it, such as why it can't be opened, and on
+/// a large one with its marks, its icon and what it is.
 #[component]
-fn TileName(row: Memo<Option<Row>>, item: Memo<CollectionItem>, size: TileSize) -> NodeId {
-    let label = create_memo(move || item.with(|item| item.label.clone()));
-    let kind = create_memo(move || item.with(|item| item.description.clone()));
-    let muted = create_memo(move || {
+fn CardFoot(
+    tools: RowTools,
+    row: Memo<Option<Row>>,
+    item: CollectionEntryHandle<RowKey>,
+    size: Memo<TileSize>,
+) -> NodeId {
+    let label = create_memo(move || {
         row.with(|row| {
             row.as_ref()
-                .is_none_or(|row| row.automatic || row.marked_deleted)
+                .map(|row| row.label.clone())
+                .unwrap_or_default()
         })
     });
+    let (detail, ..) = detail(tools, row);
+    let large = create_memo(move || size.get() == TileSize::Large);
+    let said = create_memo(move || {
+        large.get() || row.with(|row| row.as_ref().is_some_and(|row| row.detail.is_some()))
+    });
+    let theme = use_theme();
+    let glyph = create_memo(move || row.with(|row| row.as_ref().map(glyph_of)));
+    let color = create_memo(move || {
+        block_icon_color(
+            &theme,
+            row.with(|row| row.as_ref().and_then(|row| row.icon_color)),
+        )
+    });
     view! {
-        <List align=Align::Center spacing=Space::Xs>
-            <Text
-                align=TextAlign::Center
-                overflow=Overflow::Ellipsis
-                color={move || match muted.get() {
-                    true => TextColor::Muted,
-                    false => TextColor::Default,
-                }}
-            >
-                {label}
-            </Text>
-            <Show value={move || size == TileSize::Large}>
-                <Text style=TextStyle::CAPTION align=TextAlign::Center overflow=Overflow::Ellipsis>
-                    {kind}
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+            <Show value={large}>
+                <Text color={color}>
+                    <Icon glyph={glyph} />
                 </Text>
+            </Show>
+            <ListItem grow=1.0>
+                <List spacing=Space::None>
+                    <Text
+                        color={name_color(row)}
+                        weight={name_weight(row)}
+                        overflow=Overflow::Ellipsis
+                    >
+                        {label}
+                    </Text>
+                    <Show value={said}>
+                        <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{detail}</Text>
+                    </Show>
+                </List>
+            </ListItem>
+            <Show value={large}>
+                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+                    <Marks tools row item />
+                </List>
             </Show>
         </List>
     }
 }
 
-/// The block's picture: its thumbnail, drawn as its preview (projects/be3/guides/blocks/host.md), and
-/// until that comes, or for a block whose editor draws none, its thumbhash in large icons, else
-/// its icon in its color. Each tile asks for its own, so the grid's virtualization decides what
-/// is drawn: a tile scrolled away drops its place, and its picture's turn with it.
+/// The block's icon. A kind with none of its own still shows as a folder or a file.
+fn glyph_of(row: &Row) -> Glyph {
+    let plain = match row.expandable || row.is_container() {
+        true => ICON_FOLDER,
+        false => ICON_FILE,
+    };
+    row.glyph.unwrap_or(plain)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum PictureAt {
+    Row,
+    Card(TileSize),
+}
+
+/// The block's picture: for a folder the icons of its first children, else its thumbnail, drawn as its
+/// preview (projects/be3/guides/blocks/host.md), and until that comes, or for a block whose editor
+/// draws none, its thumbhash, else its icon in its color. Each asks for its own, so only what is built
+/// is drawn: one scrolled away drops its place, and its picture's turn with it.
 #[component]
-fn TilePicture(editor: Editor, row: Memo<Option<Row>>, size: TileSize) -> Children<ListItem> {
-    let thumbhash = create_memo(move || {
-        row.get()
-            .and_then(|row| row.thumbhash)
-            .filter(|_| size == TileSize::Large)
-    });
-    // A kind with no icon of its own still shows as a folder or a file.
-    let glyph = create_memo(move || {
-        row.get().map(|row| {
-            row.glyph
-                .unwrap_or(match row.expandable || row.is_container() {
-                    true => ICON_FOLDER,
-                    false => ICON_FILE,
-                })
+pub(crate) fn BlockPicture(editor: Editor, row: Memo<Option<Row>>, at: PictureAt) -> NodeId {
+    let filled = create_memo(move || {
+        row.with(|row| {
+            let row = row.as_ref()?;
+            let folder = row.is_container() && row.references > 0 && row.access.can_view();
+            row.id.filter(|_| folder && !row.marked_deleted)
         })
     });
+    view! {
+        <Dynamic value={filled}>|folder: Option<Uuid>| {
+            match folder {
+                Some(folder) => view! {
+                    <Inside editor folder at />
+                },
+                None => view! {
+                    <Pictured editor row at />
+                },
+            }
+        }</Dynamic>
+    }
+}
+
+/// The icons of what `folder` holds first.
+#[component]
+fn Inside(editor: Editor, folder: Uuid, at: PictureAt) -> NodeId {
+    let ids = editor.block_ids(BlockQuery::References(folder)).signal();
+    let first = create_memo(move || {
+        let mut ids = ids.get().unwrap_or_default();
+        ids.truncate(INSIDE);
+        ids
+    });
     let theme = use_theme();
-    let color = create_memo(move || {
-        let color = row.with(|row| row.as_ref().and_then(|row| row.icon_color));
-        block_icon_color(&theme, color)
-    });
-    let target = create_memo(move || {
-        row.get()
-            .filter(|row| !row.deleted && !row.marked_deleted)
-            .and_then(|row| Some(ChildTarget::new(row.id?, row.block_type)))
-    });
-    let pictured = create_signal(false);
-    let heard = move |state: ChildState| {
-        let shown = matches!(state.preview, ChildPreview::Image(_));
-        if pictured.get_untracked() != shown {
-            pictured.set(shown);
+    let icon = move |id: Uuid| {
+        let info = editor.info(id).signal();
+        let glyph = create_memo(move || {
+            info.with(|info| {
+                let label = info.as_ref()?.label(editor.block_types().get().as_ref());
+                label_glyph(&label)
+            })
+        });
+        let color = create_memo(move || {
+            let color = info.with(|info| {
+                let info = info.as_ref()?;
+                let chosen = info.metadata.get(&ICON_COLOR);
+                chosen.or_else(|| editor.block_types().get().color(info.block_type))
+            });
+            block_icon_color(&theme, color)
+        });
+        view! {
+            <Text
+                size={match at {
+                    PictureAt::Row => TextSize::Small,
+                    PictureAt::Card(_) => TextSize::Name,
+                }}
+                color
+            >
+                <Icon glyph={move || Some(glyph.get().unwrap_or(ICON_FILE))} />
+            </Text>
         }
     };
-    Children::from([into_segment(view! {
+    match at {
+        // Two and two.
+        PictureAt::Row => view! {
+            <Frame padding={ROW_MARGIN}>
+                <Frame
+                    width={IN_ROW}
+                    height={IN_ROW}
+                    radius=Radius::Group
+                    fill=ColorRole::Control
+                    align={Align2::CENTER}
+                >
+                    <Grid
+                        columns={vec![Track::Intrinsic; 2]}
+                        column_spacing=Space::Xs
+                        row_spacing=Space::Xs
+                    >
+                        <ForEach value={first}>|id: Uuid| { icon(id) }</ForEach>
+                    </Grid>
+                </Frame>
+            </Frame>
+        },
+        PictureAt::Card(_) => view! {
+            <Frame align={Align2::CENTER}>
+                <List direction=Direction::Horizontal spacing=Space::Md>
+                    <ForEach value={first}>|id: Uuid| { icon(id) }</ForEach>
+                </List>
+            </Frame>
+        },
+    }
+}
+
+#[component]
+fn Pictured(editor: Editor, row: Memo<Option<Row>>, at: PictureAt) -> NodeId {
+    let thumbhash = create_memo(move || row.with(|row| row.as_ref()?.thumbhash.clone()));
+    let glyph = create_memo(move || row.with(|row| row.as_ref().map(glyph_of)));
+    let color = create_memo(move || row.with(|row| row.as_ref().and_then(|row| row.icon_color)));
+    let theme = use_theme();
+    let target = create_memo(move || {
+        row.with(|row| {
+            let row = row.as_ref()?;
+            let there = !row.deleted && !row.marked_deleted;
+            there.then_some(ChildTarget::new(row.id?, row.block_type))
+        })
+    });
+    let preview = create_signal(ChildPreview::Waiting);
+    let heard = move |state: ChildState| {
+        if preview.get_untracked() != state.preview {
+            preview.set(state.preview);
+        }
+    };
+    // One the host has said nothing of yet reads as hosted.
+    let waits = create_memo(move || {
+        let waiting = matches!(preview.get(), ChildPreview::Waiting | ChildPreview::Hosted);
+        waiting && target.with(Option::is_some)
+    });
+    let late = create_signal(false);
+    let grace = create_timer(move || {
+        late.set(true);
+        None
+    });
+    let hidden = paused();
+    create_effect(move || {
+        late.set(false);
+        // From when the page shows: a picture is asked for only then.
+        match waits.get() && !hidden.is_some_and(|hidden| hidden.get()) {
+            true => grace.start(LOADING_GRACE),
+            false => grace.stop(),
+        }
+    });
+    // E-paper flashes where a picture takes the place of an icon: the place is empty for one that comes soon.
+    let stands_in = create_memo(move || match waits.get() {
+        true => !theme.lined.get() || late.get(),
+        false => !matches!(preview.get(), ChildPreview::Image(_)),
+    });
+    let layers = view! {
         <Layers>
-            <Show value={move || !pictured.get()}>
+            <Show value={stands_in}>
                 <Show
                     value={move || thumbhash.with(Option::is_some)}
-                    fallback={move || view! {
-                        <Text size={size.icon()} color={color} align=TextAlign::Center>
-                            <Icon glyph={glyph} />
-                        </Text>
+                    fallback={move || match at {
+                        PictureAt::Row => view! {
+                            <IconTile
+                                glyph
+                                color={move || color.get().map(|[r, g, b]| Color32::from_rgb(r, g, b))}
+                            />
+                        },
+                        PictureAt::Card(size) => view! {
+                            <Frame align={Align2::CENTER}>
+                                <Text
+                                    size={size.icon()}
+                                    color={move || block_icon_color(&theme, color.get())}
+                                >
+                                    <Icon glyph={glyph} />
+                                </Text>
+                            </Frame>
+                        },
                     }}
                 >
-                    <Picture
-                        image=None
-                        thumbhash={thumbhash}
-                        fit=ImageFit::Cover
-                        radius=Radius::Sm
-                    />
+                    <Picture image=None thumbhash fit=ImageFit::Cover />
                 </Show>
             </Show>
-            <Frame width={size.picture()} height={size.picture()}>
-                <ChildBlock
-                    editor={editor}
-                    block={target}
-                    mode=ChildMode::Preview
-                    labelled=false
-                    on_state={heard}
-                />
-            </Frame>
+            <ChildBlock
+                editor
+                block={target}
+                mode=ChildMode::Preview
+                labelled=false
+                on_state={heard}
+            />
         </Layers>
-    })])
+    };
+    match at {
+        PictureAt::Row => view! {
+            <Frame padding={ROW_MARGIN}>
+                <Frame width={IN_ROW} height={IN_ROW} radius=Radius::Group clip=true>
+                    {layers}
+                </Frame>
+            </Frame>
+        },
+        PictureAt::Card(_) => layers,
+    }
 }

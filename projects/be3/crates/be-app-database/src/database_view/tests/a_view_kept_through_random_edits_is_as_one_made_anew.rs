@@ -49,22 +49,17 @@ impl Edited {
         edited.sort_by(1);
         let store = edited.fixture.harness.store();
         for edit in [
-            DatabaseView::set_kind(DatabaseViewKind::List),
-            DatabaseView::set_group_by(Some(status.into())),
+            DatabaseView::set_kind(Database::VIEW_ID, DatabaseViewKind::List),
+            DatabaseView::set_group_by(Database::VIEW_ID, Some(status.into())),
         ] {
-            store.edit::<DatabaseViewContent>(None, &edit);
+            store.edit::<DatabaseContent>(None, &edit);
         }
         edited
     }
 
     fn options(&self) -> Vec<Uuid> {
-        let schema = Some(self.fixture.schema);
-        let schema = self
-            .fixture
-            .harness
-            .content::<DatabaseSchemaContent>(schema);
         let status = self.fixture.fields[2];
-        let fields = schema.root().fields();
+        let fields = self.fixture.database().fields();
         let field = fields.iter().find(|field| field.id == status);
         let options = &field.expect("the field is there").enum_options;
         options.iter().map(|option| option.id).collect()
@@ -178,23 +173,22 @@ impl Edited {
         let options = self.options();
         let what = self.numbers.below(4);
         let edit = match options.is_empty() || what == 0 {
-            true => DatabaseSchema::add_enum_option(status, self.numbers.of(&WORDS)).1,
+            true => SchemaField::add_option(status, self.numbers.of(&WORDS)).1,
             false => {
                 let option = self.numbers.of(&options);
                 match what {
-                    1 => DatabaseSchema::rename_enum_option(option, self.numbers.of(&WORDS)),
+                    1 => EnumOption::rename(option, self.numbers.of(&WORDS)),
                     2 => {
                         let after = self.numbers.of(&options);
                         let after = (after != option).then_some(after);
-                        DatabaseSchema::move_enum_option(status, option, after)
+                        SchemaField::move_option(status, option, after)
                     }
-                    _ => DatabaseSchema::remove_enum_option(option),
+                    _ => EnumOption::remove(option),
                 }
             }
         };
-        let schema = Some(self.fixture.schema);
         let store = self.fixture.harness.store();
-        store.edit::<DatabaseSchemaContent>(schema, &edit);
+        store.edit::<DatabaseContent>(None, &edit);
     }
 
     fn sort_by(&mut self, field: usize) {
@@ -214,13 +208,19 @@ impl Edited {
         }
         let field = self.fixture.fields.get(field).copied().map(ColumnRef::from);
         let edit = match what {
-            1 => DatabaseView::set_group_by(field),
-            2 => DatabaseView::set_show_empty_groups(self.numbers.below(2) == 0),
-            3 => DatabaseView::set_kind(match self.numbers.below(3) {
-                0 => DatabaseViewKind::Spreadsheet,
-                1 => DatabaseViewKind::List,
-                _ => DatabaseViewKind::Kanban,
-            }),
+            1 => DatabaseView::set_group_by(Database::VIEW_ID, field),
+            2 => DatabaseView::set_list_shows_empty_groups(
+                Database::VIEW_ID,
+                self.numbers.below(2) == 0,
+            ),
+            3 => DatabaseView::set_kind(
+                Database::VIEW_ID,
+                match self.numbers.below(3) {
+                    0 => DatabaseViewKind::Spreadsheet,
+                    1 => DatabaseViewKind::List,
+                    _ => DatabaseViewKind::Kanban,
+                },
+            ),
             _ => match self.fixture.view_state().filters.iter().next() {
                 Some(filter) => DatabaseView::remove_filter(filter.id),
                 None => {
@@ -231,12 +231,12 @@ impl Edited {
                         _ => FilterCondition::Contains,
                     };
                     let value = Wanted::Value(DatabaseValue::String("a".into()));
-                    DatabaseView::add_filter(field, condition, [value]).1
+                    DatabaseView::add_filter(Database::VIEW_ID, field, condition, [value]).1
                 }
             },
         };
         let store = self.fixture.harness.store();
-        store.edit::<DatabaseViewContent>(None, &edit);
+        store.edit::<DatabaseContent>(None, &edit);
     }
 
     fn step(&mut self) {
@@ -248,7 +248,7 @@ impl Edited {
             }
             let store = self.fixture.harness.store();
             for filter in view.filters.iter() {
-                store.edit::<DatabaseViewContent>(None, &DatabaseView::remove_filter(filter.id));
+                store.edit::<DatabaseContent>(None, &DatabaseView::remove_filter(filter.id));
             }
             self.fixture.data().set_search(String::new());
         }
@@ -286,7 +286,7 @@ fn a_view_kept_through_random_edits_is_as_one_made_anew() {
             edited.fixture.settle();
             let kept = edited.fixture.data();
             let scope = RootScope::new().into_scope();
-            let anew = scope.run(|| ViewData::new(kept.editor()));
+            let anew = scope.run(|| ViewData::of_table(kept.editor()));
             anew.set_search(kept.search.get_untracked());
             edited.fixture.settle();
             let groups = kept.groups.get_untracked();

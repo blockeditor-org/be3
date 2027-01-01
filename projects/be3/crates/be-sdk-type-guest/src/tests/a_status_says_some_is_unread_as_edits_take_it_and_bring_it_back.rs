@@ -7,7 +7,13 @@ fn a_status_says_some_is_unread_as_edits_take_it_and_bring_it_back() {
     sim.open(0);
     let misread = |sim: &Sim<ChecklistContent>| sim.devices[0].status.misread;
     let (item, newer) = a_pinned_checklist();
-    assert!(sim.change(0, Change::Replace(newer.to_bytes())));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: newer.to_bytes(),
+            restores: false
+        }
+    ));
     assert_eq!(misread(&sim), Some(Misread::Newer));
 
     sim.attach(0, 1, true);

@@ -8,7 +8,8 @@
 
 import { readFile } from "node:fs/promises";
 
-const CODE = /https?:\/\/[^\s"]+\/auth\?code=[a-f0-9-]+/;
+// The address and the code the page shows apart, which together are the link it opens.
+const SHOWN = /#account\.browser-url[^]*? value="([^\s"]+\/auth)"[^]*?#account\.browser-code[^]*? value="([a-f0-9]+(?:-[a-f0-9]+)+)"/;
 
 const DEV = { name: "Dev", email: "dev@localhost" };
 
@@ -21,13 +22,14 @@ export async function signIn(page, serverLog, invite, timeout, account = DEV) {
         while (performance.now() < deadline) {
             // A tree can time out while the page is still starting: ask again.
             const tree = await app.automate(["tree"], 1000).catch(() => "");
-            if (/https?:\/\/[^\s"]+\/auth\?code=[a-f0-9-]+/.test(tree) || tree.includes('"My files"')) return tree;
+            if (tree.includes("#account.browser-code") || tree.includes('"My files"')) return tree;
             await new Promise(requestAnimationFrame);
         }
         throw new Error("The development app did not show its sign-in code or workspace.");
     }, timeout * 1000);
-    const url = tree.match(CODE)?.[0];
-    if (!url) return;
+    const [, address, code] = tree.match(SHOWN) ?? [];
+    if (!address) return;
+    const url = `${new URL(page.url()).protocol}//${address}?code=${code}`;
     const portal = await page.context().newPage();
     try {
         await approve(portal, url, serverLog, invite, account);
@@ -54,18 +56,23 @@ async function writeDownPhrase(page, timeout) {
             }
             throw new Error("The app showed neither its workspace nor a recovery phrase after signing in.");
         };
-        const asked = await shown((tree) => {
-            if (tree.includes('"My files"')) return { positions: [] };
-            const words = [...(tree.match(/value="(1\. [^"]*)"/)?.[1] ?? "").matchAll(/\d+\. ([a-z]+)/g)];
-            const positions = [...tree.matchAll(/TextInput "Word (\d+)"/g)].map((match) => Number(match[1]));
-            return words.length === 12 && positions.length === 3 && { positions, words: words.map((word) => word[1]) };
+        const words = await shown((tree) => {
+            if (tree.includes('"My files"')) return [];
+            const words = [...tree.matchAll(/value="((?:1|7)\. [^"]*)"/g)].flatMap((column) =>
+                [...column[1].matchAll(/\d+\. ([a-z]+)/g)].map((word) => word[1]));
+            return words.length === 12 && words;
         });
-        if (asked.positions.length === 0) return;
-        for (const position of asked.positions) {
+        if (words.length === 0) return;
+        await app.automate(["click", "#recovery.written"], timeoutMs);
+        const positions = await shown((tree) => {
+            const positions = [...tree.matchAll(/TextInput "Word (\d+)"/g)].map((match) => Number(match[1]));
+            return positions.length === 3 && positions;
+        });
+        for (const position of positions) {
             await app.automate(["click", `TextInput "Word ${position}"`], timeoutMs);
-            await app.automate(["type", asked.words[position - 1]], timeoutMs);
+            await app.automate(["type", words[position - 1]], timeoutMs);
         }
-        await app.automate(["click", 'Button "I saved them"'], timeoutMs);
+        await app.automate(["click", "#recovery.done"], timeoutMs);
     }, timeout * 1000);
 }
 

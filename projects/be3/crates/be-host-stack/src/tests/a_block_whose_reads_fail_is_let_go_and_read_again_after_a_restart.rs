@@ -2,7 +2,7 @@ use super::*;
 use be_block_content::{SEARCH_INDEX, be_block_model::BlockRef};
 use be_type_text::{TextBlock, TextContent};
 
-use crate::search::{FAILING_READS, SearchAsk};
+use crate::search::FAILING_READS;
 
 /// How often the indexer has tried to read `block`.
 fn tries(block: Uuid) -> u32 {
@@ -21,10 +21,10 @@ fn wait_for_tries(block: Uuid, at_least: u32) {
 
 /// Waits until a search for `text` answers exactly `blocks`, with nothing left to index.
 fn finds(text: &str, blocks: &[Uuid]) {
-    let ask = SearchAsk {
+    let ask = Search {
         text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![ask.clone()]);
     crate::wait_until(

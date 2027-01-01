@@ -15,7 +15,7 @@ fn the_lists_under_a_point_are_found_once_for_all_that_ask() {
                 fixture.scope.run(|| {
                     let list = NodeRef::new();
                     list.fill(node);
-                    board.add_list(list);
+                    board.add_list(list, Rc::new(|_| true));
                     list
                 })
             })

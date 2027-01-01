@@ -2,6 +2,7 @@
 //! scratch and naming the nodes where it differs, and the same of its accessibility tree.
 
 use super::*;
+use crate::paint_tools::PaintFailure;
 
 impl Document {
     pub(super) fn verify_paint(
@@ -50,13 +51,12 @@ impl Document {
                     of(&self.windows.paintings, check.window),
                 ),
             };
-            self.verify_window(ctx, tools, check, &fresh, &retained, everything);
+            self.verify_window(tools, check, &fresh, &retained, everything);
         }
     }
 
     pub(super) fn verify_window(
         &self,
-        ctx: &Context,
         tools: &dyn crate::paint_tools::PaintTools,
         check: &Check,
         fresh: &[(Rc<Display>, Vec2)],
@@ -69,6 +69,7 @@ impl Document {
             ref previous,
             ref region,
             moved,
+            pixels_per_point,
         } = *check;
         assert!(
             fresh.len() == retained.len()
@@ -91,32 +92,26 @@ impl Document {
                 .map(|(display, at)| display.bounds.translate(*at))
                 .collect::<Vec<_>>(),
         );
-        let escaped = self.escapes.paints_into(window);
         let failures = tools.check(crate::paint_tools::PaintCheck {
             previous,
             retained,
             moved,
             viewport,
             region,
-            pixels_per_point: ctx.window_pixels_per_point(window),
-            escaped,
+            pixels_per_point,
             everything,
         });
         for failure in failures {
-            match failure {
-                crate::paint_tools::PaintFailure::EscapedUndamaged { needed } => panic!(
-                    "the painting of the escaped layer {window:?} changed with nothing damaged, so its host keeps showing the old one: {needed}",
-                ),
-                crate::paint_tools::PaintFailure::Outside { rect, why, node } => panic!(
-                    "the painting of {window:?} changed outside the damaged region: {rect:?} ({why}, {}) is not within {:?}{}",
-                    self.node_chain(node),
-                    region.rects(),
-                    match moved {
-                        Some(moved) => format!(" (with {moved:?} copied)"),
-                        None => String::new(),
-                    },
-                ),
-            }
+            let PaintFailure { rect, why, node } = failure;
+            panic!(
+                "the painting of {window:?} changed outside the damaged region: {rect:?} ({why}, {}) is not within {:?}{}",
+                self.node_chain(node),
+                region.rects(),
+                match moved {
+                    Some(moved) => format!(" (with {moved:?} copied)"),
+                    None => String::new(),
+                },
+            );
         }
     }
 

@@ -22,7 +22,7 @@ fn an_edit_of_the_checkout_a_version_command_writes_is_kept() {
         let commit = CommitId::from_hash(be_lib_parts::Hash::from_bytes([noted.len() as u8; 32]));
         editor.operate(
             Checkout::CLEAN
-                .put(ObjectId::ROOT, &id, Some(&commit))
+                .put(ObjectId::ROOT, &id, Some(&Some(commit)))
                 .into(),
         );
         editor.wait("shows the edit", |held| held.root().clean.contains_key(&id));

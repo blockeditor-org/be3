@@ -39,7 +39,7 @@ fn pictures_wheels_and_themed_drawings_on_the_html_core() {
                 <Frame padding={Padding::all(Space::Lg)}>
                     <List direction={crate::Direction::Horizontal} spacing=Space::Lg>
                         <List spacing=Space::Md>
-                            <Picture image={Some(gradient())} radius=Radius::Md />
+                            <Picture image={Some(gradient())} radius=Radius::Control />
                             <Drawing draw size={Some(crate::vec2(100.0, 70.0))} />
                         </List>
                         <ColorWheel value={paint} />

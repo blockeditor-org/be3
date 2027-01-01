@@ -65,7 +65,7 @@ fn SliderTrack(handle: SliderHandle, mark: Prop<Option<f32>>) -> NodeId {
     });
 
     view! {
-        <Frame height=HEIGHT focus={focused} focus_offset=Stroke::Focus radius=Radius::Md>
+        <Frame height=HEIGHT focus={focused} focus_offset=Stroke::Focus radius=Radius::Row>
             <Layers>
                 {mark.map(|mark| view! {
                     <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>

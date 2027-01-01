@@ -320,7 +320,7 @@ pub fn retrying(
         buck2,
         arguments,
         attempts,
-        &repository().join(server::RELAY_LOG),
+        &repository().join(crate::relay::RELAY_LOG),
         attempt,
         || server::configure(buck2),
     )

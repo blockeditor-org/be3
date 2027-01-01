@@ -1,5 +1,5 @@
 use super::*;
-use be_sdk_beui::beui::{Rect, pos2};
+use be_sdk_beui::beui::pos2;
 use be_sdk_beui::reactive::live_values;
 
 /// Shapes out of view let go of their signals with no edit to sweep them, and a few that come
@@ -24,7 +24,7 @@ fn shapes_that_were_deleted_hold_nothing_up_and_keep_no_signals() {
     let size = editor.rect().size();
     let look_at = |editor: &mut BeuiTest<CanvasRoot>, x: f32| {
         let center = pos2(size.x / 2.0 - x, size.y / 2.0);
-        editor.set_view(Rect::from_center_size(center, size), 1.0);
+        look(editor, center, 1.0);
         editor.step(Vec::new());
     };
     let nodes = |editor: &BeuiTest<CanvasRoot>| editor.document().performance().latest().nodes;

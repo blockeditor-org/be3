@@ -19,7 +19,7 @@ fn view_states_of_blocks_written_apart_merge() {
             kept(&merged),
             [(numbered(1), 10), (numbered(2), 20), (numbered(3), 30)]
         );
-        assert_eq!(merged.root().view_state(), Some(Ok(Sorted(7))));
+        assert_eq!(merged.root().view_state(None), Some(Ok(Sorted(7))));
         keep(&mut merged, Some(3), None, 6);
         assert_eq!(kept(&merged), [(numbered(1), 10), (numbered(2), 20)]);
     }

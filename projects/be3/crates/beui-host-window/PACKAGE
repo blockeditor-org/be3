@@ -22,7 +22,9 @@ write_package_value("rust.crate", {
         "android-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -39,7 +41,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -57,13 +62,17 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "linux-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -80,7 +89,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -98,13 +110,17 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "linux-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -121,7 +137,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -139,13 +158,17 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "macos-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -162,7 +185,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -180,13 +206,17 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "macos-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -203,7 +233,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -221,16 +254,21 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "wasi": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
+                "//projects/be3/crates/beui-core:beui-core",
                 "//projects/be3/crates/beui-host:beui-host",
+                "//projects/be3/crates/beui-web-input:beui-web-input",
                 "//projects/be3/crates/beui:beui",
                 "//third-party/rust:wasm-bindgen-0.2.130",
                 "//third-party/rust:wasm-bindgen-futures-0.4.80",
@@ -244,6 +282,7 @@ write_package_value("rust.crate", {
         "wasi-html": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/be-wasm-threads:be-wasm-threads",
@@ -260,7 +299,9 @@ write_package_value("rust.crate", {
         "windows-arm64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -277,7 +318,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -295,13 +339,17 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
         "windows-x86_64": {
             "binaries": {},
             "deps": [
+                "//projects/be3/crates/be-lib-directories:be-lib-directories",
                 "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                 "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                 "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                 "//projects/be3/crates/beui-core:beui-core",
@@ -318,7 +366,10 @@ write_package_value("rust.crate", {
             "examples": {
                 "survey": {
                     "deps": [
+                        "//projects/be3/crates/be-lib-directories:be-lib-directories",
+                        "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
                         "//projects/be3/crates/be-lib-window-dummy:be-lib-window-dummy",
+                        "//projects/be3/crates/be-lib-window-services:be-lib-window-services",
                         "//projects/be3/crates/be-lib-window-system:be-lib-window-system",
                         "//projects/be3/crates/be-wasm-schema-json:be-wasm-schema-json",
                         "//projects/be3/crates/beui-core:beui-core",
@@ -336,7 +387,9 @@ write_package_value("rust.crate", {
                 },
             },
             "features": [],
-            "test_deps": [],
+            "test_deps": [
+                "//projects/be3/crates/be-lib-window-conformance:be-lib-window-conformance",
+            ],
             "test_features": [],
         },
     },

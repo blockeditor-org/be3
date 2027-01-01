@@ -23,21 +23,20 @@ pub use organization::{
     Allowance, LinkSharing, LostAccess, OfflineChoice, OfflinePolicy, OfflineSettings,
     OfflineSettingsContent, OrganizationPolicies, OrganizationPoliciesContent, SYSTEM_TYPES,
     UNFILED_TYPE, WhoMay, is_workspace_type, my_files, my_files_of, organization_settings, unfiled,
-    unfiled_of,
 };
-pub use profile::FILES_EDITOR;
+pub use profile::{FILES_EDITOR, FilesSection};
 pub use settings::{
     Resolution, ResolutionLayers, Settings, SettingsContent, SettingsProfile,
     SettingsProfileContent, SettingsSource, holds_owner_only,
 };
 pub use thumbnail::{
-    MAX_THUMBNAIL_BYTES, NestedSource, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile,
+    IntrinsicSize, MAX_THUMBNAIL_BYTES, THUMBNAIL_PIXELS, ThumbnailContent, ThumbnailFile,
     ThumbnailHeader, ThumbnailOp,
 };
 pub use workspace_settings::{
     EDIT_KINDS, Home, HomeContent, PREFERRED_EDITOR, PREFIXES, PREFIXES_TYPE, PrefixRegistry,
     PrefixRegistryContent, TAG_COLOR, TAG_DEFINITIONS, TAGGED, TAGS_TYPE, Tag, TagColor,
-    TagContent, Tags, TagsContent, edit_kind_key, normal_prefix,
+    TagContent, Tags, TagsContent, edit_kind_key, looks_like_row, normal_prefix,
 };
 
 #[cfg(test)]

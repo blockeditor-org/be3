@@ -22,6 +22,8 @@ pub fn text_agent(document: &web_sys::Document) -> Option<web_sys::HtmlTextAreaE
         ("top", "0px"),
         ("width", "1px"),
         ("height", "1px"),
+        // iOS zooms into a field whose text is smaller.
+        ("font-size", "16px"),
         ("opacity", "0"),
         ("border", "none"),
         ("padding", "0"),

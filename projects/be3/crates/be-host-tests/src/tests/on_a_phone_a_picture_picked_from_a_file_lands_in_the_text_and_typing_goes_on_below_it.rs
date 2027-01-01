@@ -13,7 +13,7 @@ fn on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on_
     });
     host.become_a_phone("390x844");
     open_add_to_my_files(&mut host);
-    host.wait("#picker.search");
+    host.wait("#picker.page");
     host.pause(600);
     let kind = kind_of_block(&mut host, "Text");
     tap(&mut host, &kind);
@@ -41,7 +41,7 @@ fn on_a_phone_a_picture_picked_from_a_file_lands_in_the_text_and_typing_goes_on_
     host.pause(600);
     host.gone("#picker.new.import");
     assert!(host.tree().contains(")\\n\" focused"), "{}", host.tree());
-    host.wait("#text.embed.0.edit");
+    host.wait("#text.embed.0");
     let state = host.run(&["state"]);
     assert!(state.contains("its keyboard shown"), "{state}");
     host.type_text("after");

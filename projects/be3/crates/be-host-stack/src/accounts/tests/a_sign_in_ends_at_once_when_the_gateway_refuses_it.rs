@@ -29,5 +29,8 @@ async fn a_sign_in_ends_at_once_when_the_gateway_refuses_it() {
     let ended = tokio::time::timeout(LOGIN_POLL_EVERY * 3, login)
         .await
         .expect("the sign-in ends");
-    assert_eq!(ended.unwrap_err(), "This server needs a gateway token.");
+    assert_eq!(
+        ended.unwrap_err().message,
+        "This server needs a gateway token."
+    );
 }

@@ -9,6 +9,7 @@ pub use be_lib_geometry::Side;
 use be_lib_geometry::{Pos2, Rect, Vec2};
 
 mod bars;
+mod beside;
 mod compact;
 mod following;
 mod halves;
@@ -232,7 +233,8 @@ impl SplitSize {
         }
     }
 
-    pub fn first_length(self, available: f32) -> f32 {
+    /// `second` is what the second part keeps at least.
+    fn first_length(self, available: f32, second: f32) -> f32 {
         let available = available.max(0.0);
         let wanted = match self {
             SplitSize::Fraction(fraction) => {
@@ -242,11 +244,12 @@ impl SplitSize {
             SplitSize::Second(points) => available - points,
         };
         let least = MIN_PANE_LENGTH.min(available / 2.0);
-        wanted.clamp(least, available - least).round()
+        let most = (available - second).max(least);
+        wanted.clamp(least, most.min(available - least)).round()
     }
 
-    pub fn shown(self, available: f32) -> Self {
-        let first = self.first_length(available);
+    fn shown(self, available: f32, second: f32) -> Self {
+        let first = self.first_length(available, second);
         match self {
             SplitSize::Fraction(fraction) => {
                 SplitSize::Fraction(shown_fraction(fraction, available))
@@ -271,6 +274,8 @@ impl SplitSize {
 /// Each side of a split keeps at least this where there is room, so a layout made on a wide screen
 /// stays usable on a phone.
 pub const MIN_PANE_LENGTH: f32 = 120.0;
+/// What the panes that a first page stands beside (`DockSpecPane::first_page_of`) keep at least.
+pub const MIN_BESIDE_LENGTH: f32 = 640.0;
 /// A floating window is framed at least this wide whatever its tab asks for, so a tiny program's
 /// window is wide enough for its bar.
 pub const MIN_WINDOW_SIZE: Vec2 = Vec2::new(200.0, 140.0);
@@ -298,6 +303,7 @@ struct Leaf {
     area: Option<String>,
     bare: bool,
     hide_empty_bar: bool,
+    first_page_of: Option<TabId>,
 }
 
 impl Leaf {
@@ -314,6 +320,7 @@ impl Leaf {
             area: None,
             bare: false,
             hide_empty_bar: false,
+            first_page_of: None,
         }
     }
 }
@@ -1172,10 +1179,12 @@ impl DockState {
         recent
     }
 
-    /// The focused tab, or the one shown last when the focused pane is empty.
+    /// The focused tab, or the one shown last when the focused pane is empty, or the first page of
+    /// that (`stacked_as`).
     pub fn stacked_tab(&self) -> Option<TabId> {
-        self.focused_tab()
-            .or_else(|| self.recent_tabs().first().copied())
+        let shown = self.focused_tab();
+        let shown = shown.or_else(|| self.recent_tabs().first().copied());
+        shown.map(|tab| self.stacked_as(tab))
     }
 
     fn lift_focused(&mut self) {
@@ -1406,9 +1415,14 @@ impl DockState {
         let beneath = self.pages_beneath(tab).pop();
         // The rest of its pane, or of the tab it was a document of.
         let beside: Vec<TabId> = self.find(tab).map_or_else(Vec::new, |position| {
-            let entries = self.entries(self.standing_leaf(position.leaf));
+            let leaf = self.standing_leaf(position.leaf);
+            let entries = self.entries(leaf);
             let tabs = entries.iter().flat_map(|entry| self.entry_tabs(*entry));
-            tabs.collect()
+            let tabs: Vec<TabId> = tabs.collect();
+            match self.document_group_of(leaf) {
+                Some(group) if tabs == [tab] => self.group_tabs(group),
+                _ => tabs,
+            }
         });
         if !self.remove(tab) {
             return false;
@@ -1418,7 +1432,14 @@ impl DockState {
         }
         let recent = self.recent_tabs();
         let next = recent.iter().find(|recent| beside.contains(recent));
-        if let Some(next) = beneath.or(next.copied()).or(recent.first().copied()) {
+        // What stands beside the panes was passed on the way to the tab, not shown before it.
+        let first_page = |tab: &TabId| {
+            self.find(*tab)
+                .is_some_and(|at| self.stands_beside(at.leaf))
+        };
+        let last = recent.iter().find(|recent| !first_page(recent));
+        let next = next.or(last).map(|next| self.topmost(*next));
+        if let Some(next) = beneath.or(next) {
             self.show(next);
         }
         true
@@ -1428,10 +1449,53 @@ impl DockState {
         self.drop_entry(Entry::Tab(tab), target);
     }
 
+    /// Puts `entry`, just opened to go where `target` is, there: the places a tab yet to open is
+    /// offered are those of a dock without it, and it is of no part of it yet. The pane it opened in
+    /// shows again what it showed before.
+    pub fn land(&mut self, entry: Entry, target: DockDrop) {
+        let mut next = self.clone();
+        let opened_in = next.locate(entry).map(|(leaf, _)| leaf);
+        let area = opened_in.and_then(|leaf| self.area_beside(leaf, target));
+        next.take(entry);
+        if let Some(leaf) = opened_in {
+            next.show_last_of(leaf, &self.recent);
+        }
+        if next.admits(entry, target) {
+            next.drop_from(entry, target, area);
+            *self = next;
+        }
+    }
+
+    /// Has `leaf` show the first of `recent` that is in it, if any is.
+    fn show_last_of(&mut self, leaf: LeafId, recent: &[TabId]) {
+        let tabs = self.entries(leaf).into_iter();
+        let tabs: Vec<_> = tabs.map(|entry| self.entry_tabs(entry)).collect();
+        let mut recent = recent.iter();
+        let shown = recent.find_map(|tab| tabs.iter().position(|tabs| tabs.contains(tab)));
+        if let (Some(shown), Some(leaf)) = (shown, self.leaf_mut(leaf)) {
+            leaf.active = shown;
+        }
+    }
+
+    /// The area a pane is in that `target` makes for what was in `source`.
+    fn area_beside(&self, source: LeafId, target: DockDrop) -> Option<String> {
+        match target {
+            DockDrop::Split { leaf, .. } => self.area_split_off(source, leaf),
+            _ => None,
+        }
+    }
+
+    /// Puts `entry` where `target` is, a tab it does not hold too (`admits`).
     pub fn drop_entry(&mut self, entry: Entry, target: DockDrop) {
-        let Some((source, from)) = self.locate(entry) else {
-            return;
-        };
+        let source = self.locate(entry).map(|(leaf, _)| leaf);
+        let area = source.and_then(|source| self.area_beside(source, target));
+        self.drop_from(entry, target, area);
+    }
+
+    /// Puts `entry` where `target` is, in `area` if that makes a pane.
+    fn drop_from(&mut self, entry: Entry, target: DockDrop, area: Option<String>) {
+        let held = self.locate(entry);
+        let source = held.map(|(leaf, _)| leaf);
         if target
             .leaf()
             .is_some_and(|leaf| self.contains_leaf(entry, leaf))
@@ -1441,9 +1505,12 @@ impl DockState {
         if !self.admits(entry, target) {
             return;
         }
-        let alone = self.entries(source).len() == 1;
+        let alone = source.is_some_and(|source| self.entries(source).len() == 1);
         match target {
-            DockDrop::Tab { leaf, index } if leaf == source => {
+            DockDrop::Tab { leaf, index }
+                if let Some((source, from)) = held
+                    && leaf == source =>
+            {
                 let Some(target) = self.leaf_mut(leaf) else {
                     return;
                 };
@@ -1469,10 +1536,9 @@ impl DockState {
                 self.hold_beside(onto, side, vec![entry]);
             }
             DockDrop::Split { leaf, side } => {
-                if leaf == source && alone {
+                if source == Some(leaf) && alone {
                     return;
                 }
-                let area = self.area_split_off(source, leaf);
                 self.take(entry);
                 self.place(leaf, entry, |state, leaf| {
                     state.split_with(leaf, side, 0.5, vec![entry], area);
@@ -1480,9 +1546,9 @@ impl DockState {
             }
             DockDrop::Half { side } => self.drop_half(entry, side),
             DockDrop::Window { pos } => {
-                let window = self
-                    .surface_of(source)
-                    .filter(|_| !self.is_nested(source))
+                let window = source.filter(|source| !self.is_nested(*source));
+                let window = window
+                    .and_then(|source| self.surface_of(source))
                     .and_then(|surface| Some((surface, self.window_rect(surface)?)));
                 if let Some((surface, rect)) = window
                     && alone
@@ -1604,6 +1670,7 @@ impl DockState {
                 leaf.area.clone_from(&like.area);
                 leaf.bare = like.bare;
                 leaf.hide_empty_bar = like.hide_empty_bar;
+                leaf.first_page_of = like.first_page_of;
             }
         }
     }
@@ -2091,11 +2158,16 @@ impl DockState {
         }
     }
 
-    /// Whether a drop is allowed under the locks and pinned groups. A refused drop shows no marker and
-    /// does nothing, so a drag test that changes nothing has usually been refused here.
+    /// Whether a drop is allowed under the locks and pinned groups, also of a tab the dock does not
+    /// hold, which only a locked area that stays while empty takes, as tabs open there. A refused
+    /// drop shows no marker and does nothing, so a drag test that changes nothing has usually been
+    /// refused here.
     pub fn admits(&self, entry: Entry, target: DockDrop) -> bool {
         if let DockDrop::Half { side } = target {
             return self.admits_half(entry, side);
+        }
+        if self.is_beside(target) {
+            return false;
         }
         // Pages lie over one another in one pane, whose place their tab has around it.
         if let DockDrop::Split { leaf, .. } = target
@@ -2122,17 +2194,12 @@ impl DockState {
         let away = target
             .leaf()
             .is_none_or(|leaf| self.surface_of(leaf) != Some(self.main()));
-        if away
-            && self
-                .entry_tabs(entry)
-                .iter()
-                .any(|tab| self.is_see_through(*tab))
-        {
+        // Nor does a tab leave its first page, which stands beside it there.
+        let stays = |tab: &TabId| self.is_see_through(*tab) || self.has_first_page(*tab);
+        if away && self.entry_tabs(entry).iter().any(stays) {
             return false;
         }
-        let Some((source, _)) = self.locate(entry) else {
-            return false;
-        };
+        let source = self.locate(entry).map(|(leaf, _)| leaf);
         let landing = match target {
             DockDrop::Group { leaf, onto } => {
                 if onto == entry || !self.entries(leaf).contains(&onto) {
@@ -2155,8 +2222,11 @@ impl DockState {
             }
             _ => target.leaf(),
         };
-        let from = self.lock_of(source);
-        let within = self.pinned_group_of(source);
+        if target.leaf().is_some_and(|leaf| self.leaf(leaf).is_none()) {
+            return false;
+        }
+        let from = source.and_then(|source| self.lock_of(source));
+        let within = source.and_then(|source| self.pinned_group_of(source));
         let to = landing.and_then(|leaf| match self.lock_of(leaf) {
             // A pane split off beside an area is no part of it, only of the group both are in.
             Some(DockLock::Area(area))
@@ -2171,6 +2241,7 @@ impl DockState {
             lock => lock,
         });
         let to = to.filter(|_| !self.splits_a_stage(target));
+        let to = to.filter(|lock| source.is_some() || !self.opens_tabs(lock));
         let held = |lock: &Option<DockLock>| lock.as_ref().is_some_and(|lock| self.is_locked(lock));
         if from != to && (held(&from) || held(&to)) {
             return false;
@@ -2182,6 +2253,18 @@ impl DockState {
             return true;
         };
         self.lives_in(entry, group)
+    }
+
+    /// Whether `lock` is of a part whose pane stays without tabs, for those that open.
+    fn opens_tabs(&self, lock: &DockLock) -> bool {
+        let DockLock::Area(area) = lock else {
+            return false;
+        };
+        let mut panes = Vec::new();
+        self.roots().for_each(|root| root.walk(&mut panes));
+        panes
+            .iter()
+            .any(|leaf| leaf.keep && leaf.area.as_ref() == Some(area))
     }
 
     /// Whether `target` puts a pane beside an editor's stage, which shows no bar to unlock it by and
@@ -2381,12 +2464,39 @@ pub enum DockShape {
         id: SplitId,
         direction: Direction,
         size: SplitSize,
+        /// What the second part keeps at least.
+        least: f32,
         first: Box<DockShape>,
         second: Box<DockShape>,
     },
 }
 
 impl DockShape {
+    /// It with the room of `leaf` given to what is beside that, if anything is.
+    pub fn without(self, leaf: LeafId) -> Option<Self> {
+        match self {
+            Self::Leaf(held) => (held != leaf).then_some(Self::Leaf(held)),
+            Self::Split {
+                id,
+                direction,
+                size,
+                least,
+                first,
+                second,
+            } => match (first.without(leaf), second.without(leaf)) {
+                (Some(first), Some(second)) => Some(Self::Split {
+                    id,
+                    direction,
+                    size,
+                    least,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                }),
+                (only, None) | (None, only) => only,
+            },
+        }
+    }
+
     fn of(node: &Node) -> Self {
         match node {
             Node::Leaf(leaf) => Self::Leaf(leaf.id),
@@ -2394,6 +2504,10 @@ impl DockShape {
                 id: split.id,
                 direction: split.direction,
                 size: split.size,
+                least: match &*split.first {
+                    Node::Leaf(first) if first.first_page_of.is_some() => MIN_BESIDE_LENGTH,
+                    _ => MIN_PANE_LENGTH,
+                },
                 first: Box::new(Self::of(&split.first)),
                 second: Box::new(Self::of(&split.second)),
             },
@@ -2466,18 +2580,23 @@ impl DockShape {
                 id,
                 direction,
                 size,
+                least,
                 first,
                 second,
             } => {
                 let available = (direction.main(area.size()) - thickness).max(0.0);
-                let (first_area, handle, second_area) =
-                    divide(area, *direction, size.first_length(available), thickness);
+                let (first_area, handle, second_area) = divide(
+                    area,
+                    *direction,
+                    size.first_length(available, *least),
+                    thickness,
+                );
                 out.splitters.push(DockSplitter {
                     id: *id,
                     direction: *direction,
                     handle,
                     area,
-                    size: size.shown(available),
+                    size: size.shown(available, *least),
                 });
                 first.place(first_area, thickness, out);
                 second.place(second_area, thickness, out);

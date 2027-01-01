@@ -1,7 +1,7 @@
 use be_sdk_beui::be_block::FILES_EDITOR;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::testing::{Host, open};
-use be_sdk_beui::{ChildMode, OpenRequest, ShellRequest, ShowBlock, ShowRequest};
+use be_sdk_beui::{ChildMode, OpenRequest, ShellRequest, ShowRequest};
 
 use super::*;
 
@@ -21,10 +21,7 @@ fn containers_gone_into_before_the_layout_is_back_stay_over_one_another() {
     fixture.test.catalog(catalog());
     let [outer, inner] = [0x3a_0011, 0x3a_0012].map(Uuid::from_u128);
     for folder in [outer, inner] {
-        let show = ShowRequest::Block(ShowBlock {
-            open: OpenRequest::of(folder, FolderContent::CONTENT_TYPE),
-            from: None,
-        });
+        let show = ShowRequest::Block(OpenRequest::of(folder, FolderContent::CONTENT_TYPE));
         fixture.host.request(ShellRequest::Show(show));
         fixture.settle();
     }
@@ -54,7 +51,7 @@ fn containers_gone_into_before_the_layout_is_back_stay_over_one_another() {
         blocks.last()
     };
     assert_eq!(shown(&fixture), Some(inner));
-    fixture.test.click("dock.files.back");
+    fixture.test.click("dock.editors.back");
     fixture.settle();
     fixture.test.settle();
     assert_eq!(shown(&fixture), Some(outer), "beneath it, as gone into");

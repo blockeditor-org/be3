@@ -9,8 +9,7 @@ fn a_report_holds_a_picture_of_what_the_window_showed() {
         gpu: true,
         ..Options::default()
     });
-    host.click("#file-tree.filter");
-    host.type_text("a filter");
+    host.click("TreeItem \"My files\"");
     host.run(&["tap", "#reports.mark"]);
     host.wait("Marked ");
     let (width, height, shown) = host.shot();

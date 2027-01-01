@@ -13,6 +13,20 @@ use beui::{KeyPress, PointerPress, Pos2, Rect, Vec2};
 pub fn RowsFixture() -> NodeId {
     let chosen = create_signal(String::from("nothing"));
     let report = create_memo(move || format!("Chose {}", chosen.get()));
+    // A link has room for a glyph before its label, which one without takes none of.
+    let link = view! {
+        <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
+    };
+    let words = view! {
+        <Text>"Read more"</Text>
+    };
+    let (linked, plain) = (measured_rect(link), measured_rect(words));
+    let wide = create_memo(move || match (linked.get(), plain.get()) {
+        (Some(linked), Some(plain)) if (linked.width() - plain.width()).abs() < 0.5 => {
+            "The link is as wide as its words".to_owned()
+        }
+        measured => format!("The link and its words: {measured:?}"),
+    });
     view! {
         <List spacing=Space::Md>
             <Frame width=Size::Custom(320.0)>
@@ -30,7 +44,8 @@ pub fn RowsFixture() -> NodeId {
                 </List>
             </Frame>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                <Link label="Read more" on_click={move || chosen.set("the link".to_owned())} />
+                {link}
+                {words}
                 <Button
                     label="Export"
                     menu={view! {
@@ -44,6 +59,7 @@ pub fn RowsFixture() -> NodeId {
                 <Progress value={Some(0.5_f32)} label="Working" />
             </List>
             <Text>{report}</Text>
+            <Text>{wide}</Text>
         </List>
     }
 }
@@ -169,6 +185,7 @@ pub fn RevealFixture() -> NodeId {
 pub fn CoveredScrollFixture() -> NodeId {
     const ROW: f32 = 24.0;
     let [card, header] = [(); 2].map(|()| NodeRef::new());
+    let rows = [(); 20].map(|()| NodeRef::new());
     let items = create_memo(|| (0..20usize).collect::<Vec<_>>());
     let options = Roving::new(items, create_memo(|| None), RovingOptions::default());
     view! {
@@ -196,23 +213,36 @@ pub fn CoveredScrollFixture() -> NodeId {
                                     options.navigate(&item, &press, column)
                                 }}
                             >|_: CompositeEntryHandle|
-                                <Frame height=Size::Custom(ROW) />
+                                <Frame @node_ref={&rows[item]} height=Size::Custom(ROW) />
                             </CompositeEntry>
                         </ForEach>
                     </List>
                 </Scroll>
             </Frame>
-            <CoveredReport card header options />
+            <CoveredReport card header rows options />
         </List>
     }
 }
 
 #[component]
-fn CoveredReport(card: NodeRef, header: NodeRef, options: Roving<usize>) -> NodeId {
+fn CoveredReport(
+    card: NodeRef,
+    header: NodeRef,
+    rows: [NodeRef; 20],
+    options: Roving<usize>,
+) -> NodeId {
     let [card, header] = [card, header].map(|node| measured_rect(node.get()));
+    let rows = rows.map(|row| measured_rect(row.get()));
     let report = create_memo(move || {
         let focused = match options.focused() {
-            Some(option) => option.to_string(),
+            Some(option) => {
+                let clear = match (rows[option].get(), header.get()) {
+                    (Some(row), Some(header)) => row.top() >= header.bottom() - 0.5,
+                    _ => false,
+                };
+                let under = if clear { "" } else { " under it" };
+                format!("{option}{under}")
+            }
             None => "none".to_owned(),
         };
         match (card.get(), header.get()) {
@@ -798,6 +828,7 @@ pub fn HeldSelectionFixture() -> NodeId {
                         label: format!("Row {row}"),
                         ..CollectionItem::default()
                     }}
+                    selected={create_memo(move || selected.get())}
                     on_select={selected}
                 >||
                     <Scroll>

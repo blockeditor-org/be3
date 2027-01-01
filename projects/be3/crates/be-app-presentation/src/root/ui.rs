@@ -13,8 +13,8 @@ use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Color32, Key, KeyPress, NodeId, Vec2};
 use be_sdk_beui::{
-    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, LiveExt,
-    LoadingPane,
+    ChildBlock, ChildBlockHandle, ChildMode, ChildState, Editor, EditorExt, FailedChild, KindTile,
+    LiveExt, LoadingPane, no_picture_while,
 };
 use uuid::Uuid;
 
@@ -32,7 +32,6 @@ const SLIDE_HEIGHT: f32 = 540.0;
 const DEFAULT_RATIO: f32 = 16.0 / 9.0;
 const FILL: f32 = 0.0;
 const FILMSTRIP_PADDING: Space = Space::Sm;
-const NOTES_PADDING: Space = Space::Sm;
 const TILE_SPACING: Space = Space::Md;
 const PRESENTING: Color32 = Color32::BLACK;
 const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
@@ -41,12 +40,10 @@ const PLAYBACK_SHADE: Color32 = Color32::from_rgba_unmultiplied(0, 0, 0, 180);
 pub fn PresentationView(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let presenting = editor.presenting().signal();
-    let chrome = editor.chrome_shown().signal();
     let docked_stage = NodeRef::new();
     let bare_stage = NodeRef::new();
 
-    let editing = create_memo(move || !presenting.get());
-    let docked = create_memo(move || editing.get() && chrome.get());
+    let docked = create_memo(move || !presenting.get());
     create_effect(move || match docked.get() {
         true => editor.frame(&docked_stage),
         false => editor.frame(&bare_stage),
@@ -84,14 +81,11 @@ pub fn PresentationView(editor: Editor) -> NodeId {
                                     slides={slides}
                                     selected={slides.selected()}
                                     mode=ChildMode::Live
-                                    own_frame={editing}
-                                    fit={presenting}
+                                    fit=true
                                     report_size=true
                                 />
                             </ListItem>
-                            <Show value={presenting}>
-                                <Playback editor={editor} slides={slides} />
-                            </Show>
+                            <Playback editor={editor} slides={slides} />
                         </List>
                     }}
                 >
@@ -133,7 +127,6 @@ fn DeckDock(
                                 slides={slides}
                                 selected={selected}
                                 mode=ChildMode::Live
-                                own_frame=true
                                 fit=false
                                 report_size=false
                             />
@@ -161,13 +154,13 @@ fn DeckDock(
 pub fn PresentationPreview(editor: Editor) -> NodeId {
     let slides = Slides::new(editor);
     let first = create_memo(move || slides.keys().with(|keys| keys.first().copied()));
+    no_picture_while(move || first.get().is_none());
     view! {
         <Stage
             editor={editor}
             slides={slides}
             selected={first}
             mode=ChildMode::Preview
-            own_frame=false
             fit=true
             report_size=false
         />
@@ -193,12 +186,13 @@ fn Stage(
     editor: Editor,
     slides: Slides,
     selected: Prop<Option<Uuid>>,
-    mode: Prop<ChildMode>,
-    own_frame: Prop<bool>,
+    mode: ChildMode,
     fit: Prop<bool>,
     report_size: bool,
 ) -> NodeId {
-    let target = create_memo(move || slides.target(selected.get()));
+    let view = (mode == ChildMode::Live).then(|| editor.view_block());
+    let target =
+        create_memo(move || Some(slides.target(selected.get())?.viewed_by(view.flatten())));
     let empty = create_memo(move || slides.count() == 0);
     let ratio = create_signal(DEFAULT_RATIO);
     let report = move |_state: ChildState| {
@@ -219,7 +213,6 @@ fn Stage(
                 editor={editor}
                 block={target}
                 mode={mode}
-                own_frame={own_frame}
                 on_state={report}
                 @test_id={"presentation.stage"}
             >|handle: ChildBlockHandle|
@@ -229,7 +222,12 @@ fn Stage(
                         <SlideStatus editor state={handle.state} />
                     }}
                 >
-                    <EmptyState title="No slides yet" />
+                    <EmptyState
+                        title="No slides yet"
+                        tile={view! {
+                            <KindTile editor />
+                        }}
+                    />
                 </Show>
             </ChildBlock>
         </Frame>
@@ -401,14 +399,17 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
     let read_only = create_memo(move || !editor.editable().get());
     let selected = slides.selected();
     let notes = create_memo(move || {
-        selected
-            .get()
-            .and_then(|id| slides.slide(id))
-            .map_or(Notes::Loading, |slide| slide.notes)
+        selected.get().and_then(|id| slides.slide(id)).map_or_else(
+            || match slides.count() {
+                0 => Notes::NoSlide,
+                _ => Notes::Loading,
+            },
+            |slide| slide.notes,
+        )
     });
     let target = create_memo(move || match notes.get() {
-        Notes::Block(target) => Some(target),
-        Notes::None | Notes::Loading | Notes::Missing => None,
+        Notes::Block(target) => Some(target.viewed_by(editor.view_block())),
+        Notes::NoSlide | Notes::None | Notes::Loading | Notes::Missing => None,
     });
     let add = move || {
         if let Some(id) = selected.get_untracked() {
@@ -441,39 +442,35 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
             <List spacing=Space::None>
                 <Match value={notes}>
                     <Case is={Notes::None}>
-                        <Frame padding=NOTES_PADDING>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <Text style=TextStyle::CAPTION>
-                                    "This slide has no speaker notes."
-                                </Text>
-                                <Button
-                                    glyph=ICON_STICKY_NOTE_PLUS
-                                    label="Add notes"
-                                    disabled={read_only}
-                                    on_click={add}
-                                    @test_id={"presentation.notes.add"}
-                                />
-                            </List>
-                        </Frame>
+                        <ListItem grow=1.0>
+                            <EmptyState
+                                title="This slide has no speaker notes."
+                                action={view! {
+                                    <Button
+                                        glyph=ICON_STICKY_NOTE_PLUS
+                                        label="Add notes"
+                                        disabled={read_only}
+                                        on_click={add}
+                                        @test_id={"presentation.notes.add"}
+                                    />
+                                }}
+                            />
+                        </ListItem>
                     </Case>
-                    <Case
-                        when={|notes: &Notes| matches!(notes, Notes::Loading | Notes::Missing)}
-                    >|notes: ReadSignal<Notes>|
-                        <Frame padding=NOTES_PADDING>
-                            <Text style=TextStyle::CAPTION @test_id={"presentation.notes.status"}>
-                                {create_memo(move || match notes.with(|notes| matches!(notes, Notes::Loading)) {
-                                    true if slides.count() == 0 => {
-                                        "Each slide has notes of its own.".to_owned()
-                                    }
-                                    true => "Loading the notes…".to_owned(),
-                                    false => "This slide's notes could not be found.".to_owned(),
-                                })}
-                            </Text>
-                        </Frame>
+                    <Case is={Notes::NoSlide}>
+                        <ListItem grow=1.0>
+                            <EmptyState title="Each slide has notes of its own." />
+                        </ListItem>
+                    </Case>
+                    <Case is={Notes::Loading}>
+                        <ListItem grow=1.0>
+                            <LoadingPane label="Loading the notes" />
+                        </ListItem>
+                    </Case>
+                    <Case is={Notes::Missing}>
+                        <ListItem grow=1.0>
+                            <EmptyState title="This slide's notes could not be found." />
+                        </ListItem>
                     </Case>
                 </Match>
             </List>
@@ -482,7 +479,6 @@ fn SpeakerNotes(editor: Editor, slides: Slides) -> NodeId {
                     editor={editor}
                     block={target}
                     mode=ChildMode::Live
-                    own_frame=true
                     keyboard={keyboard}
                     on_focus={Callback::new(move |()| typing_into.set(None))}
                     @test_id={"presentation.notes"}
@@ -549,9 +545,7 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
             view! {
                 <List spacing=Space::None>
                     <Show value={empty}>
-                        <Frame padding=FILMSTRIP_PADDING>
-                            <Text style=TextStyle::CAPTION>"Add a slide to start this deck."</Text>
-                        </Frame>
+                        <EmptyState title="Add a slide to start this deck." />
                     </Show>
                     <ListItem grow=1.0>
                         <Scroll direction={direction} @test_id={"presentation.filmstrip"}>
@@ -627,7 +621,7 @@ fn SlideGhost(slides: Slides, id: Uuid) -> NodeId {
             width=THUMBNAIL_WIDTH
             fill=ColorRole::Control
             border={Border::FOCUS}
-            radius=Radius::Md
+            radius=Radius::Group
             padding=Space::Md
             @test_id="presentation.slide-ghost"
         >
@@ -672,7 +666,7 @@ fn SlideTile(editor: Editor, slides: Slides, direction: Memo<Direction>, id: Mem
                 aspect_ratio=DEFAULT_RATIO
                 fill=ColorRole::Control
                 border={Border::DEFAULT}
-                radius=Radius::Sm
+                radius=Radius::Row
                 @test_id={move || format!("presentation.slide.{}.picture", id.get())}
             >
                 <ChildBlock

@@ -32,3 +32,15 @@ pub enum PushDevice {
     /// settings undo that.
     Denied,
 }
+
+/// Whether what a device keeps stays there until the person deletes it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Schema)]
+#[schema(unfrozen, closed)]
+pub enum KeptStorage {
+    /// The host keeps it in files of its own.
+    InFiles,
+    /// It is in a browser's storage, which the browser agreed to keep.
+    Kept,
+    /// It is in a browser's storage, which the browser may delete when it runs short of space.
+    MayGo,
+}

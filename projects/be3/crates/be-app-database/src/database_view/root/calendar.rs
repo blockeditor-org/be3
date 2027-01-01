@@ -10,6 +10,7 @@ use be_type_database::database_schema::DatabaseFieldType;
 use uuid::Uuid;
 
 use crate::database_view::root::data::Data;
+use crate::database_view::root::header::{Heading, Part, Whole};
 use beui::{Align, Direction, Overflow};
 
 mod month;
@@ -26,6 +27,8 @@ const FIRST_DAY: Weekday = Weekday::Sunday;
 const ITEM_PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs);
 /// Little at the sides, so that a day of a narrow month shows the start of each title.
 const LINE_PADDING: Padding = Padding::symmetric(Space::Xs, Space::Xs);
+/// Between two days.
+const CELL_SPACING: Space = Space::Xs2;
 const NEW_EVENT_HOUR: u8 = 9;
 const GUTTER: Space = Space::Lg;
 
@@ -103,7 +106,7 @@ pub(crate) struct Event {
 }
 
 #[component]
-pub fn CalendarView(data: Data) -> NodeId {
+pub fn CalendarView(data: Data, heading: Memo<Heading>) -> NodeId {
     let ready = create_memo(move || {
         let start = data.calendar_start.get();
         data.fields.with(|fields| {
@@ -112,40 +115,53 @@ pub fn CalendarView(data: Data) -> NodeId {
                 .any(|field| Some(field.id) == start && field.field_type.is_date())
         })
     });
+    // Kept where the heading goes elsewhere, which builds the calendar anew.
+    let layout = create_signal(Layout::default());
+    let anchor = create_signal(untrack(today));
     view! {
         <Frame fill=ColorRole::Background fill_insets=true>
-            <List spacing=Space::None>
-                <Show
-                    value={ready}
-                    fallback={|| view! {
-                        <Frame padding=GUTTER>
-                            <Text style=TextStyle::CAPTION>
-                                "Choose a date field to use the calendar view."
-                            </Text>
-                        </Frame>
-                    }}
-                >
-                    <ListItem grow=1.0>
-                        <Calendar data={data} />
-                    </ListItem>
-                </Show>
-            </List>
+            <Whole data={data} heading={heading}>
+                <List spacing=Space::None>
+                    <Show
+                        value={ready}
+                        fallback={|| view! {
+                            <Frame padding=GUTTER>
+                                <Text style=TextStyle::CAPTION>
+                                    "Choose a date field to use the calendar view."
+                                </Text>
+                            </Frame>
+                        }}
+                    >
+                        <ListItem grow=1.0>
+                            <Calendar
+                                data={data}
+                                heading={heading}
+                                layout={layout}
+                                anchor={anchor}
+                            />
+                        </ListItem>
+                    </Show>
+                </List>
+            </Whole>
         </Frame>
     }
 }
 
 #[component]
-fn Calendar(data: Data) -> NodeId {
+fn Calendar(
+    data: Data,
+    heading: Memo<Heading>,
+    layout: Signal<Layout>,
+    anchor: Signal<i64>,
+) -> NodeId {
     let events = events(data);
-    let layout = create_signal(Layout::default());
-    let anchor = create_signal(untrack(today));
     let header = create_memo(move || layout.get().header(anchor.get()));
     let previous = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), -1));
     let next = move || anchor.set(layout.get_untracked().step(anchor.get_untracked(), 1));
     let to_today = move || anchor.set(untrack(today));
     let pick_day = move |day: i64| add_event(data, day, NEW_EVENT_HOUR);
     let pick_slot = move |(day, hour): (i64, u8)| add_event(data, day, hour);
-    let pick_event = move |row: ObjectId| data.select_row(row);
+    let pick_event = move |row: ObjectId| data.open_row(row);
     view! {
         <List spacing=Space::None>
             <Frame padding={Padding::symmetric(GUTTER, Space::Sm)}>
@@ -174,7 +190,7 @@ fn Calendar(data: Data) -> NodeId {
                         @test_id={"database-view.calendar.next"}
                         on_click={next}
                     />
-                    <Text>{header}</Text>
+                    <Text style=TextStyle::HEADING>{header}</Text>
                     <SegmentedControl
                         label="Layout"
                         options={view! {
@@ -194,19 +210,18 @@ fn Calendar(data: Data) -> NodeId {
                             <ListItem grow=1.0>
                                 {match shown {
                                     Layout::Month => view! {
-                                        <Scroll>
-                                            <ListItem grow=1.0>
-                                                <MonthGrid
-                                                    anchor={create_memo(move || anchor.get())}
-                                                    events={events}
-                                                    on_pick_day={pick_day}
-                                                    on_pick_event={pick_event}
-                                                />
-                                            </ListItem>
-                                        </Scroll>
+                                        <Part heading={heading}>
+                                            <MonthGrid
+                                                anchor={create_memo(move || anchor.get())}
+                                                events={events}
+                                                on_pick_day={pick_day}
+                                                on_pick_event={pick_event}
+                                            />
+                                        </Part>
                                     },
                                     Layout::Week => view! {
                                         <Timeline
+                                            heading={heading}
                                             first_day={create_memo(move || week_start(anchor.get()))}
                                             days=7
                                             events={events}
@@ -216,6 +231,7 @@ fn Calendar(data: Data) -> NodeId {
                                     },
                                     Layout::Day => view! {
                                         <Timeline
+                                            heading={heading}
                                             first_day={create_memo(move || anchor.get())}
                                             days=1
                                             events={events}
@@ -237,7 +253,7 @@ fn add_event(data: Data, day: i64, hour: u8) {
     let Some(start) = data.calendar_start.get_untracked() else {
         return;
     };
-    if data.read_only.get_untracked() {
+    if data.table_read_only.get_untracked() {
         return;
     }
     let starts = day * DAY + i64::from(hour) * HOUR;
@@ -310,6 +326,36 @@ fn events(data: Data) -> Memo<Vec<Event>> {
     })
 }
 
+/// What a day of a calendar is filled with: today's, one `among` the days shown, or one beside them.
+#[component]
+pub(crate) fn DayFace(
+    today: Memo<bool>,
+    #[prop(default = true)] among: Prop<bool>,
+    #[prop(default = Padding::ZERO)] padding: Prop<Padding>,
+    children: Child,
+) -> NodeId {
+    let theme = use_theme();
+    let fill = move || match (today.get(), among.get()) {
+        (true, _) => ColorRole::AccentSoft,
+        (false, true) => ColorRole::Surface,
+        (false, false) => ColorRole::Background,
+    };
+    view! {
+        <Frame
+            fill={fill}
+            border={move || match (theme.lined.get(), today.get()) {
+                (false, _) => None,
+                (true, true) => Some(Border::FOCUS),
+                (true, false) => Some(Border::DEFAULT),
+            }}
+            radius=Radius::Row
+            padding
+        >
+            {children}
+        </Frame>
+    }
+}
+
 /// The event of `row` as a line, titled as `events` has it.
 #[component]
 pub(crate) fn EventLine(
@@ -332,7 +378,7 @@ pub(crate) fn EventLine(
             <Pressable
                 label={title}
                 role=ButtonRole::Primary
-                radius=Radius::Xs
+                radius=Radius::Inner
                 padding=LINE_PADDING
                 @test_id={format!("database-view.calendar.event.{row}")}
                 on_click={open}

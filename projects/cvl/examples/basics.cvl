@@ -1,0 +1,59 @@
+(Integer, List, Text, enum, exit, for, if, match, mut, print, range, struct, type, Option, Type, context, with, needs, until, Bool) := #import("std")
+
+identity := (T: Type = _, x: T) T :: x
+
+Rank := type(
+  enum(.ace, number: (Integer) Rank, .jack, .queen, .king)
+  points: (rank: Rank) Integer :: match(rank
+    (.jack | .queen | .king) 10
+    (.number(n)) if(n == 8) { 50 } else { n }
+    (.ace) 1
+  )
+)
+
+Point := type(
+  struct(x: Integer, y: Integer = 0)
+  add: (a: Point, b: Point) Point :: Point(a.x + b.x, a.y + b.y)
+  text: (p: Point) Text :: "(\(p.x), \(p.y))"
+)
+
+find := (list: List(Integer), test: (Integer) Bool) Option(Integer) :: exit((return) {
+  for(list, (x) {
+    if(test(x)) {
+      return(.some(x))
+    }
+  })
+  .none
+})
+
+indent := context(Text)
+
+line := (text: Text) {
+  print("\(indent.*)\(text)")
+}
+
+swap := (pair: (left: Integer, right: Integer)) (left: Integer, right: Integer) :: {
+  (left, right) := pair
+  (left: right, right: left)
+}
+
+main := () {
+  with(indent, "> ") {
+    line("eight is \(Rank.number(8).points()), jack is \(Rank.jack.points())")
+    p := mut(Point(x: 3, y: 4))
+    p.x = 10
+    p.x += p.y.*
+    line((p.* + Point(1)).text())
+    n := mut(0)
+    for(range(1, 11), (i) {
+      if(i % 2 == 0 && i > 2) {
+        n += i
+      }
+    })
+    line("total \(n.*), found \(find((3, 5, 12, 20), (x) x > 10).or(0)), \(identity(7))")
+    until({ n.* <= 3 }) {
+      n -= 10
+    }
+    line("left \(n.*), \(swap((left: 1, right: 2)).left)")
+  }
+}

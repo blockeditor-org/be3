@@ -1,0 +1,50 @@
+(context, match, struct, with) := #import("std")
+(CardGame, Pile, Seat, Seats, acesHigh, dealOut, option, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
+
+war := CardGame(
+  title: "War"
+  goal: "Win the most cards."
+  notes: ("If the last battle is a tie, nobody wins the spoils.")
+  play: play
+)
+
+Player := struct(
+  stock: Pile = pile("stock", .faceDown)
+  flippedCard: Pile = slot("flipped card", .faceUp)
+  wonPile: Pile = pile("won pile", .faceDown)
+)
+
+Table := struct(
+  spoils: Pile = pile("spoils", .faceUp)
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 2, most: .some(2), best: 2) { Player() }) { with(table, Table()) {
+    spoils := table.*.spoils
+    spoils.fill(standardDeck)
+    shuffle(spoils)
+    dealOut(spoils, players.*.piles((p) p.state.stock))
+    times(26) {
+      fightBattle()
+    }
+    players.*.withMost((p) p.state.wonPile.count()).win()
+  } }
+}
+
+fightBattle "fight a battle" := () {
+  spoils := table.*.spoils
+  players.*.atOnce((you) {
+    you.choose((option("flip a card", at: you.state.stock) { you.state.stock.card().moveTo(you.state.flippedCard) }))
+  })
+  match(players.*.highest((p) p.state.flippedCard.card().rank(), by: acesHigh).onlyOrNone()
+    (.some(battleWinner)) {
+      players.*.piles((p) p.state.flippedCard).cards().moveTo(battleWinner.state.wonPile)
+      spoils.moveTo(battleWinner.state.wonPile)
+    }
+    (.none) players.*.piles((p) p.state.flippedCard).cards().moveTo(spoils)
+  )
+}

@@ -127,7 +127,15 @@ impl Document {
 
     /// Gives `pasted` to the nearest taker of its format (`paste_takers`), else, as typing, to
     /// a focus that takes text.
+    ///
+    /// One the document asked for goes nowhere if the focus moved meanwhile, by a press or a dialog
+    /// opening say: it was for what had it.
     pub(crate) fn paste_focused(&mut self, pasted: ClipItem) {
+        let asked = self.input.paste_for.take();
+        if asked.is_some_and(|asked| asked != self.input.focused) {
+            return;
+        }
+        self.input.paste_asked = asked.is_some();
         let taker = self.paste_takers().into_iter().find(|taker| match taker {
             Taker::Typing => pasted.format == formats::TEXT,
             Taker::Listener(listener) => {
@@ -142,6 +150,11 @@ impl Document {
                 }
             }
         }
+    }
+
+    /// Whether the paste being handled is one asked for (`Requests::request_paste`), not typed.
+    pub fn paste_asked(&self) -> bool {
+        self.input.paste_asked
     }
 
     fn focus_hears_text(&self) -> bool {

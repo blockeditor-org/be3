@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use crate as unstyled;
 use crate::button::ButtonHandle;
-use crate::menu::MenuItem;
+use crate::menu::{MenuItem, MenuRowHandle};
 use crate::menu_popup::{MenuRoot, OpenedFrom, Origin, on_menu_key};
 use crate::registered::Placed;
 use beui_view::primitives::*;
@@ -31,6 +31,8 @@ struct MenuToolbarRoot {
     more: NodeRef,
     on_more: Callback<Pos2>,
     on_close: Callback<()>,
+    /// What the menu opens over, which the toolbar follows.
+    holder: NodeRef,
 }
 
 impl MenuToolbarRoot {
@@ -72,6 +74,7 @@ impl MenuToolbarRoot {
                 on_close.call(());
             }),
             on_close,
+            holder: root.anchor,
         }
     }
 
@@ -87,7 +90,7 @@ impl MenuToolbarRoot {
             .at
             .get_untracked()
             .is_some_and(|rect| rect.contains(pos));
-        if self.shown.get_untracked() && !on_bar && !on_selection {
+        if !on_bar && !on_selection {
             self.on_close.call(());
         }
     }
@@ -164,8 +167,11 @@ pub fn ContextMenu(
     }
 }
 
+const TOOLBAR_PLACEMENT: Placement = Placement::ABOVE_CENTER.margin(8);
+
 /// The toolbar of the [`ContextMenu`] it is placed in, over the selection its `toolbar_at` names
-/// while the menu is closed. Its face places a [`MenuToolbarItems`] and a [`MenuToolbarMore`].
+/// while the menu is closed. Its face places a [`MenuToolbarNotes`], a [`MenuToolbarItems`] and a
+/// [`MenuToolbarMore`].
 /// It never takes the focus from what is selected.
 #[component]
 pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment<ListItem> {
@@ -176,16 +182,20 @@ pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment
         toolbar,
         bar,
         on_close,
+        holder,
         ..
     } = MenuToolbarRoot::of("MenuToolbar");
     placed.add();
-    let anchor = create_memo(move || OverlayAnchor::Rect(at.get().unwrap_or(Rect::NOTHING)));
+    let anchor = create_memo(move || OverlayAnchor::Pinned {
+        node: holder,
+        rect: at.get().unwrap_or(Rect::NOTHING),
+    });
     view! {
         <Show value={shown}>
             <Overlay
                 @node_ref=&toolbar
                 anchor
-                placement=Placement::ABOVE_CENTER
+                placement=TOOLBAR_PLACEMENT
                 policy=LayerPolicy::Pass
                 contains_focus=false
                 open=true
@@ -204,8 +214,29 @@ pub fn MenuToolbar(#[prop(children)] content: BuildFn<NodeId>) -> DynamicSegment
     }
 }
 
-/// A button for each item of the menu that opens no submenu, in the [`MenuToolbar`] it is
-/// placed in.
+/// What each [`MenuNote`](crate::MenuNote) of the menu says, in the [`MenuToolbar`] it is placed in.
+#[component]
+pub fn MenuToolbarNotes(
+    #[prop(children)] face: RenderFn<MenuRowHandle, NodeId>,
+) -> DynamicSegment<ListItem> {
+    let shown = store(RefCell::new(Vec::<Rc<MenuItem>>::new()));
+    MenuRoot::of("MenuToolbarNotes").items.build_each(
+        shown,
+        |_, item| item,
+        move |index| {
+            let item = shown.with(|shown| shown.borrow()[index].clone());
+            match item.note() {
+                Some(note) => face.call(note),
+                None => view! {
+                    <List spacing=0.0 />
+                },
+            }
+        },
+    )
+}
+
+/// A button for each item of the menu that does something and opens no submenu, in the
+/// [`MenuToolbar`] it is placed in.
 #[component]
 pub fn MenuToolbarItems(
     #[prop(children)] face: RenderFn<ButtonHandle, NodeId>,
@@ -217,7 +248,7 @@ pub fn MenuToolbarItems(
         |_, item| item,
         move |index| {
             let item = shown.with(|shown| shown.borrow()[index].clone());
-            match item.children.get_untracked().is_empty() {
+            match item.children.get_untracked().is_empty() && item.note().is_none() {
                 true => view! {
                     <ToolbarButton item face on_select={on_close} />
                 },

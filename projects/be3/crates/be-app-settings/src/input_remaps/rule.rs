@@ -167,7 +167,7 @@ pub(super) fn RuleItem(edits: Edits, group: usize, rule: usize) -> NodeId {
             <Pressable
                 label={label}
                 expanded={open}
-                radius=Radius::Lg
+                radius=Radius::Card
                 padding=ROW_PADDING
                 @test_id={format!("input-remaps.group.{group}.rule.{rule}")}
                 on_click={toggle}
@@ -483,7 +483,7 @@ fn RuleEditor(edits: Edits, group: usize, rule: usize, outline: Memo<RuleOutline
                 <Disclosure
                     title="More options"
                     detail={more_summary}
-                    size=TextSize::Base
+                    size=TextSize::Body
                     open={more}
                     @test_id={id("more")}
                 >
@@ -570,7 +570,7 @@ fn Part(
     view! {
         <List spacing=CONTROL_SPACING>
             <List spacing=LABEL_SPACING>
-                <Text weight=Weight::Bold>{title}</Text>
+                <Text weight=Weight::Semibold>{title}</Text>
                 <Show value={move || description.with(|description| !description.is_empty())}>
                     <Text style=TextStyle::CAPTION>{description}</Text>
                 </Show>
@@ -747,7 +747,7 @@ fn StepTile(
     view! {
         <Frame
             border={Border::DEFAULT}
-            radius=Radius::Md
+            radius=Radius::Row
             padding={Padding::symmetric(Space::Md, Space::Xs)}
         >
             <List direction=Direction::Horizontal align=Align::Center spacing=CONTROL_SPACING>

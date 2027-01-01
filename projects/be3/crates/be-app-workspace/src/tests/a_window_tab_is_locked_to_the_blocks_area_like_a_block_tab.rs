@@ -26,7 +26,7 @@ fn a_window_tab_is_locked_to_the_blocks_area_like_a_block_tab() {
     fixture.drag_text("Terminal", BELOW_SIDEBAR);
     assert_eq!(
         window_in_sidebar(&fixture, 7),
-        Some(true),
-        "once unlocked it can move into the sidebar"
+        Some(false),
+        "also once unlocked, as nothing goes beside the files"
     );
 }

@@ -2,7 +2,7 @@ use super::*;
 use crate::{Canvas, CanvasContent, InfiniteCanvasOperation};
 
 fn text_of(content: &CanvasContent) -> String {
-    content.root().entities()[0]
+    Canvas::entities(&content)[0]
         .text
         .to_str_lossy()
         .into_owned()
@@ -29,7 +29,7 @@ fn text_retyped_in_one_canvas_entity_by_two_peers_keeps_both() {
     assert_eq!(text_of(&other_way), "hello, world!");
 
     let mut stale = note;
-    stale.transform.center.x = 40.0;
+    stale.center_at(CanvasPoint::new(40.0, stale.transform().center.y));
     let moved = canvas_run(
         &one_way,
         InfiniteCanvasOperation::Update {

@@ -1,7 +1,7 @@
 use be_wasm_schema::Schema;
 use std::collections::BTreeMap;
 
-use be_sdk_beui::be_block_content::Root;
+use be_sdk_beui::be_block_content::{ObjectId, Root};
 use be_sdk_beui::be_block_content::{ViewRef, ViewStateKind};
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::clock;
@@ -10,13 +10,12 @@ use be_sdk_beui::beui::icons::ICON_CALENDAR_DAYS;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::calendar::use_calendar_width;
 use be_sdk_beui::beui::styled::*;
-use be_sdk_beui::{BlockParent, BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent};
+use be_sdk_beui::{BlockQuery, Editor, EditorExt, LiveExt, NewBlock, RelatedContent};
+use be_sdk_database::{watch_fields, watch_title};
 use be_sdk_shell::Workspace;
 use be_type_database::database::{Database, DatabaseContent, DatabaseValue};
-use be_type_database::database_schema::{DatabaseFieldType, DatabaseSchema, DatabaseSchemaContent};
-use be_type_database::database_view::{
-    ColumnRef, DatabaseView, DatabaseViewContent, DatabaseViewKind,
-};
+use be_type_database::database_schema::{DatabaseFieldType, HoldsFields};
+use be_type_database::database_view::{ColumnRef, DatabaseView, DatabaseViewKind};
 use beui::{Align, Direction};
 use uuid::Uuid;
 
@@ -58,7 +57,7 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
     let none = create_memo(move || events.with(Vec::is_empty));
     let open = move || {
         if let Some(block) = block.get_untracked() {
-            workspace.open_block(block, DatabaseView::CONTENT_TYPE);
+            workspace.open_block(block, Database::CONTENT_TYPE);
             popover.close.call(());
         }
     };
@@ -72,7 +71,7 @@ pub(crate) fn DesktopCalendar(workspace: Workspace, popover: PopupHandle) -> Nod
                     width={Length::FILL}
                 />
                 <List spacing=EVENT_SPACING @test_id={"desktop.calendar.events"}>
-                    <Text weight=Weight::Bold>{heading}</Text>
+                    <Text weight=Weight::Semibold>{heading}</Text>
                     <Show
                         value={none}
                         fallback={move || view! {
@@ -115,21 +114,11 @@ fn EventRow(event: DayEvent) -> NodeId {
 }
 
 fn day_events(editor: Editor, block: Memo<Option<Uuid>>, day: Memo<Date>) -> Memo<Vec<DayEvent>> {
-    let view = RelatedContent::<DatabaseViewContent>::following(editor, block);
-    let found = view.project(|view| {
-        let view = view.root();
-        (
-            view.database.map(Uuid::from),
-            view.calendar_start.map(ColumnRef::id),
-        )
-    });
-    let database_id = create_memo(move || found.get().0);
-    let start = create_memo(move || found.get().1);
-    let database = RelatedContent::<DatabaseContent>::following(editor, database_id);
-    let schema = database.project(|database| database.root().schema.map(Uuid::from));
-    let schema_id = create_memo(move || schema.get());
-    let schema = RelatedContent::<DatabaseSchemaContent>::following(editor, schema_id);
-    let title = schema.project(|schema| schema.root().title_field());
+    let database = RelatedContent::<DatabaseContent>::following(editor, block);
+    let start = database.field(Database::VIEW_ID, DatabaseView::CALENDAR_START);
+    let start = create_memo(move || start.get().map(ColumnRef::id));
+    let fields = watch_fields(database.objects(ObjectId::ROOT, Database::FIELDS));
+    let title = watch_title(fields, database.field(ObjectId::ROOT, Database::TITLE));
     let rows = database.project(|database| {
         database
             .root()
@@ -213,33 +202,20 @@ fn calendar_block(editor: Editor) -> Memo<Option<Uuid>> {
 }
 
 fn create_calendar(editor: Editor) -> Uuid {
-    let mut schema = DatabaseSchemaContent::default();
-    let mut add = |name: &str, field_type: DatabaseFieldType| {
-        let (id, edit) = DatabaseSchema::add_field(name, field_type);
-        schema.apply(&edit);
-        id
-    };
-    add("Name", DatabaseFieldType::String);
-    let start = add("Starts", DatabaseFieldType::LocalDateTime);
-    let end = add("Ends", DatabaseFieldType::LocalDateTime);
-    let schema = editor.create(&schema, BlockParent::Detached);
-    let database = editor.create_block(
-        NewBlock::of(
-            &DatabaseContent::new(&Database::with_schema(schema)),
-            BlockParent::Detached,
-        )
-        .named("Calendar"),
-    );
-    editor.set_parent(schema, BlockParent::Block(database));
-    let view = editor.create(
-        &DatabaseViewContent::new(&DatabaseView {
-            kind: DatabaseViewKind::Calendar,
-            calendar_start: Some(start.into()),
-            calendar_end: Some(end.into()),
-            ..DatabaseView::of(database)
-        }),
-        editor.here(),
-    );
-    editor.set_parent(database, BlockParent::Block(view));
-    view
+    let [(_, name), (start, starts), (end, ends)] = [
+        ("Name", DatabaseFieldType::String),
+        ("Starts", DatabaseFieldType::LocalDateTime),
+        ("Ends", DatabaseFieldType::LocalDateTime),
+    ]
+    .map(|(name, field_type)| Database::add_field(name, field_type));
+    let mut calendar = DatabaseContent::new(&Database::viewed(DatabaseView {
+        kind: DatabaseViewKind::Calendar,
+        calendar_start: Some(start.into()),
+        calendar_end: Some(end.into()),
+        ..DatabaseView::default()
+    }));
+    for edit in [name, starts, ends] {
+        calendar.apply(&edit);
+    }
+    editor.create_block(NewBlock::of(&calendar, editor.here()).named("Calendar"))
 }

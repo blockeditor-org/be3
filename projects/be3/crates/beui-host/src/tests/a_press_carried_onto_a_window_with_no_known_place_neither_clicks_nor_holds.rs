@@ -21,14 +21,20 @@ fn a_press_carried_onto_a_window_with_no_known_place_neither_clicks_nor_holds() 
             });
         view! {
             <Layers>
-                <Window id={Some(home)} size={vec2(200.0, 200.0)} placement={placed("home")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(home)}
+                    size={vec2(200.0, 200.0)}
+                    placement={placed("home")}
+                >|_handle: WindowHandle|
                     <Interactive presses={press.presses()} on_pointer={press.on_pointer()}>
                         <Frame />
                     </Interactive>
                 </Window>
-                <Window id={Some(other)} size={vec2(200.0, 200.0)} placement={placed("other")}>
-                    |_handle: WindowHandle|
+                <Window
+                    id={Some(other)}
+                    size={vec2(200.0, 200.0)}
+                    placement={placed("other")}
+                >|_handle: WindowHandle|
                     <Frame />
                 </Window>
             </Layers>

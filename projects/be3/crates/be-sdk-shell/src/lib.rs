@@ -4,10 +4,10 @@ mod deleted;
 mod dialogs;
 mod host_panel;
 mod linked;
-mod lost;
 mod menu;
 mod panel;
 mod program;
+mod said;
 mod saved;
 mod share;
 mod tab;
@@ -16,7 +16,7 @@ mod window_picker;
 mod workspace;
 
 pub use dialogs::WorkspaceDialogs;
-pub use menu::{BlockAction, Permissions, apply, permissions};
+pub use menu::{menu_block, unlink_permission};
 pub use panel::{Deleted, Refs, TabInfo, Watched, read_info};
 pub use program::{
     END_PROGRAM, ProgramRecord, ProgramTab, ProgramWindow, UnshownWindows, WindowDialog, dialog_tab,
@@ -25,5 +25,6 @@ pub use saved::{SavedLayout, SavedProgram, saved_programs};
 pub use tab::TabItem;
 pub use window_picker::{PickableList, picks_windows};
 pub use workspace::{
-    BlockTab, ClosedTab, FilesTab, PanelStatus, PanelWindow, SHELL_BARS, Workspace,
+    BlockTab, ClosedTab, FilesTab, LiftedOpen, LiftedTab, MY_FILES_TAB, PanelStatus, PanelWindow,
+    SHELL_BARS, Workspace,
 };

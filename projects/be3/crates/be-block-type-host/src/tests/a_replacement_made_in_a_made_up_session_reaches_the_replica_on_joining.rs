@@ -44,7 +44,14 @@ fn a_replacement_made_in_a_made_up_session_reaches_the_replica_on_joining() {
         socks.apply(&insert);
         assert!(
             replicas
-                .change((&peer, &shared), block, Change::Replace(socks.encode()))
+                .change(
+                    (&peer, &shared),
+                    block,
+                    Change::Replace {
+                        bytes: socks.encode(),
+                        restores: false
+                    }
+                )
                 .await,
             "the replacement is taken"
         );

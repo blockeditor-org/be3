@@ -35,6 +35,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         about: "be-host on one canvas of 100, 10,000 and 100,000 things, pictures, notes and games among them: opening, panning, zooming, drawing, adding, moving everything, a move in a game, idle",
     },
     Benchmark {
+        name: "app-embeds",
+        program: "host-bench",
+        arguments: &["embeds"],
+        about: "be-host on a canvas of 50 texts, databases or canvases, large in view on a desktop and a phone: opening, zooming out and in again, panning, idle, and what is held",
+    },
+    Benchmark {
         name: "app-starts",
         program: "host-bench",
         arguments: &["starts"],
@@ -80,7 +86,7 @@ pub const BENCHMARKS: &[Benchmark] = &[
         name: "app-glass",
         program: "host-bench",
         arguments: &["glass"],
-        about: "what a phone's sheet of glass costs to compose, by the time a software GPU takes, and the same sheet solid: its list scrolled, and itself moved",
+        about: "what a phone's sheet of glass costs to compose, by the time a software GPU takes, and a page sliding back under its bar, and the same solid: the sheet's list scrolled, itself moved, and the page",
     },
     Benchmark {
         name: "app-sheets",
@@ -93,6 +99,12 @@ pub const BENCHMARKS: &[Benchmark] = &[
         program: "canvas-bench",
         arguments: &[],
         about: "the canvas editor opening, panning, zooming, dragging and inking 100 and 10,000 shapes",
+    },
+    Benchmark {
+        name: "sheet",
+        program: "sheet-bench",
+        arguments: &[],
+        about: "a table of 5,000 rows opening, scrolling, stepping from cell to cell and being typed in",
     },
     Benchmark {
         name: "document",

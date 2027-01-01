@@ -1,7 +1,5 @@
 use be_sdk_beui::beui::{Key, Modifiers};
-use be_sdk_beui::{
-    BlockParent, NamedBlock, PickedBlock, Search, SearchHit, SearchLocation, SearchResults,
-};
+use be_sdk_beui::{BlockParent, NamedBlock, PickedBlock, SearchHit, SearchLocation, SearchResults};
 
 use super::*;
 
@@ -10,17 +8,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
     let (mut fixture, _) = editor_sized(Some(Vec2::new(520.0, 560.0)));
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
-    let going = || {
-        let mut going = filter();
-        going.recent = Some(vec![places.minutes]);
-        going.place = Some(BlockParent::Block(places.work));
-        going
-    };
-    let search = |text: &str| Search {
-        text: text.to_owned(),
-        within: None,
-        types: Vec::new(),
-    };
+    let going = || going_from(BlockParent::Block(places.work), vec![places.minutes]);
     let names = SearchResults {
         names: vec![NamedBlock {
             block_id: places.budget,
@@ -28,6 +16,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
             name: "Budget".to_owned(),
             parent: Some(BlockParent::Block(places.work)),
             folders: vec!["Team space".to_owned(), "Work".to_owned()],
+            can_edit: true,
         }],
         listing: true,
         ..SearchResults::default()
@@ -56,7 +45,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
         fixture.test.take_picked().is_empty(),
         "Enter chooses none of the rows of the text before"
     );
-    fixture.host.set_search(search("budget"), names);
+    fixture.host.set_search(typing("budget"), names);
     fixture.settle();
     assert!(
         fixture
@@ -67,7 +56,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
     );
     let named = format!("picker.named.{}", places.budget);
     let row = fixture.test.rect_of(&named);
-    fixture.host.set_search(search("budget"), all);
+    fixture.host.set_search(typing("budget"), all);
     fixture.settle();
     assert!(!fixture.test.shown("picker.told"));
     assert_eq!(fixture.test.rect_of(&named), row, "the rows stay in place");
@@ -95,7 +84,7 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
     let mut fixture = picking(&beside, going(), BlockParent::Unfiled);
     fixture.settle();
     fixture.host.set_search(
-        search("budget"),
+        typing("budget"),
         SearchResults {
             searched: true,
             hits: vec![SearchHit {
@@ -126,15 +115,16 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
     let mut fixture = picking(&beside, going(), BlockParent::Unfiled);
     fixture.settle();
     fixture.test.type_text("budget");
+    fixture.settle();
     for (listing, searched) in [(false, false), (true, true)] {
         let none = SearchResults {
             listing,
             searched,
             ..SearchResults::default()
         };
-        fixture.host.set_search(search("budget"), none);
+        fixture.host.set_search(typing("budget"), none);
         fixture.settle();
-        assert!(fixture.test.shown("picker.new"));
+        assert!(fixture.test.shown("picker.create"));
         fixture.test.key(Key::Enter, Modifiers::NONE);
         fixture.settle();
         assert!(
@@ -143,16 +133,19 @@ fn what_is_typed_in_the_picker_finds_files_and_names_new_ones() {
         );
     }
     fixture.host.set_search(
-        search("budget"),
+        typing("budget"),
         SearchResults {
             searched: true,
             ..SearchResults::default()
         },
     );
     fixture.settle();
+    fixture.test.click("picker.create.named");
+    fixture.settle();
+    fixture.test.settle();
     fixture
         .test
-        .click(format!("picker.new.named.{TEMPLATE_EDITOR}/main"));
+        .click(format!("picker.new.{TEMPLATE_EDITOR}/main"));
     fixture.settle();
     fixture.settle();
     let named: Vec<_> = fixture.test.take_child_commits();

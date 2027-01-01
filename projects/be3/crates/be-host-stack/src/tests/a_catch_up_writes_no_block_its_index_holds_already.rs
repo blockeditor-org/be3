@@ -4,8 +4,6 @@ use be_type_chat::ChatContent;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
 /// What this device indexes as it makes it lies past its index's watermark, so the next
 /// connection's catch-up lists all of it again.
 #[test]
@@ -72,10 +70,10 @@ fn a_catch_up_writes_no_block_its_index_holds_already() {
     let along = be_block_content::Along::default();
     let (_, append) = editor.mirror.append(said.encode(), along);
     editor.send(append);
-    let asked = SearchAsk {
+    let asked = Search {
         text: "ladders".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     want_searches(Owner::Host, vec![asked.clone()]);
     let (written, settled) = crate::wait_until("indexed them", |shared| {

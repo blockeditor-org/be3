@@ -8,23 +8,33 @@ use crate::{Host, LONG, Settings, server};
 
 const ABOVE: &[&str] = &["tap", "195,40"];
 const GRIP: &str = "#sheet.handle";
+const GONE: &[&str] = &["wait", "not", GRIP];
 
 pub fn measure(settings: &Settings, server: &mut server::Server) -> Result<(), String> {
     let mut host = Host::start(settings, SIZE)?;
     host.signs_in(server)?;
+    host.run(&["tap", "TreeItem \"My files\""])?;
+    host.wait("#dock.menu")?;
     for (sheet, button) in [
         ("page's menu", "#dock.menu"),
-        ("new picker", "#dock.pin.child.file-tree.new"),
+        ("new picker", "#file-tree.new"),
     ] {
         let open: &[&str] = &["tap", button];
-        host.twice(&format!("open the {sheet}"), open, Some(&[GRIP]), &[ABOVE])?;
+        host.twice(
+            &format!("open the {sheet}"),
+            open,
+            Some(&[GRIP]),
+            &[ABOVE, GONE],
+        )?;
         host.run(open)?;
+        host.wait(GRIP)?;
         host.within(LONG, &["settle"])?;
         let (x, y) = middle(host.place(GRIP)?);
         let around = [(x, y), (x, y + 60.0), (x, y - 30.0), (x, y + 30.0)];
         let name = sheet.replace(' ', "-").replace('\'', "");
         host.drags(&name, Pointer::Finger, &around, Pointer::Finger.lifts())?;
         host.gesture(&format!("close the {sheet}"), ABOVE, None)?;
+        host.run(GONE)?;
     }
     host.close()
 }

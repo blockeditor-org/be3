@@ -1,0 +1,9 @@
+#!/bin/sh
+#
+# The queue, reviews and landing of the work many agents do at once
+# (projects/monorepo/guides/parallel_agents.md), built from the checkout.
+#
+# Usage:
+#   ./scripts/factory help
+
+exec sh "$(dirname "$0")/buck" run //projects/monorepo/crates/be-tool-factory:bin -- "$@"

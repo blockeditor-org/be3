@@ -13,12 +13,20 @@ mod a_slab_with_a_pane_no_one_can_read_shows_its_plain_fills;
 mod a_step_of_a_sliding_page_redraws_its_edge_alone;
 mod a_window_of_its_own_is_found_by_the_roots_id_and_an_overlay_is_not;
 mod a_window_opens_over_the_background_kept_and_takes_the_one_the_root_asks;
+mod glass_drawn_at_another_scale_shows_nothing_kept_at_the_one_before;
 mod glass_is_redrawn_where_what_changed_near_it_shows_through;
 mod glass_over_a_slab_is_redrawn_where_the_slab_no_longer_reaches;
 mod glass_over_a_slab_that_ceases_to_be_glass_is_redrawn;
+mod glass_sliding_under_a_bar_of_glass_redraws_little;
+mod glass_that_goes_on_moving_or_resting_draws_nothing_under_it;
+mod glass_that_has_yet_to_come_in_is_drawn_nowhere;
+mod glass_that_moves_between_frames_that_leave_it_alone_redraws_little;
 mod glass_whose_most_frost_changes_is_redrawn_whole;
 mod growing_and_shrinking_a_window_keeps_one_picture_for_its_glass;
 mod keys_go_to_the_hosts_window_once_the_one_last_pressed_in_closed;
+mod staged;
+mod the_first_glass_a_window_shows_has_its_frame_make_no_pipeline;
+mod the_host_is_busy_until_a_frame_hears_that_its_glass_is_made;
 mod the_root_window_redraws_only_the_layers_a_frame_changed;
 mod what_the_core_asks_another_frame_for_gets_one;
 mod what_the_root_window_repaints_is_what_it_shows_drawn_whole;
@@ -44,6 +52,7 @@ fn layer(id: u64, x: f32, size: f32) -> Layer {
         fill: None,
         effect: None,
         shown: true,
+        held: false,
         keeps_finger: false,
         input: LayerInput::default(),
     }

@@ -1483,6 +1483,7 @@ impl Document {
         let parting = self.parting();
         // Each node's view, and what heads it there where the document is parted.
         let mut seen: HashMap<AccessNodeId, Option<(View, Option<NodeId>)>> = HashMap::default();
+        let mut windows = HashMap::default();
         let mut view_of = |id: AccessNodeId| {
             *seen.entry(id).or_insert_with(|| {
                 let node = self.local_key(id)?.node();
@@ -1493,7 +1494,7 @@ impl Document {
                 if escapes && let Some(layer) = self.escape_holding(node) {
                     return Some((View::Layer(layer), None));
                 }
-                Some((View::Window(self.window_of(node)), None))
+                Some((View::Window(self.window_among(node, &mut windows)), None))
             })
         };
         let mut views = Views::default();
@@ -1543,8 +1544,20 @@ impl Document {
             if let Some(entry) = self.local_key(id).and_then(|key| tree.entry_mut(key)) {
                 entry.view = Some(view);
             }
+            // Only an overlay takes what it holds elsewhere: whatever else is listed is where that is.
+            let goes_along = |child: AccessNodeId| {
+                parting.parts.is_empty()
+                    && self.local_key(child).is_some_and(|key| {
+                        let overlay = self.arena.kind_of::<OverlayNode>(key.node());
+                        key.slot() > 0 || overlay.is_none()
+                    })
+            };
             for child in &children {
-                let Some((own, own_head)) = view_of(*child) else {
+                let there = match goes_along(*child) {
+                    true => Some((view, head)),
+                    false => view_of(*child),
+                };
+                let Some((own, own_head)) = there else {
                     continue;
                 };
                 if !sent.contains(child)

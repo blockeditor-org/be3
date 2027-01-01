@@ -24,27 +24,10 @@ struct ChildOperations
   3 replace
   4 reorder
 
-struct EditorCapabilities
-  1 rotation
-  2 preserve_aspect_ratio
-  3 pan_and_zoom
-  4 max_zoom
-  5 pan
-
 enum Edits
   1 Type
   2 Any
   3 Nothing
-
-enum InteractionMode
-  1 Live
-  2 Preview
-  3 Playback
-
-enum PanMode
-  1 TwoFinger
-  2 None
-  3 OneFinger
 
 enum ParentView
   1 Main
@@ -55,14 +38,8 @@ enum Press
   1 Open
   2 Zoom
 
-enum ResizeMode
-  1 Both
-  2 None
-  3 Horizontal
-  4 Vertical
-
 enum TemplateCategory
   1 Regular
-  2 Important
+  2 retired Important
   3 Template
   4 Game

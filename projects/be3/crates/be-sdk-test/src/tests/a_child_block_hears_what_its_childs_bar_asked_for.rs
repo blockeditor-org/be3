@@ -29,7 +29,6 @@ fn BarParent(editor: Editor) -> NodeId {
                     editor={editor}
                     block={target}
                     mode=ChildMode::Live
-                    own_frame=true
                     top_bar={TopBar::Shown}
                     on_details={move || heard.set(String::from("Details"))}
                 />

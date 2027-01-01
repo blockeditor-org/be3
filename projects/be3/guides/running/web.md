@@ -57,6 +57,18 @@ pixels at the launcher's device pixel ratio of 1.
 `drive shot` captures the apps' canvases reliably only with `--webgl`; with WebGPU in the
 headless browser it can time out once an app canvas shows.
 
+## In Firefox
+
+    ./scripts/buck run //projects/be3/crates/be-host:web-firefox
+
+opens the page in the Firefox the pinned Playwright drives, on a display of its own (`xvfb-run`)
+where Mesa draws its WebGL, makes an account on the device, and types in a text
+(projects/be3/buck/program/web-firefox-test.mjs). It fails naming the step that took too long, with
+what the host shows, and leaves the page's console and a screenshot in the directory it names
+(`-- --out=DIR`). No other test runs Firefox. CI runs it on each pull request but the factory's, and on main (`run-firefox` in
+`.github/workflows/ci.yml`), but it is not part of `./scripts/verify` or the gate, so run it after a
+change to how the page starts or to what its workers send each other.
+
 ## beui's HTML core in a browser
 
 A crate on beui's HTML core (projects/be3/guides/beui/core.md, Cores) renders DOM elements instead of
@@ -245,6 +257,38 @@ the call (`own-memory-web-host-test`). Traps that shape this code:
     `sw.js` would show, moves its clock on, and raises the press and subscription-change events.
 - The host closes its tab when it exits, unless the page is already leaving.
 
+## Installed as an app
+
+The page is a web app a browser can install: `web/manifest.webmanifest` (its paths name the origin's
+root, where the page is, though the file itself lies under `data/BUILD/web/`), and icons
+`be-tool-local web-icon` draws as the bundle is built (Lucide's "blocks", a placeholder). Nothing of
+ours offers to install it. What makes it fit there:
+
+- *iOS.* "Add to Home Screen" takes the manifest's name, `standalone` and the page's
+  `apple-touch-icon`. The page leaves the status bar's style alone, so the bar lies above the page
+  and follows light and dark; `black-translucent` would lay it over the page with white text always.
+  Pages get pushes on iOS only once installed so. The app has a storage of its own: a person signs in
+  there again, and an account kept in Safari's storage alone does not come along.
+- *Insets.* The page reaches under what covers the screen (`viewport-fit=cover`), and
+  beui-platform-web hands the program `env(safe-area-inset-*)` as its `SafeArea`, as Android's
+  insets come (`watch_insets`). DevTools' `Emulation.setSafeAreaInsetsOverride` makes some up.
+- *Colour.* `<meta name=theme-color>`, which the bars around the page take, is the window's
+  background: from `background.js` at the start, then from beui-platform-web (`show_appearance`).
+- *Zoom.* `touch-action: none` on the page, and the hidden textarea's 16 px text, below which iOS
+  zooms into a field it focuses.
+- *Keyboard.* iOS lays it over the page, whatever `interactive-widget` asks: the page is then as high as
+  the visual viewport and has no bottom inset (`fit` in beui-platform-web).
+- *Links.* A link (`#invite/`, `#contact/`, `#share/`) names its server, which on the deployed page is at
+  another address: the page at the server's sends a browser on, with the link, and one at the page's address
+  or at that of the build's server (`default_server`) goes to the root as the server's. A page that
+  could not read its build knows no server: it says to reload, and leaves the link in the address. It opens in the page there is:
+  in the address, now or as it changes, from an app (`open_root_page`), or as the system asks the
+  installed app to (`launch_handler`, `launchQueue`: Chromium only), all through `src/web_links.rs`,
+  and the root shows its dialog. One tab holds the files, so a second page would only wait. Any
+  other link opens in the browser.
+
+`//projects/be3/crates/be-host:installed-web-host-test` holds the page to Chromium's own checks and to these.
+
 `web_host_test` (projects/be3/buck/program/drive.bzl) tests the whole page: `//projects/be3/crates/be-host:workspace-web-host-test`
 serves `:web` through caddy with a fresh be-server behind it, signs dev@localhost in through the
 portal (projects/be3/buck/program/web-sign-in.mjs, which registers it first), sizes the page to 960×600 by
@@ -290,5 +334,5 @@ sure the page reloaded, and `kill -CONT` the server before stopping web-dev.
 The deployed bundle lives at `https://be3.pfg.pw/data/BUILD/web/index.html`; `/` loads the
 build matching the deployed server while keeping the address at `/`, so relative asset URLs
 resolve against a document base pointing at the build directory, and page navigation resolves
-against the page URL instead. Add account offers the deployed `build-info.json`'s default
-server; local and CI builds have none. Bunny's setup is in projects/be3/guides/hosting.md.
+against the page URL instead. Signing in goes to the deployed `build-info.json`'s default
+server; local and CI builds have none, and ask for an address. Bunny's setup is in projects/be3/guides/hosting.md.

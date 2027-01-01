@@ -27,6 +27,18 @@ pub fn normal_prefix(prefix: &str) -> String {
     prefix.trim().to_ascii_uppercase()
 }
 
+/// Whether `text` is written as a row's id is: its database's prefix, a dash and six characters.
+pub fn looks_like_row(text: &str) -> bool {
+    let Some((prefix, code)) = text.trim().rsplit_once('-') else {
+        return false;
+    };
+    let plain = |text: &str| text.chars().all(|held| held.is_ascii_alphanumeric());
+    plain(prefix)
+        && prefix.chars().any(|held| held.is_ascii_alphabetic())
+        && code.len() == 6
+        && plain(code)
+}
+
 /// Database to row-id prefix, the only way a row id alone resolves. A prefix
 /// is only a label: two databases may share one, and a copy keeps it. Moving a
 /// block (`Peer::set_parent`) moves the databases inside it to the registry

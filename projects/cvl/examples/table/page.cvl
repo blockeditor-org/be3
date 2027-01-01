@@ -1,0 +1,18 @@
+// A page to play a compiled game on.
+
+(Text, file, if) := #import("std")
+(File, Folder) := #import("std/target")
+
+// What every page needs, in the folder that has those of the games.
+shared := Folder((File("host.js", file("./host.js")), File("page.js", file("./page.js")), File("page.css", file("./page.css"))))
+
+html := (title: Text, up: Text, body: Text) Text :: "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>\(title)</title>\n<link rel=\"stylesheet\" href=\"\(up)page.css\">\n</head>\n<body>\n\(body)\n</body>\n</html>\n"
+
+// `module` is a game that `compile` of table.cvl made. It is in the page itself, so that the page works when it is opened as a
+// file. `up` leads to the folder with `shared`, which also has the page that lists the games if it isn't this folder.
+gamePage := (title: Text, module: Text, up: Text = "") Text :: html(title, up, "<main id=\"table\"></main>\n<script src=\"\(up)host.js\"></script>\n<script src=\"\(up)page.js\"></script>\n<script>const table = Table.mount(document.getElementById(\"table\"), \(title.quoted()), \"\(module.base64())\", \(home(up).quoted()))</script>")
+
+home := (up: Text) Text :: if(up == "") { "" } else { "\(up)index.html" }
+
+// One game by itself.
+page := (title: Text, module: Text) Folder :: shared + Folder((File("index.html", gamePage(title, module)), File("game.wasm", module)))

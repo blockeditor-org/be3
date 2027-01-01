@@ -12,7 +12,7 @@ fn a_files_row_menu_escapes_the_files_where_drive_finds_it() {
     let press = (row_x + row_width - 12.0, row_y + row_height / 2.0);
     host.run(&["click", &format!("{:.0},{:.0}", press.0, press.1), "right"]);
     host.wait("#file-tree.appearance");
-    let (item_x, item_y, item_width, _) = host.place("#file-tree.zoom-in");
+    let (item_x, item_y, item_width, _) = host.place("#file-tree.rename");
     assert!(
         (item_x - press.0).abs() < 12.0 && (item_y - press.1).abs() < 12.0,
         "the menu is described where it opened, at the press: {item_x},{item_y} from {press:?}"

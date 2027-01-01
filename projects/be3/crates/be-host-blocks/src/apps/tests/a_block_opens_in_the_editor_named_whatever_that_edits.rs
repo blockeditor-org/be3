@@ -8,8 +8,7 @@ fn a_block_opens_in_the_editor_named_whatever_that_edits() {
         let (id, edits) = (editors[n], types[n]);
         format!(
             r#""e{n}": {{"id": "{id}", "edits": "{edits}", "display_name": "E", "icon": "\ue121",
-                "interaction": "Live", "resize": "Both", "views": ["Main"],
-                "capabilities": {{"rotation": false, "preserve_aspect_ratio": false}}}}"#
+                "views": ["Main"]}}"#
         )
     };
     let app = be_sdk_manifest::manifest_from_json(&format!(

@@ -114,6 +114,12 @@ pub struct Commit {
     /// history hold: its own, for a seal of that order, and otherwise its parents'. It says so
     /// though the server thinned the seals below it. The store fills it in (`CommitStore::put`).
     pub ordered: Option<Ordered>,
+    /// The edits this commit and its history hold that were sent to the server's order and never
+    /// answered, so that the order may hold them too: a merge with what does counts them once
+    /// (`MergeBase::Replayed`). The store adds its parents' (`CommitStore::put`). One that adds
+    /// edits here holds nothing else past its parent.
+    #[schema(critical)]
+    pub unanswered: Vec<Unanswered>,
     /// The head of the block's signed log its maker's device had verified as it made the
     /// commit, signed with the author's key, which a device reading the commit compares with
     /// its own (projects/be3/guides/blocks/keys.md, "Forks"). Sealed with the commit, so the server can
@@ -171,6 +177,20 @@ impl Run {
     }
 }
 
+/// How far a commit holds the edits of one replica's origin that the server never answered
+/// (`Commit::unanswered`). What the order numbered of that origin past what the commit counts
+/// (`Commit::ordered`), through `through`, is in the commit already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Schema)]
+#[schema(frozen, gains_critical)]
+pub struct Unanswered {
+    /// The run of the server's order that would number them, or a later one.
+    pub run: Run,
+    pub origin: u64,
+    /// The last of its local edits, as the entry sent with it says (`Submitted::through`): never
+    /// one amid an entry, which is then neither held nor missing.
+    pub through: u64,
+}
+
 /// What a history holds of the order the server numbers (`Commit::ordered`). A seal of it
 /// holds the commit it goes on from and the order through its number, and nothing else: two
 /// devices may start one order from different commits, as a head written beside the session
@@ -207,6 +227,7 @@ impl Commit {
             change: None,
             sealed_through: None,
             ordered: None,
+            unanswered: Vec::new(),
             log_through: None,
             rest: Unknown::default(),
         }
@@ -219,6 +240,11 @@ impl Commit {
 
     pub fn with_sealed_through(mut self, sealed: Option<SealedThrough>) -> Self {
         self.sealed_through = sealed;
+        self
+    }
+
+    pub fn with_unanswered(mut self, unanswered: Option<Unanswered>) -> Self {
+        self.unanswered.extend(unanswered);
         self
     }
 

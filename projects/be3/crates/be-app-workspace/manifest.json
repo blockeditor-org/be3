@@ -7,8 +7,6 @@
       "id": "de8b500a-12d8-4bc0-8381-8bbfdc9fe34f",
       "display_name": "Workspace",
       "icon": "\ue0ff",
-      "interaction": "Live",
-      "resize": "None",
       "views": [
         "Main"
       ],
@@ -26,8 +24,6 @@
       "id": "79bae633-de84-4b71-8a8c-31014aa99485",
       "display_name": "Add block",
       "icon": "\ue0ff",
-      "interaction": "Live",
-      "resize": "None",
       "views": [
         "Main"
       ],
@@ -39,8 +35,6 @@
       "id": "1f0c6a52-7d0e-4b8e-9a3c-5e2b8d4f7a61",
       "display_name": "Rename",
       "icon": "\ue0ff",
-      "interaction": "Live",
-      "resize": "None",
       "views": [
         "Main"
       ],

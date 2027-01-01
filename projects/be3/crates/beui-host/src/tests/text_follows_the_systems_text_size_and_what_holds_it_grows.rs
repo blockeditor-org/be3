@@ -15,10 +15,10 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
         view! {
             <List spacing=Space::None>
                 <Text @node_ref=&named>"A line of text"</Text>
-                <Text @node_ref=&own size=TextSize::Custom(TextSize::Base.px())>
+                <Text @node_ref=&own size=TextSize::Custom(TextSize::Body.px())>
                     "A line of text"
                 </Text>
-                <Text @node_ref=&large size=TextSize::Xl5>"Large"</Text>
+                <Text @node_ref=&large size=TextSize::Display>"Large"</Text>
                 <ListItem grow=1.0>
                     <Collection
                         item={|key: usize| CollectionItem {
@@ -27,6 +27,7 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
                         }}
                     >||
                         <CollectionTree
+                            depth={|_| 0}
                             keys={create_signal(vec![0usize, 1])}
                             entry_test_id={|key: usize| format!("tree.{key}")}
                         >|row: CollectionEntryHandle<usize>|
@@ -52,7 +53,10 @@ fn text_follows_the_systems_text_size_and_what_holds_it_grows() {
     };
 
     let [text, own, row, large] = heights(1.0);
-    assert_eq!(text, own, "the size text has by itself");
+    assert!(
+        own < text,
+        "text of a size of its own has the font's own lines: {own} to {text}"
+    );
     let [larger, unmoved, taller, damped] = heights(2.0);
     assert!(
         (larger - 2.0 * text).abs() <= 1.0,

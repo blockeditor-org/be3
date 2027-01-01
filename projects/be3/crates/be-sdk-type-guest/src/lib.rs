@@ -21,6 +21,7 @@ use be_sdk_type_api::EditorId;
 use be_sdk_type_api::Endpoint;
 use be_sdk_type_api::FileChange;
 use be_sdk_type_api::Loaded;
+use be_sdk_type_api::LostEdits;
 use be_sdk_type_api::Merged;
 use be_sdk_type_api::MergedParts;
 use be_sdk_type_api::Opening;
@@ -68,7 +69,7 @@ type MergeFn = fn(Option<&[u8]>, Option<&[u8]>, Option<&[u8]>) -> Result<(Vec<u8
 /// A merge by parts under way: what it writes, and how many conflicts it left.
 type MergingParts = std::pin::Pin<Box<dyn Future<Output = Result<(Written, usize), Failure>>>>;
 
-type MergePartsFn = fn([Option<Loaded>; 3], Uuid, PartReader) -> MergingParts;
+type MergePartsFn = fn([Option<Loaded>; 3], PartReader) -> MergingParts;
 
 type SearchTextFn = fn(
     Loaded,
@@ -128,7 +129,7 @@ pub struct Registration {
     /// What an entry of the type's signed log changes in its searchable text
     /// (`LogFold::search`), if it has a log.
     search_log: Option<fn(&be_block_content::LogItem) -> Option<be_block_content::LogSearch>>,
-    describe: fn(&[u8], Uuid) -> Result<Description, String>,
+    describe: fn(&[u8]) -> Result<Description, String>,
     search_text: SearchTextFn,
     unread: Option<UnreadFns>,
     replay: ReplayFn,
@@ -162,7 +163,7 @@ impl Registration {
             plain: open::<C, NoHistory>,
             blank: || {
                 let blank = C::default();
-                (blank.encode(), describe(&blank, Uuid::nil()))
+                (blank.encode(), describe(&blank))
             },
             merge: merge::<C>,
             merge_parts: None,
@@ -319,7 +320,6 @@ pub(crate) fn loaded_or_blank<C: BlockContent + Default>(
 
 fn merge_parts<C: MergeParts + Default>(
     sides: [Option<Loaded>; 3],
-    organization: Uuid,
     parts: PartReader,
 ) -> MergingParts {
     Box::pin(async move {
@@ -331,7 +331,7 @@ fn merge_parts<C: MergeParts + Default>(
             MergeResult::Clean(value) => (value, 0),
             MergeResult::Conflicted { value, conflicts } => (value, conflicts.max(1)),
         };
-        Ok((written(&value, organization), conflicts))
+        Ok((written(&value), conflicts))
     })
 }
 
@@ -406,13 +406,13 @@ fn count_unread<C: Unread>(
 
 /// Content as a commit writes it: its parts, unchanged ones by their refs, and what it
 /// references and derives.
-pub(crate) fn written<C: BlockContent>(content: &C, organization: Uuid) -> Written {
+pub(crate) fn written<C: BlockContent>(content: &C) -> Written {
     let (bytes, parts) = be_lib_parts::written_shape(&content.parts())
         .unwrap_or_else(|| (content.encode(), Vec::new()));
     Written {
         bytes,
         parts,
-        references: content.references_in(organization),
+        references: content.references(),
         derived: be_block_content::derived_metadata(content),
     }
 }
@@ -460,20 +460,17 @@ fn child<C: LiveEdit + Clone + Default>(
     Ok(Some(content.encode()))
 }
 
-pub fn describe<C: BlockContent>(content: &C, organization: Uuid) -> Description {
+pub fn describe<C: BlockContent>(content: &C) -> Description {
     Description {
         derived: be_block_content::derived_metadata(content),
-        references: content.references_in(organization),
+        references: content.references(),
         misread: content.misread(),
     }
 }
 
-fn describe_bytes<C: BlockContent>(
-    bytes: &[u8],
-    organization: Uuid,
-) -> Result<Description, String> {
+fn describe_bytes<C: BlockContent>(bytes: &[u8]) -> Result<Description, String> {
     let content = C::decode(bytes).map_err(|error| error.to_string())?;
-    Ok(describe(&content, organization))
+    Ok(describe(&content))
 }
 
 /// How many closed blocks' unheld edits the module keeps for when they open again.
@@ -625,7 +622,6 @@ impl Module {
             (kind.open)(Opened {
                 replica,
                 content_type: opening.content_type,
-                organization: opening.organization,
                 account: opening.account,
                 client: opening.client,
                 tag: opening.tag,
@@ -639,7 +635,11 @@ impl Module {
                 session: opening.session.clone(),
                 journal: opening.journal.clone(),
                 sealed_head: opening.sealed_head,
-                lost_edits: opening.journal.as_ref().is_some_and(|journal| journal.lost),
+                lost_edits: (opening.journal.as_ref())
+                    .filter(|journal| journal.lost)
+                    .map(|journal| LostEdits {
+                        since: journal.base.commit,
+                    }),
                 starts_over: opening.starts_over,
                 first_run: opening.first_run,
                 journal_kept: opening.journal_kept,
@@ -920,11 +920,12 @@ impl Module {
                 token,
                 parent,
                 content,
+                before_restoring,
                 sealed_through,
                 run,
             } => {
                 let pending = ops::with_parent(replica, || {
-                    host::stash(parent, content, sealed_through, run)
+                    host::stash(parent, content, before_restoring, sealed_through, run)
                 });
                 self.answer_later(replica, pending, move |result| {
                     Input::Head(match result.and_then(|stashed| stashed) {
@@ -1125,6 +1126,7 @@ impl Module {
 fn changed(answer: Option<Answer>) -> Changed {
     match answer {
         Some(Answer::Changed(true)) => Changed::Made,
+        Some(Answer::Unsure) | None => Changed::Unsure,
         Some(Answer::Locked(misread)) => Changed::Locked(misread),
         Some(Answer::Moved(operations)) => Changed::Moved(operations),
         Some(Answer::Moves(moved)) => Changed::Moves(moved),
@@ -1183,15 +1185,13 @@ impl replicas::Guest for Module {
         base: Option<Loaded>,
         ours: Option<Loaded>,
         theirs: Option<Loaded>,
-        organization: Uuid,
     ) -> LocalFuture<Result<MergedParts, Failure>> {
         let merge = self.with_kind(content_type, |kind| kind.merge_parts);
         Box::pin(async move {
             let merge = merge.ok_or(Failure::UnknownType)?.ok_or_else(|| {
                 Failure::Malformed("this type merges whole values, with merge3".to_owned())
             })?;
-            let (content, conflicts) =
-                merge([base, ours, theirs], organization, request_parts()).await?;
+            let (content, conflicts) = merge([base, ours, theirs], request_parts()).await?;
             Ok(MergedParts {
                 content,
                 conflicts: conflicts.try_into().unwrap_or(u32::MAX),
@@ -1206,7 +1206,6 @@ impl replicas::Guest for Module {
         journal: Journal,
         held: u64,
         commits: Vec<be_sdk_type_api::LoadedCommit>,
-        organization: Uuid,
     ) -> LocalFuture<Result<Written, Failure>> {
         let replay = self.with_kind(content_type, |kind| kind.replay);
         Box::pin(async move {
@@ -1215,7 +1214,6 @@ impl replicas::Guest for Module {
                 journal,
                 held,
                 commits,
-                organization,
             };
             replay(content, journal, request_parts()).await
         })
@@ -1225,10 +1223,9 @@ impl replicas::Guest for Module {
         &self,
         content_type: Uuid,
         bytes: Vec<u8>,
-        organization: Uuid,
     ) -> LocalFuture<Result<Description, Failure>> {
         Box::pin(ready(
-            self.with_kind(content_type, |kind| (kind.describe)(&bytes, organization))
+            self.with_kind(content_type, |kind| (kind.describe)(&bytes))
                 .ok_or(Failure::UnknownType)
                 .and_then(|described| described.map_err(Failure::Malformed)),
         ))
@@ -1558,7 +1555,7 @@ fn apply(
             Some(from_file) => Ok(from_file(bytes, &name, file, client)),
             None => Ok(None),
         },
-        Change::Replace(_) | Change::Undo | Change::Redo => return Err(Failure::UnknownType),
+        Change::Replace { .. } | Change::Undo | Change::Redo => return Err(Failure::UnknownType),
     };
     applied.map_err(Failure::Malformed)
 }

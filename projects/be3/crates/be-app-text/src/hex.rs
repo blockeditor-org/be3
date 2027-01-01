@@ -481,7 +481,7 @@ pub(crate) fn HexView(state: State) -> NodeId {
     let theme = use_theme();
     let text_scale = use_text_scale();
     let geometry = create_memo(move || {
-        let font = FontId::monospace(TextSize::Sm.at(text_scale.get()));
+        let font = FontId::monospace(TextSize::Small.at(text_scale.get()));
         HexGeometry::new(font, scale.get())
     });
     let content = state.text.content();

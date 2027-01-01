@@ -134,6 +134,7 @@ fn sound_items<'a>(
 pub(crate) fn sound_change(change: &Change, shape: impl Fn() -> Option<Shape>) -> bool {
     match change {
         Change::Set { value, .. } | Change::SetIf { value, .. } => sound_field(value),
+        Change::Move { placed, .. } => placed.values().all(|value| sound_field(value)),
         Change::Put { key, value, .. } | Change::PutIf { key, value, .. } => {
             sound_field(key) && value.as_deref().is_none_or(sound_field)
         }
@@ -278,7 +279,7 @@ pub(crate) fn keep_unread(object: &mut Object, index: usize, kind: &Kind) {
     else {
         return;
     };
-    let Shape::Register { accepts } = property.shape else {
+    let Shape::Register { accepts, .. } = property.shape else {
         return;
     };
     let Err(misread) = accepts(bytes) else {
@@ -633,7 +634,7 @@ fn fields<const N: usize>(message: &[u8]) -> Result<[Encoded; N], Misread> {
 /// The value of a field of `shape`, but for a list of objects, or why this build cannot read it.
 fn plain(wire: Wire, contents: &[u8], shape: &Shape) -> Result<Value, Misread> {
     Ok(match shape {
-        Shape::Register { accepts } => {
+        Shape::Register { accepts, .. } => {
             let bytes = hold(Key::new(1), wire, contents);
             accepts(&bytes)?;
             Value::Register(bytes)

@@ -10,25 +10,21 @@ fn at(ms: f32) -> Pos2 {
     pos2(400.0 * eased, 60.0 * (eased * std::f32::consts::PI).sin())
 }
 
-fn sampled(hertz: f32, origin: Instant) -> (Vec<(f32, f32)>, Vec<Pos2>, Vec<f32>) {
+fn sampled(hertz: f32, origin: Instant) -> (Vec<(f32, f32)>, Vec<(Pos2, f32)>) {
     let mut ink = Ink::new(at(0.0), origin);
-    let (mut curve, mut points, mut pressures) = (
-        vec![(0.0, ink.pressure())],
-        vec![at(0.0)],
-        vec![ink.pressure()],
-    );
+    let mut curve = vec![(0.0, ink.pressure())];
+    let mut samples = vec![(at(0.0), ink.pressure())];
     let count = (LENGTH_MS / 1000.0 * hertz).round() as usize;
     for sample in 1..=count {
         let ms = LENGTH_MS * sample as f32 / count as f32;
         let time = origin + Duration::from_secs_f32(ms / 1000.0);
         let pressure = ink.sample(at(ms), time);
         curve.push((ms, pressure));
-        if points.last().is_none_or(|last| last.distance(at(ms)) > 1.0) {
-            points.push(at(ms));
-            pressures.push(pressure);
+        if (samples.last()).is_none_or(|(last, _)| last.distance(at(ms)) > 1.0) {
+            samples.push((at(ms), pressure));
         }
     }
-    (curve, points, pressures)
+    (curve, samples)
 }
 
 fn pressure_at(curve: &[(f32, f32)], ms: f32) -> f32 {
@@ -62,7 +58,7 @@ fn simulated_pressure_is_the_same_at_any_sample_rate() {
     }
     let outlines = rates
         .iter()
-        .map(|(_, points, pressures)| freehand::stroke(points, pressures, 12.0, true).bounds())
+        .map(|(_, samples)| freehand::stroke(samples, 12.0, true).bounds())
         .collect::<Vec<_>>();
     for outline in &outlines {
         let reference = outlines[2];

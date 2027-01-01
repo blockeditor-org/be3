@@ -516,8 +516,8 @@ pub struct Carry {
     pub dropped: Option<Rc<dyn Fn()>>,
     /// The window the carry is read in, whatever window the pointer is over (`kept_in`).
     pub window: Option<crate::window::WindowId>,
-    /// Whether the carry scrolls the edge scroller whose band holds it (`scrolls_nothing`).
-    pub scrolls: bool,
+    /// Which edge scroller whose band holds it the carry scrolls.
+    pub scrolls: CarryScrolls,
     /// Whether its places are still read with the pointer outside every window
     /// (`reads_outside`).
     pub reads_outside: bool,
@@ -527,12 +527,33 @@ pub struct Carry {
     pub pressed: Option<DragPoint>,
 }
 
+/// What a carry held near the edge of a scroll scrolls.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CarryScrolls {
+    #[default]
+    Any,
+    /// Only what it is over a list in that takes it: an item that lands in a row of its like or
+    /// beside what is shown (a dock's tab), which no scrolling of a page brings nearer.
+    Lists,
+    /// A control's thumb, whose drag moves a value, not an item, so a form scrolling under it would
+    /// move the value too.
+    Nothing,
+}
+
 /// What a carried item is to another program it is carried into: a clip, as on the clipboard,
-/// richest first, and the name it shows on the way.
-#[derive(Clone, PartialEq, Debug)]
+/// richest first, the name it shows on the way, and what has it be a tab too (`leaves_or_opens`).
 pub struct CarriedClip {
     pub items: Vec<crate::ClipItem>,
     pub label: String,
+    pub opens: Option<CarriedTab>,
+}
+
+/// The tab a carried item is out there, by the number whoever opens it knows it by.
+pub struct CarriedTab {
+    pub number: u64,
+    /// Hears that it is carried, as it is lifted, and that it is no more, unless what it was dropped
+    /// on opens it: that then knows.
+    pub carried: Rc<dyn Fn(bool)>,
 }
 
 /// What is drawn for a carried item.
@@ -542,11 +563,20 @@ pub enum CarryFace {
     /// `Replica`, so no scroll around the source clips it) while the source keeps its place.
     #[default]
     Source,
+    /// That, and beneath it what the function builds, as what a release would do (`Carry::noted`).
+    Noted(Rc<dyn Fn() -> NodeId>),
     /// What the function builds, floating under the pointer in a layer above the window.
     Preview(Rc<dyn Fn() -> NodeId>),
     /// Nothing from the source: a site draws the item (a `Reorder` draws its own carried
     /// row, which collapses as it leaves).
     Site,
+}
+
+impl CarryFace {
+    /// Whether the source's own face is drawn for the item.
+    pub fn is_source(&self) -> bool {
+        matches!(self, Self::Source | Self::Noted(_))
+    }
 }
 
 impl Carry {
@@ -559,7 +589,7 @@ impl Carry {
             outside: None,
             dropped: None,
             window: None,
-            scrolls: true,
+            scrolls: CarryScrolls::Any,
             reads_outside: false,
             clip: None,
             pressed: None,
@@ -588,26 +618,48 @@ impl Carry {
     /// Can leave this program: over another it is `items`, shown as `label`. Where nothing
     /// carries it further (`Board::on_leave`), it is carried here as any other.
     pub fn leaves_as(self, items: Vec<crate::ClipItem>, label: impl Into<String>) -> Self {
+        self.leaves_with(items, label, None)
+    }
+
+    /// Can leave this program as `leaves_as` has it, and is a tab there too, `number`, which `carried`
+    /// tells whoever opens it (`CarriedTab`).
+    pub fn leaves_or_opens(
+        self,
+        items: Vec<crate::ClipItem>,
+        label: impl Into<String>,
+        number: u64,
+        carried: impl Fn(bool) + 'static,
+    ) -> Self {
+        let carried = Rc::new(carried);
+        self.leaves_with(items, label, Some(CarriedTab { number, carried }))
+    }
+
+    fn leaves_with(
+        self,
+        items: Vec<crate::ClipItem>,
+        label: impl Into<String>,
+        opens: Option<CarriedTab>,
+    ) -> Self {
         let label = label.into();
         Self {
-            clip: Some(Rc::new(CarriedClip { items, label })),
+            clip: Some(Rc::new(CarriedClip {
+                items,
+                label,
+                opens,
+            })),
             ..self
         }
     }
 
-    /// Scrolls nothing while carried, wherever it is held: a control's thumb, whose drag moves
-    /// a value, not an item, so a form scrolling under it would move the value too.
-    pub fn scrolls_nothing(self) -> Self {
-        Self {
-            scrolls: false,
-            ..self
-        }
+    /// What it scrolls while held near the edge of a scroll, else any.
+    pub fn scrolls(self, scrolls: CarryScrolls) -> Self {
+        Self { scrolls, ..self }
     }
 
     /// Reads every point in `window`'s points, where the pointer's window relates to it
-    /// (`window_point`), rather than leaving the places of `window` to a pointer over it: an
-    /// item that lives in one window and is drawn above that window's own windows (a dock's
-    /// tool bar, carried over a window of its dock or out of the window it was popped into).
+    /// (`window_point`), also over a window that holds places for it, where any other carry reads
+    /// those: an item that lives in one window and is drawn above that window's own windows (a
+    /// dock's tool bar, carried over a window of its dock or out of the window it was popped into).
     pub fn kept_in(self, window: crate::window::WindowId) -> Self {
         Self {
             window: Some(window),
@@ -650,6 +702,14 @@ impl Carry {
         }
     }
 
+    /// Draws what `note` builds beneath the item as it is carried, over the window as the item is.
+    pub fn noted(self, note: impl Fn() -> NodeId + 'static) -> Self {
+        Self {
+            face: CarryFace::Noted(Rc::new(note)),
+            ..self
+        }
+    }
+
     /// What is drawn for the item.
     pub fn face(&self) -> &CarryFace {
         &self.face
@@ -679,7 +739,7 @@ impl Carry {
     /// the rect that is drawn; a preview or a site draws it as it was lifted (a `Reorder`
     /// collapses the source), so `item` stays as given.
     pub fn lifted_from(self, node: NodeId, item: Rect) -> Self {
-        let source = matches!(self.face, CarryFace::Source).then_some(node);
+        let source = self.face.is_source().then_some(node);
         Self {
             item: Some(item),
             source,

@@ -15,7 +15,7 @@ fn a_resize_handle_follows_the_drag_rather_than_jumping_to_the_pointer() {
     let from = corner + Vec2::new(-4.0, -4.0);
     editor.drag(from, from + Vec2::new(30.0, 20.0));
 
-    let size = entities(&editor)[0].transform.size;
+    let size = entities(&editor)[0].transform().size;
     let expected = Vec2::new(180.0 + 30.0 / scale, 120.0 + 20.0 / scale);
     assert!(
         (size.x - expected.x).abs() < 0.5 && (size.y - expected.y).abs() < 0.5,

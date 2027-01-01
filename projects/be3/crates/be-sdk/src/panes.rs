@@ -28,6 +28,8 @@ pub(crate) struct Ran {
     pub(crate) painting: Vec<ScreenPlacement>,
     /// The screens of `painting` painted while what they show still waited for something.
     pub(crate) loading: Vec<ScreenId>,
+    pub(crate) failed: Vec<ScreenId>,
+    pub(crate) empty: Vec<ScreenId>,
     /// What those of `painting` that lie on effects lie on.
     pub(crate) effects: Vec<ScreenEffects>,
 }
@@ -84,6 +86,8 @@ impl Panes {
             .collect();
         let mut painting = Vec::new();
         let mut loading = Vec::new();
+        let mut failed = Vec::new();
+        let mut empty = Vec::new();
         let mut effects = Vec::new();
         let now = crate::clock::frame_now();
         let settling = std::mem::take(&mut self.settling);
@@ -112,6 +116,8 @@ impl Panes {
                 input_waiting,
                 painting,
                 loading,
+                failed,
+                empty,
                 effects,
             };
         }
@@ -157,6 +163,12 @@ impl Panes {
                 } else {
                     self.loading.remove(&placement.screen);
                 }
+                if frame.failed {
+                    failed.push(placement.screen);
+                }
+                if frame.empty {
+                    empty.push(placement.screen);
+                }
                 if !frame.effects.is_empty() {
                     let slabs = frame.effects.iter().cloned();
                     effects.push(ScreenEffects {
@@ -173,6 +185,8 @@ impl Panes {
             input_waiting,
             painting,
             loading,
+            failed,
+            empty,
             effects,
         }
     }

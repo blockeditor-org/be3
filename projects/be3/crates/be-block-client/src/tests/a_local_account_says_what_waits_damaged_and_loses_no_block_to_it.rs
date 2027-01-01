@@ -55,6 +55,7 @@ async fn a_local_account_says_what_waits_damaged_and_loses_no_block_to_it() {
                 block: notes[1],
                 metadata: Vec::new(),
                 references: Vec::new(),
+                from: None,
             }))
             .unwrap();
         peer.write_waiting().unwrap();

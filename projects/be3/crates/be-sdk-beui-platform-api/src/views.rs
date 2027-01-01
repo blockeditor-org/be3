@@ -16,7 +16,7 @@ pub struct View {
     pub size: Vec2,
     pub scale_factor: f32,
     pub ratio: f32,
-    pub spec: FrameSpec,
+    pub frame: Option<FrameSpec>,
     pub docked: bool,
     pub fit: bool,
     /// How far from each edge its placer draws over it.
@@ -37,10 +37,6 @@ impl View {
     pub fn pixels_per_point(&self) -> f32 {
         self.scale_factor / self.ratio
     }
-
-    pub fn chrome_drawn(&self) -> bool {
-        self.spec.chrome == be_sdk::FrameChrome::Drawn
-    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -51,18 +47,17 @@ pub struct Report {
     pub floating_painted: Vec<Rect>,
     pub marks: Vec<Rect>,
     pub marks_painted: Vec<Rect>,
-    pub drawing: Vec<Rect>,
     pub claims: Vec<PressClaim>,
     /// Where a press leaves the keyboard with the app's view that has it.
     pub keeps_focus: Vec<Rect>,
     pub fitted: Option<Vec2>,
-    /// The view leaves holes that show what is behind it (an editor that took its placer's frame
-    /// shows the placer's world around its content), so the host must not back it with its
-    /// clear color.
-    pub shows_through: bool,
     /// What the view shows still waits for something (its content, a child's picture), so a
     /// picture of it now would show a placeholder (`presented-frame.loading`).
     pub loading: bool,
+    /// It lacks something for good (`presented-frame.failed`).
+    pub failed: bool,
+    /// It has nothing to picture (`presented-frame.empty`).
+    pub empty: bool,
     /// The slabs of the effect the host draws under the view's window, in its points.
     pub effects: Vec<EffectSlab>,
 }

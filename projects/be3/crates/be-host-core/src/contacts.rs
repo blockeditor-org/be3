@@ -7,8 +7,10 @@ use be_host_stack::invite_link::InviteLink;
 enum Reply {
     Link(Result<String, String>),
     Opened(InviteCode, Result<ContactCard, String>),
-    Accepted(InviteCode, Result<ContactCard, String>),
 }
+
+/// A contact link accepted.
+struct Accepted(InviteCode, Result<ContactCard, String>);
 
 /// A contact link opened, which the person accepts or declines.
 pub struct Offered {
@@ -23,7 +25,7 @@ pub struct Contacts {
     pub link: Option<String>,
     pub offered: Option<Offered>,
     pub removing: Option<Uuid>,
-    waiting: Option<String>,
+    pub(crate) waiting: Option<String>,
     pub busy: bool,
     pub error: Option<String>,
     /// Whether a contact link is being made (`new_link`), until the server answers it, whatever
@@ -34,6 +36,8 @@ pub struct Contacts {
     /// Who the person just connected with.
     pub connected: Option<ContactCard>,
     replies: (Mailbox, Post<Reply>),
+    /// Kept as the dialog closes: what the person accepted is theirs all the same.
+    accepted: (Mailbox, Post<Accepted>),
 }
 
 impl Default for Contacts {
@@ -50,9 +54,12 @@ impl Default for Contacts {
             link_error: None,
             connected: None,
             replies: crate::desk().mailbox(|stack: &mut crate::StackState, reply| {
+                stack.contacts.replied(reply);
+            }),
+            accepted: crate::desk().mailbox(|stack: &mut crate::StackState, accepted| {
                 // An invitation is a contact link that carries a share link with its code: the
                 // share link opens as a pasted one does, once the contact is made.
-                if let Some(code) = stack.contacts.replied(reply) {
+                if let Some(code) = stack.contacts.accepted(accepted) {
                     stack.share_links.follow_invitation(code);
                 }
             }),
@@ -69,10 +76,20 @@ impl Contacts {
     }
 
     pub fn close(&mut self) {
+        let closed = std::mem::take(self);
+        *self = Self {
+            waiting: closed.waiting,
+            making_link: closed.making_link,
+            link_error: closed.link_error,
+            accepted: closed.accepted,
+            ..Self::default()
+        };
+    }
+
+    /// Lets go of all that is the account's, as another opens: a link that waits stays.
+    pub fn leave_account(&mut self) {
         *self = Self {
             waiting: self.waiting.take(),
-            making_link: self.making_link,
-            link_error: self.link_error.take(),
             ..Self::default()
         };
     }
@@ -123,12 +140,12 @@ impl Contacts {
         let Some(offered) = self.offered.take() else {
             return;
         };
-        let post = self.replies.1.clone();
+        let post = self.accepted.1.clone();
         let code = offered.code.clone();
         self.busy = true;
         let accepted = be_host_stack::calls::accept_contact_link(offered.code);
         be_host_stack::spawn_request(async move {
-            post.send(Reply::Accepted(code, accepted.await));
+            post.send(Accepted(code, accepted.await));
         });
     }
 
@@ -185,9 +202,24 @@ impl Contacts {
         }
     }
 
-    /// Takes a reply; answers the code of a contact link just accepted, whose share link, if
-    /// it carries one, opens next.
-    fn replied(&mut self, reply: Reply) -> Option<InviteCode> {
+    /// Takes what became of accepting a contact link; answers its code once accepted, whose share
+    /// link, if it carries one, opens next.
+    fn accepted(&mut self, Accepted(code, accepted): Accepted) -> Option<InviteCode> {
+        if self.open {
+            self.busy = false;
+        }
+        match accepted {
+            Ok(card) => {
+                self.connected = Some(card).filter(|_| self.open);
+                return Some(code);
+            }
+            Err(error) if self.open => self.error = Some(error),
+            Err(error) => be_host_base::notices::refuse(error),
+        }
+        None
+    }
+
+    fn replied(&mut self, reply: Reply) {
         self.busy = false;
         match reply {
             Reply::Link(Ok(link)) => {
@@ -200,15 +232,8 @@ impl Contacts {
                 self.error = Some(error);
             }
             Reply::Opened(code, Ok(card)) => self.offered = Some(Offered { code, card }),
-            Reply::Accepted(code, Ok(card)) => {
-                self.connected = Some(card);
-                return Some(code);
-            }
-            Reply::Opened(_, Err(error)) | Reply::Accepted(_, Err(error)) => {
-                self.error = Some(error)
-            }
+            Reply::Opened(_, Err(error)) => self.error = Some(error),
         }
-        None
     }
 }
 

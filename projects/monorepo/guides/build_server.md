@@ -126,24 +126,26 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
 - **Behind a proxy, through the tunnel.** A cloud session's proxy speaks only HTTP/1.1, handles about 240 requests a
   second however many connections carry them, and adds about 80 ms to each request on its way up; a cache-warm
   `./scripts/verify` makes about 24,000 calls, a GetActionResult and then a BatchReadBlobs for each cached action, one
-  after the other. With each call its own request that took about 1m45 from Iowa. So for nl.be3.pfg.pw the relay runs
-  with `-tunnel` (scripts/internal/re-relay/tunnel.go): HTTP/2 inside one byte stream, carried up by one long chunked
+  after the other. With each call its own request that took about 1m45 from Iowa. So the relay makes
+  every call through a tunnel (projects/monorepo/crates/be-tool-bootstrap/src/relay/tunnel.rs): HTTP/2 inside one byte stream, carried up by one long chunked
   POST and down by one long GET, both of which the proxy passes along as they come. Each is replaced every 4 minutes,
   under the proxy's five-minute cut, from where the other side got to, and the relay asks `/__be3-tunnel/status` about
-  once a second how far the server got, so that each side can forget what the other has. Caddy passes
-  `/__be3-tunnel/*` to re-relay's `tunnel-server` (`nl-tunnel.service`), which joins each tunnel to re-storage.
-  `BE3_NL_TUNNEL=0` sends each call as its own request instead, to compare.
+  once a second, and after every 8 MB it receives, how far the server got, so that each side can forget what the other has. Caddy passes
+  `/__be3-tunnel/*` to `re-storage tunnel` (`nl-tunnel.service`, projects/monorepo/crates/be-tool-re-storage/src/tunnel.rs),
+  which joins each tunnel to re-storage and holds up to 32 MB of answers for each until the relay has them. It
+  takes 80 tunnels at once, one for each checkout's relay, which is what its memory allows (`nl-tunnel.service`'s `MemoryMax`); a build
+  past that fails within seconds, saying to try later.
 - **Behind a proxy, a cache hit costs no round trip.** buck2 asks GetActionResult for every action and, on a hit, reads
   the result's Trees (and its stderr, to show warnings) with BatchReadBlobs: two round trips one after the other, and
   it cannot ask about an action before it has its dependencies' results, so a cache-warm build's dependency chain
   paid them in a row (40 hits, 21 s of a fresh checkout's verify at 160 ms a round trip). So re-storage has calls
-  only the relay makes (`projects/monorepo/crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.go`): `Preload` streams
+  only the relay makes (`projects/monorepo/crates/be-tool-re-storage/proto/relay.proto`, the relay's `results.rs`): `Preload` streams
   every result a client was given within the window, each with its Trees and small stdout and stderr, the most
   recently given first, up to 256 MB before gzip (17,000 results, 15 MB gzipped, in 3 s for one branch's builds;
-  42,000 and 217 MB before gzip with agents on several), which the relay asks for as it starts (`-preload`, with the token
+  42,000 and 217 MB before gzip with agents on several), which the relay asks for as it starts (with the token
   the bootstrap passes it) or else at buck2's first lookup, and again after 20 minutes; and `Relay/GetActionResult`
   answers a lookup it did not preload with those blobs in one round trip. The relay answers what it holds for 20
-  minutes (`resultsFor`), so that with buck2's hour after it a result's outputs stay inside the window; re-storage
+  minutes (`RESULTS_FOR`), so that with buck2's hour after it a result's outputs stay inside the window; re-storage
   counts everything it sends as used, which keeps it for its window, and the relay forgets a
   result with any blob the server says it lacks. A fresh checkout's cache-warm `./scripts/verify` at 160 ms took
   47 s before and 21 s with them, its lookups answered in under a millisecond. A server without them answers
@@ -151,10 +153,8 @@ projects/monorepo/guides/servers.md), deployed like any other server; Buildbarn'
   tunnel carries a whole build's on one (hyper's default of 200 queued them).
 - **Measuring the way.** Every 30 s the relay writes each gRPC method's count and times (a lookup it answered itself
   as `(here)`, or `(relay call)`), each preload's results, bytes and time, and each tunnel's bytes and
-  requests, to `target/re-relay.log`; the tunnel-server logs the most bytes that queued behind each GET
-  (`journalctl -u nl-tunnel`). `re-relay tunnel-probe -upstream nl.be3.pfg.pw` (the token in `BE3_NL_TOKEN` unless a
-  proxy adds it) times each way through the proxy: POSTs up, lines streamed 100 ms apart down, which arrive in bunches
-  when the proxy holds a stream back, and one streaming POST, whose lines arrive late when it collects a body first.
+  requests, to `target/re-relay.log`; `re-storage tunnel` logs the most bytes that queued behind each GET
+  (`journalctl -u nl-tunnel`).
 - **In a cloud session** the proxy adds `Authorization: Bearer TOKEN` for the host nl.be3.pfg.pw as a network secret,
   and the session's environment sets `BE3_BUILD_SERVER=nl.be3.pfg.pw` and no key, so buck2 sends no header.
 - **Storage** is the server's own disk, which survives a reboot. re-storage keeps each blob as a file,
@@ -248,7 +248,7 @@ Caddy lets a browser through when it holds the cookie `be3_dash=NL_DASH_TOKEN` (
 
 ## When a build keeps failing
 
-Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw through `scripts/internal/re-relay`
+Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw through the bootstrap's relay
 (projects/monorepo/guides/buck2.md), whose errors are in `target/re-relay.log`.
 
 - **`unexpected EOF`, `context canceled`, a connection reset**: a dropped call. buck2 fails with
@@ -272,7 +272,7 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
   and the new daemon asks the relay, which has forgotten, and uploads. With no proxy there is no relay to log it:
   `./scripts/buck kill` and run the command again. If it keeps failing, in order:
   kill this checkout's relay (each checkout, a worktree included, runs its own,
-  `target/tools/re-relay-*/re-relay serve` under that checkout, and it outlives `./scripts/buck kill`;
+  `target/tools/re-relay-*/re-relay re-relay serve` under that checkout, and it outlives `./scripts/buck kill`;
   `pgrep -a re-relay` lists them; kill this checkout's by PID, and the next `./scripts/buck` starts it again;
   a removed agent worktree leaves its own running, under a path that no longer exists: kill those too);
   then `./scripts/buck kill`, kill the relays and `rm -rf ~/.buck/buckd buck-out` together before running it.
@@ -288,8 +288,8 @@ Behind an HTTPS proxy, as in a cloud session, buck2 reaches nl.be3.pfg.pw throug
 - **A test's output**: `./scripts/test` prints it from the `--event-log` buck2 test wrote, or
   what buck2 said when a test did not run. Each run has an event log of its own, gone once it
   ends, so runs in one checkout at once do not mix.
-- **A test that hangs**: a test run is stopped after `TEST_TIME_LIMIT` (projects/monorepo/buck/dev/test.bzl);
-  libtest's `has been running for over 60 seconds` line names it. Build the binary with
+- **A test that hangs**: a test run is stopped once none of its tests ended for `TEST_TIME_LIMIT`
+  (projects/monorepo/buck/dev/test.bzl), and its output ends with those still running. Build the binary with
   `./scripts/buck build -M all //projects/<project>/crates/X:test --show-full-output` and run it here with a name filter
   and `CARGO_MANIFEST_DIR=$PWD/crates/X` (painting tests need it). A timing-dependent hang can
   take dozens of runs; run several copies at once in a loop, and

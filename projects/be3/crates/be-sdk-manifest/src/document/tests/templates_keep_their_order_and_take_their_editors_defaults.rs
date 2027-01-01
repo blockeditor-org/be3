@@ -14,6 +14,7 @@ fn templates_keep_their_order_and_take_their_editors_defaults() {
     assert_eq!(main.name, "Counter");
     assert_eq!(main.icon, "\u{e0ef}");
     assert_eq!(main.category, TemplateCategory::Regular);
+    assert_eq!(main.common, Some(3));
     assert!(main.debug);
     assert_eq!(Some(main.block_type), editor.edits.block_type());
     assert_eq!(main.file, None);
@@ -21,6 +22,7 @@ fn templates_keep_their_order_and_take_their_editors_defaults() {
     assert_eq!(zero.name, "Zero");
     assert_eq!(zero.icon, "\u{e167}");
     assert_eq!(zero.category, TemplateCategory::Template);
+    assert_eq!(zero.common, None);
     let another = editor.template("another").expect("another is declared");
     let files = another.file.as_ref().expect("another is made of a file");
     assert_eq!(files.extensions, ["png"]);

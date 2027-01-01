@@ -17,17 +17,15 @@ use crate::scroll::Scroll;
 use crate::text::{TextColor, TextSize};
 use beui_components_unstyled as unstyled;
 use beui_components_unstyled::{
-    DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor, TextAreaGeometry,
-    TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle, TextMarkerHandle,
-    TextRowHandle, TextWidget,
+    CheckColumn, DocumentGeometry, MarkerColumn, MarkerKind, Prose, RemoteTextCursor,
+    TextAreaGeometry, TextAreaScrollHandle, TextAreaState, TextGutterHandle, TextLineHandle,
+    TextMarkerHandle, TextRowHandle, TextWidget,
 };
-use beui_view::primitives::{self, Interactive, Layers};
+use beui_view::primitives::{self, Layers};
 use beui_view::reactive::NodeId;
 use beui_view::types::Align;
-use beui_view::types::Area;
-use beui_view::types::MainPointer;
 use beui_view::types::PickedFile;
-use beui_view::types::{Rect, TextScale, Vec2};
+use beui_view::types::{TextScale, Vec2};
 
 use crate::tokens::{Padding, Size, Space, Stroke};
 use beui_view::reactive::*;
@@ -87,7 +85,7 @@ pub fn TextArea(
     #[prop(default = None)] drop_caret: Prop<Option<usize>>,
     #[prop(default = String::new())] placeholder: Prop<String>,
     #[prop(default = TextColor::Default)] color: Prop<TextColor>,
-    #[prop(default = TextSize::Base)] size: Prop<TextSize>,
+    #[prop(default = TextSize::Body)] size: Prop<TextSize>,
     #[prop(default = TEXT_PADDING)] padding: Prop<Padding>,
     #[prop(default = None)] prose: Prop<Option<Prose>>,
     #[prop(default = false)] disabled: Prop<bool>,
@@ -99,7 +97,7 @@ pub fn TextArea(
     #[prop(default = true)] find: bool,
     block: Option<RenderFn<usize, NodeId>>,
     selected_widget: Option<RenderFn<usize, NodeId>>,
-    on_widget_press: Callback<Option<usize>, bool>,
+    on_widget_open: Callback<usize>,
     on_focus_change: Callback<bool>,
     on_content_size: Callback<Vec2>,
     on_image_paste: Callback<PickedFile>,
@@ -110,13 +108,10 @@ pub fn TextArea(
     let surface = NodeRef::new();
     api.fill(TextAreaSurfaceApi(surface));
     let block = block.unwrap_or_else(blank_widget);
+    let widgets = widgets.memo();
     let selected_widget = selected_widget.unwrap_or_else(blank_widget);
     view! {
-        <unstyled::TextContextMenu
-            state={state}
-            disabled
-            read_only
-        >|open_menu: Callback<Option<Rect>>|
+        <unstyled::TextContextMenu state={state} disabled read_only widgets on_widget_open>||
             <TextMenuParts grow=1.0>
                 <unstyled::TextArea
                     @node_ref=&surface
@@ -150,10 +145,25 @@ pub fn TextArea(
                     scroll={|scroll: TextAreaScrollHandle| view! {
                         <DocumentScroll scroll />
                     }}
-                    on_widget_press={on_widget_press}
+                    carried={|words: NodeId| view! {
+                        <Frame
+                            fill=ColorRole::Surface
+                            border={Border::new(ColorRole::Border).width(Stroke::Hairline)}
+                            radius=Radius::Row
+                            padding=Space::Xs
+                        >
+                            {words}
+                        </Frame>
+                    }}
+                    over_block={|| view! {
+                        <Frame fill=ColorRole::Background />
+                    }}
+                    landing={|| view! {
+                        <Frame height={Size::Custom(Stroke::Focus.px())} fill=ColorRole::Accent />
+                    }}
+                    on_widget_open={on_widget_open}
                     on_focus_change={on_focus_change}
                     on_image_paste={on_image_paste}
-                    on_toolbar={move |at: Option<Rect>| open_menu.call(at)}
                     block={block}
                     selected_widget={selected_widget}
                     emoji_menu={emoji_menu()}
@@ -179,7 +189,7 @@ const QUOTE_BAR_WIDTH: f32 = 3.0;
 /// the `>` is seen beside the bar rather than on it.
 const QUOTE_BAR_INSET: Space = Space::Xs;
 const CODE_INSET: f32 = 3.0;
-const CODE_RADIUS: Radius = Radius::Sm;
+const CODE_RADIUS: Radius = Radius::Inner;
 const HOLLOW_BULLET_WIDTH: Stroke = Stroke::Custom(1.25);
 /// A bullet's size in its line's font size.
 const BULLET_EM: f32 = 0.375;
@@ -251,34 +261,16 @@ pub fn DocumentMarker(marker: TextMarkerHandle) -> NodeId {
             } = marker;
             let size = create_memo(move || TextSize::Custom(font.get().size));
             let content = view! {
-                <Interactive capture_presses=true press_focus=false>
-                    <Checkbox
-                        @test_id={format!("text.checkbox.{line}")}
-                        checked
-                        disabled
-                        size
-                        tab_stop=false
-                    />
-                </Interactive>
+                <Checkbox
+                    @test_id={format!("text.checkbox.{line}")}
+                    checked
+                    disabled
+                    size
+                    tab_stop=false
+                />
             };
-            // Where fingers are the main pointer it takes presses in all of the marker's column, up
-            // to the text, else in the box alone.
-            let pointer = use_main_pointer();
-            let finger = create_memo(move || {
-                Area::when(pointer.get() == MainPointer::Coarse && !disabled.get())
-            });
-            let press =
-                unstyled::Press::new().on_click(move || checked.set(!checked.get_untracked()));
             return view! {
-                <Interactive
-                    hit_area={finger}
-                    capture_presses={finger}
-                    press_focus=false
-                    presses={press.presses()}
-                    on_pointer={press.on_pointer()}
-                >
-                    <MarkerColumn marker content />
-                </Interactive>
+                <CheckColumn marker content />
             };
         }
         MarkerKind::Void(_) => {

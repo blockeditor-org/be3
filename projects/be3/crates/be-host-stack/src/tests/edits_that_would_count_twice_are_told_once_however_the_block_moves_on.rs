@@ -28,7 +28,7 @@ fn edits_that_would_count_twice_are_told_once_however_the_block_moves_on() {
                 can_undo: true,
                 can_redo: false,
                 restarted_at: None,
-                lost_edits: false,
+                lost_edits: None,
             }),
             ..Default::default()
         };

@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView};
+use crate::unstyled::{Camera, PanZoomView};
 
 #[test]
 fn arrow_keys_pan_a_focused_pan_zoom() {
@@ -19,8 +19,8 @@ fn arrow_keys_pan_a_focused_pan_zoom() {
     harness.frame(Vec::new());
 
     assert_eq!(
-        harness.document().api::<PanZoomApi>(stage).view().get(),
-        PanZoomView::new(pos2(40.0, 40.0), 1.0)
+        harness.document().api::<Camera>(stage).kept().get(),
+        Some(PanZoomView::new(pos2(40.0, 40.0), 1.0))
     );
     assert_eq!(
         harness.rect(harness.find("item")),

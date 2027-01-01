@@ -30,6 +30,9 @@ pub enum DeviceLoginStep {
     /// interval, it fails with `ErrorCode::SlowDown`, and the interval grows by five seconds (RFC
     /// 8628).
     Poll { code: String, secret: Secret },
+    /// Lets go of the sign-in begun with this code and secret, which nobody waits for any more, and
+    /// ends the session a poll of it was answered.
+    End { code: String, secret: Secret },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Schema)]
@@ -37,6 +40,7 @@ pub enum DeviceLoginStep {
 pub enum DeviceLoginAnswer {
     Begun(BrowserLogin),
     Polled(BrowserLoginState),
+    Ended,
 }
 
 /// What a read asks for, and what it follows with `follow`.
@@ -56,6 +60,11 @@ pub enum Query {
         contents: bool,
         held: Vec<CommitId>,
     },
+    /// Those of these blocks (at most `be_block_protocol::MAX_SUMMARIES_ASKED`) that are there,
+    /// whether or not the caller may know of them: `Self::Blocks` answers none for one it may not
+    /// know of and for one that isn't there alike. That an id is taken is no secret, as anyone may
+    /// know that a block exists by naming it (`Access::KnowExists`); nothing else of it is said.
+    Taken(Vec<BlockId>),
     /// A page of the blocks of a listing, in the order of their ids: from the first, or from the
     /// first id past `after` (a `Listed::next`) as the listing is now. A block that stays in the
     /// listing is on exactly one page; one that joins or leaves between pages has a `changed` past
@@ -76,6 +85,11 @@ pub enum Query {
         after: ChangeCursor,
         limit: u32,
     },
+    /// What the block holds for as long as it exists (`Hold::Lasting`), in the order of the hashes:
+    /// at most `be_block_protocol::MAX_HOLDS_READ`, those past `after`. Needs View.
+    HeldForGood { block: BlockId, after: Option<Hash> },
+    /// The block's journal as it stands, without joining its session. Needs View.
+    Journal(BlockId),
     /// The block's history (`HistoryPage`), whole or, after the cursor a listing answered
     /// (`since`), what changed of it since: a history listed again as each commit lands costs what
     /// changed, not all of it. Needs View on the block, as either.
@@ -276,9 +290,12 @@ pub struct LogRedactions {
 #[schema(unfrozen, closed)]
 pub enum Page {
     Summaries(Vec<Option<BlockSummary>>),
+    Taken(Vec<BlockId>),
     Contents(Contents),
     Listed(Listed),
     Tree(ChangedPage),
+    HeldForGood(Vec<Hash>),
+    Journal(Option<Journal>),
     History(HistoryPage),
     Log(AccessLogPage),
     BlockLog(LogPage),

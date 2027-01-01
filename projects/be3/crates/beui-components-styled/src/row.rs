@@ -3,7 +3,9 @@ use crate::context_menu::MenuTreeLead;
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::picture::Picture;
 use crate::state_shade::StateShade;
-use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, use_icon_size, use_text_room};
+use crate::text::{
+    Icon, Text, TextColor, TextSize, TextStyle, Weight, use_icon_size, use_text_room,
+};
 use beui_view::reactive::NodeId;
 use beui_view::types::Image;
 use beui_view::types::MainPointer;
@@ -11,11 +13,12 @@ use beui_view::types::icons::{Glyph, ICON_CHECK, ICON_CHEVRON_RIGHT};
 use beui_view::types::{Overflow, TextAlign};
 
 use crate::list::List;
+use crate::material::row_ink;
+use crate::search_list::highlight;
 use crate::tokens::{Length, Padding, Size, Space};
 use beui_view::reactive::*;
 use beui_view::types::{Align, Direction, Justify};
 
-const LABEL_SPACING: Space = Space::Xs2;
 const TREE_INDENT: Space = Space::Xl2;
 const TREE_CHEVRON: Size = Size::Custom(28.0);
 
@@ -79,7 +82,7 @@ impl RowSize {
 
     /// How wide what leads a row of `size` is: an icon beside its text, or a picture.
     pub(crate) fn leading(size: Memo<Self>) -> Memo<Length> {
-        let icon = use_icon_size(TextSize::Base);
+        let icon = use_icon_size(TextSize::Body);
         create_memo(move || {
             Length::Size(match size.get() {
                 RowSize::Palette(_) => Size::Lg,
@@ -110,8 +113,8 @@ impl RowTrailing {
 
     fn color(self) -> TextColor {
         match self {
-            RowTrailing::Check | RowTrailing::Chosen => TextColor::Accent,
-            RowTrailing::None | RowTrailing::Chevron => TextColor::Muted,
+            RowTrailing::Check => TextColor::Accent,
+            _ => TextColor::Muted,
         }
     }
 }
@@ -121,9 +124,11 @@ pub(crate) fn RowFace(
     #[prop(default = false)] hovered: Prop<bool>,
     #[prop(default = false)] active: Prop<bool>,
     #[prop(default = false)] focused: Prop<bool>,
-    #[prop(default = false)] selected: Prop<bool>,
     #[prop(default = false)] disabled: Prop<bool>,
     #[prop(default = false)] danger: Prop<bool>,
+    /// Only says something: to be read, not an action that can't be done now.
+    #[prop(default = false)]
+    note: bool,
     size: Prop<RowSize>,
     #[prop(default = String::new())] label: Prop<String>,
     #[prop(default = String::new())] detail: Prop<String>,
@@ -144,29 +149,15 @@ pub(crate) fn RowFace(
 ) -> NodeId {
     let size = size.memo();
     let disabled = disabled.memo();
-    let danger = danger.memo();
-    let fill = create_memo(move || {
-        if disabled.get() {
-            return ColorRole::None;
-        }
-        match (active.get(), selected.get(), hovered.get()) {
-            (true, _, _) => ColorRole::State(StateShade::Pressed),
-            (false, true, true) => ColorRole::State(StateShade::PickedHover),
-            (false, true, false) => ColorRole::Picked,
-            (false, false, true) => ColorRole::State(StateShade::Hover),
-            (false, false, false) => ColorRole::None,
-        }
+    let fill = create_memo(move || match active.get() && !disabled.get() {
+        true => ColorRole::State(StateShade::Pressed),
+        false => highlight(hovered.get()),
     });
     let focused = focused.memo();
-    let text_color = create_memo(move || match (disabled.get(), danger.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Danger,
-        (false, false) => TextColor::Default,
-    });
-    let icon_color = create_memo(move || match (disabled.get(), danger.get()) {
-        (true, _) => TextColor::Muted,
-        (false, true) => TextColor::Danger,
-        _ => glyph_color.get().unwrap_or(TextColor::Muted),
+    let (danger, color, strength) = row_ink(note, disabled, danger);
+    let icon_color = create_memo(move || match danger.get() {
+        true => TextColor::Danger,
+        false => glyph_color.get().unwrap_or(TextColor::Muted),
     });
     let glyph = glyph.memo();
     let image = image.memo();
@@ -175,10 +166,7 @@ pub(crate) fn RowFace(
     let shortcut = shortcut.memo();
     let trailing = trailing.memo();
     let trailing_glyph = create_memo(move || trailing.get().glyph());
-    let trailing_color = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => trailing.get().color(),
-    });
+    let trailing_color = create_memo(move || trailing.get().color());
     let side = RowSize::leading(size);
     let height = create_memo(move || size.get().height());
     let padding = create_memo(move || size.get().padding());
@@ -186,15 +174,15 @@ pub(crate) fn RowFace(
     let fill: Prop<ColorRole> = fill.into_prop();
     if let Some(children) = children {
         return view! {
-            <Frame height fill={fill} radius=Radius::Md focus={focused} padding>{children}</Frame>
+            <Frame height fill={fill} radius=Radius::Row focus={focused} padding>{children}</Frame>
         };
     }
     view! {
-        <Frame height fill radius=Radius::Md focus={focused} padding>
+        <Frame height fill radius=Radius::Row focus={focused} padding>
             <List direction=Direction::Horizontal align=Align::Center spacing>
                 <MenuTreeLead depth expanded toggle indent=TREE_INDENT chevron=TREE_CHEVRON />
                 <Show value={move || !lead.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Muted>{lead}</Text>
+                    <Text size=TextSize::Detail color=TextColor::Muted>{lead}</Text>
                 </Show>
                 <Show
                     value={move || leading.get() || pictured.get() || glyph.with(Option::is_some)}
@@ -204,10 +192,10 @@ pub(crate) fn RowFace(
                             <Show
                                 value={pictured}
                                 fallback={move || view! {
-                                    <RowMark chosen glyph color={icon_color} disabled />
+                                    <RowMark chosen glyph color={icon_color} strength />
                                 }}
                             >
-                                <Frame width={side} height={side}>
+                                <Frame width={side} height={side} opacity={strength}>
                                     <Picture image />
                                 </Frame>
                             </Show>
@@ -216,20 +204,22 @@ pub(crate) fn RowFace(
                 </Show>
                 <ListItem grow=1.0>
                     <Frame>
-                        <RowLabel size label detail color={text_color} />
+                        <RowLabel size label detail color strength />
                     </Frame>
                 </ListItem>
                 <Show value={move || !shortcut.with(String::is_empty)}>
-                    <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::End>
-                        {shortcut}
-                    </Text>
+                    <Frame opacity={strength}>
+                        <Text size=TextSize::Small color=TextColor::Muted align=TextAlign::End>
+                            {shortcut}
+                        </Text>
+                    </Frame>
                 </Show>
                 <Show value={move || trailing.get() != RowTrailing::None}>
                     <RowMark
                         chosen={move || trailing.get() == RowTrailing::Chosen}
                         glyph={trailing_glyph}
                         color={trailing_color}
-                        disabled
+                        strength
                     />
                 </Show>
             </List>
@@ -237,25 +227,27 @@ pub(crate) fn RowFace(
     }
 }
 
-/// A row's glyph, or the mark of the one `chosen` of several.
+/// A row's glyph, or the mark of the one `chosen` of several, drawn as strongly as the row's label.
 #[component]
-fn RowMark(
+pub(crate) fn RowMark(
     chosen: Prop<bool>,
     glyph: Prop<Option<Glyph>>,
     color: Prop<TextColor>,
-    disabled: Prop<bool>,
+    strength: Memo<f32>,
 ) -> NodeId {
     view! {
-        <Show
-            value={chosen}
-            fallback={move || view! {
-                <Text color align=TextAlign::Center>
-                    <Icon glyph={glyph} />
-                </Text>
-            }}
-        >
-            <RadioMark checked=true disabled />
-        </Show>
+        <Frame opacity={strength}>
+            <Show
+                value={chosen}
+                fallback={move || view! {
+                    <Text color align=TextAlign::Center>
+                        <Icon glyph={glyph} />
+                    </Text>
+                }}
+            >
+                <RadioMark checked=true />
+            </Show>
+        </Frame>
     }
 }
 
@@ -265,15 +257,25 @@ pub(crate) fn RowLabel(
     label: Prop<String>,
     detail: Prop<String>,
     color: Memo<TextColor>,
+    /// How strongly `label` is drawn.
+    #[prop(default = 1.0)]
+    strength: Prop<f32>,
 ) -> NodeId {
     let detail = detail.memo();
+    // A name over a second line.
+    let weight = create_memo(move || match detail.with(String::is_empty) {
+        true => Weight::Regular,
+        false => Weight::Medium,
+    });
     let overflow = create_memo(move || match size.get() {
         RowSize::Palette(_) => Overflow::Ellipsis,
         _ => Overflow::default(),
     });
     view! {
-        <List justify=Justify::Center spacing=LABEL_SPACING>
-            <Text color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
+        <List justify=Justify::Center spacing=Space::None>
+            <Frame opacity={strength}>
+                <Text weight color align=TextAlign::Start overflow=Overflow::Ellipsis>{label}</Text>
+            </Frame>
             <Show value={move || !detail.with(String::is_empty)}>
                 <Text style=TextStyle::CAPTION align=TextAlign::Start overflow={overflow}>
                     {detail}

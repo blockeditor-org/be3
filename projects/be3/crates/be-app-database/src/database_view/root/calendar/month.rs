@@ -5,10 +5,11 @@ use be_sdk_beui::beui::datetime::Date;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
 
-use super::{Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today};
+use super::{
+    CELL_SPACING, DayFace, Event, EventLine, FIRST_DAY, LINE_PADDING, events_on, forward, today,
+};
 use beui::{Direction, Overflow};
 
-const CELL_SPACING: Space = Space::Xs2;
 const MAX_VISIBLE: usize = 3;
 const WEEKS: i64 = 6;
 
@@ -35,13 +36,17 @@ pub(super) fn MonthGrid(
     });
     view! {
         <List spacing=CELL_SPACING>
-            <List direction=Direction::Horizontal spacing=CELL_SPACING>
-                <ForEach value={names}>|name: &'static str|
-                    <ListItem grow=1.0>
-                        <Text align=TextAlign::Center>{name}</Text>
-                    </ListItem>
-                </ForEach>
-            </List>
+            <ListItem sticky=true>
+                <Frame fill=ColorRole::Background>
+                    <List direction=Direction::Horizontal spacing=CELL_SPACING>
+                        <ForEach value={names}>|name: &'static str|
+                            <ListItem grow=1.0>
+                                <Text style=TextStyle::CAPTION align=TextAlign::Center>{name}</Text>
+                            </ListItem>
+                        </ForEach>
+                    </List>
+                </Frame>
+            </ListItem>
             <ForEach value={weeks}>|start: i64|
                 <ListItem grow=1.0 whole=true>
                     <MonthWeek
@@ -111,26 +116,13 @@ fn MonthCell(
             false => String::new(),
         }
     });
-    let fill = move || match (today.get(), in_month.get()) {
-        (true, _) => ColorRole::AccentSoft,
-        (false, true) => ColorRole::Surface,
-        (false, false) => ColorRole::Background,
-    };
     let number_color = move || match in_month.get() {
         true => TextColor::Default,
         false => TextColor::Muted,
     };
     let pick = move || on_pick_day.call(day);
     view! {
-        <Frame
-            fill={fill}
-            border={move || match today.get() {
-                true => Border::new(ColorRole::Accent).width(Stroke::Focus),
-                false => Border::DEFAULT,
-            }}
-            radius=Radius::Sm
-            padding={Padding::symmetric(Space::Xs2, Space::Xs)}
-        >
+        <DayFace today among={in_month} padding={Padding::symmetric(Space::Xs2, Space::Xs)}>
             <List spacing=Space::Xs2>
                 <Pressable
                     label={format!("{} {}, {}", date.month_name(), date.day, date.year)}
@@ -148,6 +140,6 @@ fn MonthCell(
                 <Text style=TextStyle::CAPTION overflow=Overflow::Ellipsis>{overflow}</Text>
                 <Spacer />
             </List>
-        </Frame>
+        </DayFace>
     }
 }

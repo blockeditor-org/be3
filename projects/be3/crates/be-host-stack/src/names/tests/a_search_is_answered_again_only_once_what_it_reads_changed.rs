@@ -24,15 +24,15 @@ fn block(id: u128, parent: BlockParent) -> Node {
 }
 
 /// Every edit of a block moves the graph and the summaries this device keeps. A search is run again
-/// only for what it reads of them: names, where blocks lie, and whether what they lie in holds
-/// them.
+/// only for what it reads of them: names, where blocks lie, whether what they lie in holds them,
+/// and which the server says changed last.
 #[test]
 fn a_search_is_answered_again_only_once_what_it_reads_changed() {
     let mut shared = Shared::default();
-    let asked = SearchAsk {
+    let asked = Search {
         text: "note".to_owned(),
-        within: None,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     };
     shared.search.want(Owner::Host, vec![asked]);
     let (folder, inside) = (Uuid::from_u128(1), Uuid::from_u128(2));
@@ -61,10 +61,14 @@ fn a_search_is_answered_again_only_once_what_it_reads_changed() {
     put(&mut shared.names, 2, Some(1), "Note");
     assert_eq!(named_at(&shared), answered, "which is nothing to a search");
 
+    put_changed(&mut shared.names, NOTE, (2, 1), Some(1), "Note");
+    let changed = named_at(&shared);
+    assert_ne!(changed, answered, "the newest change comes first");
+
     shared.graph.refer(folder, Vec::new());
     let let_go = named_at(&shared);
     assert_ne!(
-        let_go, answered,
+        let_go, changed,
         "a folder that lets go of a block deletes it"
     );
     put(&mut shared.names, 2, Some(1), "Notes");

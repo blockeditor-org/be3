@@ -17,6 +17,7 @@ pub mod combo_box_trigger;
 pub mod command_palette;
 pub mod container;
 pub mod context_menu;
+pub mod data_grid;
 pub mod date_time_picker;
 pub mod dialog;
 pub mod disclosure;
@@ -37,6 +38,7 @@ pub mod menu;
 pub mod menu_popup;
 pub mod modal;
 pub mod mouse_actions;
+pub mod name_field;
 pub mod number_input;
 pub mod on_paste;
 pub mod pan_zoom;
@@ -53,6 +55,7 @@ pub mod roving;
 pub mod scroll;
 pub mod scrollbar;
 pub mod search_list;
+mod secrets;
 pub mod select;
 pub mod selectable;
 pub mod settle;
@@ -78,15 +81,15 @@ pub mod window;
 pub use accessibility::labelled_node;
 pub use actions::{
     Action, ActionBuilder, ActionScope, Chord, Control, MenuNode, Pin, Submenu, action_checked,
-    action_disabled, action_glyph, action_label, action_scope, action_tooltip, active_actions,
-    active_actions_from, add_to_menu, menu_action, menu_scope, run_by, tidy_menu,
+    action_detail, action_disabled, action_glyph, action_label, action_scope, action_tooltip,
+    active_actions, active_actions_from, add_to_menu, menu_action, menu_scope, run_by, tidy_menu,
 };
 pub use anchored::{Anchored, PopupArea, PopupHandle, SheetWhen};
 pub use back_slide::{BackSlide, BackSlideApi, Beside, MovesTo, PageMove, Unpressable};
 pub use bar_chart::{BarChart, BarChartHandle, ChartBar, bar_slot};
 pub use be_lib_rank::rank;
 pub use beui_view::drag::DragPoint;
-pub use bleed::Bleed;
+pub use bleed::{Bleed, provide_covers};
 pub use button::{Button, ButtonApi, ButtonHandle, Opens};
 pub use calendar::{
     Calendar, CalendarCell, CalendarCellHandle, CalendarGrid, CalendarHandle, CalendarMode,
@@ -96,9 +99,10 @@ pub use choice::{Choice, ChoiceApi, ChoiceItem, ChoiceKind, ChoiceOption, Choice
 pub use collection::{
     Collection, CollectionApi, CollectionEntriesHandle, CollectionEntry, CollectionEntryArea,
     CollectionEntryHandle, CollectionEntryMenuButton, CollectionEntryRename, CollectionGrid,
-    CollectionItem, CollectionList, CollectionOpen, CollectionReveal, CollectionRevealHandle,
-    CollectionSelection, CollectionSelectionHandle, CollectionSelectionMenuButton, CollectionTree,
-    CollectionTreeToggle, CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops, RowPlaces,
+    CollectionItem, CollectionList, CollectionOpen, CollectionRenameHandle, CollectionReveal,
+    CollectionRevealHandle, CollectionSelection, CollectionSelectionHandle,
+    CollectionSelectionMenuButton, CollectionTree, CollectionTreeToggle,
+    CollectionTreeToggleHandle, RowDrag, RowDrop, RowDrops, RowPlaces,
 };
 pub use color_area::{ColorArea, ColorAreaApi, ColorAreaHandle};
 pub use color_picker::{
@@ -116,7 +120,13 @@ pub use command_palette::{
 };
 pub use container::{Container, ContainerSize, container_size, narrower_than, shorter_than};
 pub use context_menu::{
-    ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore,
+    ContextMenu, ContextMenuApi, MenuToolbar, MenuToolbarItems, MenuToolbarMore, MenuToolbarNotes,
+};
+pub use data_grid::{
+    DataGrid, DataGridHandle, DataGridItems, GridArea, GridCellHandle, GridColumn, GridEdit,
+    GridFace, GridFieldHandle, GridFormat, GridHeadHandle, GridKey, GridMetrics, GridPick,
+    GridReach, GridRowHeadHandle, GridSelection, GridSort, GridSource, GridValue, GridWidthItems,
+    cells_to_text, text_to_cells,
 };
 pub use date_time_picker::{
     DateTimeParts, DateTimePicker, DateTimePickerCalendarHandle, DateTimePickerContent,
@@ -154,14 +164,13 @@ pub use menu::{
 pub use menu_popup::{Menu, MenuPopup};
 pub use modal::Modal;
 pub use mouse_actions::MouseActions;
+pub use name_field::{NameEnd, NameField};
 pub use number_input::{
     NumberDrag, NumberInput, NumberInputField, NumberInputFieldHandle, NumberInputScrubber,
     NumberInputScrubberHandle,
 };
 pub use on_paste::OnPaste;
-pub use pan_zoom::{
-    MAX_SCALE, MIN_SCALE, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView, ZOOM_STEP,
-};
+pub use pan_zoom::{Camera, MAX_SCALE, MIN_SCALE, PanZoom, PanZoomView, ZOOM_STEP};
 pub use parting::{Parting, PartingEntry, PartingGap};
 pub use pointer_lock::{PointerLock, PointerLockHandle};
 pub use pointer_over::PointerOver;
@@ -185,6 +194,7 @@ pub use search_list::{
     SearchList, SearchListApi, SearchListField, SearchListNothing, SearchListOptions,
     SearchListRow, SearchListRowHandle,
 };
+pub use secrets::provide_secret_text;
 pub use select::{
     Select, SelectApi, SelectList, SelectOption, SelectOptionHandle, SelectPopup, SelectTrigger,
     SelectTriggerHandle,
@@ -202,12 +212,13 @@ pub use slider::{Slider, SliderApi, SliderHandle, SliderScale};
 pub use status::Status;
 pub use table::{Table, TableCell, TableColumnHeader, TableRow, TableRowHeader};
 pub use text_area::{
-    CaretKind, Completion, CompletionMenu, CompletionRowHandle, Cursors, DocumentGeometry,
-    Lettering, MarkerColumn, MarkerKind, Prose, ProseLine, QuoteBar, RemoteTextCursor, RowTable,
-    ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry, TextAreaLayout, TextAreaScrollHandle,
-    TextAreaState, TextFold, TextGutterHandle, TextInlineHandle, TextInvisible, TextLeafHandle,
-    TextLineHandle, TextMarkerHandle, TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget,
-    TextWidgetHandle, search_emoji,
+    CaretKind, CheckColumn, Completion, CompletionMenu, CompletionRowHandle, Cursors,
+    DocumentGeometry, Lettering, LineSelection, MarkerColumn, MarkerKind, Prose, ProseLine,
+    QuoteBar, RemoteTextCursor, RowTable, ScrollAnchor, TextArea, TextAreaApi, TextAreaGeometry,
+    TextAreaLayout, TextAreaScrollHandle, TextAreaState, TextFold, TextGutterHandle,
+    TextInlineHandle, TextInvisible, TextLeafHandle, TextLineHandle, TextMarkerHandle,
+    TextRowHandle, TextRuns, TextSelection, TextTone, TextWidget, TextWidgetHandle, lay_out_prose,
+    search_emoji,
 };
 pub use text_input::{InputKind, TextInput, TextInputApi, TextInputHandle};
 pub use text_menu::TextContextMenu;

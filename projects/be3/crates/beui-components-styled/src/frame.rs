@@ -8,7 +8,8 @@ use beui_view::reactive::{component, view};
 use beui_view::types::{Align2, Corners, Outline};
 use beui_view::types::{Color, InsetSides, Palette, Sides, Vec2};
 
-use crate::theme::{PICKED, Theme, ThemeStore, use_theme};
+use crate::material::within_panel;
+use crate::theme::{ON_FILL, ON_HOVER, PICKED, Theme, ThemeStore, use_theme};
 use crate::tokens::{CornerSet, Length, Padding, Stroke};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -26,13 +27,15 @@ pub enum ColorRole {
     /// a highlighted lane.
     Shade,
     Border,
-    /// Around a floating window.
-    WindowEdge,
+    /// Around what floats, to tell it from what is beneath it, and around what can be picked.
+    Edge,
     /// Between two groups of a menu's rows.
     MenuLine,
     Text,
     TextMuted,
     Accent,
+    /// Filled behind text in `OnAccent`.
+    AccentFill,
     /// Tinted in the accent, and not chosen: one's own message, a place to drop.
     AccentSoft,
     /// Chosen: a row, a tile, a segment. What lies on it is drawn in colours that show there.
@@ -68,7 +71,7 @@ pub enum ColorRole {
 }
 
 impl ColorRole {
-    pub const ROLES: [ColorRole; 45] = [
+    pub const ROLES: [ColorRole; 48] = [
         ColorRole::Background,
         ColorRole::Surface,
         ColorRole::Control,
@@ -76,13 +79,16 @@ impl ColorRole {
         ColorRole::State(StateShade::Hover),
         ColorRole::State(StateShade::Pressed),
         ColorRole::Border,
-        ColorRole::WindowEdge,
+        ColorRole::Edge,
         ColorRole::MenuLine,
         ColorRole::Text,
         ColorRole::TextMuted,
         ColorRole::Accent,
         ColorRole::State(StateShade::AccentHover),
         ColorRole::State(StateShade::AccentActive),
+        ColorRole::AccentFill,
+        ColorRole::State(StateShade::AccentFillHover),
+        ColorRole::State(StateShade::AccentFillActive),
         ColorRole::AccentSoft,
         ColorRole::Picked,
         ColorRole::State(StateShade::PickedHover),
@@ -134,11 +140,12 @@ impl ColorRole {
             ColorRole::Control => theme.control.get(),
             ColorRole::Shade => theme.shade.get(),
             ColorRole::Border => theme.border.get(),
-            ColorRole::WindowEdge => theme.window_edge.get(),
+            ColorRole::Edge => theme.edge.get(),
             ColorRole::MenuLine => theme.menu_line.get(),
             ColorRole::Text => theme.text.get(),
             ColorRole::TextMuted => theme.text_muted.get(),
             ColorRole::Accent => theme.accent.get(),
+            ColorRole::AccentFill => theme.accent_fill.get(),
             ColorRole::AccentSoft => theme.accent_soft.get(),
             ColorRole::Picked => theme.picked.get(),
             ColorRole::OnAccent => theme.on_accent.get(),
@@ -169,6 +176,21 @@ impl ColorRole {
         }
     }
 
+    /// The colour of a fill of it, which a control's is seen through `on_panel`.
+    pub(crate) fn resolve_fill(self, on_panel: bool, theme: &ThemeStore) -> Color {
+        if !on_panel {
+            return self.resolve(theme);
+        }
+        match self {
+            ColorRole::Control | ColorRole::Shade => theme.on_panel.get(),
+            ColorRole::State(StateShade::Hover) => theme.on_panel_hover.get(),
+            ColorRole::State(StateShade::Pressed) => theme.on_panel_pressed.get(),
+            ColorRole::Track => theme.on_panel_track.get(),
+            ColorRole::State(StateShade::TrackHover) => theme.on_panel_track_hover.get(),
+            role => role.resolve(theme),
+        }
+    }
+
     pub const fn name(self) -> &'static str {
         match self {
             ColorRole::None => "none",
@@ -177,11 +199,12 @@ impl ColorRole {
             ColorRole::Control => "control",
             ColorRole::Shade => "shade",
             ColorRole::Border => "border",
-            ColorRole::WindowEdge => "window edge",
+            ColorRole::Edge => "edge",
             ColorRole::MenuLine => "menu line",
             ColorRole::Text => "text",
             ColorRole::TextMuted => "text muted",
             ColorRole::Accent => "accent",
+            ColorRole::AccentFill => "accent fill",
             ColorRole::AccentSoft => "accent soft",
             ColorRole::Picked => "picked",
             ColorRole::OnAccent => "on accent",
@@ -220,7 +243,8 @@ impl ColorRole {
     pub(crate) const fn marks(self) -> bool {
         matches!(
             self,
-            ColorRole::AccentSoft
+            ColorRole::Control
+                | ColorRole::AccentSoft
                 | ColorRole::DangerSoft
                 | ColorRole::WarningSoft
                 | ColorRole::Track
@@ -244,15 +268,40 @@ impl ColorRole {
         }
     }
 
+    /// Whether it is a fill that a control on it would be too much like to be seen.
+    const fn holds_controls(self) -> bool {
+        matches!(
+            self,
+            ColorRole::Control
+                | ColorRole::Shade
+                | ColorRole::State(StateShade::Hover | StateShade::Pressed)
+        )
+    }
+
+    /// What lies on a fill of it is drawn in, in `theme`.
+    fn palette_on(self, theme: &ThemeStore) -> Option<Palette> {
+        if theme.lined.get() {
+            return self.palette();
+        }
+        match self {
+            ColorRole::State(StateShade::Hover | StateShade::Pressed) => Some(ON_HOVER),
+            role if role.holds_controls() => Some(ON_FILL),
+            role => role.palette(),
+        }
+    }
+
     /// Whether it is a solid fill that the accent itself makes.
     const fn accented(self) -> bool {
         matches!(
             self,
             ColorRole::Accent
+                | ColorRole::AccentFill
                 | ColorRole::DangerFill
                 | ColorRole::State(
                     StateShade::AccentHover
                         | StateShade::AccentActive
+                        | StateShade::AccentFillHover
+                        | StateShade::AccentFillActive
                         | StateShade::DangerFillHover
                         | StateShade::DangerFillActive
                 )
@@ -264,37 +313,52 @@ impl ColorRole {
     }
 }
 
+/// How round the corners are of what is each of these. From `Inner` to `Panel` each is 2 rounder than
+/// the one before, so that one 2 within the next runs side by side with it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Radius {
     None,
-    Xs,
-    Sm,
-    Md,
-    Tab,
-    Lg,
+    /// What is too small for more: a bar of a chart, a quote's line.
+    Mark,
+    /// What is inside a control: a key cap, a tick box.
+    Inner,
+    /// A row, of a list, a tree or a menu.
+    Row,
+    /// A button or a field.
+    Control,
+    /// A tile, or controls that are together.
+    Group,
+    /// A card, a menu, a notice.
+    Card,
+    /// A panel, a popover, a dialog, a window.
+    Panel,
     Full,
     Custom(f32),
 }
 
 impl Radius {
-    pub const ALL: [Radius; 7] = [
+    pub const ALL: [Radius; 9] = [
         Radius::None,
-        Radius::Xs,
-        Radius::Sm,
-        Radius::Md,
-        Radius::Tab,
-        Radius::Lg,
+        Radius::Mark,
+        Radius::Inner,
+        Radius::Row,
+        Radius::Control,
+        Radius::Group,
+        Radius::Card,
+        Radius::Panel,
         Radius::Full,
     ];
 
     pub const fn px(self) -> f32 {
         match self {
             Radius::None => 0.0,
-            Radius::Xs => 2.0,
-            Radius::Sm => 4.0,
-            Radius::Md => 6.0,
-            Radius::Tab => 7.0,
-            Radius::Lg => 10.0,
+            Radius::Mark => 2.0,
+            Radius::Inner => 6.0,
+            Radius::Row => 8.0,
+            Radius::Control => 10.0,
+            Radius::Group => 12.0,
+            Radius::Card => 14.0,
+            Radius::Panel => 16.0,
             Radius::Full => 10_000.0,
             Radius::Custom(radius) => radius,
         }
@@ -318,11 +382,13 @@ impl Radius {
     pub const fn name(self) -> &'static str {
         match self {
             Radius::None => "none",
-            Radius::Xs => "xs",
-            Radius::Sm => "sm",
-            Radius::Md => "md",
-            Radius::Tab => "tab",
-            Radius::Lg => "lg",
+            Radius::Mark => "mark",
+            Radius::Inner => "inner",
+            Radius::Row => "row",
+            Radius::Control => "control",
+            Radius::Group => "group",
+            Radius::Card => "card",
+            Radius::Panel => "panel",
             Radius::Full => "full",
             Radius::Custom(_) => "custom",
         }
@@ -338,6 +404,8 @@ pub struct Border {
 
 impl Border {
     pub const DEFAULT: Border = Border::new(ColorRole::Border);
+    /// Of what floats over a page, or can be picked.
+    pub const EDGE: Border = Border::new(ColorRole::Edge);
     pub const FOCUS: Border = Border {
         color: ColorRole::Accent,
         width: Stroke::Focus,
@@ -366,16 +434,17 @@ impl Border {
 }
 
 /// How a frame with a fill is drawn: the fill, the palette of what lies on it, and `border` as the
-/// theme has it for the fill.
+/// theme has it for the fill. `on_panel`, a control's fill is seen through.
 pub(crate) fn filled(
     fill: Prop<ColorRole>,
+    on_panel: bool,
     border: Prop<Option<Border>>,
     theme: ThemeStore,
 ) -> (Prop<Color>, Prop<Option<Palette>>, Prop<Option<Outline>>) {
     let role = match fill {
         Prop::Static(role) => {
             let color = match role.themed() {
-                true => Prop::dynamic(move || role.resolve(&theme)),
+                true => Prop::dynamic(move || role.resolve_fill(on_panel, &theme)),
                 false => Prop::Static(role.resolve(&theme)),
             };
             let border = match role.marks() {
@@ -384,7 +453,10 @@ pub(crate) fn filled(
             };
             return (
                 color,
-                Prop::Static(role.palette()),
+                match role.holds_controls() {
+                    true => Prop::dynamic(move || role.palette_on(&theme)),
+                    false => Prop::Static(role.palette()),
+                },
                 border_outline(border, theme),
             );
         }
@@ -393,14 +465,14 @@ pub(crate) fn filled(
     let (colored, held) = (role.clone(), role.clone());
     let border = Prop::dynamic(move || marked(border.get(), role.get(), &theme));
     (
-        Prop::dynamic(move || colored.get().resolve(&theme)),
-        Prop::dynamic(move || held.get().palette()),
+        Prop::dynamic(move || colored.get().resolve_fill(on_panel, &theme)),
+        Prop::dynamic(move || held.get().palette_on(&theme)),
         border_outline(border, theme),
     )
 }
 
 /// The outline of a frame with `border` of its own, where the theme shows `fill` by one: with none
-/// of its own that of controls, and while it is pointed at its own as wide as the focus ring.
+/// of its own that of controls, and while it is pointed at as wide as the focus ring.
 fn marked(border: Option<Border>, fill: ColorRole, theme: &ThemeStore) -> Option<Border> {
     if !fill.marks() || theme.control_outline.get().is_none() {
         return border;
@@ -409,11 +481,11 @@ fn marked(border: Option<Border>, fill: ColorRole, theme: &ThemeStore) -> Option
         fill,
         ColorRole::State(StateShade::Hover | StateShade::PickedHover | StateShade::TrackHover)
     );
-    match border {
-        None => Some(Border::new(ColorRole::ControlOutline)),
-        Some(border) if pointed_at => Some(border.width(Stroke::Focus)),
-        border => border,
-    }
+    let border = border.unwrap_or(Border::new(ColorRole::ControlOutline));
+    Some(match pointed_at {
+        true => border.width(Stroke::Focus),
+        false => border,
+    })
 }
 
 fn border_outline(border: Prop<Option<Border>>, theme: ThemeStore) -> Prop<Option<Outline>> {
@@ -488,11 +560,14 @@ pub(crate) fn over_insets(
 
 /// A frame: a box with a fill, a rounded corner, an outline, padding and a size. With no `border`
 /// it has the outline its theme gives its `fill`, and what lies on a fill that says something is
-/// chosen or pressed is drawn in the theme's colours for that. `focus`
+/// chosen or pressed is drawn in the theme's colours for that. In a menu, a popover, a sheet or a
+/// dialog, which may be glass, the fill of a control, a shade and a track is seen through: what is to
+/// hide something there is a `Surface`. `focus`
 /// draws the keyboard focus ring around it, `focus_offset` outside its edge, in place of its
 /// border while the ring shows. `inert` keeps it and what it holds from being
-/// read, reached with Tab or pressed, as the base frame's does. With `fill_insets` it reaches out
-/// over the insets it is offered, and offers them on to what it holds, which stays clear of them.
+/// read, reached with Tab or pressed, and `raised` draws it over its siblings, as the base frame's
+/// do. With `fill_insets` it reaches out over the insets it is offered, and offers them on to what
+/// it holds, which stays clear of them.
 #[component]
 pub fn Frame(
     #[prop(default = Length::INTRINSIC)] width: Prop<Length>,
@@ -512,12 +587,14 @@ pub fn Frame(
     #[prop(default = Sides::ZERO)] fade_edges: Prop<Sides>,
     #[prop(default = false)] clip: Prop<bool>,
     #[prop(default = false)] inert: Prop<bool>,
+    #[prop(default = false)] raised: Prop<bool>,
     #[prop(default = false)] fill_insets: bool,
     children: Option<Child>,
 ) -> NodeId {
     let theme = use_theme();
     let around = fill.clone();
-    let (fill, palette, border) = filled(fill, border, theme);
+    let on_panel = !matches!(fill, Prop::Static(ColorRole::None)) && within_panel();
+    let (fill, palette, border) = filled(fill, on_panel, border, theme);
     let outline = focus_outline(focus, focus_offset, around, border, theme);
     let radius = rounded(radius, corners);
     let width = width.map(Length::px);
@@ -541,6 +618,7 @@ pub fn Frame(
                 fade_edges
                 clip
                 inert
+                raised
                 takes_insets
                 on_insets
             >
@@ -564,6 +642,7 @@ pub fn Frame(
                 fade_edges
                 clip
                 inert
+                raised
                 takes_insets
                 on_insets
             />

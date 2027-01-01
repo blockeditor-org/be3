@@ -10,8 +10,10 @@ fn a_phone_canvas_keeps_its_tools_in_a_dock_and_zoom_pill() {
 
     let before = editor.label("editor.zoom");
     editor.click("editor.zoom_in");
+    editor.settle();
     assert_ne!(editor.label("editor.zoom"), before);
     editor.click("editor.zoom_fit");
+    editor.settle();
 
     editor.click(format!("infinite-canvas.entity.{}", rectangle.id));
     assert!(editor.shown("infinite-canvas.selection-bar"));

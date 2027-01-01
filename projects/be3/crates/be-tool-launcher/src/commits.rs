@@ -163,7 +163,7 @@ pub(crate) fn BuildCard(model: Model) -> DynamicSegment<ListItem> {
             (Some(Progress::Building), _) => {
                 "Building. It goes on if you leave the launcher.".to_owned()
             }
-            (Some(Progress::Lost(_)), _) => "The build service does not answer.".to_owned(),
+            (Some(Progress::Lost(_)), _) => "The build could not be asked for.".to_owned(),
             (Some(Progress::Failed(_)), _) => "It was not built.".to_owned(),
             (None, Some(_)) => "Built, not installed".to_owned(),
             (None, None) => "Installed".to_owned(),
@@ -253,11 +253,11 @@ pub(crate) fn BuildCard(model: Model) -> DynamicSegment<ListItem> {
                         <Show value={logged}>
                             <Disclosure
                                 title="Log"
-                                size=TextSize::Sm
+                                size=TextSize::Detail
                                 open={log_open}
                                 @test_id="launcher.build.log"
                             >
-                                <Text size=TextSize::Sm family=Family::Mono>{log}</Text>
+                                <Text size=TextSize::Small family=Family::Mono>{log}</Text>
                             </Disclosure>
                         </Show>
                     </List>

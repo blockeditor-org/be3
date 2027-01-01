@@ -36,6 +36,5 @@ fn a_joined_docks_body_is_its_owners_dock_view_framed_where_it_holds_the_content
     let frame = tab_screen(ScreenId(2), EditorInstanceId(9), &ask, true)
         .frame
         .expect("the view holding the content is framed");
-    assert_eq!(frame.chrome, FrameChrome::Drawn);
     assert_eq!(frame.anchor, Some(rect((0.0, -20.0), (100.0, 0.0))));
 }

@@ -4,6 +4,4 @@
 //! (projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md).
 
 pub use crate::primitives::{Canvas, CanvasItem, Drawing, Interactive, Layer, Offset, Portal};
-pub use beui_components_unstyled::{
-    Bleed, Overlay, PanZoom, PanZoomApi, PanZoomHandle, PanZoomView,
-};
+pub use beui_components_unstyled::{Bleed, Camera, MAX_SCALE, Overlay, PanZoom, PanZoomView};

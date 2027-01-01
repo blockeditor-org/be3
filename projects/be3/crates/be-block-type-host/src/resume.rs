@@ -19,14 +19,31 @@ pub(crate) fn resume<S: ObjectStore>(
     remote: Option<CommitId>,
     left: Option<CommitId>,
 ) -> Result<(Resume, Option<SharedEntries>), StoreError> {
+    let unanswered = || {
+        let mut held = Vec::new();
+        for head in [local, remote].into_iter().flatten() {
+            held.extend(commits.unanswered(head)?);
+        }
+        let mut held: Vec<_> = held
+            .iter()
+            .map(|held| (held.origin, held.through))
+            .collect();
+        held.sort_unstable();
+        held.dedup();
+        Ok::<_, StoreError>(held)
+    };
+    let ahead = |to| {
+        let unanswered = unanswered()?;
+        Ok::<_, StoreError>(Resume::FastForward { to, unanswered })
+    };
     let resume = match (local, remote) {
         (None, None) => Resume::Empty,
-        (None, Some(remote)) => Resume::FastForward { to: remote },
+        (None, Some(remote)) => ahead(remote)?,
         (Some(local), None) => Resume::Publish { from: local },
         (Some(local), Some(remote)) if local == remote => Resume::UpToDate,
         (Some(local), Some(remote)) => {
             if commits.is_ancestor(local, remote)? == Descent::Yes {
-                return Ok((Resume::FastForward { to: remote }, None));
+                return Ok((ahead(remote)?, None));
             }
             if commits.is_ancestor(remote, local)? == Descent::Yes {
                 return Ok((Resume::Publish { from: local }, None));
@@ -35,7 +52,7 @@ pub(crate) fn resume<S: ObjectStore>(
                 // The remote head holds all of `local`, which the server took and thinned away
                 // of its history, or which holds only what the server's order does.
                 MergeBase::Base(base) if base == local && left == Some(local) => {
-                    return Ok((Resume::FastForward { to: remote }, None));
+                    return Ok((ahead(remote)?, None));
                 }
                 MergeBase::Behind => return Ok((Resume::Publish { from: local }, None)),
                 MergeBase::Base(base) => (Some(base), None),
@@ -47,6 +64,7 @@ pub(crate) fn resume<S: ObjectStore>(
                 base,
                 ours: local,
                 theirs: remote,
+                unanswered: unanswered()?,
             };
             return Ok((merge, shared));
         }

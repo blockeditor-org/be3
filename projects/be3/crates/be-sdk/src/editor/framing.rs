@@ -4,7 +4,6 @@ use std::sync::atomic::Ordering;
 
 use be_lib_geometry::{Rect, Vec2};
 use be_lib_stable_hash::HashSet;
-use be_sdk_api::{FitArea, ViewChange};
 use uuid::Uuid;
 
 use super::{ChildState, ContentCache, OwnedEditor, PlacedChild, PointScale};
@@ -40,42 +39,12 @@ impl Toolkit {
     }
 
     /// Reports where the editor's content was laid out, in the frame's points: `placed` tells of a
-    /// move here, in the layout that moved it. Where an editor with a camera is first is heard in
-    /// the next frame, as the host sets the camera by it: until then the editor would load what it
-    /// never shows.
+    /// move here, in the layout that moved it.
     pub fn place_content(&self, rect: Rect) {
         let state = self.0.state();
         state.content_rect.set(rect);
-        let (host, shown) = (&state.host, &state.shown);
-        let placed = shown.placed.get();
-        if placed == rect {
-            return;
-        }
-        if !placed.is_positive() && host.capabilities().pan_and_zoom {
-            host.request_frame_in(std::time::Duration::ZERO);
-            return;
-        }
-        shown.placed.set(rect);
-        shown.tell();
-    }
-
-    /// Reports where the editor's canvas was laid out, in the frame's points: `canvas()` is
-    /// the camera in its own points from then on, and tells of it here.
-    pub fn place_canvas(&self, rect: Rect) {
-        let state = self.0.state();
-        let shown = &state.shown;
-        if shown.canvas_rect.get() == rect {
-            return;
-        }
-        shown.canvas_rect.set(rect);
-        // A preview is drawn through no camera, which only its frame knows it is (`begin_frame`).
-        let framed = shown.world.get().is_some();
-        shown.canvas.set(self.0.canvas_view().filter(|_| framed));
-        shown.tell();
-    }
-
-    pub fn keep_fitted(&self, area: Option<FitArea>) {
-        self.0.host().change_view(ViewChange::KeepFitted(area));
+        state.shown.placed.set(rect);
+        state.shown.tell();
     }
 
     /// For a toolkit: `take`, which calls `begin_frame`, takes the turns of an editor nothing shows
@@ -116,24 +85,12 @@ impl Toolkit {
         shown.placed.set(inner.content_rect.get());
         if pushed {
             let in_frame = |rect: Rect| rect.scaled(ratio);
-            shown.chrome.set(host.chrome());
-            shown
-                .placed_content
-                .set(host.placed_content().map(in_frame));
             shown.frame_anchor.set(host.frame_anchor().map(in_frame));
             shown.editable.set(host.editable());
             shown.presenting.set(host.presenting());
-            shown.on_canvas.set(host.on_canvas());
             shown.on_phone.set(host.on_phone());
+            shown.dialog.set(host.dialog());
             shown.visible.set(host.visible());
-            let scale = self.0.view_scale();
-            let world = |rect: Rect| rect.size() / scale.max(f32::EPSILON);
-            shown.canvas.set(self.0.canvas_view());
-            shown.world.set(self.0.view_rect().map(world));
-            shown.scale.set(scale);
-            shown
-                .in_place
-                .set(host.view_frame().is_some_and(|frame| frame.placed));
         }
         let pixels_per_point = inner.scale.get().pixels_per_point;
         shown.pixels_per_point.set(pixels_per_point);

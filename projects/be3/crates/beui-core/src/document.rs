@@ -113,7 +113,6 @@ pub struct Document {
     /// The handles each scroller draws for the texts it scrolls (`hang_handles`), in the
     /// coordinates it is laid out in.
     hung: HashMap<NodeId, Vec<HungHandle>>,
-    pub(crate) drawing_surfaces: HashSet<NodeId>,
     pub(crate) every_sample_surfaces: HashSet<NodeId>,
     pub(crate) outside_watchers: HashSet<NodeId>,
     pub(crate) clear_of: HashMap<NodeId, Vec<Rect>>,
@@ -320,7 +319,6 @@ impl Document {
             handled_texts: HashSet::default(),
             handled: HashMap::default(),
             hung: HashMap::default(),
-            drawing_surfaces: HashSet::default(),
             every_sample_surfaces: HashSet::default(),
             outside_watchers: HashSet::default(),
             clear_of: HashMap::default(),
@@ -738,6 +736,11 @@ impl Document {
         self.rects.get(&id)
     }
 
+    /// The part of `node_rect` in sight: none of it where something around it cuts it all off.
+    pub fn visible_rect(&self, id: impl Into<NodeId>) -> Option<Rect> {
+        self.rects.visible(&id.into())
+    }
+
     pub fn set_test_id(&mut self, id: NodeId, test_id: impl Into<String>) {
         let test_id = test_id.into();
         if test_id.is_empty() {
@@ -1036,7 +1039,7 @@ impl Document {
             Some(_) => Sides::ZERO,
             None => ctx.windows().insets_beside(rect),
         });
-        let reach = self.with_insets(rect);
+        let reach = self.with_insets(WindowId::MAIN, rect);
         let previous = self.placement.replace((rect, placement));
         if previous != Some((rect, placement)) {
             ctx.report_damage(reach);
@@ -1914,4 +1917,5 @@ struct Check {
     previous: Vec<(Rc<Display>, Vec2)>,
     region: Region,
     moved: Option<Moved>,
+    pixels_per_point: f32,
 }

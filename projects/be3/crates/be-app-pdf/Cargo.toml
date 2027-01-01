@@ -12,6 +12,8 @@ beui = { path = "../beui" }
 be-sdk-beui = { path = "../be-sdk-beui" }
 be-type-pdf = { path = "../be-type-pdf" }
 be-worker-pdf = { path = "../be-worker-pdf" }
+be-wasm-schema = { path = "../be-wasm-schema" }
+uuid = { workspace = true }
 
 [dev-dependencies]
 be-worker-pdf-render = { path = "../be-worker-pdf-render" }

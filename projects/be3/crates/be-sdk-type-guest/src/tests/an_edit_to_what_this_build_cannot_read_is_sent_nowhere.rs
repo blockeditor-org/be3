@@ -8,7 +8,13 @@ fn an_edit_to_what_this_build_cannot_read_is_sent_nowhere() {
     let mut sim = Sim::<ChecklistContent>::new(1, checklist_module);
     sim.open(0);
     let (item, newer) = a_pinned_checklist();
-    assert!(sim.change(0, Change::Replace(newer.to_bytes())));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: newer.to_bytes(),
+            restores: false
+        }
+    ));
     sim.attach(0, 1, true);
     sim.settle();
     let submitted =

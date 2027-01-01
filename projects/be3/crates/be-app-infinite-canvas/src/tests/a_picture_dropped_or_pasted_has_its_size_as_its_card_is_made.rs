@@ -16,10 +16,7 @@ fn a_picture_dropped_or_pasted_has_its_size_as_its_card_is_made() {
         let [card] = entities(editor)
             .try_into()
             .expect("what lands makes one card");
-        crate::geometry::direct_editor_layout(&card)
-            .expect("a direct editor has a layout")
-            .content
-            .size()
+        card.transform().size
     };
     let picture = CanvasPoint::new(300.0, 200.0);
     let mut editor = super::editor(&[]);

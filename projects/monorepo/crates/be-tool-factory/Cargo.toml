@@ -1,0 +1,18 @@
+[package]
+name = "be-tool-factory"
+description = "The queue, reviews and landing of the work many agents do at once"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "factory"
+path = "src/main.rs"
+
+[dependencies]
+be-lib-snapshot-accept = { path = "../be-lib-snapshot-accept" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

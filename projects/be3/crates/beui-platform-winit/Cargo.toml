@@ -8,6 +8,7 @@ license.workspace = true
 accesskit.workspace = true
 be-lib-geometry = { path = "../be-lib-geometry" }
 be-lib-ui-types = { path = "../be-lib-ui-types" }
+be-lib-window-services = { path = "../be-lib-window-services" }
 be-lib-window-system = { path = "../be-lib-window-system" }
 pollster.workspace = true
 winit.workspace = true

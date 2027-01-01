@@ -9,13 +9,13 @@ fn what_a_peer_reorders_updates_the_order_buttons() {
         })
         .collect();
     let mut editor = vector_editor(&shapes);
-    editor.click(format!("infinite-canvas.layer.{}", shapes[0].id));
+    editor.click(format!("infinite-canvas.layer.{}.row", shapes[0].id));
     let order = |editor: &BeuiTest<CanvasRoot>| {
         let ids = entities(editor).into_iter().map(|entity| entity.id);
         ids.collect::<Vec<_>>()
     };
     let before = order(&editor);
-    editor.click("infinite-canvas.layer.Back");
+    editor.click("infinite-canvas.arrange.canvas.send-to-back");
     assert_eq!(order(&editor), before, "it is at the back already");
 
     apply(
@@ -26,6 +26,6 @@ fn what_a_peer_reorders_updates_the_order_buttons() {
         },
     );
     assert_ne!(order(&editor), before);
-    editor.click("infinite-canvas.layer.Back");
+    editor.click("infinite-canvas.arrange.canvas.send-to-back");
     assert_eq!(order(&editor), before, "a peer brought it to the front");
 }

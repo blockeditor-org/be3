@@ -9,7 +9,7 @@ fn the_tool_bar_pops_out_of_the_canvas_into_a_window() {
     editor.click("grip.dock.bar.window");
     editor.settle();
 
-    assert!(editor.shown("infinite-canvas.dock.tool.Select"));
+    assert!(editor.shown("infinite-canvas.dock.tool.Cursor"));
     let popped = editor.rect_of("infinite-canvas.dock");
     assert_ne!(popped.min, docked.min, "the bar left its edge");
     assert_eq!(popped.size(), docked.size(), "and keeps its tools in a row");

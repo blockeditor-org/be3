@@ -5,11 +5,11 @@ use be_type_infinite_canvas::{CanvasTextAlign, CanvasTextStyle, CanvasTextVertic
 #[test]
 fn a_text_area_keeps_its_box_when_entered_and_typed_into() {
     let mut area = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    area.transform = CanvasTransform::new(
+    area.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, -40.0),
         CanvasPoint::new(420.0, 110.0),
         0.0,
-    );
+    ));
     area.placeholder = "Title".into();
     area.text_style = CanvasTextStyle {
         alignment: CanvasTextAlign::Center,
@@ -22,8 +22,8 @@ fn a_text_area_keeps_its_box_when_entered_and_typed_into() {
     editor.click(format!("infinite-canvas.entity.{}", area.id));
     editor.key(Key::Enter, Modifiers::NONE);
     assert_eq!(
-        entities(&editor)[0].transform,
-        area.transform,
+        entities(&editor)[0].transform(),
+        area.transform(),
         "entering an empty area leaves its box"
     );
 
@@ -32,6 +32,6 @@ fn a_text_area_keeps_its_box_when_entered_and_typed_into() {
 
     let held = &entities(&editor)[0];
     assert_eq!(held.text.to_str_lossy(), "Hi");
-    assert_eq!(held.transform, area.transform, "typing leaves its box");
+    assert_eq!(held.transform(), area.transform(), "typing leaves its box");
     editor.snapshot("a_text_area_keeps_its_box_when_entered_and_typed_into");
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::PanZoomApi;
+use crate::unstyled::Camera;
 
 #[test]
 fn pinching_a_pan_zoom_zooms_around_the_pointer() {
@@ -18,9 +18,10 @@ fn pinching_a_pan_zoom_zooms_around_the_pointer() {
 
     let view = harness
         .document()
-        .api::<PanZoomApi>(harness.find("stage"))
-        .view()
-        .get();
+        .api::<Camera>(harness.find("stage"))
+        .kept()
+        .get()
+        .expect("it moved");
     assert!((view.scale - 1.5).abs() < 1e-5, "{}", view.scale);
     let item = harness.rect(harness.find("item"));
     assert!(

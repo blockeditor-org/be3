@@ -13,8 +13,6 @@ use beui_view::reactive::macro_support::OptionalTakes;
 use beui_view::reactive::*;
 use beui_view::types::{Direction, Image, Vec2};
 
-use crate::link::DockPathPlace;
-
 #[derive(Clone)]
 pub(crate) struct DialogParts {
     /// What declares it: gone, so is the dialog, though a memo it was passed may not be.
@@ -211,8 +209,8 @@ pub(crate) enum NodeKind {
         locked: bool,
         bare: bool,
         stage: bool,
-        chrome: bool,
         hide_empty_bar: bool,
+        first_page_of: Option<DockId>,
         empty: Option<BuildFn<NodeId>>,
         entries: Run<DockEntry>,
     },
@@ -233,12 +231,16 @@ pub(crate) enum NodeKind {
         placement: DockBarPlacement,
         display: Option<String>,
         like: Option<DockId>,
-        chrome: bool,
         content: BuildFn<NodeId>,
     },
     Closed {
         id: DockId,
         closed: ClosedParts,
+    },
+    Lifted {
+        id: DockId,
+        lifted: u64,
+        parts: ClosedParts,
     },
 }
 
@@ -264,10 +266,10 @@ pub(crate) enum EntryKind {
         unread: Memo<u32>,
         on_close: Option<Callback<()>>,
         on_add: Option<Callback<()>>,
+        may_rename: Memo<bool>,
+        on_rename: Callback<String>,
         back_closes: Memo<bool>,
         opens_in: Option<DockOpensIn<DockId>>,
-        path: Memo<Vec<DockPathPlace>>,
-        on_path: Option<Callback<usize>>,
         may_fullscreen: Memo<bool>,
         may_hide: bool,
         see_through: bool,
@@ -323,8 +325,9 @@ pub fn DockSplit(
 ///
 /// `stage` marks an editor's stage: bare, holding one tab (untitled, as its dock names it after the
 /// tab it joined), focused when the dock starts, and what the gathered mode keeps
-/// (`DockState::stage_of`). `chrome` marks a pane the frame hides with the rest of its chrome
-/// (`provide_dock_chrome`), as a split leaves out a child it no longer has.
+/// (`DockState::stage_of`). One with `first_page_of` holds the first page of that tab, which stands
+/// beside the other panes, with no bar: a dock with too little room lays it over them when asked, and
+/// a stacked one shows it beneath that tab. A dock has one of them at most.
 #[component]
 pub fn DockPane(
     id: Option<String>,
@@ -335,8 +338,8 @@ pub fn DockPane(
     #[prop(default = false)] locked: bool,
     #[prop(default = false)] bare: bool,
     #[prop(default = false)] stage: bool,
-    #[prop(default = false)] chrome: bool,
     #[prop(default = false)] hide_empty_bar: bool,
+    first_page_of: Option<DockId>,
     empty: Option<BuildFn<NodeId>>,
     children: Children<DockEntry>,
 ) -> DockNode {
@@ -350,8 +353,8 @@ pub fn DockPane(
             locked,
             bare: bare || stage,
             stage,
-            chrome,
             hide_empty_bar,
+            first_page_of,
             empty,
             entries: children.into_run(),
         },
@@ -424,9 +427,6 @@ where
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
 /// it is the counterpart of there, which it starts out placed as.
-///
-/// `chrome` marks one that shows only while the frame shows its chrome (`provide_dock_chrome`). It
-/// stays declared, so it lies where the person moved it once it is back.
 #[component]
 pub fn DockBar<K>(
     id: K,
@@ -435,7 +435,6 @@ pub fn DockBar<K>(
     placement: DockBarPlacement,
     display: Option<String>,
     like: Option<K>,
-    #[prop(default = false)] chrome: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -448,7 +447,6 @@ where
             placement,
             display,
             like: like.as_ref().map(DockId::of),
-            chrome,
             content,
         },
     }
@@ -479,27 +477,54 @@ where
     }
 }
 
+/// The tab of what an editor drags out of itself, which it numbered `lifted`: `id` is that of an open
+/// tab, or of the one it would open. Whoever shows the dock takes it among its tabs
+/// (`DockHostLayout::carry_lifted`). Dropped, an open one moves there; for any other `on_open` asks the
+/// caller to declare that tab, and in the same change this no more: it lands where it was dropped, or,
+/// with no such tab, is let go of.
+#[component]
+pub fn DockLiftedTab<K>(
+    id: K,
+    lifted: u64,
+    title: Prop<String>,
+    #[prop(default = None)] icon: Prop<Option<Glyph>>,
+    on_open: Callback<()>,
+) -> DockNode
+where
+    K: DockKey,
+{
+    DockNode {
+        kind: NodeKind::Lifted {
+            id: DockId::of(&id),
+            lifted,
+            parts: ClosedParts {
+                title: title.memo(),
+                icon: icon.memo(),
+                on_open,
+            },
+        },
+    }
+}
+
 /// A tab is closed when it stops being declared, even for a moment (a `Show` that flips, a
 /// `ForEach` rebuilt from new keys), losing its place, history and panel. `on_close` gives it a
 /// close button and has the caller stop declaring it: back leaves a page over another out of sight
 /// until then, however long it takes. A tab whose caller may refuse says `back_closes=false`, also only
 /// once it was asked, and then stands beside. `on_add` has a stacked dock offer to add
 /// another document beside it, in its switcher and to a swipe past the last, and asks the caller for
-/// one.
+/// one. `on_rename` is told the name typed in the tab, where `may_rename`: a double click on it, or F2
+/// while it has the focus, edits its title there.
 ///
 /// `id` is any `DockKey`; left out, it is derived from the tab's title and its place among its
 /// pane's tabs of that title. Give one to a tab the code shows, reads or saves by key.
 ///
 /// In a dock with a stage, the body of a tab outside a bare pane is the standard panel: a
-/// `Surface` fill, a `Scroll` filling it and padding inside that, around the content. `bare` opts
-/// out, for a body that fills the panel itself.
+/// `Scroll` filling it and padding inside that, around the content. `bare` opts
+/// out, for a body that fills the panel itself, as one that scrolls its own rows does.
 ///
 /// `back_closes=false` keeps back from closing the tab as it leaves it (a program's window, whose
 /// close ends the program, or asks first). `opens_in` names the open document whose tab this one is added to, after it, beside
 /// it or over it, rather than as a tab of its own; it counts only as the tab is added.
-/// `path` is the places above this one, from the outermost, which its tab, while it is
-/// shown and there is room, and the switcher show before its name; left out, they are the pages it lies over. A pick of one tells `on_path` which, which may
-/// be gone by then.
 /// `see_through` shows what is drawn under the dock, so nothing fills behind it and it never floats
 /// into a window. `group` names which tabs are one app's, for `next_of_group`.
 /// `unread` shows beside the title as a badge (`CountBadge`, "3 unread" to a pointer or a screen
@@ -517,10 +542,10 @@ pub fn DockTab(
     #[prop(default = 0)] unread: Prop<u32>,
     on_close: Option<Callback<()>>,
     on_add: Option<Callback<()>>,
+    #[prop(default = false)] may_rename: Prop<bool>,
+    on_rename: Callback<String>,
     #[prop(default = true)] back_closes: Prop<bool>,
     opens_in: Option<DockOpensIn<DockId>>,
-    #[prop(default = Vec::new())] path: Prop<Vec<DockPathPlace>>,
-    on_path: Option<Callback<usize>>,
     #[prop(default = false)] may_fullscreen: Prop<bool>,
     #[prop(default = false)] may_hide: bool,
     #[prop(default = false)] see_through: bool,
@@ -539,10 +564,10 @@ pub fn DockTab(
             unread: unread.memo(),
             on_close,
             on_add,
+            may_rename: may_rename.memo(),
+            on_rename,
             back_closes: back_closes.memo(),
             opens_in,
-            path: path.memo(),
-            on_path,
             may_fullscreen: may_fullscreen.memo(),
             may_hide,
             see_through,

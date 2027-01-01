@@ -168,8 +168,8 @@ pub fn TerminalView(
             node.focus();
         }
     });
-    let built = view! {
-        <Frame fill={ColorRole::custom(background)}>
+    let screen = view! {
+        <Frame fill={ColorRole::custom(background)} fill_insets=true>
             <Scroll follow_end=true api>
                 <Frame padding=PADDING>
                     <SelectableText copy_key={Some(COPY_KEY)} select_all_key=None>
@@ -223,8 +223,12 @@ pub fn TerminalView(
             </Scroll>
         </Frame>
     };
-    report_size(built, size);
-    built
+    // The program's rows are those that show clear of what covers the screen's edges.
+    let clear = view! {
+        <Frame>{screen}</Frame>
+    };
+    report_size(clear, size);
+    clear
 }
 
 #[component]
@@ -281,7 +285,7 @@ fn TerminalPiece(piece: Piece) -> TextChild {
             } = look;
             let weight = match bold {
                 true => Weight::Bold,
-                false => Weight::Normal,
+                false => Weight::Regular,
             };
             let span = match background {
                 Some(fill) => view! {

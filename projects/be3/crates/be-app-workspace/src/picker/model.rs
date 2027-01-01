@@ -1,14 +1,10 @@
-use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_block_content::metadata::clip_name;
-use be_sdk_beui::be_sdk_ui::{BlockCatalog, BlockTypes, TemplateCategory, TemplateEntry};
+use be_sdk_beui::be_sdk_ui::TemplateEntry;
 use be_sdk_beui::{
     BlockFilter, BlockParent, BlockPick, CreationProgress, Failure, ImportedBlock, OpenPicker,
-    PickedBlock, Search, SearchLocation, SearchResults,
+    PickPurpose, PickedBlock, Search, SearchLocation, SearchResults,
 };
-use be_type_workspace::FolderContent;
 use uuid::Uuid;
-
-use super::rows::Kind;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Creating {
@@ -20,31 +16,60 @@ pub(crate) struct Creating {
     pub(crate) working: bool,
 }
 
-/// A page of the picker: what it shows, which back returns to as it was left.
+/// What a page of the picker is.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum Panel {
+    /// Makes a block: its name, and the common kinds.
+    New,
+    /// All the kinds there are to make.
+    Kinds,
+    /// Finds a block, and makes what is not there.
+    Search,
+    /// Finds a block to link where New adds.
+    Link,
+    /// Finds a place to move blocks to.
+    Places,
+}
+
+/// A page of the picker, which back returns to as it was left.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Page {
     /// Which of the pages opened it is, counted from the first.
     pub(crate) nth: usize,
-    /// The folder gone into, none within for the top; none while it shows where it opened.
-    pub(crate) at: Option<Option<Uuid>>,
-    /// Where what is made here goes once it is made, which follows the folder gone into; none
-    /// where it stays with the block that asked.
-    pub(crate) place: Option<BlockParent>,
-    /// What was typed as it was left.
+    pub(crate) panel: Panel,
+    /// What was typed as it was left: of New the name.
     pub(crate) query: String,
-    /// What was found for that, which shows until it is found again.
+    /// The type picked in the row of filters; none for everything.
+    pub(crate) kind: Option<Uuid>,
+    /// The most blocks listed where nothing is typed.
+    pub(crate) most: u32,
+    /// What was found last, which shows until it is found again.
     pub(crate) found: Option<(Search, SearchResults)>,
-    /// The sections asked to show more, once for each time.
-    pub(crate) more: Vec<Kind>,
 }
 
-/// An import or a copy under way, and where what it makes goes, whatever is shown since.
+impl Page {
+    fn new(nth: usize, panel: Panel, query: String) -> Self {
+        Self {
+            nth,
+            panel,
+            query,
+            kind: None,
+            most: LISTED,
+            found: None,
+        }
+    }
+}
+
+/// How many blocks a search lists at first, and how many more each time it is asked to.
+pub(crate) const LISTED: u32 = 50;
+const MORE: u32 = 200;
+
+/// An import or a copy under way.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Importing {
     pub(crate) ask: u64,
     /// The row it was asked with, by what that is in its section (`RowKey`).
     pub(crate) row: String,
-    pub(crate) place: Option<BlockParent>,
     /// A file is asked for, which the pick lets go of as it ends: a copy is finished.
     pub(crate) file: bool,
 }
@@ -54,6 +79,8 @@ pub(crate) struct Importing {
 pub(crate) struct Pick {
     pub(crate) filter: BlockFilter,
     pub(crate) parent: BlockParent,
+    /// Where what is made goes once it is made; none where it stays with the block that asked.
+    pub(crate) place: Option<BlockParent>,
     pub(crate) page: Page,
     /// The pages it was opened over, which back leads through.
     pub(crate) before: Vec<Page>,
@@ -80,7 +107,7 @@ pub(crate) struct PickError {
 impl PickError {
     pub(crate) fn failed(message: impl Into<String>) -> Self {
         Self {
-            title: "Block picker error".to_owned(),
+            title: "Couldn't add it".to_owned(),
             message: message.into(),
             failed: true,
         }
@@ -97,36 +124,21 @@ impl PickError {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum PickAction {
-    /// Opens a page of the folder, or of the top.
-    Into(Option<Uuid>),
-    /// Goes out of the folder shown, to the one that lies in, else to the top.
-    Out,
+    /// Opens a page over the one shown, with this typed.
+    Open(Panel, String),
     /// Shows the page before.
     Back,
-    /// Shows more of the section.
-    More(Kind),
-    /// Makes a block of the kind, with the name typed for it.
-    Make(TemplateEntry, Option<String>),
+    /// Lists the blocks of this type alone, or of any.
+    Only(Option<Uuid>),
+    /// Lists more blocks.
+    More,
+    Make(TemplateEntry),
     /// Answers with a block that is there already.
     Choose(Found),
     Import,
-    /// Copies the template, with the name typed for the copy.
-    CopyTemplate(Uuid, Option<String>),
+    CopyTemplate(Uuid),
     Close,
     DismissError,
-}
-
-impl PickAction {
-    /// The action of a row of the text before, chosen with `typed` in the field: what it makes has
-    /// that name.
-    pub(crate) fn named(mut self, typed: Option<String>) -> Self {
-        if let Self::Make(_, Some(name)) | Self::CopyTemplate(_, Some(name)) = &mut self
-            && let Some(typed) = typed
-        {
-            *name = clip_name(&typed).to_owned();
-        }
-        self
-    }
 }
 
 /// A block that is there already, by the name it shows.
@@ -145,21 +157,18 @@ pub(crate) enum PickOutcome {
 
 impl Pick {
     pub(crate) fn new(request: OpenPicker) -> Self {
-        let place = request.filter.place.and_then(|place| match place {
-            BlockParent::Detached => None,
-            place => Some(place),
-        });
+        let (panel, place) = match &request.filter.purpose {
+            PickPurpose::Put => (Panel::Search, None),
+            PickPurpose::New(place) => (Panel::New, Some(*place)),
+            // It is where `place` lies, which is looked up as it is asked for.
+            PickPurpose::GoTo { .. } => (Panel::Search, None),
+            PickPurpose::Move(_) => (Panel::Places, None),
+        };
         Self {
             filter: request.filter,
             parent: request.parent,
-            page: Page {
-                nth: 0,
-                at: None,
-                place,
-                query: String::new(),
-                found: None,
-                more: Vec::new(),
-            },
+            place,
+            page: Page::new(0, panel, String::new()),
             before: Vec::new(),
             opened: 0,
             creating: None,
@@ -211,8 +220,15 @@ impl Pick {
         Some(back)
     }
 
+    /// The name typed in the New shown, or that it was opened from.
+    pub(crate) fn name(&self) -> Option<String> {
+        let mut pages = std::iter::once(&self.page).chain(self.before.iter().rev());
+        let named = pages.find(|page| page.panel == Panel::New)?.query.trim();
+        (!named.is_empty()).then(|| clip_name(named).to_owned())
+    }
+
     pub(crate) fn created_parent(&self) -> BlockParent {
-        match self.page.place {
+        match self.place {
             Some(BlockParent::Root) => BlockParent::Root,
             Some(BlockParent::Unfiled) => BlockParent::Unfiled,
             Some(BlockParent::Block(_) | BlockParent::Detached) | None => self.parent,
@@ -220,7 +236,7 @@ impl Pick {
     }
 
     pub(crate) fn import_parent(&self) -> BlockParent {
-        match self.page.place {
+        match self.place {
             Some(BlockParent::Block(container)) => BlockParent::Block(container),
             _ => self.created_parent(),
         }
@@ -228,18 +244,10 @@ impl Pick {
 
     pub(crate) fn act(mut self, action: PickAction) -> PickOutcome {
         match action {
-            PickAction::Into(folder) => {
+            PickAction::Open(panel, query) => {
                 if self.choosing() {
                     self.opened += 1;
-                    let place = folder.map_or(BlockParent::Unfiled, BlockParent::Block);
-                    let page = Page {
-                        nth: self.opened,
-                        at: Some(folder),
-                        place: self.page.place.map(|_| place),
-                        query: String::new(),
-                        found: None,
-                        more: Vec::new(),
-                    };
+                    let page = Page::new(self.opened, panel, query);
                     self.before.push(std::mem::replace(&mut self.page, page));
                 }
             }
@@ -248,11 +256,15 @@ impl Pick {
                     self = back;
                 }
             }
-            PickAction::More(kind) => self.page.more.push(kind),
-            PickAction::Make(template, name) => {
+            PickAction::Only(kind) => {
+                self.page.kind = kind;
+                self.page.most = LISTED;
+            }
+            PickAction::More => self.page.most += MORE,
+            PickAction::Make(template) => {
                 self.creating = Some(Creating {
+                    name: self.name(),
                     template,
-                    name,
                     sent: false,
                     working: false,
                 });
@@ -270,7 +282,7 @@ impl Pick {
                     None,
                 );
             }
-            PickAction::Import | PickAction::CopyTemplate(..) | PickAction::Out => {}
+            PickAction::Import | PickAction::CopyTemplate(_) => {}
             PickAction::Close if self.making() => self.closing = true,
             PickAction::Close => {
                 if self.choosing() {
@@ -292,7 +304,7 @@ impl Pick {
             CreationProgress::Created(block) => {
                 let block_type = creating.template.block_type;
                 let name = creating.name.clone();
-                self.made(*block, block_type, name, self.page.place)
+                self.made(*block, block_type, name)
             }
             CreationProgress::Failed(error) => {
                 self.creating = None;
@@ -310,13 +322,12 @@ impl Pick {
         mut self,
         imported: Result<Option<ImportedBlock>, Failure>,
     ) -> PickOutcome {
-        let importing = self.importing.take();
-        let place = importing.map_or(self.page.place, |importing| importing.place);
+        self.importing = None;
         match imported {
             Ok(Some(imported)) if self.allowed(imported.block_type) => {
                 let block = imported.block_id;
                 let block_type = imported.block_type;
-                self.made(block, block_type, imported.name, place)
+                self.made(block, block_type, imported.name)
             }
             Ok(Some(_)) => self.failed("The imported block can't be used here.".to_owned()),
             Ok(None) if self.closing => PickOutcome::Answered(Ok(None), None),
@@ -325,16 +336,10 @@ impl Pick {
         }
     }
 
-    /// Answers the pick with a block made here to go in `place`; with the `name` it has, typed for it or the file's
+    /// Answers the pick with a block made here, with the `name` it has, typed for it or the file's
     /// it was imported from.
-    fn made(
-        &self,
-        block: Uuid,
-        block_type: Uuid,
-        name: Option<String>,
-        place: Option<BlockParent>,
-    ) -> PickOutcome {
-        let into = match place {
+    fn made(&self, block: Uuid, block_type: Uuid, name: Option<String>) -> PickOutcome {
+        let into = match self.place {
             Some(BlockParent::Block(container)) => Some((block, block_type, container)),
             Some(BlockParent::Root | BlockParent::Detached | BlockParent::Unfiled) | None => None,
         };
@@ -344,80 +349,10 @@ impl Pick {
                 block_type,
                 linked: false,
                 name,
-                placed: place,
+                placed: self.place,
                 at: None,
             })),
             into,
         )
     }
-}
-
-pub(crate) fn tile_key(template: &TemplateEntry) -> String {
-    format!("{}/{}", template.editor, template.template)
-}
-
-fn offered<'a>(catalog: &'a BlockCatalog, pick: &'a Pick) -> impl Iterator<Item = TemplateEntry> {
-    catalog
-        .templates()
-        .iter()
-        .cloned()
-        .chain(folder(catalog))
-        .filter(move |template| pick.allowed(template.block_type))
-}
-
-/// A folder, which no editor makes: it is only a container (projects/be3/guides/blocks/workspaces.md), so the
-/// picker makes it itself, empty (`made_here`), and nothing opens it.
-fn folder(catalog: &BlockCatalog) -> Option<TemplateEntry> {
-    let block_type = FolderContent::CONTENT_TYPE;
-    Some(TemplateEntry {
-        color: catalog.color(block_type),
-        editor: Uuid::nil(),
-        template: "folder".to_owned(),
-        block_type,
-        name: catalog.display_name(block_type)?.to_owned(),
-        icon: catalog.icon(block_type),
-        category: TemplateCategory::Important,
-        file: None,
-    })
-}
-
-/// Whether the picker makes `template`'s block itself, rather than an editor (a folder).
-pub(crate) fn made_here(template: &TemplateEntry) -> bool {
-    template.editor.is_nil()
-}
-
-fn sorted(mut templates: Vec<TemplateEntry>) -> Vec<TemplateEntry> {
-    templates.sort_by(|a, b| a.name.cmp(&b.name));
-    templates
-}
-
-/// The kinds offered to make first: the asking editor's own templates, else the common ones.
-pub(crate) fn common(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
-    let of = |category| offered(catalog, pick).filter(move |entry| entry.category == category);
-    match pick.filter.templates {
-        true => of(TemplateCategory::Template).collect(),
-        false => sorted(of(TemplateCategory::Important).collect()),
-    }
-}
-
-/// The kinds that are games.
-pub(crate) fn games(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
-    let games = |entry: &TemplateEntry| entry.category == TemplateCategory::Game;
-    sorted(offered(catalog, pick).filter(games).collect())
-}
-
-/// Every other kind of block offered to make: the common ones, then the rest by name.
-pub(crate) fn every(catalog: &BlockCatalog, pick: &Pick) -> Vec<TemplateEntry> {
-    [
-        TemplateCategory::Important,
-        TemplateCategory::Regular,
-        TemplateCategory::Template,
-        TemplateCategory::Debug,
-    ]
-    .into_iter()
-    .flat_map(|category| {
-        let templates = offered(catalog, pick).filter(|template| template.category == category);
-        sorted(templates.collect())
-    })
-    .collect()
 }

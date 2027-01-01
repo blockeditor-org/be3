@@ -7,7 +7,8 @@ use beui_view::reactive::*;
 use beui_view::types::input::apple_keys;
 use beui_view::types::{Key, KeyPress};
 
-use super::{Context, TextAreaState};
+use super::blocks::{move_across, move_by_row, stops_deleting};
+use super::{Context, TextAreaState, typed};
 
 pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
     if !press.pressed {
@@ -20,7 +21,13 @@ pub(super) fn key(cx: &Context, press: KeyPress) -> bool {
         true => single_line_command(cx, press),
         false => command(cx, press),
     };
-    if handled {
+    let types = matches!(
+        press.key,
+        Key::Enter | Key::Backspace | Key::Delete | Key::Tab
+    );
+    if handled && types {
+        typed(cx);
+    } else if handled {
         cx.state.set_caret_handle(false);
         cx.state.reveal_cursor();
     }
@@ -72,6 +79,13 @@ fn command(cx: &Context, press: KeyPress) -> bool {
     let state = cx.state;
     let modifiers = press.modifiers;
     let command = modifiers.ctrl;
+    if press.key == Key::Enter
+        && !command
+        && let Some(block) = cx.selected_block()
+    {
+        cx.on_widget_open.call(block);
+        return true;
+    }
     match press.key {
         Key::C | Key::X if command && cx.masked.get_untracked() => return true,
         Key::C if command => {
@@ -94,14 +108,9 @@ fn command(cx: &Context, press: KeyPress) -> bool {
             false => MoveMode::Move,
         };
         match caret {
-            CaretKey::Across(direction, stop) => {
-                state.execute(EditorCommand::MoveCursorLeftRight {
-                    mode,
-                    direction,
-                    stop,
-                })
-            }
-            CaretKey::Row(direction) => state.move_by_row(
+            CaretKey::Across(direction, stop) => move_across(cx, direction, stop, mode),
+            CaretKey::Row(direction) => move_by_row(
+                cx,
                 direction,
                 match modifiers.shift {
                     true => VerticalMoveMode::Select,
@@ -124,24 +133,37 @@ fn command(cx: &Context, press: KeyPress) -> bool {
                 state.execute(EditorCommand::SelectAll);
                 true
             }
+            // Where nothing is moved they select as without Shift.
+            Key::ArrowUp | Key::ArrowDown if modifiers.alt && modifiers.shift => {
+                state.execute(EditorCommand::SelectSyntaxNode(match press.key {
+                    Key::ArrowUp => SyntaxNodeDirection::Parent,
+                    _ => SyntaxNodeDirection::Child,
+                }));
+                true
+            }
             _ => false,
         };
     }
 
     match press.key {
-        Key::Backspace | Key::Delete => state.execute(EditorCommand::Delete {
-            direction: match press.key {
+        Key::Backspace | Key::Delete => {
+            let direction = match press.key {
                 Key::Backspace => LRDirection::Left,
                 _ => LRDirection::Right,
-            },
-            stop: delete_stop(press, apple_keys()),
-        }),
+            };
+            if !stops_deleting(cx, direction) {
+                state.execute(EditorCommand::Delete {
+                    direction,
+                    stop: delete_stop(press, apple_keys()),
+                });
+            }
+        }
         Key::Enter if command => state.execute(EditorCommand::InsertLine(match modifiers.shift {
             true => UDDirection::Up,
             false => UDDirection::Down,
         })),
         Key::Enter => state.execute(EditorCommand::Newline),
-        Key::Tab => state.execute(EditorCommand::IndentSelection(match modifiers.shift {
+        Key::Tab => state.move_by_keys(EditorCommand::IndentSelection(match modifiers.shift {
             true => LRDirection::Left,
             false => LRDirection::Right,
         })),
@@ -184,6 +206,10 @@ pub fn caret_key(press: KeyPress, apple: bool) -> Option<CaretKey> {
         Some(CaretKey::Across(direction, stop))
     };
     let vertical = |direction: UDDirection| {
+        // They move the lines (`actions`).
+        if modifiers.alt && modifiers.shift && !modifiers.ctrl {
+            return None;
+        }
         Some(if modifiers.alt && modifiers.ctrl {
             CaretKey::Duplicate(direction)
         } else if apple && modifiers.ctrl {

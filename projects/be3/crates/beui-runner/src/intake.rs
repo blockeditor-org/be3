@@ -626,7 +626,6 @@ impl Intake {
             Input::ScrollEnded => events.push(Event::ScrollEnded),
             Input::Zoom(factor) => events.push(Event::Zoom(factor)),
             Input::Touchpad(gesture) => events.push(Event::Touchpad(gesture)),
-            Input::FingerTap(fingers) => events.push(Event::FingerTap(fingers)),
             Input::Back(gesture) => events.push(Event::Back(gesture)),
         }
     }
@@ -828,7 +827,6 @@ fn points_into_window(input: &Input) -> bool {
             | Input::PointerButton { .. }
             | Input::PointerLeft
             | Input::Touch { .. }
-            | Input::FingerTap(_)
             | Input::Pen { .. }
             | Input::Predicted(_)
             | Input::Scroll(_)

@@ -14,7 +14,7 @@ fn board(near: usize, away: usize) -> Vec<CanvasEntity> {
                 ),
             };
             let mut shape = placed(index as u128 + 1, CanvasShape::Rectangle, at);
-            shape.transform.size = CanvasPoint::new(60.0, 40.0);
+            shape.set_size(CanvasPoint::new(60.0, 40.0));
             match index % 5 {
                 1 => shape.shape = CanvasShape::Ellipse,
                 2 => {
@@ -23,10 +23,10 @@ fn board(near: usize, away: usize) -> Vec<CanvasEntity> {
                 }
                 3 => {
                     shape.shape = CanvasShape::Frame;
-                    shape.transform.size = CanvasPoint::new(70.0, 50.0);
+                    shape.set_size(CanvasPoint::new(70.0, 50.0));
                 }
                 4 => {
-                    shape.shape = CanvasShape::Editor;
+                    shape.shape = CanvasShape::Block;
                     shape.block = Some(Uuid::from_u128(1 << 64 | index as u128));
                 }
                 _ => {}
@@ -50,7 +50,7 @@ fn work(near: usize, away: usize) -> Vec<(&'static str, usize, u64)> {
     };
     note("open", &editor);
     let view = Rect::from_min_size(pos2(0.0, 0.0), editor.rect().size());
-    editor.set_view(view.translate(Vec2::new(30.0, 0.0)), 1.0);
+    look(&mut editor, view.center() + Vec2::new(30.0, 0.0), 1.0);
     editor.run();
     note("pan", &editor);
     editor.key(

@@ -24,7 +24,8 @@ fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that
     host.gone("#infinite-canvas.canvas");
 
     let export = |host: &mut HostTest| {
-        host.run(&["click", "TreeItem \"Canvas\"", "right"]);
+        host.run(&["click", "#file-tree.files > TreeItem \"Canvas\"", "right"]);
+        host.click("#file-tree.more");
         host.click("#file-tree.export");
         host.wait("#file-tree.export.svg");
         host.click("#file-tree.export.png");
@@ -58,7 +59,7 @@ fn a_canvas_exported_from_the_files_with_its_editor_closed_becomes_an_image_that
     host.wait("Tab \"Canvas.png\"");
     host.wait("#workspace.artifact.source");
 
-    host.click("TreeItem \"Canvas\"");
+    host.click("#file-tree.files > TreeItem \"Canvas\"");
     host.wait("#infinite-canvas.canvas");
     let drawn = host.count(SHAPE);
     draw(&mut host, (0.55, 0.3), (0.7, 0.45));

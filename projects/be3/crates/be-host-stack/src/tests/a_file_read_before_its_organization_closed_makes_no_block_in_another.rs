@@ -1,7 +1,7 @@
 use super::*;
 
 /// The block a stored file becomes is made once the file was read. If another organization was
-/// opened meanwhile, none is made, and the answer says so.
+/// opened meanwhile, none is made, and the answer says so whether or not it was read by then.
 #[test]
 fn a_file_read_before_its_organization_closed_makes_no_block_in_another() {
     let harness = Harness::start();
@@ -24,8 +24,6 @@ fn a_file_read_before_its_organization_closed_makes_no_block_in_another() {
         None,
         || true,
     );
-    // Read by now, as the worker takes what it is sent in order.
-    flush_and_send();
 
     stop();
     harness.connect_personal();

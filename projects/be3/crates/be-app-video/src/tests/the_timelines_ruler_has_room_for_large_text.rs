@@ -11,7 +11,7 @@ fn the_timelines_ruler_has_room_for_large_text() {
     fixture.settle();
     let timeline = fixture.editor.rect_of("video.timeline");
     let larger = fixture.editor.rect_of(&clip);
-    assert_eq!(larger.top() - timeline.top(), 33.0, "beneath the ruler");
+    assert_eq!(larger.top() - timeline.top(), 36.0, "beneath the ruler");
     assert_eq!(larger.height(), usual.height());
     fixture
         .editor

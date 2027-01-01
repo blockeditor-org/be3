@@ -14,7 +14,7 @@ use crate::net::{Http, get};
 use crate::tasks::{self, Tasks};
 
 /// Where `./scripts/deploy` puts what it deploys (projects/be3/guides/hosting.md).
-pub(crate) const MIRROR: &str = "http://10.0.2.2:8000";
+pub(crate) const MIRROR: &str = "https://be3.pfg.pw";
 
 /// The certificate that CI and the build helper sign be-host with.
 const CI_CERTIFICATE: &str = "54aa3cec11232f393fe92e0b72a99f8d3eb2fee5ba85848f25126dc6ab55f847";
@@ -100,6 +100,8 @@ pub(crate) enum Event {
     /// The person was not asked this, since the launcher was not seen.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Unasked(i32),
+    /// What the person answered to the question of this number.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Answered(i32, Answer),
 }
 

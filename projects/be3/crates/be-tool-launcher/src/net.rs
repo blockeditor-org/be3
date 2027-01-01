@@ -30,7 +30,7 @@ impl Network {
         use std::time::Duration;
 
         let agent = ureq::AgentBuilder::new()
-            .https_only(false)
+            .https_only(true)
             .timeout_connect(Duration::from_secs(30))
             .timeout_read(Duration::from_secs(60))
             .user_agent("be-launcher")

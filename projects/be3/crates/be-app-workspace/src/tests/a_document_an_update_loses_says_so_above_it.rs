@@ -32,10 +32,8 @@ fn a_document_an_update_loses_says_so_above_it() {
         let mut info = BlockInfo::new(block, TEMPLATE_TYPE, BlockParent::Root);
         info.set_name("Plan");
         fixture.test.store().add_block(info);
-        let shown = be_sdk_beui::ShowRequest::Block(be_sdk_beui::ShowBlock {
-            open: be_sdk_beui::OpenRequest::of(block, TEMPLATE_TYPE),
-            from: None,
-        });
+        let shown =
+            be_sdk_beui::ShowRequest::Block(be_sdk_beui::OpenRequest::of(block, TEMPLATE_TYPE));
         fixture.host.request(be_sdk_beui::ShellRequest::Show(shown));
         fixture.settle();
         fixture.test.settle();

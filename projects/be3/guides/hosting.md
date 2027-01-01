@@ -1,17 +1,14 @@
 # Hosting be-server
 
 The Deploy workflow (.github/workflows/deploy.yml), twice a day and when a person starts it, runs
-`./scripts/deploy`, which updates the be-server binary on the server. Everything else on it
-(the systemd unit, Caddy and its gateway, the data directory on the volume) is its NixOS
-configuration, `projects/monorepo/servers/api` (projects/monorepo/guides/servers.md).
+`./scripts/deploy`, which switches the server to its NixOS configuration, `projects/monorepo/servers/api`
+(projects/monorepo/guides/servers.md): everything on it but its data, be-server included.
 
 ## Server layout
 
-`BE3_DEPLOY_HOST` (`root@api.be3.pfg.pw`), `BE3_DEPLOY_DIR` (`/srv/be-server`) and
-`BE3_DEPLOY_UNITS` (`be-server`, restarted with `sudo systemctl`) name where it goes. The
-directory holds only `be-server` and the `build-info.json` it reads beside it. The unit runs it
-as the user `be-server` with `--data-dir /mnt/data/be-server`, on the volume, listening on
-127.0.0.1:9090 only.
+`BE3_DEPLOY_HOST` (`root@api.be3.pfg.pw`) names the server. The unit runs `be-server`, with the
+`build-info.json` it reads beside it, as the user `be-server` with `--data-dir /mnt/data/be-server`,
+on the volume, listening on 127.0.0.1:9090 only.
 
 `--data-dir` holds `metadata.sqlite` and `objects/`, or `object-cache/` when objects live in a
 bucket (below). The server adds missing tables, indexes and
@@ -105,9 +102,11 @@ an answer to a post that carried the key in that header sets it, so the web buil
 sockets pass from then on (a socket that does not open has a post ask whether the gateway refuses
 this device, and a browser's is opened again once that fetched the cookie, be-block-client's
 `fetched_cookie`; a device refused, with a key or none, is asked for one,
-`reauthenticating.gateway`, which it keeps once for the server, by its origin; one typed to sign
+`reauthenticating.gateway`, which it keeps once for the server, by its address (`server_address`), until the last account there is
+signed out; one typed to sign
 in with goes with that sign-in's own posts alone until its account is kept); scripts can read that cookie for its year, as they can the one the page
-at / sets, so what runs on that origin is trusted with the key; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
+at / sets, so what runs on that origin is trusted with the key; it outlives the account's removal and is only the gateway's
+pass, which signs nobody in; the page at `https://api.be3.pfg.pw/` asks for the key, sets the
 cookie and goes on to the web build, and a browser sent anywhere else without it is sent to that page and back. Without the
 key everything else is 401. The public web bundle holds no gateway key; the tracker's CI has it
 as `BE3_TRACKER_AUTHORIZATION`, and `./projects/be3/scripts/be` as `BE3_AUTHORIZATION`. Because the page is on another origin, the proxy must allow the web build's
@@ -149,7 +148,7 @@ and the journal holds none a reader can use. On the hosted server the operator's
 (below) is the way in; treat the journal as a secret.
 
 Invite codes are made on the server against the data directory (`sudo -u be-server
-/srv/be-server/be-server invite-code ... --data-dir /mnt/data/be-server`), which works while
+be-server invite-code ... --data-dir /mnt/data/be-server`), which works while
 the server runs:
 
 ```
@@ -210,18 +209,20 @@ its email changing, through notices in its mailbox (shown at its next sign-in wh
 signed in) and the portal's settings page, which lists the last thirty days of changes.
 
 Adding a device: be-host begins a ten-minute authorization request with a one-shot post to
-`/api/be/call` and shows `/auth?code=...`; the user signs in and explicitly approves the code
+`/api/be/call` and shows the address `/auth` and the code apart, with `/auth?code=...` as a QR code and opened in the browser; the user signs in and explicitly approves the code
 (verifying email alone approves nothing). be-host holds a private secret apart from the shown
 code and polls with it, one short post at a time (every ten seconds, or as soon as the server
-allows when the user presses Check now or comes back to be-host), holding no connection
+allows when the user comes back to be-host), holding no connection
 meanwhile. Only that secret redeems the approval, which names the account and carries its token:
 the account is added before any websocket opens, so none that is refused can lose it. A page a
 phone freezes or drops may not hear an answer, so each poll is answered the same token for ten
 minutes from the approval (a denial the same way), and the device keeps the sign-in in flight
 (`PendingSignIn`) until its account is kept, which its next run goes on with once the root shows
-its dialog (`sign-in-shown`), as the account it adds is opened. The web
+its page (`sign-in-shown`), as the account it adds is opened. The web
 build's posts are `fetch`es with credentials and no content type, so they carry the gateway
-cookie, and need a preflight only when the person typed a token, which goes in its header. The portal authenticates the account; unlocking encryption and
+cookie, and need a preflight only when the person typed a token, which goes in its header. A
+gateway that refuses the first post (`ClientError::Gateway`) has the person asked for its token on
+a page of its own, and no build says which servers have one. The portal authenticates the account; unlocking encryption and
 pairing stay in be-host.
 
 Each account may store 10 GiB by default, counting every version its blocks keep and uploads
@@ -277,11 +278,13 @@ platform, the web too. Having nothing to sign out of, the account picker offers 
 account…" instead of "Log out", and what needs a server (sharing, members, contacts, agents,
 invitations) answers that a local account has none. On the web it lives only in that origin's
 browser storage, which clearing site data or a private window loses with no phrase to recover
-it; making one there says so. Once any account's workspace shows, at each start, be-root has its host ask the browser to
-keep the origin's storage rather than evict it, unless it already does (`host.keep-storage`:
-`navigator.storage.persisted()` then `persist()`), with a toast when it will not for a
-local account just made. Its editors offer no Share and no viewing access (`opening.offers-share`,
-`Editor::offers_share`), its files show no Shared with me, and its host menu no contacts or
+it; the welcome page says so. Making one there has be-root ask the browser to keep the origin's storage
+rather than evict it (`host.keep-storage`: `navigator.storage.persisted()`, then `persist()`), with a
+toast when it will not. Nothing else asks by itself, as what an account on a server has comes back
+from it: a row in Settings, shown in a browser alone, asks for such an account
+(`Account::keep_storage`). It is given no name to fill in (`Book::local_name`). Share offers
+to attach it to an account that has one (`Editor::attach_account`), no menu shows a viewing access (`opening.offers-share`, `Editor::offers_share`),
+its files show no Shared with me, and its host menu no contacts or
 share links; a contact or share link it is handed (a page opened at one) is refused with a
 notice (`NO_SERVER`). With one member it holds every block, so it goes without what
 the server enforces between members: `may_create`'s reserved ids and who makes workspaces,
@@ -289,9 +292,45 @@ access and visibility, and a block agent's scoping (`bound_may`; it makes no age
 app sandbox is the host's own and holds the same.
 
 A deploy target's `build_info` (projects/be3/crates/be-tool-local/BUCK) puts `program_id` `be-host` and
-`default_server` (`name`, `api_url`, `auth_url`, `gateway_required`) into every bundle's
+`default_server` (`name`, `api_url`, `auth_url`) into every bundle's
 `build-info.json` when `./scripts/deploy` builds it; ordinary builds omit them and offer local or custom servers.
 A deployed download connects only to a server of its own build.
+
+### Attaching
+
+A local account's files are added to an account on a server (be-host-core's `attach.rs`; what is
+compared and carried: projects/be3/guides/blocks/client.md, "Attaching a local account"). "Attach to an
+account" in its host menu, or in the dialog Share opens (`shell-message.attach-account`, which the
+root hears of an editor the person is at), keeps on the device that it is being attached (`AccountStore::attaching`,
+which a restart goes on with), closes it and shows the account pages. The account chosen or signed in
+to opens in its personal organization, and until the person answers, its stack runs but be-root shows
+"What will be added" alone (`CoreWait::Attach`, `CoreView::attaching`): the comparison, or why there is
+none yet. Neither the local account nor its files can be opened meanwhile. Cancel opens the local
+account again.
+
+"Add files" puts what was shown in the outbox, or shows the comparison again where the two accounts
+changed since. The stack then starts again, as it reads the outbox and the refs then. The local account
+is kept, with the one it was attached to (`Attached`), until everything is sent from that one's
+personal organization and a new comparison finds nothing left (`finish`): then what the device keeps
+of it goes (`Refs::forget`). Until then it is listed with a sentence naming the other account, whether
+its files are still on their way or some of them stay.
+
+### Detaching
+
+An account on a server goes on without it, on this device alone (be-host-core's `detach.rs`, be-host-stack's
+`detach.rs`; what is fetched and given: projects/be3/guides/blocks/client.md, "Detaching an account from its
+server"). "Detach from account" in its host menu starts its stack again in its personal organization
+with nothing of it open, and be-root shows that page alone (`CoreWait::Detach`, `CoreView::detaching`):
+first what detaching means, how much there is, the room left (`host.free-storage`: what the disk has free, or in
+a browser what is left of the origin's quota) and what stays with the account. "Detach" makes the local account's id and
+identity and keeps them on the device (`AccountStore::detaching`), which a restart goes on from; the files are
+then fetched, over as many connections as it takes, and given to it. Cancel opens the account as it was until
+they are being given (`Going::cancel`), and again where that failed (a full disk), which the page says with
+another try offered; what the local account had been given by then goes with it (`StackEvent::GivenUp`).
+
+The local account joins the list of accounts (`Book::keep_local`) only when it has everything, which is when the account
+counts as detached. The account on the server is forgotten on the device after that, as by logging out, and a stop
+between the two is finished at the next start (`finish_detached`).
 
 ## Deploying
 
@@ -322,12 +361,17 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    manifests, type modules and host apps it uses from: every `build-info.json` the deploy ships, `be`'s too, names that directory
    and the SHA-256 of its `hashes.json` (`apps`), which `be` checks the apps against
    (projects/be3/guides/apps/runtime.md, "Headless");
-3. copies `be-server` and `build-info.json` to the VPS, stops the unit, swaps the files, starts it
-   and waits until it answers. If it doesn't, as when it refuses the data an older build left, the
-   last build's files are put back, the unit's log is printed and the deployment fails before step 4.
+3. copies the commit's `projects/monorepo/servers` to the server, with this build's `be-server` and
+   `build-info.json` in `api/be-server/`, and runs `nixos-rebuild switch` there. be-server's unit
+   counts as started once it answers, so where it doesn't, as when it refuses the data an older build
+   left, the switch fails; the last configuration is then switched back to, the log is printed and
+   the deployment fails before step 4. It runs as the unit `deploy`, so a lost connection leaves
+   nothing half done (`journalctl -u deploy`).
    An app of another build is refused, so everyone needs the new download once this is done: it
-   goes on with what its device keeps, says so, and offers the page its `build-info.json` names
-   (`downloads`), or a page its Reload;
+   goes on with what its device keeps as when offline, says so, and, where the server is its build's
+   `default_server`, offers the page its `build-info.json` names (`downloads`), or a page its Reload.
+   Deployed with `--skip-web` or `--skip-downloads`, a new server leaves pages or programs with no
+   update to get, so they stay offline until those are deployed too;
 4. then publishes the mutable files, which the CDN keeps for 10 seconds, so nothing is purged: `/index.html` with a
    `<base href="/data/BUILD/web/">`, and under `live/` the unlinked `live/downloads.html`,
    the same list for programs, `live/downloads.json` (`be_lib_build_id::Downloads`), which a deployment
@@ -335,6 +379,9 @@ platform in release in one buck2 command, which also runs the thorough tests (`.
    `live/be-release`, the build id `./projects/be3/scripts/be` downloads `be` for (projects/be3/guides/tracker.md). Nothing
    else outside `data/` changes. The page registers the bundle's own `data/BUILD/web/sw.js` with
    scope `/`, so a new build is a new worker.
+
+The workflow then switches the build server to its configuration too
+(projects/monorepo/guides/servers.md), in a job of its own.
 
 `--dry-run` changes nothing; `--skip-server` uploads versioned files only, and `--skip-be` needs it,
 since a swapped server refuses the last build's `be`; the targets `:deploy-without-downloads` and
@@ -377,7 +424,7 @@ especially).
 ## Backups and restoring
 
 Nothing schedules backups yet: the volume is the only copy. `be-server --help` describes the
-commands; on the server, run them as `be-server` with the binary in `/srv/be-server`.
+commands; on the server, run them as the user `be-server`.
 
 - `be-server backup-key > backup.key` makes the key. Keep a copy off the VPS: without it nothing
   can be restored.

@@ -16,7 +16,7 @@ use be_wasm_stack_api::{
 };
 use uuid::Uuid;
 
-use crate::{Joining, StackState};
+use crate::{Arriving, Joining, StackState};
 
 impl StackState {
     /// What the stack waits for the person to do: none once an organization is open and
@@ -24,14 +24,33 @@ impl StackState {
     pub fn waits_for(&self) -> Option<CoreWait> {
         match (self.signed_in, &self.organization) {
             (false, _) => Some(CoreWait::Account),
+            (true, _)
+                if self.keys.needs_recovery() && self.phrase_unseen() && !self.keys.failed() =>
+            {
+                Some(CoreWait::Arriving)
+            }
             (true, _) if self.keys.replacing() || self.keys.needs_recovery() => {
                 Some(CoreWait::Recovery)
             }
             (true, _) if self.keys.needs_unlock(self.identity) => Some(CoreWait::Unlock),
+            (true, None) if self.arrives() => Some(CoreWait::Arriving),
+            (true, None) if self.attaching.is_some() => Some(CoreWait::Attach),
+            (true, None) if self.detaching.is_some() => Some(CoreWait::Detach),
             (true, None) => Some(CoreWait::Organization),
             (true, Some(_)) if self.identity.is_none() => Some(CoreWait::Unlock),
+            (true, Some(_)) if self.attaching.is_some() => Some(CoreWait::Attach),
+            (true, Some(_)) if self.detaching.is_some() => Some(CoreWait::Detach),
             (true, Some(_)) => None,
         }
+    }
+
+    /// Whether the server is still to say what the account just opened holds, with nothing in the
+    /// way of asking it.
+    fn arrives(&self) -> bool {
+        self.arriving != Arriving::No
+            && !self.organizations_loaded
+            && !self.organizations_load_failed
+            && self.reauth.is_none()
     }
 
     /// The companies `account` belongs to, by name, as the device last listed them.
@@ -122,6 +141,7 @@ impl StackState {
                 block,
                 block_type: SettingsContent::CONTENT_TYPE,
                 name: "Settings".to_owned(),
+                contents: false,
             }),
             unsent: be_host_stack::unsent()
                 .into_iter()
@@ -137,16 +157,12 @@ impl StackState {
                 .collect(),
             waits_for,
             opening: self.opening(),
-            accounts: self.book.rows(
-                self.signed_in.then_some(&self.account),
-                |account| match listed {
-                    true => self.companies(account),
-                    false => Vec::new(),
-                },
-            ),
+            accounts: self.account_rows(listed),
+            attaching: self.attaching_view(),
+            detaching: self.detaching_view(),
             signing_in: self.book.signing_in_view(),
             account_error: self.book.error.clone(),
-            sign_in_error: self.book.sign_in_error.clone(),
+            sign_in_failed: self.book.sign_in_failed.clone(),
             organizations: OrganizationsArea {
                 listed: match (self.organizations_loaded, self.organizations_load_failed) {
                     (true, _) => OrganizationsListed::Loaded(
@@ -192,9 +208,15 @@ impl StackState {
                 busy: self.agents_open && self.pending_organization_request.is_some(),
                 error: self
                     .agents_open
-                    .then(|| self.organization_error.clone())
+                    .then(|| {
+                        self.organization_error
+                            .as_ref()
+                            .map(|error| error.why.clone())
+                    })
                     .flatten(),
             },
+            waiting_link: self.waiting_link(),
+            link_error: self.link_error(),
             contacts: self.contacts.root_area(),
             share_links: self.share_links.root_area(),
             leaving: self.leaving.map(|block| {
@@ -255,7 +277,6 @@ impl StackState {
             default_server: be_host_stack::accounts::default_server().map(|server| DefaultServer {
                 name: server.name,
                 url: server.api_url,
-                gateway_required: server.gateway_required,
             }),
             choosing_session: self.choosing_session,
             sessions: SessionsArea {
@@ -308,19 +329,12 @@ impl Joining {
             (None, Some(preview)) => (preview.organization_name.clone(), preview.inviter.clone()),
             (None, None) => return None,
         };
-        // An ended invitation names neither.
-        let (organization, inviter) = match organization.is_empty() {
-            true => ("an organization".to_owned(), "Someone".to_owned()),
-            false => (organization, inviter),
+        let organization = match organization.is_empty() {
+            true => "an organization".to_owned(),
+            false => organization,
         };
-        let ended = match self.preview.as_ref().map(|preview| preview.state) {
-            Some(InvitationState::Accepted) => Some("This invitation was already used."),
-            Some(InvitationState::Expired) => Some("This invitation expired."),
-            Some(InvitationState::Revoked) => Some("This invitation was revoked."),
-            _ => None,
-        };
-        let problem = match (ended, &self.refused) {
-            (Some(ended), _) => Some(format!("{ended} Ask whoever invited you for a new link.")),
+        let problem = match (self.ended(), &self.refused) {
+            (Some(ended), _) => Some(ended),
             (None, Some(refused)) => Some(format!(
                 "{} Sign in with another account to accept it.",
                 sentence(refused)
@@ -333,6 +347,25 @@ impl Joining {
             can_join: self.invitation.is_some() && problem.is_none(),
             problem,
         })
+    }
+
+    /// Why nobody can take the invitation any more, once it was read.
+    fn ended(&self) -> Option<String> {
+        let ended = match self.preview.as_ref()?.state {
+            InvitationState::Accepted => "This invitation was already used.",
+            InvitationState::Expired => "This invitation expired.",
+            InvitationState::Revoked => "This invitation was revoked.",
+            InvitationState::Waiting | InvitationState::Opened => return None,
+        };
+        Some(format!("{ended} Ask whoever invited you for a new link."))
+    }
+
+    /// Why the link opens nothing, whoever signs in: its invitation ended, or its server knows of
+    /// none.
+    pub fn dead(&self) -> Option<String> {
+        let refused = self.unread.as_ref().filter(|error| !error.passing);
+        self.ended()
+            .or_else(|| refused.map(|error| error.message.clone()))
     }
 }
 

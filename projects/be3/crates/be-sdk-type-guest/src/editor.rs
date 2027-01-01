@@ -40,7 +40,6 @@ pub enum FromEditor {
     /// one of its own however soon it comes: a text editor's paste, or typing after a caret
     /// jump.
     Break,
-    Replace(Vec<u8>),
     ShowPresence {
         kind: Uuid,
         value: Option<Vec<u8>>,

@@ -1,0 +1,59 @@
+// Ordinary names for what the language provides, and the control flow built from it.
+
+(Bool) := #import("std/bool")
+
+Type := #Type
+Prop := #Prop
+Integer := #Integer
+Text := #Text
+List := #List
+Mut := #Mut
+Never := #Never
+
+enum := #enum
+struct := #struct
+type := #type
+match := #match
+emit := #emit
+context := #context
+with := #with
+needs := #needs
+file := #file
+
+mut := #mut
+exit := #exit
+loop := #loop
+range := #range
+print := #print
+show := #show
+fail := #fail
+
+// The text with one character, by its number in Unicode.
+character := #character
+
+Option := (A: Type) Type :: type(
+  enum(
+    .none
+    some: (A) Option(A)
+  )
+  or: (option: Option(A), other: A) A :: match(option
+    (.some(value)) value
+    (.none) other
+  )
+)
+
+if := (T: Type = _, condition: Bool, then: () T, else: () T) T :: match(condition
+  (.true) then()
+  (.false) else()
+)
+
+for := (A: Type = _, list: List(A), body: (A) ()) () :: list.each(body)
+
+until := (done: () Bool, body: () ()) () :: exit((leave) {
+  loop {
+    if(done()) {
+      leave()
+    }
+    body()
+  }
+})

@@ -72,8 +72,8 @@ fn a_preview_in_a_painting_is_replaced_by_the_painting_it_shows() {
     let replaced = parent.with_previews(|image| (image == 7).then(|| child.clone()));
     assert_eq!(
         replaced.frame.primitives.len(),
-        2,
-        "the preview with a painting is replaced, and the one without is left out"
+        3,
+        "the preview with a painting is replaced, and the one without stays, for its pixels"
     );
     let Content::RoundedRect(placed) = &replaced.frame.primitives[1].content else {
         panic!("the preview's own square is placed in its stead");
@@ -83,5 +83,5 @@ fn a_preview_in_a_painting_is_replaced_by_the_painting_it_shows() {
         [20.0, 20.0, 30.0, 40.0],
         "the preview's painting is scaled into the place the parent showed it"
     );
-    assert!(replaced.previews().is_empty());
+    assert_eq!(replaced.previews(), [8]);
 }

@@ -141,7 +141,7 @@ pub(super) enum Command {
     /// The full-text searches an owner shows (`want_searches`).
     WantSearches {
         owner: Owner,
-        searches: Vec<crate::SearchAsk>,
+        searches: Vec<be_sdk_api::Search>,
     },
     /// The page's changes to what it reads, numbered (`seen::Edit`): applied as the worker
     /// takes the command, before any later one.
@@ -387,22 +387,12 @@ impl Command {
         )
     }
 
-    /// Whether it is an edit from an editor, an undo or a restore, which goes to the block's replica
-    /// and so to the device. An undo left waiting would undo what is typed after it, and a restore
-    /// would replace it.
+    /// Whether it is an edit from an editor or an undo, which goes to the block's replica and so to
+    /// the device. An undo left waiting would undo what is typed after it.
     fn types(&self) -> bool {
         matches!(
             self,
-            Command::Operate { .. }
-                | Command::FromEditor { .. }
-                | Command::History { .. }
-                | Command::Loop(
-                    LoopAsk {
-                        after_order: true,
-                        ..
-                    },
-                    _
-                )
+            Command::Operate { .. } | Command::FromEditor { .. } | Command::History { .. }
         )
     }
 
@@ -951,10 +941,10 @@ pub struct History {
     /// Undo and redo stopped at the session restart that committed this.
     pub restarted_at: Option<be_block_commit::CommitId>,
     /// Edits in other formats of the block's type were dropped when it opened.
-    pub lost_edits: bool,
+    pub lost_edits: Option<be_sdk_type_api::LostEdits>,
 }
 
-pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
+pub(super) async fn serve(
     Start {
         config,
         held_clock,
@@ -962,7 +952,6 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
         reads,
         ..
     }: Start,
-    make_store: S,
     Inbox {
         mut commands,
         mut nudged,
@@ -990,12 +979,12 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
     replicas.modules.ready().await;
     crate::changes::wake();
     let kept = match config.is_local() {
-        true => local(&config, &make_store).map(Some),
-        false => cached(&config, &make_store),
+        true => local(&config).map(Some),
+        false => cached(&config),
     };
     let started = match kept {
         Ok(Some(peer)) => Some((peer, None)),
-        Ok(None) => first_connect(&config, &make_store, &mut nudged, &shared, &changed).await,
+        Ok(None) => first_connect(&config, &mut nudged, &shared, &changed).await,
         // What this device keeps would only fail to open again: the stack ends, for the person to
         // say what is next (`core-command`'s `try-again` and `start-over`).
         Err(error) => {
@@ -1047,6 +1036,7 @@ pub(super) async fn serve<S: Fn() -> Result<Store, String>>(
             listings_due: (None, 0),
             unsealed: Vec::new(),
             sealing: Vec::new(),
+            settling: Vec::new(),
             version_failures: 0,
             rejoin: false,
             in_arrive: false,
@@ -1100,41 +1090,38 @@ fn peer_config(config: &Config, refs: be_block_client::RefsDb) -> PeerConfig {
 }
 
 /// A local account's peer, with no server (`Peer::local`).
-fn local<S: Fn() -> Result<Store, String>>(
-    config: &Config,
-    make_store: &S,
-) -> Result<Arc<Peer<Store>>, ClientError> {
+pub(super) fn local(config: &Config) -> Result<Arc<Peer<Store>>, ClientError> {
     let peer = Peer::local(
         peer_config(config, super::refs(config)?),
         config.account,
         config.organization,
-        object_store(make_store)?,
+        objects(config)?,
     )?;
     Ok(Arc::new(peer))
 }
 
 /// The peer over what this device keeps of the organization: none if it keeps nothing, which only
 /// the server has then (`first_connect`).
-fn cached<S: Fn() -> Result<Store, String>>(
-    config: &Config,
-    make_store: &S,
-) -> Result<Option<Arc<Peer<Store>>>, ClientError> {
+fn cached(config: &Config) -> Result<Option<Arc<Peer<Store>>>, ClientError> {
     let refs = super::refs(config)?;
     if !refs.knows(&config.socket_url(), config.account, config.organization)? {
         return Ok(None);
     }
-    let store = object_store(make_store)?;
-    let peer = Peer::cached(peer_config(config, refs), config.account, store)?;
+    let peer = Peer::cached(peer_config(config, refs), config.account, objects(config)?)?;
     Ok(Some(Arc::new(peer)))
 }
 
-fn object_store<S: Fn() -> Result<Store, String>>(make_store: &S) -> Result<Store, ClientError> {
-    make_store().map_err(|why| ClientError::Store(StoreError::Io(std::io::Error::other(why))))
+/// The device's object store, which all its accounts share.
+fn objects(config: &Config) -> Result<Store, ClientError> {
+    let opened = Store::open(config.data_dir.join("be-objects"));
+    Ok(opened.map_err(|error| {
+        let why = format!("the local object store cannot open: {error}");
+        StoreError::Io(std::io::Error::other(why))
+    })?)
 }
 
-async fn first_connect<S: Fn() -> Result<Store, String>>(
+async fn first_connect(
     config: &Config,
-    make_store: &S,
     nudged: &mut super::nudge::Nudged,
     shared: &Arc<Mutex<Shared>>,
     changed: &Arc<Condvar>,
@@ -1145,7 +1132,7 @@ async fn first_connect<S: Fn() -> Result<Store, String>>(
         reconnecting_at(shared, None);
         tries_now(shared);
         let connecting = async {
-            let (store, refs) = (object_store(make_store)?, super::refs(config)?);
+            let (store, refs) = (objects(config)?, super::refs(config)?);
             connect(config, store, refs).await
         };
         let error = match unless_stopped(connecting, nudged).await? {
@@ -1342,6 +1329,8 @@ struct Session<'a> {
     unsealed: Vec<Unsealed>,
     /// Those opened, or that did not open yet, until they are sealed (`close_sealed`).
     sealing: Vec<Unsealed>,
+    /// Who waits for some of them (`take_settling`).
+    settling: Vec<Settling>,
     version_failures: u32,
     /// When to ask again for what the server did not list (`Graph::ask_again`), backing off as
     /// `versions_due` does.
@@ -1356,26 +1345,26 @@ impl Session<'_> {
     async fn run(&mut self, open: Option<Opened>) {
         let (peer, shared) = (self.peer, self.shared);
         self.uploads.connect(peer);
+        tell_former(peer, shared);
         let unsealed = peer.unsealed_here().into_iter().map(|block| Unsealed {
             block: block.id,
             content_type: block.content_type,
+            all: false,
         });
         self.unsealed = unsealed.collect();
         #[cfg(test)]
         self.count_unsealed();
         {
             let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-            let my_files = be_block::my_files(peer.organization(), peer.account());
-            let unfiled = be_block::unfiled(peer.organization(), peer.account());
-            held.graph.want(
-                Owner::Host,
-                vec![
-                    Query::Roots,
-                    Query::Shared,
-                    Query::Block(my_files),
-                    Query::Block(unfiled),
-                ],
-            );
+            let (organization, account) = (peer.organization(), peer.account());
+            let sections = be_block::FilesSection::ALL.map(|it| it.block(organization, account));
+            let mut queries = vec![
+                Query::Roots,
+                Query::Shared,
+                Query::Block(be_block::my_files(organization, account)),
+            ];
+            queries.extend(sections.map(Query::Block));
+            held.graph.want(Owner::Host, queries);
         }
         match open {
             Some(open) => self.arrive(open).await,
@@ -1393,9 +1382,8 @@ impl Session<'_> {
         }
         let mut flushes = Vec::new();
         let mut keeps: Vec<Reply<()>> = Vec::new();
-        // Commands that seal the open blocks first (a version snapshot, the bookmark a restore
-        // keeps), held until the server ordered what they were sent after, which a seal then
-        // holds.
+        // Version snapshots, which seal the open blocks first, held until the server ordered what
+        // they were sent after, which a seal then holds.
         let mut after_order: Vec<Command> = Vec::new();
         // How many of `flushes` the open blocks were asked to seal for.
         let mut kept_for_flushes = 0;
@@ -1533,6 +1521,7 @@ impl Session<'_> {
             let mut moved = match woken {
                 Woken::Stopped => {
                     stopping = true;
+                    self.tasks.0.stopping.send_replace(true);
                     // First, as what is left to carry out may take longer than the app has.
                     self.write_now();
                     // An edit the server was given and has not ordered is in no order of this
@@ -1621,7 +1610,7 @@ impl Session<'_> {
                                 }
                             }
                             command => {
-                                let behind = seals_first(&command)
+                                let behind = matches!(command, Command::Version { .. })
                                     && after_order.iter().any(|held| command.goes_behind(held));
                                 if behind || order_pending(&command, ran.replicas, ran.wanted) {
                                     after_order.push(command);
@@ -1879,6 +1868,11 @@ impl Session<'_> {
                     }
                 }
             }
+            // Before the search, which ranks by it.
+            step(shared, Some("the table of names"));
+            let open = self.wanted.blocks();
+            super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
+            step(shared, Some("search"));
             moved |= super::search::step(
                 peer,
                 shared,
@@ -1887,9 +1881,6 @@ impl Session<'_> {
                 &self.config.clock,
             )
             .await;
-            step(shared, Some("the table of names"));
-            let open = self.wanted.blocks();
-            super::names::step(peer, shared, &self.tasks.0, open.keys().copied());
             step(shared, Some("unread counts"));
             moved |= crate::unread::step(peer, shared, self.replicas, &self.tasks.0).await;
             self.ask_again();
@@ -1991,6 +1982,7 @@ impl Session<'_> {
             }
             self.close_changed();
             self.close_sealed();
+            self.take_settling();
             self.open_unsealed().await;
             heard_late = sealing && !self.replicas.keeping() || self.replicas.has_kept();
             #[cfg(test)]
@@ -2077,9 +2069,11 @@ impl Session<'_> {
         let Unsealed {
             block,
             content_type,
+            all,
         } = unsealed;
         // One opened meanwhile seals itself, as it closes too.
         if self.replicas.is_open(block) || self.replicas.is_opening(block) {
+            self.sealing.extend(all.then_some(unsealed));
             return;
         }
         open_wanted(
@@ -2131,12 +2125,55 @@ impl Session<'_> {
     fn close_sealed(&mut self) {
         for unsealed in std::mem::take(&mut self.sealing) {
             let block = unsealed.block;
-            if self.peer.is_unsealed_here(block) {
+            if self.peer.is_unsealed_here(block) || unsealed.all && self.holds_unsealed(block) {
                 self.replicas.seal_owed(block);
                 self.sealing.push(unsealed);
             } else if !self.wanted.wanted(block) {
                 self.replicas.close(block);
             }
+        }
+    }
+
+    /// Whether `block`, opened, holds edits that no commit does, whoever made them, or is still to
+    /// hear of those the server has. One that does not open holds none that this device can seal.
+    fn holds_unsealed(&self, block: Uuid) -> bool {
+        let replicas = &*self.replicas;
+        replicas.is_opening(block)
+            || replicas.is_open(block)
+                && !(replicas.joined_blocks().contains(&block) && replicas.settled(block))
+    }
+
+    /// Takes what is to be sealed for those who wait (`Tasks::settled`), and answers those for whom
+    /// it was, or whose blocks do not open, once nothing this device made waits to be sent.
+    fn take_settling(&mut self) {
+        let asked = std::mem::take(&mut *self.tasks.0.settling.borrow_mut());
+        for Settling { blocks, settled } in asked {
+            self.unsealed
+                .extend(blocks.iter().map(|(block, content_type)| Unsealed {
+                    block: *block,
+                    content_type: *content_type,
+                    all: true,
+                }));
+            self.settling.push(Settling { blocks, settled });
+        }
+        if self.settling.is_empty() || !self.line.is_up() || self.tasks.0.syncing() {
+            return;
+        }
+        // What does not read is never sent.
+        let waiting = self.peer.outbox_front(usize::MAX);
+        if waiting.iter().any(|(kind, _)| *kind != "unread") {
+            return;
+        }
+        let opened = (self.sealing.iter())
+            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block));
+        let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(opened))
+            .map(|unsealed| unsealed.block)
+            .collect();
+        let done = |settling: &mut Settling| {
+            !(settling.blocks.iter()).any(|(block, _)| sealing.contains(block))
+        };
+        for settling in self.settling.extract_if(.., done) {
+            let _ = settling.settled.send(());
         }
     }
 
@@ -2152,7 +2189,8 @@ impl Session<'_> {
                     shared,
                     replicas: Reach::Here(&mut *self.replicas),
                 },
-                due,
+                (now, due),
+                |block| self.served.holds_block(block),
             )
             .await;
         // A status whose inputs change is computed again at once; one that failed for want of
@@ -2166,6 +2204,20 @@ impl Session<'_> {
             self.version_failures,
             jitter(),
         );
+        for checkout in std::mem::take(&mut self.versions.unfinished) {
+            // What stopped it last is told until it is done.
+            let error = {
+                let held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+                let state = held.versions.get(&checkout);
+                state.and_then(|state| state.status.error.clone())
+            };
+            set_busy(self.shared, checkout, true, error);
+            let sealed = self.replicas.seal_all();
+            let (peer, shared) = (self.peer, self.shared);
+            let (tasks, calls) = (&self.tasks.0, &self.calls.0);
+            self.served
+                .version(peer, shared, tasks, calls, checkout, None, sealed);
+        }
     }
 
     /// Writes what waits to be written, answering whether it could (`write_now`).
@@ -2185,6 +2237,9 @@ impl Session<'_> {
         if std::mem::replace(&mut self.line, Line::None).is_up() {
             self.replicas.disconnected();
         }
+        // Whichever comes first, this or whoever stopped it: what is asked of the server ends as the
+        // connection closes, and no sooner.
+        cut_off(self.shared);
         shared_offline(self.shared);
         self.peer.detach();
     }
@@ -2194,6 +2249,7 @@ impl Session<'_> {
     fn waits(&self) -> bool {
         !self.uploads.is_empty()
             || !self.served.is_empty()
+            || self.tasks.0.finishing.get() > 0
             || !self.wanted.after_closing.is_empty()
             || !self.tasks.0.outbox.borrow().put_back.is_empty()
             || self.replicas.ordering()
@@ -3266,6 +3322,7 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
         }
         held.unsent_revision = Some(counts.unsent_revision);
         held.unsent = crate::Part::new(unsent);
+        crate::changes::stale();
         changed = true;
     }
     // What went wrong sending stops being news once the device is connected and in step: nothing
@@ -3304,6 +3361,14 @@ fn report(peer: &Peer<Store>, shared: &Arc<Mutex<Shared>>) -> bool {
 struct Unsealed {
     block: Uuid,
     content_type: Uuid,
+    /// Whether what other devices made of it is to be in a commit too (`Tasks::settled`).
+    all: bool,
+}
+
+/// Blocks to be sealed for one who waits (`Tasks::settled`).
+pub(super) struct Settling {
+    blocks: Vec<(Uuid, Uuid)>,
+    settled: tokio::sync::oneshot::Sender<()>,
 }
 
 #[derive(Default)]
@@ -3683,12 +3748,9 @@ pub(crate) fn not_done(shared: &Mutex<Shared>, asked: Option<(&str, &str)>, sent
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .stopping;
-    if let Some(asked) = asked.filter(|_| stopping) {
-        tell_not_done(asked, sent);
-    }
-}
-
-pub(crate) fn tell_not_done((what, done): (&str, &str), sent: bool) {
+    let Some((what, done)) = asked.filter(|_| stopping) else {
+        return;
+    };
     let how = match sent {
         true => "may not have been",
         false => "was not",
@@ -3698,39 +3760,13 @@ pub(crate) fn tell_not_done((what, done): (&str, &str), sent: bool) {
     ));
 }
 
-/// Whether the command seals the open blocks first (a version snapshot, the bookmark a restore
-/// keeps), or its own, so it waits (`after_order`) until `order_pending` is over, however late it is released.
-fn seals_first(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::Version { .. }
-            | Command::Loop(
-                LoopAsk {
-                    after_order: true,
-                    ..
-                },
-                _
-            )
-    )
-}
-
-/// Whether what `command` seals first would leave something out now: an edit the server has yet to
-/// order or a module to take, or a change that waits for its block to close
-/// (`Wanted::after_closing`). For a restore, of its own block.
+/// Whether `command` is a version snapshot, which seals the open blocks first, and that would leave
+/// something out now: an edit the server has yet to order or a module to take, or a change that
+/// waits for its block to close (`Wanted::after_closing`). It waits (`after_order`) until that is
+/// over, however late it is released.
 fn order_pending(command: &Command, replicas: &Replicas, wanted: &Wanted) -> bool {
-    let closing = |block| {
-        let mut waiting = wanted.after_closing.iter();
-        waiting.any(|held| held.subject() == Some(block))
-    };
-    match command {
-        Command::Loop(_, _) if seals_first(command) => {
-            (command.subject()).is_some_and(|block| replicas.ordering_in(block) || closing(block))
-        }
-        _ if seals_first(command) => {
-            replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty()
-        }
-        _ => false,
-    }
+    matches!(command, Command::Version { .. })
+        && (replicas.ordering() || !replicas.modules.settled() || !wanted.after_closing.is_empty())
 }
 
 /// The command back when the loop may carry it out now: it waits (`Uploads::defer`) for the
@@ -3788,6 +3824,7 @@ impl Ran<'_> {
     async fn run(&mut self, command: Command) -> bool {
         if let Command::Version { block, command } = command {
             self.version(block, command);
+            self.done(false);
             return true;
         }
         let quiet = command.changes_nothing();
@@ -3844,9 +3881,9 @@ impl Ran<'_> {
     }
 
     /// A version command: the loop has the open replicas seal, so it reads what they hold, and the
-    /// lane does the rest, which waits for those seals, reads and writes the server between steps; it reaches the
-    /// replicas through the loop (`version::Reach`), so the loop and other blocks never wait on
-    /// the server for it.
+    /// lane does the rest, which waits for those seals, reads and writes the server between steps;
+    /// it reaches the replicas through the loop (`version::Reach`), so the loop and other blocks
+    /// never wait on the server for it.
     fn version(&mut self, block: Uuid, command: be_sdk_api::VersionCommand) {
         set_busy(self.shared, block, true, None);
         crate::changes::wake();
@@ -3857,10 +3894,9 @@ impl Ran<'_> {
             self.tasks,
             self.calls,
             block,
-            command,
+            Some(command),
             sealed,
         );
-        self.done(false);
     }
 
     /// Counts a command as carried out, one that changes nothing the person made if `quiet`.
@@ -3907,6 +3943,20 @@ fn asked_to_pair(shared: &Arc<Mutex<Shared>>, from: u64, payload: &[u8]) {
     crate::changes::wake();
 }
 
+/// Has what this device knows of the account's former ones be seen.
+fn tell_former(peer: &Peer<Store>, shared: &Mutex<Shared>) {
+    let former = peer.former_accounts();
+    let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if *shared.former != former {
+        shared.former = crate::Part::new(former);
+        crate::changes::post(crate::Changes {
+            contacts: true,
+            ..crate::Changes::default()
+        });
+        shared.progressed += 1;
+    }
+}
+
 async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     if let Err(error) = peer.finish_links().await {
         record(shared, error);
@@ -3917,6 +3967,7 @@ async fn sync_contacts(peer: &Arc<Peer<Store>>, shared: &Arc<Mutex<Shared>>) {
     // Reading the contacts again keeps in step, which `settle` does not wait on.
     match be_block_client::out_of_step(peer.refresh_contacts()).await {
         Ok(contacts) => {
+            tell_former(peer, shared);
             let pins = peer.contact_pins();
             let changed = {
                 let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
@@ -3982,7 +4033,13 @@ pub(super) fn set_marked(shared: &Arc<Mutex<Shared>>, block: Uuid, marked: bool)
         false => held.marked.remove(&block),
     };
     if changed {
-        crate::changes::stale();
+        // Apps are told of it (`BlockInfo::edits_refused`), so they ask again.
+        held.graph.revision += 1;
+        crate::changes::post(crate::Changes {
+            graph: true,
+            stale: true,
+            ..crate::Changes::default()
+        });
         held.progressed += 1;
         held.touch(block);
         drop(held);
@@ -4395,7 +4452,7 @@ async fn apply(
                 Some(made) => tasks.spawn(async move {
                     let _hold = hold;
                     let answer = match made.await {
-                        None => ChildAnswer::Lost,
+                        None | Some(Changed::Unsure) => ChildAnswer::Lost,
                         Some(Changed::Locked(why)) => ChildAnswer::Refused(Refusal::Unread(why)),
                         Some(Changed::Not) => ChildAnswer::Refused(Refusal::Type),
                         Some(_) => ChildAnswer::Made,
@@ -4535,11 +4592,20 @@ async fn apply(
                     "an open block's content is replaced only whole".to_owned(),
                 )),
                 true => {
-                    if let Err(why) = replicas.replace(block, content.bytes) {
-                        refused(format!(
-                            "{} was not changed. {why}",
-                            named_block(peer, block)
-                        ));
+                    let named = named_block(peer, block);
+                    match replicas.replace(peer, block, content.bytes, false) {
+                        Ok(replaced) => tasks.spawn(async move {
+                            match replaced.await {
+                                Changed::Not | Changed::Locked(_) => {
+                                    refused(format!("{named} was not changed."));
+                                }
+                                Changed::Unsure => {
+                                    refused(format!("{named} may not have been changed."));
+                                }
+                                _ => {}
+                            }
+                        }),
+                        Err(why) => refused(format!("{named} was not changed. {why}")),
                     }
                     Ok(())
                 }
@@ -4619,7 +4685,7 @@ async fn apply(
                 .keep_definition(block, |metadata| metadata.define(&changes))
                 .await;
             if let Ok(summary) = &defined
-                && let Some(head) = peer.local_head(block).or(summary.head)
+                && let Some(head) = peer.head_of(summary)
             {
                 replicas.moved_here(block, head);
             }
@@ -5177,10 +5243,16 @@ pub(super) struct Tasks {
     starting: Arc<std::sync::atomic::AtomicUsize>,
     contacts: Arc<tokio::sync::Mutex<()>>,
     outbox: std::rc::Rc<std::cell::RefCell<Outbox>>,
+    /// The tasks the stack stops only after (`finish`).
+    finishing: std::rc::Rc<std::cell::Cell<usize>>,
     /// Counts the drains of the outbox that ended, for what waits on one (`sent`).
     drained: std::rc::Rc<tokio::sync::watch::Sender<u64>>,
     /// Stops the task following the account's storage, while one does.
     storage: std::rc::Rc<std::cell::RefCell<Option<tokio::sync::oneshot::Sender<()>>>>,
+    /// What is to be sealed, for the loop to take (`settled`).
+    settling: std::rc::Rc<std::cell::RefCell<Vec<Settling>>>,
+    /// Whether the stack is to stop, for what waits on the loop (`settled`).
+    stopping: std::rc::Rc<tokio::sync::watch::Sender<bool>>,
 }
 
 /// A spawned task counted in `Shared::starting` until it first runs, or is dropped unrun (its
@@ -5238,8 +5310,11 @@ impl Tasks {
                 starting,
                 contacts,
                 outbox,
+                finishing: Default::default(),
                 drained: std::rc::Rc::new(tokio::sync::watch::Sender::new(0)),
                 storage: Default::default(),
+                settling: Default::default(),
+                stopping: std::rc::Rc::new(tokio::sync::watch::Sender::new(false)),
             },
             receiver,
         )
@@ -5378,6 +5453,24 @@ impl Tasks {
         }
     }
 
+    /// Waits until nothing this device made waits to be sent, and the edits of `blocks`, each with
+    /// its type, are in a commit, whoever made them: each that holds any is opened for it, and one
+    /// that does not open is not waited for. It waits
+    /// for a connection too. Whether they are: not where the stack stops first.
+    pub(crate) async fn settled(&self, blocks: Vec<(Uuid, Uuid)>) -> bool {
+        let (settled, answer) = tokio::sync::oneshot::channel();
+        self.settling
+            .borrow_mut()
+            .push(Settling { blocks, settled });
+        let _ = self.finished.send(());
+        let mut stopping = self.stopping.subscribe();
+        let stopped = std::pin::pin!(stopping.wait_for(|stopping| *stopping));
+        match futures_util::future::select(answer, stopped).await {
+            futures_util::future::Either::Left((settled, _)) => settled.is_ok(),
+            futures_util::future::Either::Right(_) => false,
+        }
+    }
+
     fn syncing(&self) -> bool {
         self.outbox.borrow().draining
     }
@@ -5450,6 +5543,16 @@ impl Tasks {
             })
             .await;
             let _ = finished.send(());
+        });
+    }
+
+    /// Runs `task`, which a person asked for, beside the loop: a stack that stops finishes it first.
+    pub(super) fn finish(&self, task: impl Future<Output = ()> + 'static) {
+        let finishing = std::rc::Rc::clone(&self.finishing);
+        finishing.set(finishing.get() + 1);
+        self.spawn(async move {
+            task.await;
+            finishing.set(finishing.get() - 1);
         });
     }
 
@@ -6096,9 +6199,14 @@ pub(super) fn record_sync(shared: &Arc<Mutex<Shared>>, error: ClientError) {
 /// account's token, so its sign-in ended (`Seen::signed_out`), which no try again mends, that its
 /// gateway refused this device (`Seen::gateway_refusals`), or that it is of another build
 /// (`Seen::other_build`).
-fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
+pub(crate) fn note_refused(shared: &Arc<Mutex<Shared>>, error: &ClientError) {
     let mut held = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    held.other_build = matches!(error, ClientError::Incompatible { .. });
+    match error {
+        ClientError::Incompatible { .. } => held.other_build = true,
+        // It answered. Nothing else says anything of its build.
+        ClientError::Refused(..) => held.other_build = false,
+        _ => {}
+    }
     if matches!(error, ClientError::Gateway { .. }) {
         held.gateway_refusals += 1;
     }
@@ -6142,6 +6250,10 @@ fn fail(
         },
         detail: match misread {
             Some(_) => format!("This device's copy of the blocks does not read: {error}"),
+            None if matches!(error, ClientError::Incompatible { .. }) => {
+                eprintln!("be-host-stack: {error}");
+                "There is no copy on this device to open.".to_owned()
+            }
             None => error.to_string(),
         },
         tries: after.map(|after| Tries::In(u64::try_from(after.as_millis()).unwrap_or(u64::MAX))),

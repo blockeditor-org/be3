@@ -2,10 +2,16 @@ use super::*;
 
 /// The server says nothing from the moment the state a restore replaces is saved: what is typed
 /// meanwhile, in the block and elsewhere, shows at once, and history holds it once the block is
-/// restored.
+/// restored, whatever is saved after it. It keeps what it replaces once, however much is typed.
 #[test]
 fn typing_goes_on_while_a_restore_waits_for_the_server() {
     let harness = Harness::relayed().on_manual_clock();
+    // A save goes over the one before it in its minute: from the restore on, all are in one.
+    let start = be_block_commit::now_milliseconds();
+    let minutes = |minutes: i64| {
+        be_block_commit::pin_now(Some(start + minutes * be_block_commit::MINUTE));
+    };
+    minutes(0);
     harness.connect();
     let [block, other] = [(); 2].map(|()| Uuid::new_v4());
     for block in [block, other] {
@@ -20,10 +26,9 @@ fn typing_goes_on_while_a_restore_waits_for_the_server() {
     wait_for_count(block, 7);
     flush_and_send();
 
-    let mut saving = harness.relay().count(seals_the_journal);
-    harness
-        .relay()
-        .hold_requests_at(Arc::new(seals_the_journal));
+    minutes(1);
+    let mut saving = harness.relay().count(holds_objects);
+    harness.relay().hold_requests_at(Arc::new(holds_objects));
     let restored = restoring(block, first);
     let saves = runtime()
         .block_on(saving.wait_for(|saving| *saving > 0))
@@ -39,6 +44,15 @@ fn typing_goes_on_while_a_restore_waits_for_the_server() {
     assert_eq!(restored.join().unwrap(), Ok(()));
     wait_for_count(block, 5);
     flush_and_send();
+    for count in [15, 25, 35] {
+        add(block, 10);
+        wait_for_count(block, count);
+        flush_and_send();
+    }
     assert!(a_version_holds(block, 7));
     assert!(a_version_holds(block, 8));
+    let history = runtime().block_on(revisions::list(block));
+    let history = history.expect("history is listed").into_iter();
+    let names: Vec<String> = history.filter_map(|entry| entry.name).collect();
+    assert_eq!(names, ["Before restoring"]);
 }

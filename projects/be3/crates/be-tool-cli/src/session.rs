@@ -179,15 +179,38 @@ fn secure_or_local(url: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "::1")
 }
 
-pub async fn connect(settings: &Settings) -> Result<Peer<FileStore>, String> {
-    connect_to(settings, http_url(&settings.server)).await
+/// Why no session with the server came about.
+#[derive(Debug, PartialEq)]
+pub struct Unconnected {
+    pub why: String,
+    /// The server runs another build, which only an update of either mends.
+    pub other_build: bool,
 }
 
-pub async fn connect_live(settings: &Settings) -> Result<Peer<FileStore>, String> {
+impl From<String> for Unconnected {
+    fn from(why: String) -> Self {
+        Self {
+            why,
+            other_build: false,
+        }
+    }
+}
+
+impl From<Unconnected> for String {
+    fn from(error: Unconnected) -> Self {
+        error.why
+    }
+}
+
+pub async fn connect(settings: &Settings) -> Result<Peer<FileStore>, String> {
+    Ok(connect_to(settings, http_url(&settings.server)).await?)
+}
+
+pub async fn connect_live(settings: &Settings) -> Result<Peer<FileStore>, Unconnected> {
     connect_to(settings, be_block_client::socket_url(&settings.server)).await
 }
 
-async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>, String> {
+async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>, Unconnected> {
     if let Some(token) = &settings.authorization {
         authorize([(url.as_str(), token.as_str())]);
     }
@@ -195,7 +218,8 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
         return Err(format!(
             "{} is not https, so BE3_TOKEN would cross the network unencrypted",
             settings.server
-        ));
+        )
+        .into());
     }
     let (connection, be_block_protocol::Authenticated { account, token, .. }) =
         Connection::connect(
@@ -204,12 +228,15 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
             &settings.credentials(),
         )
         .await
-        .map_err(|error| match error {
-            ClientError::Refused(..) => format!(
-                "the server refused account authentication: {}",
-                explain(error)
-            ),
-            error => explain(error),
+        .map_err(|error| Unconnected {
+            other_build: matches!(error, ClientError::Incompatible { .. }),
+            why: match error {
+                ClientError::Refused(..) => format!(
+                    "the server refused account authentication: {}",
+                    explain(error)
+                ),
+                error => explain(error),
+            },
         })?;
     let organization = match settings.organization {
         Some(organization) => organization,
@@ -231,7 +258,7 @@ async fn connect_to(settings: &Settings, url: String) -> Result<Peer<FileStore>,
         )?,
     )
     .await
-    .map_err(explain)
+    .map_err(|error| explain(error).into())
 }
 
 /// What hosts `block`, of `block_type`, as this account (`be BLOCK host`,

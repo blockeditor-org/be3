@@ -62,7 +62,12 @@ fn the_title_of_a_stacked_docks_bar_has_an_arrow_whole_behind_it() {
         harness.click(harness.center(harness.find("dock.switch.arrow")));
         harness.settle();
         let root = harness.document().root().expect("the document has a root");
-        let switcher = find_text(harness.document(), root, "Nothing else is open.", Match::Exact);
+        let switcher = find_text(
+            harness.document(),
+            root,
+            "Nothing else is open.",
+            Match::Exact,
+        );
         assert!(switcher.is_some(), "the switcher opened");
     }
 }

@@ -24,10 +24,16 @@ filegroup(
         "drive-words.mjs",
         "page-test.mjs",
         "web-drive.mjs",
+        "web-firefox-test.mjs",
         "web-host-test.mjs",
         "web-sign-in.mjs",
         "web-test.mjs",
     ],
+)
+
+# What firefox_program (drive.bzl) runs.
+export_file(
+    name = "web-firefox.sh",
 )
 
 # A web bundle served as it is, with Caddy: what `./scripts/buck run` of a

@@ -75,7 +75,7 @@ fn SwatchTrigger(handle: ButtonHandle, color: Memo<Color32>) -> NodeId {
     } = handle;
     view! {
         <Tooltip label={tooltip}>
-            <FocusRing focused radius=Radius::Md offset=Stroke::Focus>
+            <FocusRing focused radius=Radius::Control offset=Stroke::Focus>
                 <ColorSwatch color width=SWATCH_WIDTH height=SWATCH_HEIGHT />
             </FocusRing>
         </Tooltip>

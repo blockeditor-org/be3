@@ -1,30 +1,46 @@
-use be_sdk_beui::{BlockParent, PickedBlock};
+use be_sdk_beui::{BlockParent, NamedBlock, PickedBlock, Search, SearchResults};
 
 use super::*;
 
-/// An editor's pick opens in the folder its document lies in, and offers what may go into the
-/// document: neither the document itself nor a file of a kind it does not take.
+/// With nothing typed an editor's pick lists the newest beneath what it may make. It asks for neither
+/// the document itself nor what holds it.
 #[test]
 fn a_file_chosen_in_the_picker_answers_the_pick() {
     let (mut fixture, _) = editor();
     fixture.test.catalog(catalog());
     let places = places(&mut fixture);
     let mut fixture = picking(&fixture, filter(), BlockParent::Block(places.minutes));
-    fixture.settle();
-    assert!(
-        fixture.says("Work"),
-        "it opens in the folder the document lies in"
+    let named = |block_id: Uuid, block_type: Uuid, name: &str, parent: Uuid| NamedBlock {
+        block_id,
+        block_type,
+        name: name.to_owned(),
+        parent: Some(BlockParent::Block(parent)),
+        folders: vec!["Team space".to_owned(), "Work".to_owned()],
+        can_edit: true,
+    };
+    let neither = Search {
+        except: vec![places.minutes, places.work, places.space],
+        ..typing("")
+    };
+    fixture.host.set_search(
+        neither,
+        SearchResults {
+            names: vec![named(places.budget, SHOWN_TYPE, "Budget", places.work)],
+            searched: true,
+            ..SearchResults::default()
+        },
     );
+    fixture.settle();
+    let row = |block: Uuid| format!("picker.blocks.{block}");
     assert!(
-        !fixture
+        fixture
             .test
-            .shown(&format!("picker.folder.{}", places.minutes)),
-        "a document does not go into itself"
+            .label(&row(places.budget))
+            .contains("Team space / Work"),
+        "it says where it lies"
     );
 
-    fixture
-        .test
-        .click(format!("picker.folder.{}", places.budget));
+    fixture.test.click(row(places.budget));
     fixture.settle();
     assert_eq!(
         fixture.test.take_picked(),

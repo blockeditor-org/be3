@@ -33,11 +33,7 @@ fn news_an_app_of_no_screens_hears_with_a_draw_has_its_next_frame_drawn() {
         format: SurfaceFormat::Rgba8Unorm,
         render: true,
     };
-    let opener = crate::screens::Opener {
-        open,
-        views,
-        capabilities: crate::EditorCapabilities::default(),
-    };
+    let opener = crate::screens::Opener { open, views };
     let mut screens = Screens::new(vec![(EDITOR, opener)], crate::Waker::default());
     screens.deliver(accepted(spec));
     let wire = crate::wire::Shared::default();

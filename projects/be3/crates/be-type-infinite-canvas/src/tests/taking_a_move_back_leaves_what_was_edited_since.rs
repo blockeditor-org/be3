@@ -10,10 +10,8 @@ use be_block_content::{BlockMove, MovedBlock};
 fn taking_a_move_back_leaves_what_was_edited_since() {
     let block = Uuid::new_v4();
     let sticky = rectangle();
-    let card = CanvasEntity {
-        block: Some(block),
-        ..CanvasEntity::new(CanvasShape::Editor, rectangle().transform)
-    };
+    let mut card = CanvasEntity::new(CanvasShape::Block, rectangle().transform());
+    card.block = Some(block);
     let (words, frame) = (sticky.id, card.id);
     let empty = CanvasContent::default();
     let paste: Edit = [sticky, card]
@@ -38,9 +36,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
         to: Some(Uuid::new_v4()),
     };
     let shown = |content: &CanvasContent| {
-        let ids: Vec<_> = content
-            .root()
-            .entities()
+        let ids: Vec<_> = Canvas::entities(&content)
             .iter()
             .map(|entity| entity.id)
             .collect();
@@ -59,7 +55,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
     assert_eq!(shown(&raced), (true, false), "the words came first");
 
     let mut aside = entity_of(&written, frame);
-    aside.transform.center.x += 5.0;
+    aside.shift(CanvasPoint::new(5.0, 0.0));
     let nudge = InfiniteCanvasOperation::Update {
         entities: vec![aside],
     };
@@ -73,7 +69,7 @@ fn taking_a_move_back_leaves_what_was_edited_since() {
 }
 
 fn entity_of(content: &CanvasContent, id: Uuid) -> CanvasEntity {
-    let entities = content.root().entities();
+    let entities = Canvas::entities(&content);
     let found = entities.into_iter().find(|entity| entity.id == id);
     found.expect("it is there")
 }

@@ -77,7 +77,7 @@ fn Strip(shown: Shown) -> NodeId {
     let label = create_memo(move || match marked.get().filter(|_| says.get()) {
         Some(at) => format!(
             "Marked {}",
-            local(at, shown.utc_offset.get())
+            local(at, beui::clock::utc_offset())
                 .time
                 .format(HourCycle::H24)
         ),
@@ -123,7 +123,7 @@ fn Strip(shown: Shown) -> NodeId {
                     on_click={move || tell(reports::open(true))}
                 >|_handle|
                     <Frame align=Align2::CENTER>
-                        <Text size=TextSize::Xs color=TextColor::Accent>{count}</Text>
+                        <Text size=TextSize::Small color=TextColor::Accent>{count}</Text>
                     </Frame>
                 </Pressable>
             </List>
@@ -135,11 +135,11 @@ fn Strip(shown: Shown) -> NodeId {
 fn Line(glyph: Glyph, label: Memo<String>, color: Memo<TextColor>) -> NodeId {
     view! {
         <List direction=Direction::Horizontal spacing=Space::Xs align=Align::Center>
-            <Text size=TextSize::Xs color>
+            <Text size=TextSize::Small color>
                 <Icon glyph />
             </Text>
             <ListItem grow=1.0>
-                <Text size=TextSize::Xs color overflow=Overflow::Ellipsis>{label}</Text>
+                <Text size=TextSize::Small color overflow=Overflow::Ellipsis>{label}</Text>
             </ListItem>
         </List>
     }
@@ -264,7 +264,7 @@ fn Saved(shown: Shown) -> NodeId {
                     None => "Saved.".to_owned(),
                 };
                 let of = |ids: &[u64]| {
-                    let offset = shown.utc_offset.get();
+                    let offset = beui::clock::utc_offset();
                     shown.reporting.with(|reporting| {
                         let mut reports = reporting.reports.clone();
                         reports.retain(|report| ids.contains(&report.id));
@@ -359,7 +359,7 @@ fn Row(
     let picture = create_memo(move || shown.pictures.with(|pictures| pictures.get(&id).cloned()));
     let when = create_memo(move || {
         let marked = report.with(|report| report.as_ref().map_or(0, |report| report.marked));
-        moment(marked, shown.utc_offset.get())
+        moment(marked, beui::clock::utc_offset())
     });
     let fault = create_memo(move || report.with(|report| report.as_ref()?.fault.clone()));
     let lost = create_memo(move || of(|report| report.lost));
@@ -414,7 +414,7 @@ fn Row(
                     </Show>
                     <Show value={move || picture.with(Option::is_some)}>
                         <Frame height={Size::Custom(PICTURE)}>
-                            <Picture image={picture} radius=Radius::Md />
+                            <Picture image={picture} radius=Radius::Group />
                         </Frame>
                     </Show>
                     <TextInput

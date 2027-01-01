@@ -1,9 +1,9 @@
 use crate::drawing::Drawing;
 use crate::frame_output::WindowOutput;
 use crate::painter::Shape;
+use crate::pictured::Pictured;
 use beui_text_layout::Glyph;
 use beui_types::Color32;
-use beui_types::Image;
 use beui_types::{Rect, Rotation, vec2};
 
 pub enum Quad {
@@ -26,7 +26,7 @@ pub enum Quad {
         rect: [f32; 4],
         clip: [f32; 4],
         source: [f32; 4],
-        image: Image,
+        image: Pictured,
         tint: Color32,
         corner_radius: f32,
         smooth: bool,
@@ -242,7 +242,10 @@ pub fn push_quads(
                 return;
             }
             let turn = Turn::of(*rotation, pixels_per_point);
-            let rect = snapped(*rect, pixels_per_point);
+            let rect = match image {
+                Pictured::Image(_) => snapped(*rect, pixels_per_point),
+                Pictured::Texture(texture) => pictured(*rect, texture.size(), pixels_per_point),
+            };
             let clip = bounds(*clip, pixels_per_point);
             if skipped(damaged, turn.swept(rect), clip) {
                 return;
@@ -370,6 +373,22 @@ fn bounds(rect: Rect, pixels_per_point: f32) -> [f32; 4] {
 fn snapped(rect: Rect, pixels_per_point: f32) -> [f32; 4] {
     let [left, top, right, bottom] = bounds(rect, pixels_per_point);
     [left, top, right.max(left + 1.0), bottom.max(top + 1.0)]
+}
+
+/// The pixels a texture of `size` is shown over, its place being `rect`: as many wherever that is.
+/// With each edge at its nearest pixel, as `snapped` has it, a place that moves is now a pixel
+/// wider and now narrower, and what it shows is sharp in one frame and soft in the next. One drawn
+/// for a place this large, which a last pixel may cover only in part, is shown pixel for pixel.
+fn pictured(rect: Rect, size: [u32; 2], pixels_per_point: f32) -> [f32; 4] {
+    let [left, top, ..] = bounds(rect, pixels_per_point);
+    let place = [rect.width(), rect.height()].map(|side| side * pixels_per_point);
+    let own = size.map(|side| side as f32);
+    let drawn_for = (own.iter().zip(place)).all(|(own, place)| (own - place).abs() < 1.0);
+    let [width, height] = match drawn_for {
+        true => own,
+        false => place.map(|side| side.round().max(1.0)),
+    };
+    [left, top, left + width, top + height]
 }
 
 fn stroke(width: f32, pixels_per_point: f32) -> f32 {

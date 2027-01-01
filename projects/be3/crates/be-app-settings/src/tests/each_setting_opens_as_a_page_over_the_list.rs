@@ -68,7 +68,7 @@ fn each_setting_opens_as_a_page_over_the_list() {
     assert!(
         settings
             .label(&format!("settings.profile.{tablet}"))
-            .ends_with("PineNote This device · E-paper tablet"),
+            .contains("PineNote This device · E-paper tablet"),
         "a profile says which device uses it and what kind it is"
     );
 

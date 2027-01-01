@@ -1,4 +1,3 @@
-use be_sdk_beui::FrameChrome;
 use be_sdk_beui::testing::Host;
 use be_sdk_beui::testing::open;
 
@@ -19,16 +18,18 @@ use be_sdk_beui::beui::{Key, Modifiers};
 mod a_board_is_dragged_from_beside_a_bar_the_host_draws_over_it;
 mod a_carried_piece_snaps_onto_a_square_it_can_move_to;
 mod a_chess_move_is_played_with_the_keys_alone;
+mod a_click_on_the_board_leaves_the_arrows_to_the_moves;
+mod a_hidden_bar_is_back_while_it_asks_which_move_is_meant;
 mod a_module_that_is_not_a_game_is_reported;
 mod a_new_player_can_take_the_other_side;
 mod a_piece_is_dragged_from_square_to_square;
 mod a_pile_is_read_once_as_its_top_card;
 mod a_played_card_flies_from_the_hand_to_the_discard_pile;
-mod a_player_joins_by_clicking_the_deck_even_without_the_chrome;
 mod a_promotion_asks_which_piece_to_become;
 mod a_reply_leaves_the_keyboard_on_the_move_it_joins;
 mod a_selected_piece_is_carried_to_a_square_from_the_keyboard;
 mod a_staged_game_is_made_with_its_own_copy_of_the_module;
+mod a_table_a_finger_throws_runs_on_and_a_tap_that_stops_it_plays_nothing;
 mod clicking_a_card_then_the_discard_pile_plays_it;
 mod clicking_an_open_tile_places_a_mark;
 mod clicking_the_draw_pile_draws_a_card;
@@ -41,9 +42,10 @@ mod on_a_phone_the_moves_are_gathered_beside_the_fitted_board;
 mod only_you_and_the_guests_you_brought_can_be_played_as;
 mod resigning_asks_before_it_resigns;
 mod right_dragging_draws_an_arrow_and_right_clicking_circles_a_square;
-mod the_board_is_drawn_through_the_view_the_host_gives;
+mod the_focus_goes_from_the_games_bar_to_what_it_asks_and_back;
 mod the_history_lists_every_move_and_steps_back_through_it;
 mod the_table_ends_in_the_result_and_a_banner_that_closes;
+mod two_fingers_zoom_a_board_and_play_nothing;
 
 const ACCOUNT: Uuid = Uuid::from_u128(0x6465_742d_7465_7374_2d61_6363_6f75_6e74);
 const OPPONENT: Uuid = Uuid::from_u128(0x6465_742d_7465_7374_2d6f_7070_6f6e_656e);
@@ -56,23 +58,12 @@ fn editor(module: Vec<u8>) -> BeuiTest<DeterministicGameRoot> {
 }
 
 fn editor_after(module: Vec<u8>, moves: Vec<GameAction>) -> BeuiTest<DeterministicGameRoot> {
-    placed(module, moves, true)
-}
-
-fn placed(
-    module: Vec<u8>,
-    moves: Vec<GameAction>,
-    in_viewport: bool,
-) -> BeuiTest<DeterministicGameRoot> {
     let module_block = Uuid::new_v4();
     let block = Uuid::new_v4();
     let host = Host::default();
     host.set_editable(true);
     host.set_account_id(ACCOUNT);
     let mut harness = BeuiTest::new(open(&host, block));
-    if in_viewport {
-        harness = harness.in_viewport();
-    }
     harness
         .store()
         .register(be_type_deterministic_game::registrations());
@@ -92,6 +83,23 @@ fn placed(
     );
     harness.run();
     harness
+}
+
+/// A game of chess whose next move promotes a pawn, at `game.tile.1.1`.
+fn before_a_promotion() -> Vec<GameAction> {
+    played(
+        CHESS,
+        &[
+            (ACCOUNT, "a4"),
+            (OPPONENT, "b5"),
+            (ACCOUNT, "axb5"),
+            (OPPONENT, "a6"),
+            (ACCOUNT, "bxa6"),
+            (OPPONENT, "Bb7"),
+            (ACCOUNT, "axb7"),
+            (OPPONENT, "Nc6"),
+        ],
+    )
 }
 
 const PHONE: Vec2 = Vec2::new(390.0, 844.0);
@@ -118,7 +126,14 @@ fn asks_beside_the_table(
         let (from, to) = (from(&editor), editor.rect_of(to).center());
         editor.drag(from, to);
         editor.settle();
-        assert!(editor.shown("game.choice.cancel"), "asked in {size:?}");
+        let whole = editor.rect_of("game.actions");
+        let cancel = editor.rect_of("game.choice.cancel");
+        if size != PHONE {
+            assert!(
+                whole.contains_rect(cancel),
+                "all of it is seen: {cancel:?} in {whole:?}"
+            );
+        }
         assert_eq!(table(&editor), before, "the table moved in {size:?}");
         let bar = editor.rect_of("game.actions");
         assert!(

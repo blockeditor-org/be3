@@ -2,14 +2,13 @@ use super::*;
 
 #[test]
 fn a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays() {
-    let let_go = |tab_shows: bool| {
+    let let_go = |joined: bool, shows: Option<DockTabPath>| {
         let mut docks = nested();
-        docks.heard("inner", vec![declare(INNER, None)]);
+        if !joined {
+            docks.heard("inner", vec![declare(INNER, None)]);
+        }
         let mut hosted = hosted_by_root();
-        hosted.visible = match tab_shows {
-            true => vec![path(&[], 2)],
-            false => vec![path(&[], 1)],
-        };
+        hosted.visible = shows.into_iter().collect();
         host(&mut docks, DockHold::Hosted(hosted));
         docks.heard(
             "outer",
@@ -22,14 +21,19 @@ fn a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays() 
                 tree: 0,
             })],
         );
-        docks.placed(OUTER, &[], None);
+        docks.placed(OUTER, &[]);
         docks
     };
     assert!(
-        !let_go(true).docked(INNER),
+        !let_go(false, Some(path(&[], 2))).docked(INNER),
         "its tab shows and stays without it"
     );
-    let mut docks = let_go(false);
+    assert!(
+        !let_go(true, Some(path(&[INNER_CHILD], 5))).docked(INNER),
+        "its own dock shows in place of the tab"
+    );
+    assert!(let_go(true, Some(path(&[], 1))).docked(INNER));
+    let mut docks = let_go(false, Some(path(&[], 1)));
     assert!(docks.docked(INNER), "its tab is hidden, its body with it");
 
     // Placed again as its tab shows, it is there.
@@ -40,7 +44,6 @@ fn a_docked_child_let_go_while_its_tab_shows_closes_and_in_a_hidden_tab_stays() 
             tab: 2,
             block: INNER_BLOCK,
         }],
-        None,
     );
     assert!(docks.docked(INNER));
 }

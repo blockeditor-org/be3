@@ -1,5 +1,6 @@
 use super::*;
 use crate::image::{Image, ImageFit};
+use crate::native::Pictured;
 use crate::primitives::*;
 use crate::reactive::*;
 use crate::styled::Picture;
@@ -12,7 +13,7 @@ fn painted(output: &crate::native::FrameOutput) -> Vec<(Rect, Image, bool)> {
         .filter_map(|shape| match shape {
             crate::painter::Shape::Image {
                 rect,
-                image,
+                image: Pictured::Image(image),
                 smooth,
                 ..
             } => Some((*rect, image.clone(), *smooth)),

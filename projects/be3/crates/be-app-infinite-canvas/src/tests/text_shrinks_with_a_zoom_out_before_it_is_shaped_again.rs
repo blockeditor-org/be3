@@ -44,11 +44,11 @@ fn text_width(editor: &BeuiTest<CanvasRoot>) -> f32 {
 #[test]
 fn text_shrinks_with_a_zoom_out_before_it_is_shaped_again() {
     let mut note = shaped(Uuid::from_u128(1), CanvasShape::Text);
-    note.transform = CanvasTransform::new(
+    note.set_transform(CanvasTransform::new(
         CanvasPoint::new(0.0, 0.0),
         CanvasPoint::new(320.0, 60.0),
         0.0,
-    );
+    ));
     note.text = WRITTEN.into();
     let mut editor = editor(&[note]);
     editor.run();
@@ -57,7 +57,9 @@ fn text_shrinks_with_a_zoom_out_before_it_is_shaped_again() {
     let crisp = text_width(&editor);
     assert!(crisp > 100.0, "the note paints its text, {crisp} wide");
 
-    editor.click("editor.zoom_out");
+    let middle = editor.rect_of("infinite-canvas.canvas").center();
+    look(&mut editor, middle, 0.8);
+    editor.step(Vec::new());
     let moving = text_width(&editor);
     editor.snapshot("text_shrinks_with_a_zoom_out_before_it_is_shaped_again");
     editor.advance(std::time::Duration::from_millis(500));

@@ -19,7 +19,10 @@ fn resuming_past_thinned_history_merges_on_the_head_it_was_on() {
     // A published head the remote one was made on: nothing here is left out of it.
     assert_eq!(
         resume(&commits, Some(first), Some(remote), Some(first)).unwrap(),
-        Resume::FastForward { to: remote }
+        Resume::FastForward {
+            to: remote,
+            unanswered: Vec::new()
+        }
     );
     // An unpublished one merges on the head it was sealed on, keeping its own edit.
     assert_eq!(
@@ -28,6 +31,7 @@ fn resuming_past_thinned_history_merges_on_the_head_it_was_on() {
             base: Some(first),
             ours: unsent,
             theirs: remote,
+            unanswered: Vec::new(),
         }
     );
     // Built on no head the server took: on nothing.
@@ -37,6 +41,7 @@ fn resuming_past_thinned_history_merges_on_the_head_it_was_on() {
             base: None,
             ours: unsent,
             theirs: remote,
+            unanswered: Vec::new(),
         }
     );
 }

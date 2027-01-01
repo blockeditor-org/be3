@@ -4,8 +4,8 @@ use be_sdk_beui::be_block::OrganizationPolicies;
 use be_sdk_beui::beui::NodeId;
 use be_sdk_beui::beui::dock::TabId;
 use be_sdk_beui::beui::icons::{
-    ICON_CAST, ICON_CROWN, ICON_LINK, ICON_LOCK, ICON_TRIANGLE_ALERT, ICON_USER, ICON_USER_PLUS,
-    ICON_X,
+    Glyph, ICON_CAST, ICON_CROWN, ICON_LINK, ICON_LOCK, ICON_TRIANGLE_ALERT, ICON_USER,
+    ICON_USER_PLUS, ICON_X,
 };
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::*;
@@ -21,9 +21,10 @@ use super::share::{Member, Offered, OwnershipOffer, Person, Share, ShareAction};
 use super::workspace::Workspace;
 use be_sdk_beui::beui::TextAlign;
 use be_sdk_beui::beui::text::Phrase;
-use beui::{Align, Direction};
+use beui::{Align, Direction, Justify};
 
-const MEMBERS_HEIGHT: Size = Size::Custom(280.0);
+/// Around the address of a link, under its row's text.
+const ADDRESS_PADDING: Padding = Padding::horizontal(Space::Xl).bottom(Space::Lg);
 /// How tall a child's dialog is until the child has said.
 const FIRST_HEIGHT: f32 = 96.0;
 
@@ -57,6 +58,7 @@ pub fn WorkspaceDialogs(workspace: Workspace) -> NodeId {
     view! {
         <List spacing=Space::None>
             <ShareDialog workspace={workspace} />
+            <UnsharedDialog workspace />
             <ChildDialog
                 workspace={workspace}
                 content={settings}
@@ -245,13 +247,42 @@ fn ChildDialog(
                         placed={placed}
                         mode=ChildMode::Live
                         dialog=true
-                        radius={card::INNER_RADIUS.px()}
+                        radius={card::RADIUS.px()}
                         @test_id={id}
                         on_state={answered}
                     />
                 </Frame>
             </Frame>
         </DialogFrame>
+    }
+}
+
+/// Share for an account kept on this device alone, which has no server to share through.
+#[component]
+fn UnsharedDialog(workspace: Workspace) -> NodeId {
+    let shares = workspace.editor().offers_share();
+    let asked = opened(&workspace, |dialog| match dialog {
+        OpenDialog::Share(block) => Some(block),
+        _ => None,
+    });
+    view! {
+        <Dialog
+            open={move || !shares && asked.with(Option::is_some)}
+            title="Sharing needs an account"
+            id="share.needs-account"
+            on_dismiss={move || workspace.close_dialog()}
+            actions={vec![
+                DialogAction::cancel("Cancel"),
+                DialogAction::primary("Attach to an account", move || {
+                    workspace.close_dialog();
+                    workspace.editor().attach_account();
+                }),
+            ]}
+        >
+            <Text>
+                "These files are on this device only. Attach this account to one on a server to sync and share them."
+            </Text>
+        </Dialog>
     }
 }
 
@@ -472,7 +503,7 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
             id="share"
             on_dismiss={move || workspace.close_dialog()}
         >
-            <List spacing=Space::Md>
+            <List spacing=Space::Lg>
                 <Show value={error}>|error: ReadSignal<String>|
                     <Text style=TextStyle::CAPTION>{error}</Text>
                 </Show>
@@ -484,23 +515,21 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                     on_submit={move |_value: String| act.call(ShareAction::Submit)}
                 />
                 <Show value={suggestions}>|suggestions: ReadSignal<Vec<Person>>|
-                    <Card>
-                        <List spacing=Space::Xs>
-                            <ForEach
-                                value={move || suggestions.with(|suggestions| suggestions.iter().map(|person| person.id).collect::<Vec<_>>())}
-                                fallback={|| view! {
-                                    <EmptyState title="No matching contacts." />
-                                }}
-                            >|id: Uuid| {
-                                let person = create_memo(move || {
-                                    suggestions.with(|suggestions| suggestions.iter().find(|person| person.id == id).cloned())
-                                });
-                                view! {
-                                    <SuggestionButton person act={act} />
-                                }
-                            }</ForEach>
-                        </List>
-                    </Card>
+                    <Section grouped=true>
+                        <ForEach
+                            value={move || suggestions.with(|suggestions| suggestions.iter().map(|person| person.id).collect::<Vec<_>>())}
+                            fallback={|| view! {
+                                <EmptyState title="No matching contacts." />
+                            }}
+                        >|id: Uuid| {
+                            let person = create_memo(move || {
+                                suggestions.with(|suggestions| suggestions.iter().find(|person| person.id == id).cloned())
+                            });
+                            view! {
+                                <SuggestionButton person act={act} />
+                            }
+                        }</ForEach>
+                    </Section>
                 </Show>
                 <Show value={move || pending_keys.with(|keys| !keys.is_empty())}>
                     <List spacing=Space::Md>
@@ -591,99 +620,53 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                     </List>
                 </Show>
                 <Show value={inside}>|inside: ReadSignal<String>|
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
-                            <Icon glyph=ICON_TRIANGLE_ALERT />
-                        </Text>
-                        <Text style=TextStyle::CAPTION @test_id={"share.inside"}>{inside}</Text>
-                    </List>
+                    <Note glyph=ICON_TRIANGLE_ALERT text={inside} id="share.inside" />
                 </Show>
                 <Show value={transferring}>|question: ReadSignal<String>|
-                    <Card>
-                        <List spacing=Space::Md>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Xs
-                            >
-                                <Text align=TextAlign::Center>
-                                    <Icon glyph=ICON_CROWN />
-                                </Text>
-                                <Text size=TextSize::Lg>{question}</Text>
-                            </List>
-                            <Text style=TextStyle::CAPTION @test_id={"share.transfer.help"}>
-                                "Once they accept, they will manage this block and decide who has access. You will keep edit access, but you can't give anyone access or take ownership back. Only your contacts can be offered ownership."
-                            </Text>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <Spacer />
-                                <Button
-                                    label="Cancel"
-                                    @test_id={"share.transfer.cancel"}
-                                    on_click={move || act.call(ShareAction::CancelOwnership)}
-                                />
-                                <Button
-                                    label="Offer ownership"
-                                    glyph=ICON_CROWN
-                                    role=ButtonRole::Primary
-                                    @test_id={"share.transfer"}
-                                    on_click={move || act.call(ShareAction::ConfirmOwnership)}
-                                />
-                            </List>
-                        </List>
-                    </Card>
+                    <Question
+                        title={question}
+                        about="Once they accept, they will manage this block and decide who has access. You will keep edit access, but you can't give anyone access or take ownership back. Only your contacts can be offered ownership."
+                        id="share.transfer.question"
+                    >||
+                        <Button
+                            label="Cancel"
+                            @test_id={"share.transfer.cancel"}
+                            on_click={move || act.call(ShareAction::CancelOwnership)}
+                        />
+                        <Button
+                            label="Offer ownership"
+                            glyph=ICON_CROWN
+                            role=ButtonRole::Primary
+                            @test_id={"share.transfer"}
+                            on_click={move || act.call(ShareAction::ConfirmOwnership)}
+                        />
+                    </Question>
                 </Show>
                 <Show value={offered_to_me}>|offer: ReadSignal<String>|
-                    <Card>
-                        <List spacing=Space::Md>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Xs
-                            >
-                                <Text align=TextAlign::Center>
-                                    <Icon glyph=ICON_CROWN />
-                                </Text>
-                                <Text size=TextSize::Lg @test_id={"share.offered"}>{offer}</Text>
-                            </List>
-                            <Text style=TextStyle::CAPTION>
-                                "If you accept, you will manage this block and decide who has access. They will keep edit access."
-                            </Text>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Md
-                            >
-                                <Spacer />
-                                <Button
-                                    label="Accept ownership"
-                                    glyph=ICON_CROWN
-                                    role=ButtonRole::Primary
-                                    @test_id={"share.accept"}
-                                    on_click={move || act.call(ShareAction::AcceptOwnership)}
-                                />
-                            </List>
-                        </List>
-                    </Card>
+                    <Question
+                        title={offer}
+                        about="If you accept, you will manage this block and decide who has access. They will keep edit access."
+                        id="share.offered"
+                    >||
+                        <Button
+                            label="Accept ownership"
+                            glyph=ICON_CROWN
+                            role=ButtonRole::Primary
+                            @test_id={"share.accept"}
+                            on_click={move || act.call(ShareAction::AcceptOwnership)}
+                        />
+                    </Question>
                 </Show>
                 <Show value={offered_by_me}>|offer: ReadSignal<String>|
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
-                            <Icon glyph=ICON_CROWN />
-                        </Text>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                         <ListItem grow=1.0>
-                            <Text style=TextStyle::CAPTION @test_id={"share.offered"}>{offer}</Text>
+                            <Note glyph=ICON_CROWN text={offer} id="share.offered" />
                         </ListItem>
-                        <Toolbar>||
-                            <Button
-                                label="Withdraw"
-                                @test_id={"share.withdraw"}
-                                on_click={move || act.call(ShareAction::WithdrawOwnership)}
-                            />
-                        </Toolbar>
+                        <Button
+                            label="Withdraw"
+                            @test_id={"share.withdraw"}
+                            on_click={move || act.call(ShareAction::WithdrawOwnership)}
+                        />
                     </List>
                 </Show>
                 <Show value={links}>|links: ReadSignal<Vec<ShareLink>>|
@@ -698,47 +681,80 @@ fn ShareDialog(workspace: Workspace) -> NodeId {
                         act={act}
                     />
                 </Show>
-                <Text style=TextStyle::HEADING>"People with access"</Text>
-                <Show value={hosting}>|hosting: ReadSignal<String>|
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
-                            <Icon glyph=ICON_CAST />
-                        </Text>
-                        <Text style=TextStyle::CAPTION @test_id={"share.hosting"}>{hosting}</Text>
-                    </List>
-                </Show>
-                <Show value={loading}>
-                    <LoadingState label="Loading the members" @test_id="share.loading" />
-                </Show>
-                <Show value={company}>
-                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
-                        <Text size=TextSize::Sm align=TextAlign::Center>
-                            <Icon glyph=ICON_LOCK />
-                        </Text>
-                        <ListItem grow=1.0>
-                            <Text style=TextStyle::CAPTION @test_id={"share.administrators"}>
-                                "The organization's administrators can manage this block. This can't be changed."
-                            </Text>
-                        </ListItem>
-                    </List>
-                </Show>
-                <Frame height=MEMBERS_HEIGHT>
-                    <Scroll>
-                        <Show value={nobody}>
-                            <Text style=TextStyle::CAPTION>"Nobody can open this block yet."</Text>
-                        </Show>
-                        <ForEach value={member_keys}>|id: Uuid| {
-                            let member = create_memo(move || {
-                                members.get().into_iter().find(|member| member.id == id)
-                            });
-                            view! {
-                                <MemberRow member offered act={act} />
-                            }
-                        }</ForEach>
-                    </Scroll>
-                </Frame>
+                <Section title="People with access">
+                    <Show value={hosting}>|hosting: ReadSignal<String>|
+                        <Note glyph=ICON_CAST text={hosting} id="share.hosting" />
+                    </Show>
+                    <Show value={company}>
+                        <Note
+                            glyph=ICON_LOCK
+                            text="The organization's administrators can manage this block. This can't be changed."
+                            id="share.administrators"
+                        />
+                    </Show>
+                    <Show value={loading}>
+                        <LoadingState label="Loading the members" @test_id="share.loading" />
+                    </Show>
+                    <Show value={nobody}>
+                        <Text style=TextStyle::CAPTION>"Nobody can open this block yet."</Text>
+                    </Show>
+                    <Show value={move || member_keys.with(|keys| !keys.is_empty())}>
+                        <Section grouped=true>
+                            <ForEach value={member_keys}>|id: Uuid| {
+                                let member = create_memo(move || {
+                                    members.get().into_iter().find(|member| member.id == id)
+                                });
+                                view! {
+                                    <MemberRow member offered act={act} />
+                                }
+                            }</ForEach>
+                        </Section>
+                    </Show>
+                </Section>
             </List>
         </Dialog>
+    }
+}
+
+/// A line of the dialog on how things stand, with what it is about before it.
+#[component]
+fn Note(glyph: Glyph, text: Prop<String>, id: &'static str) -> NodeId {
+    view! {
+        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>
+            <Text size=TextSize::Detail align=TextAlign::Center>
+                <Icon glyph />
+            </Text>
+            <ListItem grow=1.0>
+                <Text style=TextStyle::CAPTION @test_id={id}>{text}</Text>
+            </ListItem>
+        </List>
+    }
+}
+
+/// What the dialog asks within itself, with the buttons that answer it at its end.
+#[component]
+fn Question(
+    title: Prop<String>,
+    about: &'static str,
+    id: &'static str,
+    #[prop(children)] answers: Build<Children<ListItem>>,
+) -> NodeId {
+    view! {
+        <Card>
+            <List spacing=Space::Md>
+                <List spacing=Space::Sm>
+                    <Text style=TextStyle::HEADING @test_id={id}>{title}</Text>
+                    <Text style=TextStyle::CAPTION>{about}</Text>
+                </List>
+                <List
+                    direction=Direction::Horizontal
+                    align=Align::Center
+                    justify=Justify::End
+                    spacing=Space::Md
+                    children={answers.call()}
+                />
+            </List>
+        </Card>
     }
 }
 
@@ -794,51 +810,49 @@ fn LinksSection(
         state.with(|share| share.as_ref().is_some_and(|share| share.revoking.is_some()))
     });
     view! {
-        <List spacing=Space::Sm>
-            <Text style=TextStyle::HEADING>"Anyone with the link"</Text>
-            <ForEach value={ids}>|id: String| {
-                let link = create_memo({
-                    let id = id.clone();
-                    move || links.with(|links| links.iter().find(|link| link.id == id).cloned())
-                });
-                let pending = create_memo({
-                    let id = id.clone();
-                    move || {
-                        state.with(|share| {
-                            share
-                                .as_ref()
-                                .is_some_and(|share| share.revoking_now.contains(&id))
-                        })
-                    }
-                });
-                view! {
-                    <LinkRow link company offered pending me act={act} />
-                }
-            }</ForEach>
+        <Section title="Anyone with the link">
+            <Show value={move || ids.with(|ids| !ids.is_empty())}>
+                <Section grouped=true>
+                    <ForEach value={ids}>|id: String| {
+                        let link = create_memo({
+                            let id = id.clone();
+                            move || links.with(|links| links.iter().find(|link| link.id == id).cloned())
+                        });
+                        let pending = create_memo({
+                            let id = id.clone();
+                            move || {
+                                state.with(|share| {
+                                    share
+                                        .as_ref()
+                                        .is_some_and(|share| share.revoking_now.contains(&id))
+                                })
+                            }
+                        });
+                        view! {
+                            <LinkRow link company offered pending me act={act} />
+                        }
+                    }</ForEach>
+                </Section>
+            </Show>
             <Show value={revoking}>
-                <Card>
-                    <List spacing=Space::Md>
-                        <Text size=TextSize::Lg>"Revoke this link?"</Text>
-                        <Text style=TextStyle::CAPTION @test_id={"share.links.revoke.help"}>
-                            "Everyone who opened it loses the access it gave them, even a lower access someone gave them here before. The link stops working. This can't be undone."
-                        </Text>
-                        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                            <Spacer />
-                            <Button
-                                label="Cancel"
-                                @test_id={"share.links.revoke.cancel"}
-                                on_click={move || act.call(ShareAction::CancelRevoke)}
-                            />
-                            <Button
-                                label="Revoke link"
-                                glyph=ICON_X
-                                role=ButtonRole::Primary
-                                @test_id={"share.links.revoke.confirm"}
-                                on_click={move || act.call(ShareAction::ConfirmRevoke)}
-                            />
-                        </List>
-                    </List>
-                </Card>
+                <Question
+                    title="Revoke this link?"
+                    about="Everyone who opened it loses the access it gave them, even a lower access someone gave them here before. The link stops working. This can't be undone."
+                    id="share.links.revoke.question"
+                >||
+                    <Button
+                        label="Cancel"
+                        @test_id={"share.links.revoke.cancel"}
+                        on_click={move || act.call(ShareAction::CancelRevoke)}
+                    />
+                    <Button
+                        label="Revoke link"
+                        glyph=ICON_X
+                        role=ButtonRole::Primary
+                        @test_id={"share.links.revoke.confirm"}
+                        on_click={move || act.call(ShareAction::ConfirmRevoke)}
+                    />
+                </Question>
             </Show>
             <Show
                 value={allowed}
@@ -900,7 +914,7 @@ fn LinksSection(
                     </Text>
                 </Show>
             </Show>
-        </List>
+        </Section>
     }
 }
 
@@ -923,39 +937,30 @@ fn LinkRow(
     let url = create_memo(move || link.get().map(|link| link.url.0).unwrap_or_default());
     let kept = create_memo(move || url.with(|url| !url.is_empty()));
     view! {
-        <Card>
-            <List spacing=Space::Sm>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <Text align=TextAlign::Center>
-                        <Icon glyph=ICON_LINK />
-                    </Text>
-                    <ListItem grow=1.0>
-                        <Text style=TextStyle::CAPTION>{described}</Text>
-                    </ListItem>
-                    <Toolbar>||
-                        <Button
-                            label="Revoke"
-                            glyph=ICON_X
-                            busy={pending}
-                            @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
-                            on_click={move || {
-                                if let Some(link) = link.get_untracked() {
-                                    act.call(ShareAction::OfferRevoke(link.id));
-                                }
-                            }}
-                        />
-                    </Toolbar>
-                </List>
-                <Show value={kept}>
+        <List spacing=Space::None>
+            <SettingsRow label={described} compact=true>||
+                <Button
+                    label="Revoke"
+                    busy={pending}
+                    @test_id={format!("share.links.revoke.{}", link.with_untracked(|link| link.as_ref().map(|link| link.id.clone()).unwrap_or_default()))}
+                    on_click={move || {
+                        if let Some(link) = link.get_untracked() {
+                            act.call(ShareAction::OfferRevoke(link.id));
+                        }
+                    }}
+                />
+            </SettingsRow>
+            <Show value={kept}>
+                <Frame padding=ADDRESS_PADDING>
                     <TextInput
                         value={Binding::new(url, Callback::empty())}
                         label="Share link"
                         copyable=true
                         @test_id={"share.links.url"}
                     />
-                </Show>
-            </List>
-        </Card>
+                </Frame>
+            </Show>
+        </List>
     }
 }
 
@@ -974,25 +979,37 @@ fn SuggestionButton(person: Memo<Option<Person>>, act: ShareAct) -> NodeId {
             .unwrap_or_default()
     };
     view! {
-        <ActionRow
-            label={label}
-            glyph=ICON_USER
-            on_click={move || {
-                if let Some(person) = person.get_untracked() {
-                    act.call(ShareAction::Pick(person.id));
-                }
-            }}
-        />
+        <GroupedRow>
+            <ActionRow
+                label={label}
+                glyph=ICON_USER
+                on_click={move || {
+                    if let Some(person) = person.get_untracked() {
+                        act.call(ShareAction::Pick(person.id));
+                    }
+                }}
+            />
+        </GroupedRow>
     }
 }
 
 #[component]
 fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct) -> NodeId {
     let name = create_memo(move || member.get().map(|member| member.name).unwrap_or_default());
-    let email = create_memo(move || member.get().map(|member| member.email).unwrap_or_default());
-    let fixed = create_memo(move || member.get().and_then(|member| member.fixed));
-    let is_fixed = create_memo(move || fixed.with(Option::is_some));
-    let note = create_memo(move || member.get().and_then(|member| member.note));
+    // Their email, why their access is as it is, and where it comes from.
+    let about = create_memo(move || {
+        let lines = member
+            .get()
+            .map(|member| [Some(member.email), member.fixed, member.note]);
+        let lines = lines.into_iter().flatten().flatten();
+        lines
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    });
+    let is_fixed = create_memo(move || {
+        member.with(|member| member.as_ref().is_some_and(|member| member.fixed.is_some()))
+    });
     let access_label = move || {
         member
             .get()
@@ -1014,100 +1031,66 @@ fn MemberRow(member: Memo<Option<Member>>, offered: Memo<Offered>, act: ShareAct
     });
     let manageable = create_memo(move || offers.get() || removes.get());
     view! {
-        <Frame padding={Padding::vertical(Space::Xs)}>
-            <Card>
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-                    <ListItem grow=1.0>
-                        <List spacing=Space::Xs2>
-                            <List
-                                direction=Direction::Horizontal
-                                align=Align::Center
-                                spacing=Space::Xs
-                            >
-                                <Text align=TextAlign::Center>
-                                    <Icon glyph=ICON_USER />
-                                </Text>
-                                <Text size=TextSize::Lg>{name}</Text>
-                            </List>
-                            <Text style=TextStyle::CAPTION>{email}</Text>
-                            <Show value={fixed}>|fixed: ReadSignal<String>|
-                                <List
-                                    direction=Direction::Horizontal
-                                    align=Align::Center
-                                    spacing=Space::Xs
-                                >
-                                    <Text size=TextSize::Sm align=TextAlign::Center>
-                                        <Icon glyph=ICON_LOCK />
-                                    </Text>
-                                    <Text style=TextStyle::CAPTION>{fixed}</Text>
-                                </List>
-                            </Show>
-                            <Show value={note}>|note: ReadSignal<String>|
-                                <Text style=TextStyle::CAPTION>{note}</Text>
-                            </Show>
-                        </List>
-                    </ListItem>
-                    <Show
-                        value={is_fixed}
-                        fallback={move || view! {
-                            <Select
-                                selected={Binding::new(selected, move |access: Option<AccessLevel>| {
-                                    let Some(member) = member.get_untracked() else {
-                                        return;
-                                    };
-                                    let Some(access) = access else {
-                                        return;
-                                    };
-                                    if let Some(access) = member.choose(access) {
-                                        act.call(ShareAction::SetAccess(member.id, access));
-                                    }
-                                })}
-                                label="Access"
-                                width={Length::INTRINSIC}
-                                options={view! {
-                                    <ForEach value={choices}>|level: AccessLevel|
-                                        <ChoiceItem
-                                            value=level
-                                            label={move || offered.with(|offered| offered.name(level))}
-                                        />
-                                    </ForEach>
-                                }}
-                            />
+        <SettingsRow label={name} description={about}>||
+            <Show
+                value={is_fixed}
+                fallback={move || view! {
+                    <Select
+                        selected={Binding::new(selected, move |access: Option<AccessLevel>| {
+                            let Some(member) = member.get_untracked() else {
+                                return;
+                            };
+                            let Some(access) = access else {
+                                return;
+                            };
+                            if let Some(access) = member.choose(access) {
+                                act.call(ShareAction::SetAccess(member.id, access));
+                            }
+                        })}
+                        label="Access"
+                        width={Length::INTRINSIC}
+                        options={view! {
+                            <ForEach value={choices}>|level: AccessLevel|
+                                <ChoiceItem
+                                    value=level
+                                    label={move || offered.with(|offered| offered.name(level))}
+                                />
+                            </ForEach>
                         }}
-                    >
-                        <Button label={access_label} disabled=true on_click={|| {}} />
+                    />
+                }}
+            >
+                <Button label={access_label} disabled=true on_click={|| {}} />
+            </Show>
+            <Show value={manageable}>
+                <Toolbar label="Member">||
+                    <Show value=offers>
+                        <Button
+                            icon_only=true
+                            glyph=ICON_CROWN
+                            label="Offer ownership"
+                            @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
+                            on_click={move || {
+                                if let Some(member) = member.get_untracked() {
+                                    act.call(ShareAction::OfferOwnership(member.id));
+                                }
+                            }}
+                        />
                     </Show>
-                    <Show value={manageable}>
-                        <Toolbar label="Member">||
-                            <Show value=offers>
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_CROWN
-                                    label="Offer ownership"
-                                    @test_id={format!("share.owner.{}", member.with_untracked(|member| member.as_ref().map(|member| member.id).unwrap_or_default()))}
-                                    on_click={move || {
-                                        if let Some(member) = member.get_untracked() {
-                                            act.call(ShareAction::OfferOwnership(member.id));
-                                        }
-                                    }}
-                                />
-                            </Show>
-                            <Show value=removes>
-                                <Button
-                                    icon_only=true
-                                    glyph=ICON_X
-                                    label="Remove access"
-                                    on_click={move || {
-                                        if let Some(member) = member.get_untracked() {
-                                            act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
-                                        }
-                                    }}
-                                />
-                            </Show>
-                        </Toolbar>
+                    <Show value=removes>
+                        <Button
+                            icon_only=true
+                            glyph=ICON_X
+                            label="Remove access"
+                            on_click={move || {
+                                if let Some(member) = member.get_untracked() {
+                                    act.call(ShareAction::SetAccess(member.id, AccessLevel::None));
+                                }
+                            }}
+                        />
                     </Show>
-                </List>
-            </Card>
-        </Frame>
+                </Toolbar>
+            </Show>
+        </SettingsRow>
     }
 }

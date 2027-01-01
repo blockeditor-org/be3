@@ -51,9 +51,10 @@ fn a_paste_brings_the_first_kind_the_focus_accepts_unless_the_platform_pastes_it
 
     intaken.platform.clipboard = Some(Clip::text("pasted"));
     let seen = paste(&mut intaken, PasteRequest::Asked, &[formats::PNG]);
-    assert!(
-        seen.is_empty(),
-        "a clipboard without an accepted format pastes nothing: {seen:?}"
+    assert_eq!(
+        seen,
+        [Event::Paste(ClipItem::text(""))],
+        "a clipboard without an accepted format says that nothing came"
     );
 
     intaken.platform.delivers_paste = true;

@@ -30,7 +30,7 @@ fn a_view_settled_with_nothing_filling_it_hands_the_keyboard_on_to_nothing_after
 
     let mut filling = up(7, ChildMode::Live);
     filling.placer = EditorInstanceId(4);
-    filling.placement.own_frame = true;
+
     nested.nested.borrow_mut().shown = vec![filling];
     assert_eq!(keyboard(&mut children, Some(LayerId(201)), &[]), None);
     assert_eq!(

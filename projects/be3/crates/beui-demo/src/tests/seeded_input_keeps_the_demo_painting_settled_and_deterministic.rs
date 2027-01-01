@@ -3,6 +3,7 @@ use beui::input::{
     BackEdge, BackGesture, Input as Raw, Key, Keystroke, Modifiers, PointerButton, ScrollDelta,
     TouchId, TouchPhase,
 };
+use beui::native::Pictured;
 
 /// Which seeds a run tries and how many inputs each: a few, within a test's time, unless
 /// `BEUI_FUZZ_SEEDS` and `BEUI_FUZZ_STEPS` ask for more when it is compiled (a long run by
@@ -213,7 +214,7 @@ fn same_across_runs(shape: &beui::native::Shape, other: &beui::native::Shape) ->
         Shape::Image {
             rect,
             source,
-            image,
+            image: Pictured::Image(image),
             tint,
             corner_radius,
             smooth,

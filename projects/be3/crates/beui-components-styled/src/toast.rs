@@ -94,11 +94,13 @@ fn ToastsHidden(hidden: Memo<usize>, on_more: Callback<()>) -> NodeId {
         <Frame
             @test_id="toasts.more"
             fill=ColorRole::Surface
-            border={Border::DEFAULT}
-            radius=Radius::Md
+            border=Border::EDGE
+            radius=Radius::Card
             padding=PADDING
         >
-            <Text size=TextSize::Sm color=TextColor::Muted align=TextAlign::Center>{label}</Text>
+            <Text size=TextSize::Detail color=TextColor::Muted align=TextAlign::Center>
+                {label}
+            </Text>
         </Frame>
     };
     match on_more.is_empty() {
@@ -130,8 +132,8 @@ fn ToastCard(handle: ToastHandle) -> NodeId {
         <Frame
             @test_id={format!("toast.{id}")}
             fill=ColorRole::Surface
-            border={Border::DEFAULT}
-            radius=Radius::Md
+            border=Border::EDGE
+            radius=Radius::Card
             padding=PADDING
         >
             <List spacing=SPACING>
@@ -225,7 +227,7 @@ fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
                 <List spacing=TEXT_SPACING>
                     <Show value={move || !source.with(String::is_empty)}>
                         <Text
-                            size=TextSize::Xs
+                            size=TextSize::Small
                             color=TextColor::Muted
                             overflow={clamped(SOURCE_LINES)}
                         >
@@ -233,13 +235,13 @@ fn ToastContent(toast: ReadSignal<Toast>) -> NodeId {
                         </Text>
                     </Show>
                     <Show value={titled}>
-                        <Text weight=Weight::Bold overflow={clamped(TITLE_LINES)}>{title}</Text>
+                        <Text weight=Weight::Semibold overflow={clamped(TITLE_LINES)}>{title}</Text>
                     </Show>
                     <Show value={move || !message.with(String::is_empty)}>
                         <Text
                             size={move || match titled.get() {
-                                true => TextSize::Sm,
-                                false => TextSize::Base,
+                                true => TextSize::Detail,
+                                false => TextSize::Body,
                             }}
                             color={move || match titled.get() {
                                 true => TextColor::Muted,

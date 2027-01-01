@@ -1,5 +1,6 @@
 use super::*;
 use crate::xvfb::{Watchdog, Xvfb};
+use be_lib_window_conformance::unix::{System, in_a_process_of_its_own};
 use be_lib_window_conformance::{CASES, Record, Recorder, Seen, Step};
 use x11rb::CURRENT_TIME;
 use x11rb::connection::Connection as _;
@@ -15,12 +16,16 @@ use x11rb::rust_connection::RustConnection;
 /// through XTEST, as a person's keyboard and mouse would, and a window manager's resize and close.
 #[test]
 fn the_window_contract_holds_under_x11() {
+    in_a_process_of_its_own(holds);
+}
+
+fn holds() {
     let Some(server) = Xvfb::start() else {
         return;
     };
     let _watchdog = Watchdog::start(&server);
-    // This is the one test in the binary that opens a window, and the only one reading these;
-    // the clipboard's tests name their display themselves.
+    let system = System::new();
+    // Nothing else runs in the process yet.
     // unsafe(env)
     unsafe {
         std::env::set_var("DISPLAY", &server.display);
@@ -55,7 +60,9 @@ fn the_window_contract_holds_under_x11() {
     let mut failures = Vec::new();
     for case in CASES {
         for step in case.steps {
-            put(&connection, root, window, *step);
+            if !system.put(&record, *step) {
+                put(&connection, root, window, *step);
+            }
         }
         connection.flush().expect("flush");
         if let Err(failure) = record.check(case) {
@@ -120,5 +127,6 @@ fn put(connection: &RustConnection, root: XWindow, window: XWindow, step: Step) 
                 .send_event(false, window, EventMask::NO_EVENT, message)
                 .expect("close");
         }
+        Step::OpenLink | Step::TimeZone { .. } | Step::Stop => unreachable!("the system's"),
     }
 }

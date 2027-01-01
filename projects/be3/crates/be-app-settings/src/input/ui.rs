@@ -50,9 +50,9 @@ pub fn InputSettingsView(editor: Editor, settings: Settings) -> NodeId {
     let pasting = create_memo(move || reach.get().middle_click_paste);
     let page = NodeRef::new();
     view! {
-        <Page @node_ref=&page>
+        <Page @node_ref=&page title="Input">
             <Show value={move || !keyboard.get() && !pasting.get() && !pointers.get()}>
-                <Section grouped=true title="Input">
+                <Section grouped=true>
                     <SettingsRow
                         label="These settings take effect in a desktop session on Linux, and this session is not one."
                     />

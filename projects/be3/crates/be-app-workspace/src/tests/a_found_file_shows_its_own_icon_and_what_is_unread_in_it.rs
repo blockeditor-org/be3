@@ -1,5 +1,5 @@
 use be_sdk_beui::be_block_content::BlockContent;
-use be_sdk_beui::{BlockInfo, BlockParent, NamedBlock, Search, SearchResults};
+use be_sdk_beui::{BlockInfo, BlockParent, NamedBlock, SearchResults};
 use be_type_chat::ChatContent;
 use be_type_workspace::WorkspaceContent;
 
@@ -33,13 +33,10 @@ fn a_found_file_shows_its_own_icon_and_what_is_unread_in_it() {
         name: name.to_owned(),
         parent: Some(folder),
         folders: vec!["Team space".to_owned()],
+        can_edit: true,
     };
     fixture.host.set_search(
-        Search {
-            text: "l".to_owned(),
-            within: None,
-            types: Vec::new(),
-        },
+        typing("l"),
         SearchResults {
             names: vec![
                 named(lunch, ChatContent::CONTENT_TYPE, "Lunch"),

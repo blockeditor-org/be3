@@ -8,6 +8,7 @@ use crate::drawing::Drawing;
 use crate::fade::Fade;
 use crate::node::{SpaceId, SpaceTransform};
 use crate::path::PathPaint;
+use crate::pictured::{Pictured, TextureImage};
 use crate::round::Round;
 use beui_text_layout::Galley;
 use beui_text_layout::rich::{RichLayout, RichRun, Shaper, SpanKind};
@@ -50,7 +51,7 @@ pub enum Shape {
     Image {
         rect: Rect,
         source: Rect,
-        image: Image,
+        image: Pictured,
         tint: Color32,
         corner_radius: f32,
         smooth: bool,
@@ -651,10 +652,27 @@ impl Painter {
         self.push(Shape::Image {
             rect,
             source,
-            image: image.clone(),
+            image: Pictured::Image(image.clone()),
             tint,
             corner_radius,
             smooth,
+            rotation: self.state.rotation,
+            clip: Rect::EVERYTHING,
+        });
+    }
+
+    /// `texture`, all of it, over `rect`, its corners round by `corner_radius`.
+    pub fn texture(&self, rect: Rect, texture: &TextureImage, corner_radius: f32) {
+        if !rect.is_positive() {
+            return;
+        }
+        self.push(Shape::Image {
+            rect,
+            source: Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+            image: Pictured::Texture(texture.clone()),
+            tint: Color32::WHITE,
+            corner_radius,
+            smooth: true,
             rotation: self.state.rotation,
             clip: Rect::EVERYTHING,
         });

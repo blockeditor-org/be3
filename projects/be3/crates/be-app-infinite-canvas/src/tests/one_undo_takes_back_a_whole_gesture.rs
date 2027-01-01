@@ -5,7 +5,7 @@ use be_sdk_beui::beui::{Key, Modifiers};
 fn one_undo_takes_back_a_whole_gesture() {
     let shape = card();
     let mut editor = editor(std::slice::from_ref(&shape));
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     let item = format!("infinite-canvas.entity.{}", shape.id);
 
     let from = editor.rect_of(&item).center();
@@ -24,7 +24,7 @@ fn one_undo_takes_back_a_whole_gesture() {
         0.0,
     );
     assert_eq!(
-        entities(&editor)[0].transform.center,
+        entities(&editor)[0].transform().center,
         CanvasPoint::new(120.0, 0.0)
     );
 

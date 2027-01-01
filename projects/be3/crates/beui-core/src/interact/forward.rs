@@ -112,10 +112,6 @@ impl HitTest for Catchers {
         None
     }
 
-    fn grants_gestures(&self, _target: NodeId, _at: Pos2) -> bool {
-        false
-    }
-
     /// beui moves its own focus on a press (`press_focus`); the router is told where it went.
     fn takes_focus(&self, _target: NodeId, _at: Pos2, _focused: Option<NodeId>) -> bool {
         false

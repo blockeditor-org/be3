@@ -50,8 +50,7 @@ pub(crate) struct Layout {
     pub(crate) items: Vec<Placed>,
     pub(crate) spots: Vec<SpotPlace>,
     /// Where each item is in `items`, the first with its id, built with them and shared by
-    /// the layouts made from this one (`centered_in`), so finding one
-    /// (`item`) takes a step rather than a scan.
+    /// its copies, so finding one (`item`) takes a step rather than a scan.
     places: Rc<HashMap<ItemId, usize>>,
     /// Where each spot is in `spots`.
     spot_places: Rc<HashMap<Spot, usize>>,
@@ -158,39 +157,6 @@ impl Layout {
             .rev()
             .find(|placed| placed.spot == Some(spot) && movable(&placed.sprite))
     }
-
-    pub(crate) fn centered_in(&self, world: Option<Vec2>) -> Self {
-        let Some(world) = world else {
-            return self.clone();
-        };
-        let by = ((world - self.size) / 2.0).max(Vec2::ZERO);
-        if by == Vec2::ZERO {
-            return self.clone();
-        }
-        Self {
-            size: self.size + by,
-            unit: self.unit,
-            items: self
-                .items
-                .iter()
-                .map(|placed| Placed {
-                    rect: placed.rect.translate(by),
-                    ..placed.clone()
-                })
-                .collect(),
-            spots: self
-                .spots
-                .iter()
-                .map(|place| SpotPlace {
-                    rect: place.rect.translate(by),
-                    ..place.clone()
-                })
-                .collect(),
-            places: Rc::clone(&self.places),
-            spot_places: Rc::clone(&self.spot_places),
-        }
-    }
-
     pub(crate) fn bounds(&self) -> Rect {
         Rect::from_min_size(Pos2::ZERO, self.size)
     }

@@ -1,0 +1,187 @@
+// What a compiler is given and what it returns.
+
+(Bool, Integer, List, Never, Text, Type, enum, if, match, struct, type) := #import("std")
+
+Reference := struct(name: Text, title: Text, key: Text, parameters: List(Text))
+
+// One that the program didn't name, such as the place that a `+=` changes, has the name "".
+Local := struct(name: Text, title: Text, id: Integer)
+
+// What a compiler needs to know about a type. `simple` enums have no case that holds anything.
+Shape := enum(
+  .unit
+  .integer
+  .text
+  .never
+  .function
+  list: (Shape) Shape
+  mut: (Shape) Shape
+  tuple: (count: Integer) Shape
+  struct: (name: Text) Shape
+  cases: (name: Text, cases: List(Text), simple: Bool) Shape
+  other: (name: Text) Shape
+)
+
+// `data` is a value with parts: a struct, a case of an enum, a tuple (no type and no case) or a list (the case "list").
+// `field` takes one out again: part `index` of a struct, a tuple or the case that a `match` has found.
+// `primitive` is something the language can do, by its name, if the compiler said that it knows it.
+// `provide` gives `body` another context, which has one more value, and `within` goes back to an earlier one. The context that
+// the function was given has the `id` 0.
+Node := (Op: Type) Type :: enum(
+  local: (Local) Node(Op)
+  integer: (Integer) Node(Op)
+  text: (Text) Node(Op)
+  .unit
+  use: (Reference) Node(Op)
+  call: (function: Reference, arguments: List(Node(Op))) Node(Op)
+  emit: (instruction: Op, operands: List(Node(Op))) Node(Op)
+  steps: (List(Node(Op))) Node(Op)
+  let: (name: Local, value: Node(Op)) Node(Op)
+  block: (parameters: List(Local), body: Node(Op)) Node(Op)
+  exit: (label: Local, body: Node(Op)) Node(Op)
+  leave: (label: Local, value: Node(Op)) Node(Op)
+  data: (type: Text, case: Text, parts: List(Node(Op))) Node(Op)
+  field: (value: Node(Op), index: Integer, name: Text, title: Text) Node(Op)
+  match: (value: Node(Op), cases: List(Case(Op))) Node(Op)
+  primitive: (name: Text, operands: List(Node(Op))) Node(Op)
+  loop: (body: Node(Op)) Node(Op)
+  context: (key: Reference) Node(Op)
+  provide: (key: Reference, value: Node(Op), context: Local, body: Node(Op)) Node(Op)
+  within: (context: Local, body: Node(Op)) Node(Op)
+)
+
+// One case of a `match`, which applies if any of the tests passes. They are tried in order, and the last always fits. What the
+// case holds are `field` nodes, and `parameters` says how the program calls them.
+Case := (Op: Type) Type :: struct(tests: List(Test), parameters: List(Local), body: Node(Op))
+
+Test := enum(case: (name: Text, index: Integer) Test, integer: (Integer) Test, text: (Text) Test, .any)
+
+// The type of a node or a local.
+shape := (A: Type = _, value: A) Shape :: #shapeOf(value)
+
+// What a name stands for: the definition that a `use` mentions, what a `local` was given by its `let`, or what a struct has in a
+// `field` if nothing is given for it. There is none for a parameter, a field that always has to be given, or any other node.
+definition := (Op: Type = _, node: Node(Op)) List(Node(Op)) :: #definitionOf(node)
+
+// The nodes that are directly inside of one.
+children := (Op: Type = _, node: Node(Op)) List(Node(Op)) :: match(node
+  (.local(_) | .integer(_) | .text(_) | .unit | .use(_) | .context(_)) ()
+  (.call(_, xs)) xs
+  (.emit(_, xs)) xs
+  (.steps(xs)) xs
+  (.data(_, _, xs)) xs
+  (.primitive(_, xs)) xs
+  (.let(_, x)) (x)
+  (.block(_, x)) (x)
+  (.exit(_, x)) (x)
+  (.leave(_, x)) (x)
+  (.field(x, _, _, _)) (x)
+  (.loop(x)) (x)
+  (.within(_, x)) (x)
+  (.provide(_, value, _, body)) (value, body)
+  (.match(x, cases)) (List(Node(Op)) :: (x)) + cases.map((case) case.body)
+)
+
+// `context` says whether it is given one: it is only if it, or something it calls, reads a value from it.
+Function := (Op: Type) Type :: struct(
+  self: Reference
+  isFunction: Bool
+  parameters: List(Local)
+  returns: Shape
+  context: Bool
+  body: Node(Op)
+)
+
+Part := enum(
+  text: (Text) Part
+  reference: (Reference) Part
+  // These are only for binary files, where each character of a text is one byte (`utf8`).
+  number: (number: Number, add: Integer) Part
+  section: (Integer) Part
+  .padding
+  .end
+)
+
+// A number that the linker fills in, always as five bytes of LEB128. A slot is where a definition is: each has one with the same
+// number in every section. `length` is the number of bytes from there to the next `.end`, or else to the end of the slot or section.
+Number := enum(
+  .length
+  .count
+  size: (section: Integer) Number
+  index: (Reference) Number
+  address: (reference: Reference, section: Integer) Number
+)
+
+// A piece of output. References are filled in by the linker.
+Chunk := type(
+  struct(parts: List(Part))
+  text: (text: Text) Chunk :: Chunk((.text(text)))
+  number: (number: Number, add: Integer = 0) Chunk :: Chunk((.number(number, add)))
+  section: (section: Integer, chunk: Chunk) Chunk :: Chunk((List(Part) :: (.section(section))) + chunk.parts)
+  joined: (chunks: List(Chunk)) Chunk :: Chunk(chunks.fold((), (all, chunk) all + chunk.parts))
+  between: (chunks: List(Chunk), separator: Chunk) Chunk :: {
+    parts := chunks.numbered((chunk, i) if(i == 0) { chunk.parts } else { separator.parts + chunk.parts })
+    Chunk(parts.fold((), (all, more) all + more))
+  }
+)
+
+ref := (reference: Reference) Chunk :: Chunk((.reference(reference)))
+
+Order := enum(.any, .fixed)
+
+// How a compiled text is laid out. `.patched` leaves room after each piece and moves as little as it can, so that a change
+// writes a few bytes. What it looks like depends on what was built before, and whatever reads the text sees that. `.clean` has
+// no padding and only depends on the program.
+Layout := enum(.patched, .clean)
+
+// Does a definition need a context, or use an instruction with this name, itself or through what it calls?
+uses := (reference: Reference, name: Text) Bool :: #uses(reference, name)
+
+// A reference to a function at the top of a file.
+reference := (A: Type = _, function: A) Reference :: #referenceTo(function)
+
+// A binary file is a row of sections. `before` and `after` are around the slots of the definitions, and `empty` is what is in a
+// slot that isn't used. If the slots are `padded`, each has room to grow, filled with `byte` where `Part.padding` is or else at its
+// end. If not, they have no space between them and the section has room, where `after` has its padding. There is no `after` in a
+// clean layout, where nothing has room.
+Section := struct(before: Chunk, after: Chunk = "", empty: Chunk = "", byte: Integer = 0, padded: Bool = .false)
+
+// The text a compiler returns: a definition and everything it uses. `unit` makes the piece of one definition. Pieces in any
+// order can move; the others stay in a row. `primitives` has the names of the operations of the language that the compiler can do
+// itself. Others come from std/lists, or are a mistake.
+compiled := (
+  Op: Type = _
+  Start: Type = _
+  start: Start
+  unit: (Function(Op)) Chunk
+  padding: Text
+  order: Order
+  layout: Layout = .patched
+  primitives: List(Text) = ()
+  first: Chunk = ""
+  last: (Reference) Chunk = (_) ""
+) Text :: #compile(Op, start, unit, padding, order, layout, primitives, first, last, (()))
+
+// The same for a binary file. It can be a file, or go into text through its `base64`. Other definitions than `start` are in it too
+// if a section mentions them.
+compiledBinary := (
+  Op: Type = _
+  Start: Type = _
+  start: Start
+  unit: (Function(Op)) Chunk
+  sections: List(Section)
+  layout: Layout = .patched
+  primitives: List(Text) = ()
+) Text :: #compile(Op, start, unit, "", Order.any, layout, primitives, Chunk :: "", (_: Reference) Chunk :: "", sections)
+
+// A path may name folders: "web/index.html".
+File := struct(path: Text, text: Text)
+
+// What `build` returns.
+Folder := type(
+  struct(files: List(File))
+  add: (a: Folder, b: Folder) Folder :: Folder(a.files + b.files)
+  inside: (folder: Folder, name: Text) Folder :: Folder(folder.files.map((file) File("\(name)/\(file.path)", file.text)))
+)
+
+error := (Op: Type = _, node: Node(Op), message: Text) Never :: #failAt(node, message)

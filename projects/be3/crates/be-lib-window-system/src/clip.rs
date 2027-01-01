@@ -41,6 +41,16 @@ impl Clip {
         Self::new().with(ClipItem::text(text))
     }
 
+    /// Marks it as what opens or signs in to something, which no clipboard history or cloud is
+    /// to keep.
+    pub fn secret(self) -> Self {
+        self.with(ClipItem::new(formats::SECRET, b"secret".to_vec()))
+    }
+
+    pub fn is_secret(&self) -> bool {
+        self.holds(formats::SECRET)
+    }
+
     pub fn png(png: Vec<u8>) -> Self {
         Self::new().with(ClipItem::png(png))
     }
@@ -286,6 +296,42 @@ pub fn cut_short<'a>(text: &'a str, units: usize, notice: &str) -> std::borrow::
         })
         .map_or(text.len(), |(at, _)| at);
     std::borrow::Cow::Owned(format!("{}{notice}", &text[..end]))
+}
+
+/// What a paste brings from a system clipboard that names its image apart from what it holds
+/// itself, as Android's gives a URI to read it from.
+#[derive(PartialEq, Eq, Debug)]
+pub enum Brought<I> {
+    Held(ClipItem),
+    /// The image, once it is read, as a PNG.
+    Image(I),
+    /// It holds an image, and nothing the paste takes.
+    NotTaken,
+    Nothing,
+}
+
+/// The first of the formats `wanted` that the clipboard brings, which holds an item of some itself
+/// and has an `image` or none. A paste of plain text alone passes over an image without a word.
+pub fn brought<I>(
+    wanted: &[String],
+    held: impl Fn(&str) -> Option<ClipItem>,
+    image: Option<I>,
+) -> Brought<I> {
+    for format in wanted {
+        if let Some(item) = held(format) {
+            return Brought::Held(item);
+        }
+        if format == formats::PNG
+            && let Some(image) = image
+        {
+            return Brought::Image(image);
+        }
+    }
+    let plain = wanted.iter().all(|format| format == formats::TEXT);
+    match image.is_some() && !plain {
+        true => Brought::NotTaken,
+        false => Brought::Nothing,
+    }
 }
 
 /// How many UTF-16 code units `text` takes.

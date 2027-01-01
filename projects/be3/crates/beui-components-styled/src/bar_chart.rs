@@ -10,6 +10,7 @@ use beui_view::types::{Align, Color, Direction, FillRule, Path, Pos2, Rect, Text
 
 use crate::frame::{ColorRole, Frame, Radius};
 use crate::list::List;
+use crate::material::within_panel;
 use crate::state_shade::StateShade;
 use crate::text::{Text, TextColor, TextStyle};
 use crate::theme::{PICKED, ThemeStore, use_theme};
@@ -145,6 +146,7 @@ fn BarChartFace(
     height: Prop<Length>,
 ) -> NodeId {
     let theme = use_theme();
+    let on_panel = within_panel();
     let inks = create_memo(move || {
         series.with(|series| {
             series
@@ -166,7 +168,7 @@ fn BarChartFace(
         hovered: handle
             .hovered
             .get()
-            .map(|key| (key, ColorRole::Track.resolve(&theme))),
+            .map(|key| (key, ColorRole::Track.resolve_fill(on_panel, &theme))),
         outline: ColorRole::ControlOutline.resolve(&theme),
         picked: handle.picked.get().map(|key| {
             let fill = match handle.hovered.get() == Some(key) {
@@ -181,7 +183,7 @@ fn BarChartFace(
         Rc::new(move |painter: &Painter, rect: Rect| chart.paint(painter, rect)) as Draw
     });
     view! {
-        <Frame height fill=ColorRole::Shade radius=Radius::Sm focus={handle.focused}>
+        <Frame height fill=ColorRole::Shade radius=Radius::Inner focus={handle.focused}>
             <Drawing draw />
         </Frame>
     }
@@ -312,7 +314,7 @@ pub fn ChartLegend(
                     let ink = ink.get();
                     Rc::new(move |painter: &Painter, rect: Rect| match ink {
                         Some((Pattern::Solid, color)) => {
-                            painter.rect_filled(rect, Radius::Xs.px(), color);
+                            painter.rect_filled(rect, Radius::Mark.px(), color);
                         }
                         Some((pattern, color)) => {
                             let rect = painter.pixel_grid().snap_rect(rect);

@@ -18,7 +18,7 @@ fn a_canvas_entity_removed_on_one_side_and_moved_on_the_other_stays_removed() {
         },
     );
     let mut moved = original;
-    moved.transform.center = CanvasPoint::new(40.0, 40.0);
+    moved.center_at(CanvasPoint::new(40.0, 40.0));
     let theirs = canvas_run(
         &base,
         InfiniteCanvasOperation::Update {
@@ -30,5 +30,5 @@ fn a_canvas_entity_removed_on_one_side_and_moved_on_the_other_stays_removed() {
 
     assert_eq!(conflicts, 1);
 
-    assert!(merged.root().entities().is_empty());
+    assert!(Canvas::entities(&merged).is_empty());
 }

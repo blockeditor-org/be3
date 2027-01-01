@@ -10,9 +10,9 @@ fn on_a_phone_back_goes_back_however_soon_after_a_block_is_put_in_a_text() {
         0, 16, 32, 48, 64, 96, 128, 160, 200, 250, 300, 350, 400, 600, 1500,
     ] {
         open_add_to_my_files(&mut host);
-        host.wait("#picker.new");
+        host.wait("#picker.page");
         host.pause(600);
-        host.run(&["tap", "ListBoxOption \"Text\""]);
+        host.run(&["tap", "Button \"Text\""]);
         host.pause(600);
         host.wait("MultilineTextInput focused");
         host.run(&["tap", "#text.insert-block"]);

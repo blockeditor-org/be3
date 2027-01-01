@@ -32,6 +32,7 @@ fn a_value_of_another_type_is_held_as_loading_holds_it() {
     let set = |object, field, value| Change::Set {
         object,
         field,
+        list: None,
         value,
     };
     let words = encode(&"large".to_owned());
@@ -57,6 +58,7 @@ fn a_value_of_another_type_is_held_as_loading_holds_it() {
             Change::SetIf {
                 object: root,
                 field: size,
+                list: None,
                 expected: encode(&3_u32),
                 value: words,
             },

@@ -124,8 +124,8 @@ fn PalettePanel(#[prop(children)] content: Build<NodeId>) -> NodeId {
             <Frame
                 width={Extent::at_most(WIDTH)}
                 fill=ColorRole::Surface
-                border={Border::DEFAULT}
-                radius=Radius::Lg
+                border=Border::EDGE
+                radius=Radius::Panel
                 padding=PADDING
             >
                 {content.call()}
@@ -146,8 +146,7 @@ fn CommandPaletteRow(key: String) -> NodeId {
             });
             view! {
                 <RowFace
-                    hovered={row.hovered}
-                    selected={row.highlighted}
+                    hovered={row.highlighted}
                     disabled={row.disabled}
                     size={move || RowSize::Palette(pointer.get())}
                     label={row.label}

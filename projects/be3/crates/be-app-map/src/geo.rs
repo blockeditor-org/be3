@@ -3,6 +3,9 @@ use std::f64::consts::PI;
 use be_sdk_beui::beui::{Pos2, Rect};
 use be_type_map::{MAX_LATITUDE, MapCoordinate, MapRegion};
 
+/// How large the world is at 100%, and the longer side of a map placed as large as it wants.
+pub(crate) const WORLD_POINTS: f32 = 1024.0;
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) struct MapView {
     origin: [f64; 2],
@@ -10,12 +13,11 @@ pub(crate) struct MapView {
 }
 
 impl MapView {
-    pub(crate) fn from_world_rect(world: Rect) -> Self {
-        Self {
-            origin: [f64::from(world.left()), f64::from(world.top())],
-            size: f64::from(world.width().max(1.0)),
-        }
-    }
+    /// The world as its camera is over it.
+    pub(crate) const WORLD: Self = Self {
+        origin: [0.0; 2],
+        size: WORLD_POINTS as f64,
+    };
 
     pub(crate) fn covering(region: MapRegion, rect: Rect, max_size: f64) -> Self {
         let normalized = normalized_rect(region);
@@ -43,13 +45,13 @@ impl MapView {
         self.size
     }
 
-    pub(crate) fn tile_anchor(self, zoom: u8, point: Pos2) -> [f64; 2] {
+    pub(crate) fn tile_anchor(self, zoom: u8, point: [f64; 2]) -> [f64; 2] {
         let side = self.size / f64::from(1u32 << zoom);
-        let snap = |axis: usize, value: f32| {
-            let steps = ((f64::from(value) - self.origin[axis]) / side).floor();
+        let snap = |axis: usize| {
+            let steps = ((point[axis] - self.origin[axis]) / side).floor();
             self.origin[axis] + steps * side
         };
-        [snap(0, point.x), snap(1, point.y)]
+        [snap(0), snap(1)]
     }
 
     pub(crate) fn normalized_position(self, normalized: [f64; 2]) -> Pos2 {

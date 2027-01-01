@@ -186,6 +186,8 @@ pub enum Owner {
     Profile,
     /// The blocks a root guest asks the host for the editors of, until it names or opens them.
     Root,
+    /// What the pictures the root shows as previews were drawn from (`crate::given`).
+    Previews,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -2222,6 +2224,7 @@ impl Graph {
                 self.nodes
                     .values()
                     .filter(|node| node.parent.is_some() && !deletions.holds(node))
+                    .filter(|node| !self.is_put_by(node))
                     .map(|node| Node::clone(node))
                     .collect()
             }
@@ -2236,7 +2239,11 @@ impl Graph {
                 .filter(|node| node.access.can_join())
                 .map(|node| Node::clone(node))
                 .collect(),
-            Query::Children(parent) => self.with_parent(BlockParent::Block(parent)),
+            Query::Children(parent) => {
+                let mut children = self.with_parent(BlockParent::Block(parent));
+                children.retain(|node| !self.is_put_by(node));
+                children
+            }
             // In the content's order; while it cannot be read, what the server lists.
             Query::References(block) => match self.nodes.get(&block) {
                 Some(node) if node.references.is_some() => {
@@ -2315,9 +2322,7 @@ impl Graph {
         let mut current = self.nodes.get(&block)?.parent.and_then(BlockParent::block);
         while let Some(parent) = current {
             let node = self.nodes.get(&parent)?;
-            if node.content_type
-                == <be_block_repository::Checkout as be_block_content::Root>::CONTENT_TYPE
-            {
+            if crate::is_checkout(node.content_type) {
                 return Some(Scope {
                     checkout: parent,
                     mask: scope_mask(parent),
@@ -2423,6 +2428,17 @@ impl Graph {
         self.nodes.below(BlockParent::Block(block)).next().is_some()
     }
 
+    /// Whether a branch shown in a checkout lacks `node`, which lies in it beside what that names:
+    /// it is no part of what the checkout shows, and no deleted block either.
+    pub fn is_put_by(&self, node: &Node) -> bool {
+        let checkout = node.parent.and_then(BlockParent::block);
+        let checkout = checkout.and_then(|parent| self.nodes.get(&parent));
+        checkout.is_some_and(|checkout| {
+            crate::is_checkout(checkout.content_type)
+                && !checkout.refers_to(node.id).unwrap_or(node.held)
+        })
+    }
+
     /// Whether `block` is `root` or below it, as far as the mirror knows its parents.
     pub fn is_within(&self, block: Uuid, root: Uuid) -> bool {
         let mut current = block;
@@ -2436,6 +2452,20 @@ impl Graph {
             }
         }
         false
+    }
+
+    /// Whether no access is set from `place` up to what holds `block` too, so nobody who may not
+    /// view that may once it is moved there.
+    pub fn gains_nobody(&self, block: Uuid, place: Uuid) -> bool {
+        let above = self.ancestors(block).into_iter().map(|node| node.id);
+        let shared = above.into_iter().find(|it| self.is_within(place, *it));
+        let up = std::iter::successors(self.get(place), |node| {
+            self.get(node.parent.and_then(BlockParent::block)?)
+        });
+        shared.is_some_and(|shared| {
+            up.take_while(|node| node.id != shared)
+                .all(|node| !node.sets_access)
+        })
     }
 
     fn with_parent(&self, parent: BlockParent) -> Vec<Node> {

@@ -74,10 +74,10 @@ export default async function (test) {
     await test.page.evaluate(() =>
         Object.defineProperty(navigator, "userActivation", { value: { isActive: false } }),
     );
-    await drive("click", "#dock.files.pin.child.file-tree.new");
-    await drive("wait", "#picker.new.every");
-    await drive("click", "#picker.new.every");
-    await drive("click", 'ListBoxOption "Image"');
+    await drive("click", 'TreeItem "My files" > Button "New here"');
+    await drive("wait", "#picker.every");
+    await drive("click", "#picker.every");
+    await drive("click", 'ListBoxOption "Image');
     await drive("wait", "The browser opens a file chooser only right after a press");
 }
 

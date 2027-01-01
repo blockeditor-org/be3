@@ -178,7 +178,7 @@ async fn host_terminal(
         let tracker = Tracker::new(connect_live(settings).await?, sources());
         let entry = tracker.resolve(target).await?;
         if entry.block_type != be_type_terminal::TerminalContent::CONTENT_TYPE {
-            return Err(format!("{} is not a terminal block", entry.label()));
+            return Err(format!("{} is not a terminal block", entry.label()).into());
         }
         Ok((tracker.shared_peer(), entry.id))
     };

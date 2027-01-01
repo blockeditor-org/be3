@@ -24,7 +24,9 @@ use uuid::Uuid;
 
 use crate::transfers::{Changes, UNLISTED_WAIT};
 
-use super::{InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up};
+use super::{
+    InstanceBlocks, InstanceRole, ServedEvent, Serving, ServingHost, can_view, editable, looked_up,
+};
 use be_host_base::host;
 use be_host_stack::{Query, files, revisions};
 
@@ -460,10 +462,7 @@ impl Serving {
 
     /// Whether `instance` shows a revision preview, which may read but change nothing.
     pub(super) fn previewing(&self, instance: EditorInstanceId) -> bool {
-        self.blocks
-            .get(&instance)
-            .and_then(|entry| entry.role.block())
-            .is_some_and(|block| revisions::source(block.id).is_some())
+        (self.blocks.get(&instance)).is_some_and(InstanceBlocks::previews_revision)
     }
 
     /// The block a host component runs on, when `instance` is one: what it may reach of the
@@ -498,6 +497,10 @@ impl Serving {
         }
         if !self.blocks.contains_key(&instance) {
             return self.refuse(call, OpError::Canceled);
+        }
+        // Its app's own files say nothing of a block.
+        if !matches!(call, Call::ReadData { .. } | Call::ListData { .. }) {
+            self.given_other(instance);
         }
         if self.refuses_block_agents(instance, &call) || self.refuses_sharing(instance, &call) {
             return self.refuse(call, OpError::Denied);
@@ -688,7 +691,7 @@ impl Serving {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if parent.block().is_some_and(|parent| !editable(parent)) {
+                if (parent.block()).is_some_and(|parent| !be_host_stack::may_fill(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 let answering = self.answering(instance, reply);
@@ -763,7 +766,7 @@ impl Serving {
                 self.services.answers.push(reply.answer(&()));
                 // None, where it may not be changed: a paste moves neither these nor what was cut
                 // before them.
-                let blocks = match editable(holder) {
+                let blocks = match be_host_stack::may_fill(holder) {
                     true => blocks,
                     false => Vec::new(),
                 };
@@ -779,6 +782,14 @@ impl Serving {
                     changes,
                     undone,
                     reply: Box::new(move |stepped| answering.send(stepped)),
+                });
+                host.emit(&self.app_id, instance, event);
+            }
+            Call::ChangesMade { reply, changes } => {
+                let answering = self.answering(instance, reply);
+                let event = ServedEvent::Changes(Changes::Made {
+                    changes,
+                    reply: Box::new(move |made| answering.send(made)),
                 });
                 host.emit(&self.app_id, instance, event);
             }
@@ -798,7 +809,7 @@ impl Serving {
                 // with a notice.
                 let editable = resolved.is_some()
                     && !parent.block().is_some_and(|parent| {
-                        !editable(parent) || be_host_stack::out_of_reach(parent)
+                        !be_host_stack::may_fill(parent) || be_host_stack::out_of_reach(parent)
                     });
                 let mut pasted = Vec::new();
                 for block in blocks {
@@ -845,7 +856,7 @@ impl Serving {
                 let Some(parent) = be_host_stack::app_graph::parent_of(parent) else {
                     return self.answer_now(reply, Err(Failure::Denied));
                 };
-                if parent.block().is_some_and(|parent| !editable(parent)) {
+                if (parent.block()).is_some_and(|parent| !be_host_stack::may_fill(parent)) {
                     return self.answer_now(reply, Err(Failure::Denied));
                 }
                 if let Some(refused) = refused(source) {
@@ -863,6 +874,17 @@ impl Serving {
                         })
                     }));
                 });
+            }
+            Call::CountGaining {
+                reply,
+                blocks,
+                place,
+            } => {
+                if be_host_stack::gains_nobody(&blocks, place) {
+                    return self.answer_now(reply, Ok(0));
+                }
+                let counted = be_host_stack::calls::count_gaining(blocks, place);
+                self.answering(instance, reply).send_once(counted);
             }
             Call::ListAccess { reply, block } => {
                 let answering = self.answering(instance, reply);
@@ -938,6 +960,14 @@ impl Serving {
                     instance,
                     on,
                     Box::new(move |set| answering.send_or_fail(set)),
+                );
+            }
+            Call::KeepStorage { reply, ask } => {
+                let answering = self.answering(instance, reply);
+                host.keep_storage(
+                    instance,
+                    ask,
+                    Box::new(move |kept| answering.send_or_fail(kept)),
                 );
             }
             Call::MakeContactLink {
@@ -1175,7 +1205,7 @@ impl Serving {
 
 /// Whether `holder` still refers to `block`, and may be changed.
 fn keeps_reference(holder: Uuid, block: Uuid) -> bool {
-    super::editable(holder)
+    editable(holder)
         && be_host_stack::node(holder).is_some_and(|holder| {
             holder.parent != Some(be_block_graph::BlockParent::Detached)
                 && holder.refers_to(block) == Some(true)

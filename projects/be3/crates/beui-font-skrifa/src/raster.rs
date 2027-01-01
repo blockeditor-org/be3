@@ -1,16 +1,21 @@
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use be_lib_stable_hash::HashMap;
 use skrifa::instance::{LocationRef, Size};
-use skrifa::outline::{DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions};
+use skrifa::outline::{
+    DrawSettings, Engine, GlyphStyles, HintingInstance, HintingOptions, SmoothMode,
+};
 use skrifa::raw::TableProvider;
 use skrifa::{FontRef, GlyphId as FontGlyph, MetadataProvider, OutlineGlyphCollection};
 
 use beui_text_layout::{GlyphId, GlyphImage, GlyphRasterizer};
+use beui_types::Weight;
 
 use zeno::Scratch;
 
 use crate::outline::{Outline, Placed};
+use crate::weights::Weights;
 use crate::{FontData, SUBPIXEL_POSITIONS, color};
 
 /// The shear `FT_GlyphSlot_Oblique` gives a synthetic italic: 0x0366A in 16.16.
@@ -24,16 +29,18 @@ pub(crate) fn scalable(font: &FontRef) -> bool {
 pub(crate) struct RasterFace {
     data: FontData,
     scalable: bool,
+    weights: Rc<Weights>,
     engine: RefCell<Option<Engine>>,
-    hinting: RefCell<HashMap<u32, Option<HintingInstance>>>,
+    hinting: RefCell<HashMap<(u32, Weight), Option<HintingInstance>>>,
     metrics: RefCell<HashMap<u32, Option<(f32, f32)>>>,
 }
 
 impl RasterFace {
-    pub(crate) fn new(data: FontData, font: &FontRef) -> Self {
+    pub(crate) fn new(data: FontData, font: &FontRef, weights: Rc<Weights>) -> Self {
         Self {
             data,
             scalable: scalable(font),
+            weights,
             engine: RefCell::new(None),
             hinting: RefCell::default(),
             metrics: RefCell::default(),
@@ -61,19 +68,29 @@ impl RasterFace {
         outlines: &OutlineGlyphCollection,
         glyph: FontGlyph,
         pixel_size: u32,
+        weight: Weight,
         hinted: bool,
     ) -> Option<Outline> {
         let outline = outlines.get(glyph)?;
         let mut path = Outline::default();
         let size = Size::new(pixel_size as f32);
+        let location = LocationRef::new(self.weights.instance(weight).coords());
         if hinted {
             let mut cache = self.hinting.borrow_mut();
-            let instance = cache.entry(pixel_size).or_insert_with(|| {
-                let options = HintingOptions {
-                    engine: self.engine(outlines),
-                    target: Default::default(),
+            let instance = cache.entry((pixel_size, weight)).or_insert_with(|| {
+                let engine = self.engine(outlines);
+                // The autohinter fits letters to the pixels up and down alone, as fonts' own
+                // instructions do: their advances are not hinted, so letters moved to whole
+                // pixels sideways would stand unevenly apart.
+                let mode = match engine {
+                    Engine::Auto(_) => SmoothMode::Light,
+                    _ => SmoothMode::Normal,
                 };
-                HintingInstance::new(outlines, size, LocationRef::default(), options).ok()
+                let options = HintingOptions {
+                    engine,
+                    target: mode.into(),
+                };
+                HintingInstance::new(outlines, size, location, options).ok()
             });
             if let Some(instance) = instance {
                 outline
@@ -83,10 +100,7 @@ impl RasterFace {
             }
         }
         outline
-            .draw(
-                DrawSettings::unhinted(size, LocationRef::default()),
-                &mut path,
-            )
+            .draw(DrawSettings::unhinted(size, location), &mut path)
             .ok()?;
         Some(path)
     }
@@ -169,7 +183,7 @@ impl GlyphRasterizer for Rasterizer {
         }
         let hinted = key.raster == GlyphId::LAID_OUT;
         let placed = Placed {
-            strength: match key.bold {
+            strength: match face.weights.thickened(key.weight) {
                 true => (key.pixel_size * 64 / 24) as f32 / 64.0,
                 false => 0.0,
             },
@@ -178,7 +192,7 @@ impl GlyphRasterizer for Rasterizer {
             shift: key.subpixel as f32 / SUBPIXEL_POSITIONS as f32,
         };
         let outlines = font.outline_glyphs();
-        let draw = |glyph| face.draw(&outlines, glyph, key.pixel_size, hinted);
+        let draw = |glyph| face.draw(&outlines, glyph, key.pixel_size, key.weight, hinted);
         let mut scratch = self.scratch.borrow_mut();
         if let Some(layers) = color::layers(&font, glyph) {
             let layers = layers

@@ -6,7 +6,7 @@ use be_host_base::notices;
 use be_host_stack::accounts;
 use be_host_stack::accounts::ServerLocation;
 use be_wasm_password::Password;
-use be_wasm_stack_api::{CoreCommand, MemberRole, NewAccount};
+use be_wasm_stack_api::{CoreCommand, MemberRole, NewAccount, ServerError};
 use uuid::Uuid;
 
 use crate::{AccountForm, NO_SERVER, OrganizationOperation, StackState};
@@ -34,26 +34,34 @@ impl StackState {
             }
             CoreCommand::OpenAccount(key) => self.open_account_by_key(&key, false),
             CoreCommand::ChooseOrganization(key) => self.open_account_by_key(&key, true),
+            CoreCommand::AttachAccount => self.attach_account(),
+            CoreCommand::AddAttached => self.add_attached(),
+            CoreCommand::CompareAgain => self.compare_again(),
+            CoreCommand::CancelAttach => self.cancel_attach(),
+            CoreCommand::DetachAccount => self.detach_account(),
+            CoreCommand::Detach => self.detach(),
+            CoreCommand::DetachAgain => self.detach_again(),
+            CoreCommand::CancelDetach => self.cancel_detach(),
             // A local account is only removed once confirmed, which the root has asked.
             CoreCommand::ForgetAccount(key) => {
                 self.log_out(&key);
                 self.confirm_remove_account();
             }
             CoreCommand::AddAccount(account) => {
-                self.submit_account(match account {
-                    NewAccount::Local(name) => AccountForm {
-                        remote: false,
-                        remote_url: String::new(),
-                        authorization: String::new(),
-                        display_name: name,
-                    },
-                    NewAccount::Server(server) => AccountForm {
-                        remote: true,
-                        remote_url: server.url,
+                if self.book.signing_in().is_some() {
+                    return;
+                }
+                // The person was told on the page this is asked on.
+                self.leave_link();
+                match account {
+                    // Asked twice before its page went, it opened the first already.
+                    NewAccount::Local if self.signed_in => {}
+                    NewAccount::Local => self.add_local_account(self.book.local_name()),
+                    NewAccount::Server(server) => self.submit_account(AccountForm {
+                        url: server.url,
                         authorization: server.gateway.map(text).unwrap_or_default(),
-                        display_name: String::new(),
-                    },
-                });
+                    }),
+                }
             }
             CoreCommand::CheckSignIn => self.book.check_sign_in(),
             CoreCommand::CancelSignIn => self.book.cancel_sign_in(&self.store),
@@ -67,9 +75,9 @@ impl StackState {
             }
             CoreCommand::CreateOrganization(name) => self.create_organization(name),
             CoreCommand::OpenInvitation(link) => self.open_invite(&text(link)),
-            CoreCommand::OpenLink(link) => {
-                self.open_address(&text(link));
-            }
+            CoreCommand::OpenLink(link) => self.open_link(&text(link)),
+            CoreCommand::ReadLinkAgain => self.preview_invite(),
+            CoreCommand::LeaveLink => self.leave_link(),
             CoreCommand::JoinInvited => self.join_invited(),
             CoreCommand::CancelJoin => self.joining = None,
             CoreCommand::Reauthenticate => self.begin_reauth_request(),
@@ -141,17 +149,14 @@ impl StackState {
     /// Opens the account `key` names, its organizations to choose from when
     /// `choose_organization`, else the one it last had open.
     pub fn open_account_by_key(&mut self, key: &str, choose_organization: bool) {
-        let Some(mut account) = self.account_by_key(key) else {
+        let Some(account) = self.account_by_key(key) else {
             return;
         };
         self.book.error = None;
-        if choose_organization {
-            account.last_organization_id = None;
-            if let Err(error) = self.store.set_last_organization(&account, None) {
-                self.book.error = Some(error.to_string());
-            }
+        match choose_organization {
+            true => self.choose_organization_of(account),
+            false => self.switch_account(account),
         }
-        self.switch_account(account);
     }
 
     /// Signs the account `key` names out: a local one, once the person confirms
@@ -281,13 +286,13 @@ impl StackState {
     /// Opens the contact link pasted as `text`.
     pub fn open_contact_link(&mut self, text: &str) {
         self.contacts
-            .paste(text, &accounts::link_base(&self.server_url));
+            .paste(text, &accounts::server_address(&self.server_url));
     }
 
     /// Opens the share link pasted as `text`.
     pub fn open_share_link(&mut self, text: &str) {
         self.share_links
-            .paste(text, &accounts::link_base(&self.server_url));
+            .paste(text, &accounts::server_address(&self.server_url));
     }
 
     /// Leaves the block the leave dialog showed (`shown`), while it is still the one pending
@@ -326,7 +331,7 @@ impl StackState {
             return;
         };
         if let Err(error) = self.store.set_identity(&self.account, secret) {
-            self.organization_error = Some(error.to_string());
+            self.organization_error = Some(ServerError::said(error.to_string()));
         }
         self.identity = Some(secret);
         if self.organization.is_none() {

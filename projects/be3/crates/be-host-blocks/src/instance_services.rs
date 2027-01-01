@@ -12,7 +12,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use be_sdk_api::shell_types::CopiedItems;
-use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, SavedFile, StoredPick};
+use be_sdk_api::{EditorInstanceId, FileFilter, FileSave, KeptStorage, SavedFile, StoredPick};
 
 use be_wasm_stack_api::MAX_SERVICE_REQUESTS;
 
@@ -29,6 +29,8 @@ enum Answering {
     Save(Box<dyn FnOnce(FileSave) + Send>),
     /// The device's notifications turned on or off.
     Push(Box<dyn FnOnce(Result<(), String>)>),
+    /// Whether what the device holds stays kept.
+    Storage(Box<dyn FnOnce(Result<KeptStorage, String>)>),
 }
 
 impl Answering {
@@ -38,6 +40,7 @@ impl Answering {
             Self::Pick(deliver, _) => deliver(Err(why.to_owned())),
             Self::Save(deliver) => deliver(FileSave::Failed(why.to_owned())),
             Self::Push(deliver) => deliver(Err(why.to_owned())),
+            Self::Storage(deliver) => deliver(Err(why.to_owned())),
         }
     }
 
@@ -47,6 +50,7 @@ impl Answering {
             Self::Pick(deliver, _) => deliver(Ok(None)),
             Self::Save(deliver) => deliver(FileSave::Cancelled),
             Self::Push(deliver) => deliver(Err("its editor closed".to_owned())),
+            Self::Storage(deliver) => deliver(Err("its editor closed".to_owned())),
         }
     }
 
@@ -80,6 +84,8 @@ pub enum Asked {
     Copy(Vec<be_sdk_api::ClipItem>),
     /// The device's notifications turned on or off.
     SetPushDevice(bool),
+    /// Whether what the device holds stays kept, asking for that first if set.
+    KeepStorage(bool),
 }
 
 #[derive(Default)]
@@ -216,6 +222,27 @@ impl Services {
         }
     }
 
+    /// The editor `editor` asks whether what this device holds stays kept, and a browser to keep it
+    /// first if `ask`.
+    pub fn keep_storage(
+        &self,
+        editor: EditorInstanceId,
+        ask: bool,
+        deliver: Box<dyn FnOnce(Result<KeptStorage, String>)>,
+    ) {
+        self.wait(editor, Asked::KeepStorage(ask), Answering::Storage(deliver));
+    }
+
+    /// Answers `id`, which asked that, with what the root's host said.
+    pub fn answer_storage(&self, id: u64, kept: Result<KeptStorage, String>) {
+        let answering = self.let_go(&mut self.queue.borrow_mut(), id);
+        match answering {
+            Some(Answering::Storage(deliver)) => deliver(kept),
+            Some(other) => other.refuse("the host answered another call"),
+            None => {}
+        }
+    }
+
     /// The editor `editor` started its copy `copy`, which takes the place of any editor's before it that
     /// is still rendered or that the root has not taken yet.
     pub fn copying(&self, editor: EditorInstanceId, copy: u64) {
@@ -333,7 +360,9 @@ impl Services {
                     FileSave::Failed("the host's answer did not decode".to_owned())
                 }),
             ),
-            push @ Answering::Push(_) => push.refuse("the host answered another call"),
+            other @ (Answering::Push(_) | Answering::Storage(_)) => {
+                other.refuse("the host answered another call")
+            }
         }
         true
     }

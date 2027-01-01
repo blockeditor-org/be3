@@ -3,16 +3,16 @@ use super::*;
 /// Bounds that cross once both are there are read the right way round.
 #[test]
 fn settings_of_one_field_set_on_both_sides_are_both_kept() {
-    let (count, add_count) = DatabaseSchema::add_field("Count", DatabaseFieldType::Number);
-    let (parent, add_parent) = DatabaseSchema::add_field("Parent", DatabaseFieldType::Relation);
-    let base = edited(&DatabaseSchemaContent::default(), [add_count, add_parent]);
+    let (count, add_count) = Database::add_field("Count", DatabaseFieldType::Number);
+    let (parent, add_parent) = Database::add_field("Parent", DatabaseFieldType::Relation);
+    let base = edited(&DatabaseContent::default(), [add_count, add_parent]);
     let ours = [
-        DatabaseSchema::set_minimum(count, Some(20.0)),
-        DatabaseSchema::set_multiple(parent, true),
+        SchemaField::set_minimum(count, Some(20.0)),
+        SchemaField::set_multiple(parent, true),
     ];
     let theirs = [
-        DatabaseSchema::set_maximum(count, Some(10.0)),
-        DatabaseSchema::set_inverse(parent, "Children"),
+        SchemaField::set_maximum(count, Some(10.0)),
+        SchemaField::set_inverse(parent, "Children"),
     ];
 
     let (merged, conflicts) = merged(&base, &edited(&base, ours), &edited(&base, theirs));

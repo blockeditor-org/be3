@@ -3,7 +3,7 @@ use std::any::{Any, TypeId};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-use crate::arena::{self, Key};
+use crate::arena::{self, Key, push_to_short};
 use crate::computation::{Computation, no_computation};
 use crate::runtime::{
     Context, RUNTIME, Reset, batch, defer, flush_within, leave_component_body, next_sequence,
@@ -117,7 +117,7 @@ impl Owner {
 
     pub(crate) fn add(&self, cleanup: Cleanup) {
         assert!(!self.disposed.get(), "reactive scope was disposed");
-        self.cleanups.borrow_mut().push(cleanup);
+        push_to_short(&mut self.cleanups.borrow_mut(), cleanup);
     }
 
     pub(crate) fn is_inert(&self) -> bool {

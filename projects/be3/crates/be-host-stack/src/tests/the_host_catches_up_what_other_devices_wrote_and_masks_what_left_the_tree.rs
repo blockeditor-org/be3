@@ -3,13 +3,12 @@ use be_block_content::SEARCH_INDEX;
 use be_type_text::{TextBlock, TextContent};
 use be_type_workspace::WorkspaceContent;
 
-use crate::search::SearchAsk;
-
-fn asked(text: &str, within: Option<Uuid>) -> SearchAsk {
-    SearchAsk {
+fn asked(text: &str, within: Option<Uuid>) -> Search {
+    Search {
         text: text.to_owned(),
         within,
-        types: Vec::new(),
+        most: 50,
+        ..Search::default()
     }
 }
 

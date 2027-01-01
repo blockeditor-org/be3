@@ -42,7 +42,7 @@ fn keep_hosting_outlives_the_editor_until_stop() {
 
     // The laptop hosts on with no editor open, so the phone's editor stands by.
     phone.wait("TreeItem \"Counter\"");
-    phone.click("TreeItem \"Counter\"");
+    phone.click("#file-tree.files > TreeItem \"Counter\"");
     hosts(&mut phone, false);
 
     // Offline, the laptop's lease goes and the phone hosts; back online, the laptop keeps it.
@@ -64,7 +64,7 @@ fn keep_hosting_outlives_the_editor_until_stop() {
     files_does(&mut laptop, "host-menu");
     laptop.wait(HOSTING_NOW);
     laptop.key("Escape");
-    phone.click("TreeItem \"Counter\"");
+    phone.click("#file-tree.files > TreeItem \"Counter\"");
     phone.wait("#counter.value");
     phone.gone(&format!("value=\"{before}\" #counter.value"));
     hosts(&mut phone, false);

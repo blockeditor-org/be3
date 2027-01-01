@@ -1,5 +1,4 @@
 use beui::dock::DockTabControl;
-use beui::styled::MenuNode;
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::{Rc, Weak};
@@ -12,7 +11,6 @@ use be_sdk::toolkit::{Hooks, Toolkit};
 use be_sdk_api::{
     BlockPick, ChildId, ChildLayer, ChildMode, ChildPlacement, DialogFrame, Insets, TopBar,
 };
-use beui::TextScale;
 use beui::native::Document;
 use beui::native::EmbedSlot;
 use beui::native::WindowFit;
@@ -21,12 +19,11 @@ use beui::reactive::*;
 use beui::{Rect, Vec2};
 use uuid::Uuid;
 
-use crate::fitting::Fitting;
 use crate::live::LiveExt;
 use crate::zoom::{Fitter, ZoomActions};
 use crate::{
     BlockFilter, BlockInfo, BlockList, BlockParent, BlockQuery, ChildState, ContentProjection,
-    Editor, Fit, NewBlock, OwnedEditor, PickedBlock, PlacedChild, SubregionContent,
+    Editor, NewBlock, OwnedEditor, PickedBlock, PlacedChild, SubregionContent,
 };
 use be_sdk_beui_dock::{Placed, stacked};
 
@@ -35,9 +32,7 @@ struct ChildRecord {
     content: Prop<Option<SubregionContent>>,
     mode: Prop<ChildMode>,
     layer: Prop<ChildLayer>,
-    own_frame: Prop<bool>,
     top_bar: Prop<TopBar>,
-    rotation: Prop<f32>,
     opacity: Prop<f32>,
     intrinsic: Prop<Option<Vec2>>,
     fit: Prop<Option<Vec2>>,
@@ -133,28 +128,20 @@ pub trait EditorExt {
     /// scrolled, what was open. Read it with `get` and write it on every change with `set`.
     fn view_state<K: be_block_content::ViewStateKind>(&self) -> ViewStateHandle<K>;
 
-    /// Names the node the editor's content is in. The framework reports its rect every
-    /// layout, and the host pans, zooms and reads wheel gestures against it, so a wheel over
-    /// a sidebar is not a wheel over the content. A move of the content reaches `placed()` in
-    /// the layout that made it.
+    /// Names the node the editor's content is in, whose rect `placed()` is. A move of the content
+    /// reaches it in the layout that made it.
     fn frame(&self, node: &NodeRef);
 
-    /// Names the `Canvas` the editor draws its world on. `canvas()` is the camera in that
-    /// node's own points, which is what the `Canvas` takes: the framework follows where the
-    /// node is laid out, so a canvas beside a sidebar or below a bar gets the view that puts
-    /// the world where the host's camera shows it. A move of the canvas is answered in the
-    /// layout that made it, before anything is painted or pressed.
-    fn name_canvas(&self, node: &NodeRef);
-
-    /// Keeps what `fit` says in view, whatever room there is, until the person moves the camera,
-    /// and has the frame's `editor.zoom-fit` fit it.
-    fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting;
-
     /// What `editor.zoom-fit` does here, for an editor whose "fit" is its own (the canvas's
-    /// fit-all). One that keeps an area fitted (`keep_fitted`) needs none.
+    /// fit-all), rather than its camera's.
     fn fit_with(&self, fit: impl Fn() + 'static);
 
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom`.
+    /// Has `camera`, over the editor's world in its `beui::canvas::PanZoom`, be the one the frame's
+    /// zoom actions and `ZoomBar` move, and keeps where the person moved it with the tab: closed
+    /// and opened again, it looks where it was left. `fit_with` after it says another "fit".
+    fn camera(&self, camera: beui::canvas::Camera) -> beui::canvas::Camera;
+
+    /// The frame's zoom actions, while the editor pans and zooms.
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>>;
 
     /// Has its view sized to `node` where it is placed to fit its content, or, with none, to the
@@ -170,10 +157,6 @@ pub trait EditorExt {
     /// Whether one of this editor's views has the keyboard: the host gave it to that view, not
     /// another of the app's. False while the editor is not shown in an app's beui program.
     fn has_keyboard(&self) -> Memo<bool>;
-
-    /// Shows `toast` over the editor, in place of one with its id: a change the editor refused
-    /// (a name too long), something done that needs saying.
-    fn notify(&self, toast: beui::styled::Toast);
 
     /// Has the frame's Undo and Redo, their keys and gestures step `history` rather than the
     /// block's own.
@@ -233,31 +216,12 @@ impl EditorExt for Editor {
         state.follow_nodes();
     }
 
-    fn name_canvas(&self, node: &NodeRef) {
-        let state = state(*self);
-        state.canvas.replace(Some((*node, document_zone())));
-        state.follow_nodes();
-    }
-
-    fn keep_fitted(&self, fit: impl Fn() -> Option<Fit> + 'static) -> Fitting {
-        let (editor, toolkit) = (*self, Toolkit::of(*self));
-        let fit = create_memo(fit);
-        let world = editor.world();
-        let area = create_memo(move || {
-            world.get();
-            fit.get().map(|fit| toolkit.fit_area(fit))
-        });
-        create_effect(move || {
-            let area = area.get();
-            untrack(|| toolkit.keep_fitted(area));
-        });
-        let fitting = Fitting { toolkit, fit };
-        self.fit_with(move || fitting.fit());
-        fitting
-    }
-
     fn fit_with(&self, fit: impl Fn() + 'static) {
         state(*self).fit.set(Some(Fitter(Rc::new(fit))));
+    }
+
+    fn camera(&self, camera: beui::canvas::Camera) -> beui::canvas::Camera {
+        crate::zoom::camera(*self, camera)
     }
 
     fn zoom_actions(&self) -> ReadSignal<Option<ZoomActions>> {
@@ -274,13 +238,6 @@ impl EditorExt for Editor {
             (Some(module), Some(instance)) => module.has_keyboard(instance),
             _ => create_memo(|| false),
         }
-    }
-
-    fn notify(&self, toast: beui::styled::Toast) {
-        state(*self).notices.update(|notices| {
-            notices.retain(|shown| shown.id != toast.id);
-            notices.push(toast);
-        });
     }
 
     fn keep_history(&self, history: OwnHistory) {
@@ -425,7 +382,6 @@ pub(crate) struct EditorState {
     named: RefCell<BTreeMap<Uuid, BlockList>>,
     settings: RefCell<settings::SettingsCache>,
     content: RefCell<Option<(NodeRef, u64)>>,
-    canvas: RefCell<Option<(NodeRef, u64)>>,
     pub(crate) contents: Rc<Contents>,
     children: RefCell<Vec<(u64, Rc<ChildRecord>)>>,
     next_child: Cell<u64>,
@@ -439,14 +395,12 @@ pub(crate) struct EditorState {
     pub(crate) picker_size: Cell<Option<Vec2>>,
     /// The node its view is sized to where it is placed to fit its content (`fit_to`).
     fitted: Signal<Option<NodeRef>>,
-    frame_children: Signal<Vec<(u64, Memo<Vec<MenuNode>>)>>,
-    /// The frame's zoom actions, while the manifest declares `pan_and_zoom` (`zoom.rs`).
+    /// The camera of its own (`EditorExt::camera`).
+    pub(crate) camera: Signal<Option<beui::canvas::Camera>>,
+    /// The frame's zoom actions, while it pans and zooms (`zoom.rs`).
     pub(crate) zoom: Signal<Option<crate::zoom::ZoomActions>>,
-    /// What "fit" does here: what the editor keeps fitted (`keep_fitted`), or its own
-    /// (`fit_with`).
+    /// What "fit" does here: its camera's, or its own (`fit_with`).
     pub(crate) fit: Signal<Option<crate::zoom::Fitter>>,
-    /// The toasts the frame shows over the editor (`notify`).
-    pub(crate) notices: Signal<Vec<beui::styled::Toast>>,
     /// What the frame's undo steps, for an editor that keeps its own (`keep_history`).
     pub(crate) own_history: Signal<Option<OwnHistory>>,
     /// What it shows on the displays its main view is not on (`show_on_displays`).
@@ -480,7 +434,6 @@ impl EditorState {
             named: RefCell::default(),
             settings: RefCell::default(),
             content: RefCell::default(),
-            canvas: RefCell::default(),
             contents,
             children: RefCell::default(),
             next_child: Cell::default(),
@@ -490,10 +443,9 @@ impl EditorState {
             next_pick: Cell::default(),
             picker_size: Cell::default(),
             fitted: create_signal(None),
-            frame_children: create_signal(Vec::new()),
+            camera: create_signal(None),
             zoom: create_signal(None),
             fit: create_signal(None),
-            notices: create_signal(Vec::new()),
             own_history: create_signal(None),
             on_displays: create_signal(None),
             exporters: RefCell::new(Rc::from([])),
@@ -515,18 +467,6 @@ impl EditorState {
             held.insert(view.block(), Rc::clone(&states));
             states
         })
-    }
-
-    /// The text size it is shown at: the person's, or the usual one where it lies on a canvas,
-    /// which everyone sees the same amount of.
-    pub(crate) fn text_scale(&self) -> ReadSignal<TextScale> {
-        let on_canvas = self.editor.on_canvas();
-        let person = use_text_scale();
-        create_linked_signal(move || match on_canvas.get() {
-            true => TextScale::default(),
-            false => person.get(),
-        })
-        .read_only()
     }
 
     /// What its view is sized to where it is placed to fit its content, tracked.
@@ -585,21 +525,6 @@ impl EditorState {
         }
     }
 
-    pub(crate) fn frame_child_menu(&self) -> Option<Memo<Vec<MenuNode>>> {
-        self.frame_children
-            .with(|held| held.last().map(|(_, menu)| *menu))
-    }
-
-    pub(crate) fn hold_frame_child_menu(&self, key: u64, menu: Option<Memo<Vec<MenuNode>>>) {
-        let held = self.frame_children;
-        let present = held.with_untracked(|held| held.iter().any(|(at, _)| *at == key));
-        match menu {
-            Some(menu) if !present => held.update(|held| held.push((key, menu))),
-            None if present => held.update(|held| held.retain(|(at, _)| *at != key)),
-            _ => {}
-        }
-    }
-
     pub(crate) fn content_window(&self) -> Option<beui::WindowId> {
         let node = self
             .content
@@ -641,9 +566,7 @@ impl EditorState {
         content: Prop<Option<SubregionContent>>,
         mode: Prop<ChildMode>,
         layer: Prop<ChildLayer>,
-        own_frame: Prop<bool>,
         top_bar: Prop<TopBar>,
-        rotation: Prop<f32>,
         opacity: Prop<f32>,
         intrinsic: Prop<Option<Vec2>>,
         fit: Prop<Option<Vec2>>,
@@ -705,9 +628,7 @@ impl EditorState {
                 content,
                 mode,
                 layer,
-                own_frame,
                 top_bar,
-                rotation,
                 opacity,
                 intrinsic,
                 fit,
@@ -771,16 +692,17 @@ impl EditorState {
         let placement = record.slot.placement()?;
         let content = record.content.get_untracked()?;
         let unscale = self.toolkit.ratio().recip();
-        let shown = document
-            .window_rect(document.window_of(node))
-            .unwrap_or_else(|| document.viewport_rect());
         let escaped = document.escaped_layer_of(node);
         let to_placed = |rect: Rect| match escaped {
             Some((_, to_host)) => to_host.rect(rect),
             None => rect.scaled(unscale),
         };
-        let fills_tab =
-            record.own_frame.get_untracked() || matches!(content, SubregionContent::DockTab(_));
+        let mode = record.mode.get_untracked();
+        let fills_tab = match content {
+            SubregionContent::Block(_) => mode == ChildMode::Live,
+            SubregionContent::DockTab(_) => true,
+            _ => false,
+        };
         let anchor = match record.tab.filter(|_| fills_tab) {
             None => Some(to_placed(rect)),
             Some(tab) if untrack(|| tab.fullscreen()) => None,
@@ -803,7 +725,6 @@ impl EditorState {
                 content,
                 rect: to_placed(rect),
                 clip: to_placed(placement.clip),
-                own_frame: record.own_frame.get_untracked(),
                 top_bar: record.top_bar.get_untracked(),
                 corner_radii: [to_placed(Rect::from_min_size(
                     rect.min,
@@ -811,16 +732,11 @@ impl EditorState {
                 ))
                 .width(); 4],
                 layer: record.layer.get_untracked(),
-                mode: record.mode.get_untracked(),
+                mode,
                 intrinsic,
                 fit: fit.map(|fit| to_placed(Rect::from_min_size(rect.min, fit)).size()),
-                rotation: record.rotation.get_untracked(),
                 opacity: record.opacity.get_untracked(),
-                follows_view: document.panned_by_canvas(node),
-                dialog: record.dialog.get_untracked().map(|dialog| DialogFrame {
-                    bottom_inset: dialog.bottom_inset.max(rect.max.y - shown.max.y) * unscale,
-                    ..dialog
-                }),
+                dialog: record.dialog.get_untracked(),
                 docks: record.dock_tab.filter(|_| record.docks),
                 anchor,
                 fullscreen: record.fullscreen.get_untracked(),
@@ -856,32 +772,16 @@ impl EditorState {
             self.toolkit.place_content(rect);
         }
     }
-
-    /// Reads where the named canvas of this editor is laid out in its document.
-    pub(crate) fn follow_canvas(&self) {
-        let content = self.content_window();
-        let laid = beui::native::with_document(|document| {
-            // A canvas in a popup or a floated window is not laid out where the editor's
-            // frame is: its rect is not the camera's corner.
-            laid_out(&self.canvas, document).filter(|(node, _)| {
-                content.is_none_or(|window| document.window_of(*node) == window)
-            })
-        });
-        if let Some((_, rect)) = laid {
-            self.toolkit.place_canvas(rect);
-        }
-    }
 }
 
 thread_local! {
-    /// The editors that named their content or a canvas (`EditorExt::frame`,
-    /// `EditorExt::name_canvas`), which `follow_laid_out` keeps where those are laid out.
+    /// The editors that named their content (`EditorExt::frame`), which `follow_laid_out` keeps
+    /// where that is laid out.
     static FOLLOWED: RefCell<Vec<Editor>> = const { RefCell::new(Vec::new()) };
 }
 
-/// After each layout of an app's document: hands every editor whose content or named canvas moved
-/// its new place, and the camera in the canvas's new points, which the document lays out again
-/// before it paints.
+/// After each layout of an app's document: hands every editor whose content moved its new place,
+/// which the document lays out again before it paints.
 pub(crate) fn follow_laid_out() {
     let named: Vec<Editor> = FOLLOWED.with_borrow_mut(|named| {
         named.retain(|editor| Toolkit::of(*editor).is_open());
@@ -889,7 +789,6 @@ pub(crate) fn follow_laid_out() {
     });
     for editor in named {
         let editor = state(editor);
-        editor.follow_canvas();
         editor.follow_content();
     }
 }

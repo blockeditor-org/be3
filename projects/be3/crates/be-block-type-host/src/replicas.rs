@@ -208,7 +208,7 @@ pub(crate) fn answer_in(
 /// who signed each as that app's, judged by its arrival (`Peer::verify_entry`); `unknown` where
 /// that cannot be told now (offline, or unopened), `redacted` for an entry whose payload is
 /// gone, and `bad` for one whose payload opens to no salt. An author that cannot be told of is asked about once a page, not once an entry.
-async fn log_items<S: be_block_store::ObjectStore>(
+pub(crate) async fn log_items<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
     app: &str,
@@ -232,7 +232,7 @@ async fn log_items<S: be_block_store::ObjectStore>(
             items.push(be_block_content::LogItem {
                 seq: logged.entry.seq,
                 id: logged.entry.id,
-                author: original.author,
+                author: peer.is_now(original.author),
                 arrival: original.arrival,
                 payload: original.said.map(|said| said.bytes),
                 signer,
@@ -688,6 +688,7 @@ pub enum Resumed {
         scope: types::Scope,
         ours: CommitId,
         theirs: CommitId,
+        unanswered: Vec<(u64, u64)>,
     },
 }
 
@@ -702,6 +703,7 @@ pub struct ReplayedBase {
     reply: Reply<Result<Resume, String>>,
     ours: CommitId,
     theirs: CommitId,
+    unanswered: Vec<(u64, u64)>,
 }
 
 /// A part writer a replica made (`host.part-writer`): its replica, the feed of its task, and
@@ -767,10 +769,7 @@ impl EarlyOpening {
         self.edited |= matches!(
             FromEditor::decode(&bytes),
             Some(
-                FromEditor::Operate { .. }
-                    | FromEditor::Gesture { .. }
-                    | FromEditor::Replace(_)
-                    | FromEditor::Append { .. }
+                FromEditor::Operate { .. } | FromEditor::Gesture { .. } | FromEditor::Append { .. }
             )
         );
         self.sent.push((editor, app, bytes, at));
@@ -1146,8 +1145,6 @@ enum Seal {
     Owed,
     /// Of what it holds, already saved too.
     Forced,
-    /// `Forced`, as the bookmark named so, which history keeps whatever its age.
-    Bookmark(String),
 }
 
 impl Seal {
@@ -1343,7 +1340,7 @@ pub const UNANSWERED: &str = "The connection dropped while your last edit was be
 /// Whether `change` replaces the content whole, which its replica does by a stash and a reload
 /// (`Replayed::Change::deferred`), not as an edit of the order.
 fn is_replacement(change: &Change) -> bool {
-    matches!(change, Change::Replace(_) | Change::FromFile(_))
+    matches!(change, Change::Replace { .. } | Change::FromFile(_))
 }
 
 /// Holds the changes `open` keeps to give a `withheld` replica: each sent to the module that
@@ -1454,7 +1451,6 @@ struct Open {
     /// The tag of its sessions (`Modules::tag`).
     tag: be_sdk_type_api::SessionTag,
     client: ClientId,
-    organization: Uuid,
     /// The account this device signs in as (`opening.account`).
     account: Uuid,
     editors: BTreeMap<EditorId, bool>,
@@ -1586,7 +1582,7 @@ struct Open {
     /// Whether `replay`'s local edits or the counts beside them changed since they were kept
     /// on the device (`Replicas::keep_edits`).
     edits_changed: bool,
-    /// What it did for moves, told once a keep wrote it (`Replicas::keep_what_moved`).
+    /// What came of moves and replacements, told once a keep wrote it (`Replicas::keep_what_came_of`).
     told_once_kept: Vec<(Waiting, Outcome)>,
     #[cfg(test)]
     failing_keep: bool,
@@ -1830,10 +1826,11 @@ impl Open {
 
     /// Whether it is cut off from the server while that has yet to answer an edit it was given
     /// (`went`): a seal made now leaves that edit out.
-    fn in_doubt(&self) -> bool {
+    fn in_doubt(&self, attached: bool) -> bool {
         let dropped = self.sent.saturating_sub(self.kept_edits());
         let next = self.journaled_taken.saturating_sub(dropped) + 1;
-        self.made_up
+        // For a moment after the connection went the session is not made up yet.
+        (self.made_up || !attached)
             && !self.joining
             && self.sent > self.journaled_taken
             && self.went(self.numbering.number(next))
@@ -3811,7 +3808,6 @@ impl<H: Host> Replicas<H> {
         self.unopened.remove(&block);
         self.next += 1;
         let replica = self.next;
-        let organization = peer.organization();
         let joining = session.has(JOINING_OWNER);
         let tag = self.modules.tag(content_type)?;
         let Openable {
@@ -3916,7 +3912,6 @@ impl<H: Host> Replicas<H> {
         let opening = Opening {
             block,
             content_type,
-            organization,
             account: peer.account(),
             client,
             tag,
@@ -3986,7 +3981,6 @@ impl<H: Host> Replicas<H> {
                 content_type,
                 tag,
                 client,
-                organization,
                 account: peer.account(),
                 editors: BTreeMap::new(),
                 status: Status {
@@ -4413,7 +4407,6 @@ impl<H: Host> Replicas<H> {
         let opening = Opening {
             block: open.block,
             content_type: open.content_type,
-            organization: open.organization,
             account: open.account,
             client,
             tag,
@@ -5194,11 +5187,11 @@ impl<H: Host> Replicas<H> {
         &mut self,
         block: Uuid,
         change: Change,
-    ) -> Option<impl Future<Output = Option<Changed>> + 'static> {
+    ) -> Option<impl Future<Output = Option<Changed>> + use<H>> {
         let answered = self.change_owed(block, change)?;
         Some(async move {
             let outcome = answered.await.ok()?;
-            Some(outcome.decode().unwrap_or(Changed::Not))
+            Some(outcome.decode().unwrap_or(Changed::Unsure))
         })
     }
 
@@ -5273,28 +5266,26 @@ impl<H: Host> Replicas<H> {
         self.wait(ctx, ticket, answered).await.ok().flatten()
     }
 
-    /// Replaces all `block` holds with `bytes`, and answers once the server has it; or why not:
-    /// what is replaced while `in_doubt` would lose the edit in doubt.
+    /// Replaces all `block` holds with `bytes`, an older version of it when it `restores`
+    /// (`Change::Replace`), and answers what that came to once the server has it; or why not: what
+    /// is replaced while `in_doubt` would lose the edit in doubt.
     pub fn replace(
         &mut self,
+        peer: &Peer<H::Store>,
         block: Uuid,
         bytes: Vec<u8>,
-    ) -> Result<impl Future<Output = ()> + use<H>, &'static str> {
-        if self.in_doubt(block) {
+        restores: bool,
+    ) -> Result<impl Future<Output = Changed> + use<H>, &'static str> {
+        if self.in_doubt(peer, block) {
             return Err(UNANSWERED);
         }
-        let replaced = self.change_owed(block, Change::Replace(bytes));
+        let replaced = self.change_answered(block, Change::Replace { bytes, restores });
         Ok(async move {
-            if let Some(replaced) = replaced {
-                let _ = replaced.await;
+            match replaced {
+                Some(replaced) => replaced.await.unwrap_or(Changed::Unsure),
+                None => Changed::Not,
             }
         })
-    }
-
-    /// Seals what `block` holds as the bookmark `label`, already saved or not, and answers once
-    /// that is done: restoring a revision keeps the state it replaces this way.
-    pub fn bookmark(&mut self, block: Uuid, label: &str) -> impl Future<Output = ()> + use<H> {
-        self.sealed(block, Seal::Bookmark(label.to_owned()))
     }
 
     /// `seal_later`, driving the replicas until that is done: for a caller with nothing else to do
@@ -5452,12 +5443,6 @@ impl<H: Host> Replicas<H> {
             || self.open.values().any(|open| self.is_ordering(open))
     }
 
-    /// `ordering` for `block` alone.
-    pub fn ordering_in(&self, block: Uuid) -> bool {
-        (self.opening.get(&block)).is_some_and(|opening| opening.edited)
-            || (self.open.values()).any(|open| open.block == block && self.is_ordering(open))
-    }
-
     fn is_ordering(&self, open: &Open) -> bool {
         let edits_to_give = open.joining && open.replay.iter().any(Replayed::local_edit);
         edits_to_give
@@ -5471,9 +5456,9 @@ impl<H: Host> Replicas<H> {
 
     /// Whether a seal of `block` made now leaves out an edit made here, as the server had yet to
     /// answer it when the connection went.
-    pub fn in_doubt(&self, block: Uuid) -> bool {
+    pub fn in_doubt(&self, peer: &Peer<H::Store>, block: Uuid) -> bool {
         self.replica_of(block)
-            .is_some_and(|(_, open)| open.in_doubt())
+            .is_some_and(|(_, open)| open.in_doubt(peer.is_attached()))
     }
 
     pub fn reported(&self) -> bool {
@@ -5555,19 +5540,6 @@ impl<H: Host> Replicas<H> {
         let replicas: Vec<ReplicaId> = self.open.keys().copied().collect();
         for replica in replicas {
             self.seal_flushed(replica);
-        }
-    }
-
-    /// The label of the bookmark `replica` was asked for, which what it publishes takes.
-    fn take_bookmark(&mut self, replica: ReplicaId) -> Option<String> {
-        let asked = self.asked.values_mut();
-        let mut seals = asked.filter_map(|(to, asked)| match asked {
-            Asked::Seal(seal @ Seal::Bookmark(_)) if *to == replica => Some(seal),
-            _ => None,
-        });
-        match std::mem::replace(seals.next()?, Seal::Forced) {
-            Seal::Bookmark(label) => Some(label),
-            Seal::Owed | Seal::Forced => None,
         }
     }
 
@@ -5739,7 +5711,6 @@ impl<H: Host> Replicas<H> {
         let Some(module) = self.modules.module_of(content_type) else {
             return Ok(None);
         };
-        let organization = peer.organization();
         if kind.merges_parts {
             let mut loaded = Vec::new();
             for side in sides {
@@ -5752,14 +5723,7 @@ impl<H: Host> Replicas<H> {
             let [base, ours, theirs]: [_; 3] = loaded.try_into().unwrap_or_default();
             let (answer, mut scope) = self
                 .ask_reading(ctx, module, scope, |connection| {
-                    replicas::merge_parts(
-                        connection,
-                        content_type,
-                        base,
-                        ours,
-                        theirs,
-                        organization,
-                    )
+                    replicas::merge_parts(connection, content_type, base, ours, theirs)
                 })
                 .await;
             if let Some(failed) = scope.take_failure() {
@@ -6237,11 +6201,16 @@ impl<H: Host> Replicas<H> {
                         return Ok(None);
                     };
                     let replayed = self
-                        .replayed((peer, shared), replays, base, ours, &entries)
-                        .await?;
+                        .replayed((peer, shared), replays, base, (ours, theirs), &entries)
+                        .await;
                     match replayed {
-                        Some(base) => Some(base),
-                        None => {
+                        Ok(Some(base)) => Some(base),
+                        Err(ClientError::Contended) => {
+                            remote = peer.remote_head(block).await?;
+                            continue;
+                        }
+                        Err(error) => return Err(error),
+                        Ok(None) => {
                             peer.set_uncombined_aside(block).await?;
                             self.uncombined((peer, shared), block);
                             return Ok(None);
@@ -6338,18 +6307,15 @@ impl<H: Host> Replicas<H> {
         ctx: Ctx<'_, H>,
         (kind, module, tag): (types::Kind, usize, be_lib_parts::Hash),
         base: Base,
-        ours: CommitId,
+        (ours, theirs): (CommitId, CommitId),
         shared: &be_block_store::SharedEntries,
     ) -> Result<Option<CommitId>, ClientError> {
         let peer = ctx.0;
         let Some((replay, scope)) = base.replay(peer, &kind, tag, ours, shared).await? else {
-            return Ok(None);
+            return base.holding_unanswered(peer, (ours, theirs), shared).await;
         };
-        let organization = peer.organization();
         let (answer, scope) = self
-            .ask_reading(ctx, module, scope, |connection| {
-                replay.ask(connection, organization)
-            })
+            .ask_reading(ctx, module, scope, |connection| replay.ask(connection))
             .await;
         base.keep(peer, answer, scope).await
     }
@@ -6362,6 +6328,17 @@ impl<H: Host> Replicas<H> {
         self.rejoin_block(ctx, block);
     }
 
+    /// The type of a folder called `name`, if one claims it.
+    pub async fn folder(&mut self, ctx: Ctx<'_, H>, name: &str) -> Option<Uuid> {
+        for (module, claim) in self.modules.claim_requests(name, &[], true) {
+            let claimed = self.ask(ctx, module, |connection| claim.call(connection));
+            if let Ok(Some(folder)) = claimed.await {
+                return Some(folder);
+            }
+        }
+        None
+    }
+
     pub async fn describe(
         &mut self,
         ctx: Ctx<'_, H>,
@@ -6369,10 +6346,10 @@ impl<H: Host> Replicas<H> {
         bytes: &[u8],
     ) -> Option<Description> {
         let module = self.modules.module_of(content_type)?;
-        let (bytes, organization) = (bytes.to_vec(), ctx.0.organization());
+        let bytes = bytes.to_vec();
         match self
             .ask(ctx, module, |connection| {
-                replicas::describe(connection, content_type, bytes, organization)
+                replicas::describe(connection, content_type, bytes)
             })
             .await
         {
@@ -6509,11 +6486,6 @@ impl<H: Host> Replicas<H> {
         self.replica_of(block).is_none_or(|(_, open)| {
             open.status.clean && !open.status.owes_seal && !open.unreported()
         })
-    }
-
-    /// How many edits were made here on `block`'s open replica so far; none where none is open.
-    pub fn edits(&self, block: Uuid) -> Option<u64> {
-        self.replica_of(block).map(|(_, open)| open.sent)
     }
 
     pub fn status(&self, block: Uuid) -> Option<Status> {
@@ -7217,7 +7189,7 @@ impl<H: Host> Replicas<H> {
                 resumed,
             } => {
                 if self.modules.generation(module) == generation {
-                    self.resumed(peer, (replica, module), reply, *resumed);
+                    self.resumed((replica, module), reply, *resumed);
                 }
             }
             Io::Replayed(replayed) => self.replayed_base(peer, *replayed),
@@ -8175,7 +8147,6 @@ impl<H: Host> Replicas<H> {
             let opening = Opening {
                 block: open.block,
                 content_type: open.content_type,
-                organization: open.organization,
                 account: open.account,
                 client: open.client,
                 tag,
@@ -8522,8 +8493,9 @@ impl<H: Host> Replicas<H> {
 
     /// Keeps, before its asker hears, what the part of a move asked as `op` came to: a replica
     /// opened again has lost the step, and would refuse the part, or make it otherwise, while the
-    /// move's other container went on from the answer.
-    async fn keep_what_moved(
+    /// move's other container went on from the answer. So is a replacement that was not made, or may
+    /// not have been: given again, it would be made after all, over what was typed since.
+    async fn keep_what_came_of(
         &mut self,
         peer: &Peer<H::Store>,
         module: usize,
@@ -8534,22 +8506,40 @@ impl<H: Host> Replicas<H> {
             if open.module != module {
                 return None;
             }
-            let (made, seq) = open.replay.iter_mut().find_map(|replayed| match replayed {
+            let (replayed, seq) = open.replay.iter_mut().find_map(|replayed| match replayed {
                 Replayed::Change {
-                    change: Change::Move { made, .. },
-                    op: Some(asked),
-                    seq,
-                    ..
-                } if *asked == op => Some((made, *seq)),
+                    op: Some(at), seq, ..
+                } if *at == op => {
+                    let seq = *seq;
+                    Some((replayed, seq))
+                }
                 _ => None,
             })?;
-            let Outcome::Ok(bytes) = &outcome else {
+            let Replayed::Change { change, .. } = replayed else {
                 return None;
             };
-            let Ok(Changed::Moved(operations)) = be_wasm_schema::decode(bytes) else {
-                return None;
+            let answered = match &outcome {
+                Outcome::Ok(bytes) => be_wasm_schema::decode(bytes).ok(),
+                Outcome::Err(_) => None,
             };
-            *made = Some(operations);
+            match (change, answered) {
+                (Change::Move { made, .. }, Some(Changed::Moved(operations))) => {
+                    *made = Some(operations);
+                }
+                // What stands in its place does nothing, and keeps the count of what is given.
+                (change, answered)
+                    if is_replacement(change) && !matches!(answered, Some(Changed::Made)) =>
+                {
+                    *replayed = Replayed::Message {
+                        from: Endpoint::Editor(HOST_EDITOR),
+                        bytes: Vec::new(),
+                        at: 0,
+                        held: None,
+                        seq,
+                    };
+                }
+                _ => return None,
+            }
             // Written over the request kept meanwhile.
             if let Some(kept) = &mut open.kept_seqs {
                 kept.remove(&seq);
@@ -8579,7 +8569,7 @@ impl<H: Host> Replicas<H> {
         }
         if let Some(answer) = self.replies.remove(&(module, op)) {
             let told = self
-                .keep_what_moved(peer, module, op, (answer, outcome))
+                .keep_what_came_of(peer, module, op, (answer, outcome))
                 .await;
             let Some((answer, outcome)) = told else {
                 return false;
@@ -8726,18 +8716,18 @@ impl<H: Host> Replicas<H> {
 
     fn resumed(
         &mut self,
-        peer: &Arc<Peer<H::Store>>,
         (replica, module): (ReplicaId, usize),
         reply: Reply<Result<Resume, String>>,
         resumed: Result<Resumed, String>,
     ) {
-        let (replay, scope, ours, theirs) = match resumed {
+        let (replay, scope, ours, theirs, unanswered) = match resumed {
             Ok(Resumed::Replaying {
                 replay,
                 scope,
                 ours,
                 theirs,
-            }) => (replay, scope, ours, theirs),
+                unanswered,
+            }) => (replay, scope, ours, theirs, unanswered),
             Ok(Resumed::As(resume)) => {
                 let answer = Answered::Resume(reply, Ok(resume));
                 return self.answer_later(replica, module, async move { (answer, None) });
@@ -8747,9 +8737,8 @@ impl<H: Host> Replicas<H> {
                 return self.answer_later(replica, module, async move { (answer, None) });
             }
         };
-        let (base, organization) = (replay.base, peer.organization());
-        let Some((ticket, answered)) =
-            self.ask_later(module, |connection| replay.ask(connection, organization))
+        let base = replay.base;
+        let Some((ticket, answered)) = self.ask_later(module, |connection| replay.ask(connection))
         else {
             return;
         };
@@ -8771,6 +8760,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 ours,
                 theirs,
+                unanswered,
             })));
             H::wake();
         });
@@ -8787,6 +8777,7 @@ impl<H: Host> Replicas<H> {
             reply,
             ours,
             theirs,
+            unanswered,
         } = replayed;
         let scope = self.scopes.remove(&asked).unwrap_or_default();
         if self.modules.generation(asked.0) != generation {
@@ -8802,6 +8793,7 @@ impl<H: Host> Replicas<H> {
                         base: Some(base),
                         ours,
                         theirs,
+                        unanswered,
                     });
                 }
                 if peer.set_uncombined_aside(base.block).await? {
@@ -9603,8 +9595,6 @@ impl<H: Host> Replicas<H> {
                     Some(seals) => bases.is_ok() && !seals.offline,
                     None => current && !made_up,
                 };
-                // A bookmark asked of this opening goes on its own seal.
-                let bookmark = current.then(|| self.take_bookmark(replica)).flatten();
                 let publishing = Arc::new(Publishing::default());
                 self.published += 1;
                 let publish = self.published;
@@ -9646,9 +9636,6 @@ impl<H: Host> Replicas<H> {
                     .seals_journal(seals_journal);
                     if let Some(merging) = merging {
                         write = write.merging(merging.base, merging.ours);
-                    }
-                    if let Some(label) = &bookmark {
-                        write = write.bookmark(label);
                     }
                     let (reached, base) = match bases {
                         Ok(((_, base), _)) => {
@@ -9707,7 +9694,6 @@ impl<H: Host> Replicas<H> {
                             Err(error) => saved = Some(Err(error)),
                         }
                     }
-                    // This device's journal starts from the seal too.
                     if let Some(Ok(
                         Saved::Published(head) | Saved::Kept(head) | Saved::Unchanged(head),
                     )) = saved
@@ -9762,6 +9748,7 @@ impl<H: Host> Replicas<H> {
                 reply,
                 parent,
                 content,
+                before_restoring,
                 sealed_through,
                 run,
             } => {
@@ -9775,13 +9762,16 @@ impl<H: Host> Replicas<H> {
                     let stashed =
                         match reach::reaches_all(&reach, &peer, block, &content.parts).await {
                             Ok(true) => {
-                                let write = Write::encoded(
+                                let mut write = Write::encoded(
                                     content_type,
                                     be_lib_parts::written_parts(&content.bytes, &content.parts),
                                     parent,
                                 )
                                 .described(content.references, content.derived)
                                 .sealed_through(sealed);
+                                if before_restoring {
+                                    write = write.bookmark("Before restoring");
+                                }
                                 peer.stash(block, write)
                                     .await
                                     .map_err(|error| error.to_string())
@@ -9814,29 +9804,47 @@ impl<H: Host> Replicas<H> {
                         let remote = match peer.is_attached() && !joining {
                             _ if named.is_some() => named,
                             true => peer.newest_head(block).await?,
-                            false => match peer.local_head(block) {
+                            false => match known_head_of(&peer, block) {
                                 Some(head) => Some(head),
                                 None => peer.remote_head(block).await?,
                             },
                         };
                         let (resumed, shared) =
                             relates(&peer, block, (local, on), remote, named.is_some()).await?;
-                        if let Resume::Merge { base, ours, theirs } = resumed
+                        if let Resume::Merge {
+                            base,
+                            ours,
+                            theirs,
+                            ref unanswered,
+                        } = resumed
                             && let Some(shared) = shared
                         {
+                            let unanswered = unanswered.clone();
                             let base = Base {
                                 block,
                                 content_type,
                                 on: base,
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
-                            return match base.replay(&peer, &kind, tag, ours, &shared).await? {
-                                Some((replay, scope)) => Ok(Resumed::Replaying {
+                            if let Some((replay, scope)) =
+                                base.replay(&peer, &kind, tag, ours, &shared).await?
+                            {
+                                return Ok(Resumed::Replaying {
                                     replay,
                                     scope,
                                     ours,
                                     theirs,
-                                }),
+                                    unanswered,
+                                });
+                            }
+                            let held = base.holding_unanswered(&peer, (ours, theirs), &shared);
+                            return match held.await? {
+                                Some(base) => Ok(Resumed::As(Resume::Merge {
+                                    base: Some(base),
+                                    ours,
+                                    theirs,
+                                    unanswered,
+                                })),
                                 None => {
                                     if peer.set_uncombined_aside(block).await? {
                                         let _ = io.send(Io::Uncombined { replica, epoch });
@@ -10434,6 +10442,7 @@ fn mirror_afresh<S: be_block_store::ObjectStore>(
     head: Option<CommitId>,
 ) -> Result<(), ClientError> {
     let Some(mut mirror) = peer.sealed_journal(block) else {
+        peer.begin_journal(block, head);
         return Ok(());
     };
     mirror.run = peer.first_run();
@@ -10540,8 +10549,10 @@ fn sealed_here<S: be_block_store::ObjectStore>(
 ) -> Result<be_block_session::Resume, ClientError> {
     use be_block_session::Resume;
     let head = match resume {
-        Resume::FastForward { to } => to,
-        Resume::Merge { base, ours, theirs } if base == Some(ours) => theirs,
+        Resume::FastForward { to, .. } => to,
+        Resume::Merge {
+            base, ours, theirs, ..
+        } if base == Some(ours) => theirs,
         resume => return Ok(resume),
     };
     let reach = match made_up {
@@ -10694,7 +10705,7 @@ fn kept_change(change: &Change) -> be_block_client::KeptChange {
             name: file.name,
             bytes: file.bytes,
         },
-        Change::Replace(bytes) => KeptChange::Replace(bytes),
+        Change::Replace { bytes, restores } => KeptChange::Replace { bytes, restores },
         Change::Undo => KeptChange::Undo,
         Change::Redo => KeptChange::Redo,
     }
@@ -10718,7 +10729,7 @@ fn api_change(kept: be_block_client::KeptChange) -> Change {
             made,
         },
         KeptChange::FromFile { name, bytes } => Change::FromFile(FileChange { name, bytes }),
-        KeptChange::Replace(bytes) => Change::Replace(bytes),
+        KeptChange::Replace { bytes, restores } => Change::Replace { bytes, restores },
         KeptChange::Undo => Change::Undo,
         KeptChange::Redo => Change::Redo,
     }

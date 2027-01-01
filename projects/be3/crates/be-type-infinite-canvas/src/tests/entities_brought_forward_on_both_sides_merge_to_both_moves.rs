@@ -33,9 +33,7 @@ fn entities_brought_forward_on_both_sides_merge_to_both_moves() {
 
     assert_eq!(conflicts, 0);
 
-    let order: Vec<Uuid> = merged
-        .root()
-        .entities()
+    let order: Vec<Uuid> = Canvas::entities(&merged)
         .iter()
         .map(|entity| entity.id)
         .collect();

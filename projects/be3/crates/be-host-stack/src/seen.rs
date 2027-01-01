@@ -35,7 +35,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use crate::{
-    Content, Graph, Node, Owner, Query, SearchAsk,
+    Content, Graph, Node, Owner, Query,
     conflicts::Comparison,
     replies::Answer,
     revisions::Preview,
@@ -193,6 +193,8 @@ pub struct Seen {
     /// The contacts' records this device pinned (`Peer::contact_pins`), for a new phrase to
     /// follow their key changes by (`accounts::set_recovery_key`).
     pub contact_pins: Part<HashMap<Uuid, be_block_client::contacts::OwnContact>>,
+    /// The accounts kept on a device alone whose files came to this one.
+    pub former: Part<Vec<(Uuid, be_block_client::FormerAccount)>>,
     /// Invitation codes this stack's account made or listed (`crate::is_own_invitation`).
     pub own_invitations: Part<Vec<OwnInvitation>>,
     /// The account's storage, while an editor watches it (`watch_storage`).
@@ -219,6 +221,9 @@ pub struct Seen {
     pub quiet_done: usize,
     pub uploading: usize,
     pub listing_revisions: usize,
+    /// How often this device came by more of a block's versions than it had listed
+    /// (`revisions::list`).
+    pub versions_read: Part<HashMap<Uuid, u64>>,
     /// Commands in the lane beside the loop that need only the server (`Served`).
     pub serving: usize,
     pub importing: usize,
@@ -231,7 +236,7 @@ pub struct Seen {
     pub unsent: Part<Vec<be_block_client::UnsentBlock>>,
     pub comparison: Option<Comparison>,
     /// The answers to the searches the page wants, as of `searched_at` (`Searching::shown`).
-    pub searched: Part<HashMap<SearchAsk, be_sdk_api::SearchResults>>,
+    pub searched: Part<HashMap<be_sdk_api::Search, be_sdk_api::SearchResults>>,
     /// The blocks those searches find by name (`crate::names`).
     pub named: Part<crate::names::Named>,
     /// Whether every edit this device queued for its search indexes is indexed.

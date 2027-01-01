@@ -152,7 +152,7 @@ impl Owner {
 
     /// Takes the selection, offering a clip's plain text under the text
     /// targets, its PNG as `image/png` and its be3 formats under their format
-    /// ids as `ClipItem::stored` bytes; with none of them, gives it up.
+    /// ids as `ClipItem::stored` bytes, and that it is secret where it is; with none of them, gives it up.
     pub fn offer(&self, items: &[ClipItem]) {
         let atoms = &self.atoms;
         let mut offer = Vec::new();
@@ -170,6 +170,11 @@ impl Owner {
                     }
                 }
                 formats::PNG => offer.push((atoms.PNG, item.data.as_slice().into())),
+                formats::SECRET => {
+                    if let Some(target) = self.atom(formats::SECRET) {
+                        offer.push((target, item.data.as_slice().into()));
+                    }
+                }
                 format if formats::is_be3(format) => {
                     if let Some(target) = self.atom(format) {
                         offer.push((target, item.stored().into()));

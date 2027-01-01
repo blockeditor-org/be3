@@ -17,14 +17,6 @@
           }
         }
       },
-      "interaction": "Preview",
-      "capabilities": {
-        "rotation": false,
-        "preserve_aspect_ratio": true,
-        "pan_and_zoom": true,
-        "pan": "OneFinger"
-      },
-      "resize": "None",
       "views": [
         "Main",
         "Preview"

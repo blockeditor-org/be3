@@ -7,7 +7,7 @@ fn head_of(shared: &Shared, repository: Uuid) -> Option<[u8; 32]> {
         .branches
         .iter()
         .find(|branch| branch.name == be_block_repository::MAIN_BRANCH)
-        .map(|branch| branch.head)
+        .and_then(|branch| branch.head)
 }
 
 fn repositories(shared: &Shared) -> Vec<Uuid> {

@@ -37,8 +37,10 @@ fn assert_follows(
     frame: &str,
 ) {
     let mut moved = target.clone();
-    moved.transform.center = placing.world(shown(editor, target.id).center());
-    let expected = placing.screen(item_bounds(&arrow.followed(|_| Some(&moved))));
+    moved.center_at(placing.world(shown(editor, target.id).center()));
+    let mut followed = arrow.clone();
+    followed.follow(|_| Some(moved.clone()));
+    let expected = placing.screen(item_bounds(&followed));
     let drawn = shown(editor, arrow.id);
     assert!(
         (drawn.min - expected.min).length() < 1.0 && (drawn.max - expected.max).length() < 1.0,
@@ -49,11 +51,11 @@ fn assert_follows(
 #[test]
 fn every_frame_of_a_drag_draws_a_bound_end_on_the_moved_shape() {
     let mut target = card();
-    target.transform = CanvasTransform::new(
+    target.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut arrow = path(
         Uuid::from_u128(3),
         &[CanvasPoint::new(-150.0, 0.0), CanvasPoint::new(96.0, 0.0)],

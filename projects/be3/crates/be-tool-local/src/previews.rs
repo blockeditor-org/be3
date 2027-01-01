@@ -261,11 +261,12 @@ fn differing_frames(
             continue;
         }
         *drawn += 1;
-        let old_image = old_frame
-            .map(|(snapshot, file)| {
-                beui_paint_raster::render_painting(snapshot, index, Some(file), renderer().as_mut())
-            })
-            .transpose()?;
+        // Drawn with today's fonts, which a painting made before they changed may not find.
+        let old_image = old_frame.and_then(|(snapshot, file)| {
+            beui_paint_raster::render_painting(snapshot, index, Some(file), renderer().as_mut())
+                .inspect_err(|error| println!("  what it was can no longer be drawn: {error}"))
+                .ok()
+        });
         let new_image = new_frame
             .map(|(snapshot, file)| {
                 beui_paint_raster::render_painting(snapshot, index, Some(file), renderer().as_mut())

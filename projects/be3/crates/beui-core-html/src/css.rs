@@ -161,9 +161,9 @@ pub fn family(family: FontFamily) -> &'static str {
 
 pub fn font(font: FontId) -> String {
     format!(
-        "{}{}{} {}",
+        "{}{} {} {}",
         if font.italic { "italic " } else { "" },
-        if font.bold { "bold " } else { "" },
+        font.weight.number(),
         px(font.size),
         family(font.family)
     )

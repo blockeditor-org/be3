@@ -14,7 +14,7 @@ fn a_relation_field_names_the_database_it_links_to() {
     let (project, add_project) = DatabaseSchema::add_field("Project", DatabaseFieldType::Relation);
     for edit in [
         add_project,
-        DatabaseSchema::set_links_to(project, Some(projects)),
+        SchemaField::set_links_to(project, Some(projects)),
     ] {
         harness.edit::<DatabaseSchemaContent>(None, &edit);
     }
@@ -23,7 +23,7 @@ fn a_relation_field_names_the_database_it_links_to() {
         harness.label(&button) == "Projects"
     });
     assert_eq!(
-        schema(&harness).fields()[0].relation_options.database,
+        fields(&harness)[0].relation_options.database,
         Some(projects)
     );
     harness.snapshot("a_relation_field_names_the_database_it_links_to");

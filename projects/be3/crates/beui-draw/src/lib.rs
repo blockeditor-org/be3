@@ -6,7 +6,6 @@ use beui_types::Vec2;
 use beui_types::geometry::Region;
 
 pub mod compose;
-pub mod texture_quad;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct DrawAt {

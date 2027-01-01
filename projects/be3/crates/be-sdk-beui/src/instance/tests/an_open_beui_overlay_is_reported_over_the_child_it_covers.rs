@@ -25,7 +25,6 @@ impl crate::BeuiRoot for OverlaidRoot {
                                 editor={editor}
                                 block={Some(ChildTarget::new(BLOCK, BLOCK_TYPE))}
                                 mode=ChildMode::Live
-                                own_frame=true
                                 on_state={move |_: ChildState| {}}
                             />
                         </ListItem>
@@ -45,7 +44,7 @@ impl crate::BeuiRoot for OverlaidRoot {
 #[test]
 fn an_open_beui_overlay_is_reported_over_the_child_it_covers() {
     let mut session = session::<OverlaidRoot>(BLOCK_TYPE);
-    frame(&mut session, None, TopBar::Hidden);
+    frame(&mut session, TopBar::Hidden);
 
     session.run(ViewId::MAIN);
     session.run(ViewId::MAIN);

@@ -18,7 +18,13 @@ fn an_editor_after_an_edit_is_not_sent_the_stored_bytes() {
     assert_eq!(snapshot_sent(&mut sim, 0, 2), measured(3.5, 2.5));
 
     let (mut sim, _) = opened_on_a_form_of_its_own(1);
-    assert!(sim.change(0, Change::Replace(measured(4.5, 5.5))));
+    assert!(sim.change(
+        0,
+        Change::Replace {
+            bytes: measured(4.5, 5.5),
+            restores: false
+        }
+    ));
     sim.settle();
     sim.attach(0, 1, true);
     assert_eq!(snapshot_sent(&mut sim, 0, 1), measured(4.5, 5.5));

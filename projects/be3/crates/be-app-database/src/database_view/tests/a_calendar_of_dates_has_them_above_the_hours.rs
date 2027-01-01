@@ -15,9 +15,18 @@ fn a_calendar_of_dates_has_them_above_the_hours() {
     fixture.set(0, name, DatabaseValue::String("Fair".into()));
     fixture.set(0, from, DatabaseValue::Date(day));
     fixture.set(0, to, DatabaseValue::Date(day + 1));
-    fixture.edit_view(DatabaseView::set_calendar_start(Some(from.into())));
-    fixture.edit_view(DatabaseView::set_calendar_end(Some(to.into())));
-    fixture.edit_view(DatabaseView::set_kind(DatabaseViewKind::Calendar));
+    fixture.edit(&DatabaseView::set_calendar_start(
+        Database::VIEW_ID,
+        Some(from.into()),
+    ));
+    fixture.edit(&DatabaseView::set_calendar_end(
+        Database::VIEW_ID,
+        Some(to.into()),
+    ));
+    fixture.edit(&DatabaseView::set_kind(
+        Database::VIEW_ID,
+        DatabaseViewKind::Calendar,
+    ));
     fixture.settle();
 
     fixture
@@ -40,4 +49,5 @@ fn a_calendar_of_dates_has_them_above_the_hours() {
     fixture
         .harness
         .snapshot("a_calendar_of_dates_has_them_above_the_hours");
+    fixture.harness.snapshot_looks("a_week_of_a_calendar");
 }

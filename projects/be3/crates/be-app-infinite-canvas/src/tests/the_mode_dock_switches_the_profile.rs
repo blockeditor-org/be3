@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn the_mode_dock_switches_the_profile() {
-    let mut editor = editor(&[]).with_top_bar(false);
+    let mut editor = editor(&[]).with_top_bar();
     let profile =
         |editor: &BeuiTest<CanvasRoot>| editor.content::<CanvasContent>(None).root().profile;
     let canvas = editor.rect_of("infinite-canvas.canvas");

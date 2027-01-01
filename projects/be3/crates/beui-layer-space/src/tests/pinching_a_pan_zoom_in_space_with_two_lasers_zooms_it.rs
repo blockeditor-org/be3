@@ -1,7 +1,7 @@
 use be_lib_window_system::controller::{Controller, Hand};
 
 use super::*;
-use beui_host::unstyled::PanZoomApi;
+use beui_host::unstyled::Camera;
 
 #[test]
 fn pinching_a_pan_zoom_in_space_with_two_lasers_zooms_it() {
@@ -43,10 +43,9 @@ fn pinching_a_pan_zoom_in_space_with_two_lasers_zooms_it() {
     let scale = space
         .document
         .borrow()
-        .api::<PanZoomApi>(space.document.borrow().find_test_id("stage").unwrap())
-        .view()
-        .get()
-        .scale;
+        .api::<Camera>(space.document.borrow().find_test_id("stage").unwrap())
+        .scale()
+        .get();
     assert!(
         (scale - 3.0).abs() < 0.05,
         "two lasers spreading pinch it: {scale}"

@@ -4,22 +4,21 @@ use be_sdk_beui::beui::{Key, Modifiers, pos2};
 #[test]
 fn text_is_edited_where_it_is_drawn() {
     let mut label = entity(Uuid::from_u128(1));
-    label.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(160.0, 40.0), 0.0);
+    label.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(160.0, 40.0),
+        0.0,
+    ));
     label.shape = CanvasShape::Text;
     label.text = "Hello".into();
     let mut editor = editor(std::slice::from_ref(&label));
     let field = format!("infinite-canvas.text.{}", label.id);
-    let resting = editor.rect_of(&field);
-    let node = editor.document().find_test_id(&field);
+    let item = format!("infinite-canvas.entity.{}", label.id);
+    let resting = editor.rect_of(&item);
 
-    editor.double_click(pos2(resting.right() - 2.0, resting.center().y));
-    assert_eq!(
-        editor.document().find_test_id(&field),
-        node,
-        "the text is edited in the very field that drew it"
-    );
-    assert_eq!(editor.rect_of(&field), resting, "nothing moves to edit");
+    editor.double_click(pos2(resting.right() - 4.0, resting.center().y));
+    assert_eq!(editor.rect_of(&item), resting, "nothing moves to edit");
+    assert_eq!(editor.rect_of(&field).center(), resting.center());
 
     editor.type_text("!");
     editor.snapshot("editing");

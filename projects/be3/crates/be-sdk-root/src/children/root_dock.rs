@@ -363,7 +363,7 @@ impl Children {
                     Showing::Opening => true,
                     Showing::Shown { hosted, .. } => {
                         hosted.app.failure().is_none()
-                            && (!child.shows_frame()
+                            && (!child.shows_screen()
                                 || hosted.app.loading(child.screen(hosted.editor))
                                 || self.docks.joined(hosted.editor))
                     }

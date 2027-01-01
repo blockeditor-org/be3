@@ -1008,6 +1008,19 @@ impl ServerStore {
         .await
     }
 
+    /// Those of `blocks` the organization has.
+    pub async fn taken(
+        &self,
+        identity: Identity,
+        mut blocks: Vec<Uuid>,
+    ) -> Result<Vec<Uuid>, ServerError> {
+        self.with_graph(identity.organization, move |_, graph, _| {
+            blocks.retain(|block| graph.contains(*block));
+            Ok(blocks)
+        })
+        .await
+    }
+
     /// The summaries of the first of `blocks` that fit in `room` bytes (the first always does),
     /// and the objects of their heads but those `held`.
     pub async fn read_contents(
@@ -1680,6 +1693,31 @@ impl ServerStore {
             )?;
             transaction.commit()?;
             Ok(())
+        })
+        .await
+    }
+
+    /// What `block` holds for good, in the order of the hashes, from the first past `after`.
+    pub async fn held_for_good(
+        &self,
+        organization: Uuid,
+        block: Uuid,
+        after: Option<Hash>,
+    ) -> Result<Vec<Hash>, ServerError> {
+        self.with_graph(organization, move |_, _, database| {
+            let mut statement = database.prepare_cached(
+                "SELECT hash FROM block_objects
+                 WHERE organization_id = ?1 AND block_id = ?2 AND held_since IS NULL AND hash > ?3
+                 ORDER BY hash LIMIT ?4",
+            )?;
+            let after = after.map(|after| after.to_hex()).unwrap_or_default();
+            let most = be_block_protocol::MAX_HOLDS_READ as i64;
+            let held = statement.query_map(
+                params![organization.to_string(), block.to_string(), after, most],
+                |row| row.get::<_, String>(0),
+            )?;
+            held.map(|hash| Hash::from_hex(&hash?).ok_or(ServerError::Corrupt))
+                .collect()
         })
         .await
     }

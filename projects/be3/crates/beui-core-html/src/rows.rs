@@ -129,9 +129,7 @@ mod web {
             Direction::Horizontal => ("overflow-x", "scrollLeft"),
             Direction::Vertical => ("overflow-y", "scrollTop"),
         };
-        let mut above = list.parent_element();
-        while let Some(viewer) = above {
-            above = viewer.parent_element();
+        for viewer in crate::dom::holders(&list) {
             if crate::scroll::anchors(&viewer) {
                 return;
             }
@@ -174,14 +172,7 @@ mod web {
         let element = crate::dom::element(list)
             .filter(|element: &web_sys::Element| element.is_connected())?;
         let rect = crate::dom::client_rect(&element);
-        let mut clip = crate::dom::viewport();
-        let mut above = element.parent_element();
-        while let Some(viewer) = above {
-            if crate::dom::clips(&viewer) {
-                clip = clip.intersect(crate::dom::client_rect(&viewer));
-            }
-            above = viewer.parent_element();
-        }
+        let clip = crate::dom::uncut(&element);
         let scale = crate::dom::scale_of(&element, rect);
         let span = |rect: Rect| match direction {
             Direction::Horizontal => (rect.left(), rect.right()),

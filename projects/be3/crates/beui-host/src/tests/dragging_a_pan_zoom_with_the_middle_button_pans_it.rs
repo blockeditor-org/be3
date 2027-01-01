@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::{PanZoomApi, PanZoomView};
+use crate::unstyled::{Camera, PanZoomView};
 
 #[test]
 fn dragging_a_pan_zoom_with_the_middle_button_pans_it() {
@@ -17,9 +17,10 @@ fn dragging_a_pan_zoom_with_the_middle_button_pans_it() {
 
     let view = harness
         .document()
-        .api::<PanZoomApi>(harness.find("stage"))
-        .view()
-        .get();
+        .api::<Camera>(harness.find("stage"))
+        .kept()
+        .get()
+        .expect("it moved");
     assert_eq!(view, PanZoomView::new(pos2(-40.0, -30.0), 1.0));
     assert_eq!(
         harness.rect(harness.find("item")),

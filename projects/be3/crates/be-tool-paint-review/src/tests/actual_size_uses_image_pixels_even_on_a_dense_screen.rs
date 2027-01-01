@@ -12,9 +12,9 @@ fn actual_size_uses_image_pixels_even_on_a_dense_screen() {
     review.test.click("paint_review.actual_size");
     review.test.settle();
     let camera = review.camera();
-    assert_eq!(camera.scale, 1.0, "one image pixel to one point");
+    assert_eq!(camera.scale().get(), 1.0, "one image pixel to one point");
     assert_eq!(
-        camera.center,
+        camera.clear().get().center(),
         beui::pos2(WIDTH as f32 / 2.0, HEIGHT as f32 / 2.0)
     );
     review
@@ -25,8 +25,8 @@ fn actual_size_uses_image_pixels_even_on_a_dense_screen() {
         .test
         .frame(vec![Input::PointerMoved(stage.center()), Input::Zoom(2.0)]);
     review.test.settle();
-    assert_eq!(review.camera().scale, 2.0);
+    assert_eq!(review.camera().scale().get(), 2.0);
     review.test.click("paint_review.actual_size");
     review.test.settle();
-    assert_eq!(review.camera().scale, 1.0);
+    assert_eq!(review.camera().scale().get(), 1.0);
 }

@@ -40,7 +40,7 @@ fn export_as_offers_what_a_closed_editor_exports() {
     my_files(&mut fixture, vec![info]);
     fixture.settle();
 
-    fixture.choose(board, "Export as");
+    fixture.choose_more(board, "Export as");
     assert!(
         fixture.offers("PNG image") && fixture.offers("SVG image"),
         "Export as lists what the canvas's editor exports as, though it is not open"

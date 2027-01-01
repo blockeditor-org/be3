@@ -17,14 +17,13 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     host.click("#settings.organization.share-links");
     host.click("ListBoxOption \"Anyone with an account\"");
     host.synced();
-    host.click("Tab \"Files\"");
     files_does(&mut host, "new-workspace");
     host.wait("TextInput \"Name\" value=\"New workspace\" focused");
     host.type_text("Showcase");
     host.key("Enter");
     host.wait("TreeItem \"Showcase\"");
     host.run(&["click", "TreeItem \"Showcase\"", "right"]);
-    host.click("#file-tree.section.share");
+    host.click("#file-tree.share");
     host.wait("ComboBox \"Who can open it\"");
     host.click("ComboBox \"Who can open it\"");
     host.click("ListBoxOption \"Anyone with an account here\"");
@@ -57,18 +56,21 @@ fn opens_a_share_link_for_an_outsider_as_a_guest() {
     host.wait("TreeItem \"Shared with me\"");
     host.wait("TreeItem \"Showcase\"");
     let tree = host.tree();
-    for section in ["My files", "Unfiled", "Recently Deleted", "System"] {
+    for section in ["My files", "Unfiled", "Recently deleted", "New workspace"] {
         assert!(
             !tree.contains(&format!("TreeItem \"{section}\"")),
             "a guest's files pane has no {section}: {tree}"
         );
     }
-    host.gone("#dock.files.pin.child.file-tree.new");
+    host.gone("#file-tree.new");
     host.synced();
     // be-host names its dock's panes; under the root the workspace's own dock names none, so
     // the files' own area is what is cropped.
     host.crop("#workspace.files");
     host.snapshot("be_root_shows_a_guest_only_what_is_shared_with_it");
+    host.double_click("#file-tree.shared.row");
+    lists_what_is_in(&mut host, "Shared with me");
+    host.wait("TreeItem \"Showcase\"");
     host.close();
     dev_device.close();
 }

@@ -621,7 +621,7 @@ where
     if let Some(found) = untrack(|| editor.edit_kind(owner, kind)) {
         return Some(found);
     }
-    if !editor.access(owner).current().can_edit() {
+    if !editor.can_edit(owner).current() {
         return None;
     }
     let block = Uuid::now_v7();

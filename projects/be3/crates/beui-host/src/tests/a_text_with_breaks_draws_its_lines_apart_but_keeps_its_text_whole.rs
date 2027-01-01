@@ -30,7 +30,7 @@ fn a_text_with_breaks_draws_its_lines_apart_but_keeps_its_text_whole() {
                         >
                             "first"
                             <Break />
-                            <Span bold=true>"second"</Span>
+                            <Span weight=Weight::Bold>"second"</Span>
                             <Break />
                             "third"
                         </Text>

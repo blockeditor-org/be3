@@ -21,7 +21,7 @@ pub fn tag_color(colors: ChoiceColors, color: TagColor) -> Color {
         TagColor::Pink => ChoiceColor::Pink,
         TagColor::Purple => ChoiceColor::Purple,
     };
-    colors.get(choice)
+    colors.get(&choice)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,7 +46,7 @@ pub fn tags_of(metadata: &BlockMetadata) -> Vec<Uuid> {
 }
 
 #[component]
-pub fn TagDot(color: Prop<TagColor>, #[prop(default = TextSize::Sm)] size: TextSize) -> NodeId {
+pub fn TagDot(color: Prop<TagColor>, #[prop(default = TextSize::Small)] size: TextSize) -> NodeId {
     let colors = use_choice_colors();
     let fill = create_memo(move || tag_color(colors, color.get()));
     let icon = use_icon_size(size);
@@ -57,7 +57,7 @@ pub fn TagDot(color: Prop<TagColor>, #[prop(default = TextSize::Sm)] size: TextS
 }
 
 #[component]
-pub fn TagChip(tag: Prop<ShownTag>, #[prop(default = TextSize::Sm)] size: TextSize) -> NodeId {
+pub fn TagChip(tag: Prop<ShownTag>, #[prop(default = TextSize::Small)] size: TextSize) -> NodeId {
     let tag = tag.memo();
     let color = create_memo(move || tag.with(|tag| tag.color));
     let name = create_memo(move || tag.with(|tag| tag.name.clone()));

@@ -4,7 +4,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub mod commit;
 pub mod merge;
 
-pub use commit::{ChangeId, Commit, CommitId, CommitKind, LogThrough, Ordered, Run, SealedThrough};
+pub use commit::{
+    ChangeId, Commit, CommitId, CommitKind, LogThrough, Ordered, Run, SealedThrough, Unanswered,
+};
 pub use merge::{
     Conflict, Merge, MergeOutcome, MergeResult, merge_lines, merge_slices, render_conflicts,
 };

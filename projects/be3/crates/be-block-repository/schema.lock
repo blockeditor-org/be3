@@ -15,8 +15,12 @@ enum Action
   10 Pulled
   11 Pushed
   12 Undid
+  13 Discarded
 
 struct Action#BroughtIn
+  1 branch
+
+struct Action#Discarded
   1 branch
 
 struct Action#Finished
@@ -45,10 +49,11 @@ struct Action#Undid
 struct Checkout
   1 repository
   2 branch
-  3 working
+  3 changes
   4 root
   5 clean
   6 conflicts
+  7 written
 
 struct CheckoutConflict
   1 block
@@ -89,3 +94,7 @@ struct View
   1 branches
   2 working
   3 branch
+
+struct Written
+  1 turn
+  2 over

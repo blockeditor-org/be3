@@ -16,20 +16,22 @@ fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     host.gone("TextInput \"Name\" value=\"Folder\"");
     let menu = row_menu(&mut host, "Folder");
     host.click(&menu);
-    host.click("MenuItem \"Add\"");
+    host.click("#file-tree.more");
+    host.click("#file-tree.add");
     choose_type(&mut host, "Text");
     host.wait("TextInput \"Name\" value=\"Text\" focused");
     host.key("Enter");
     host.wait("TreeItem \"Text\"");
     goes_into(&mut host, "Folder");
-    files_arranged(&mut host, "sort.size");
-    host.click("#dock.files.back");
+    host.click("#file-tree.order");
+    host.click("#view.file-tree.sort.size");
+    host.click("#dock.editors.back");
     host.wait("TreeItem \"My files\"");
     host.synced();
 
     let id = menu
-        .strip_prefix("#file-tree.")
-        .and_then(|menu| menu.strip_suffix(".more"));
+        .rsplit_once("#file-tree.")
+        .and_then(|(_, menu)| menu.strip_suffix(".more"));
     let folder: uuid::Uuid = id.and_then(|id| id.parse().ok()).expect("the folder's id");
     let refused = Arc::new(AtomicUsize::new(0));
     let refusing = Arc::clone(&refused);
@@ -44,7 +46,7 @@ fn a_listing_the_server_refused_is_listed_once_it_is_tried_again() {
     server.refuse_reads(ErrorCode::InvalidRequest, Some(Arc::new(within)));
     server.cut();
     let failed = "Couldn't load what this block links to";
-    let again = "#file-tree.note.2.try-again";
+    let again = "#file-tree.files > #file-tree.note.2.try-again";
     host.wait(failed);
 
     // Slow enough that it is loading for a while first.

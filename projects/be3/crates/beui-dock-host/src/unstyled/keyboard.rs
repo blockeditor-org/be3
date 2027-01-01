@@ -33,10 +33,10 @@ pub(super) struct Awaiting {
 impl State {
     pub(super) fn chrome_pressed(&self, leaf: LeafId, pos: Option<Pos2>) {
         let shown = |state: &DockState, entry: Entry| state.shown_tab(entry);
-        let (active, tab) = self.state.with_untracked(|state| {
+        let (active, entry, tab) = self.state.with_untracked(|state| {
             let entry = state.active_entry(leaf);
             let tab = entry.and_then(|entry| shown(state, entry));
-            (state.active_index(leaf), tab)
+            (state.active_index(leaf), entry, tab)
         });
         let switching_to = pos.and_then(|pos| {
             self.tab_rects(leaf)
@@ -46,7 +46,8 @@ impl State {
                 .map(|(index, _)| index)
         });
         let Some(index) = switching_to else {
-            if let Some(tab) = tab {
+            // A press where its name is edited goes to that.
+            if let Some(tab) = tab.filter(|_| self.naming.get_untracked() != entry) {
                 self.give_keyboard(tab);
             }
             return;

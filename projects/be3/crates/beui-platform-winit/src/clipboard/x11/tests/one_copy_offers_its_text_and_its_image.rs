@@ -39,4 +39,11 @@ fn one_copy_offers_its_text_and_its_image() {
         Some(&b"only text"[..])
     );
     assert_eq!(reader.read("image/png"), None, "the old image is gone");
+
+    owner.offer(&Clip::text("a key").secret().ready_items());
+    assert_eq!(
+        reader.read(formats::SECRET).as_deref(),
+        Some(&b"secret"[..]),
+        "a clipboard manager is told to keep no secret"
+    );
 }

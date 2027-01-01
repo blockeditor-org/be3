@@ -12,20 +12,20 @@ fn double_clicking_a_text_in_the_files_goes_on_in_it() {
         host.key("Enter");
         host.wait(&format!("TreeItem \"{name}\""));
     }
-    host.click("TreeItem \"One\"");
+    host.click("#file-tree.files > TreeItem \"One\"");
     host.wait("Tab \"One\" selected");
     host.run(&["settle"]);
     host.wait("TreeItem \"One\" description=\"Text\" selected focused");
     host.key("ArrowDown");
     host.wait("TreeItem \"Two\" description=\"Text\" focused");
 
-    host.double_click("TreeItem \"Two\"");
+    host.double_click("#file-tree.files > TreeItem \"Two\"");
     host.wait("Tab \"Two\" selected");
     host.wait("MultilineTextInput focused");
     host.type_text("two");
     host.wait("MultilineTextInput value=\"two\" focused");
 
-    host.click("TreeItem \"One\"");
+    host.click("#file-tree.files > TreeItem \"One\"");
     host.key("Enter");
     host.wait("Tab \"One\" selected");
     host.wait("MultilineTextInput focused");
@@ -34,10 +34,10 @@ fn double_clicking_a_text_in_the_files_goes_on_in_it() {
 
     for name in ["One", "Two"] {
         host.run(&["click", &format!("Tab \"{name}\""), "right"]);
-        host.click("MenuItem \"Close tab\"");
+        host.click("#dock.tab.close");
         host.gone(&format!("Tab \"{name}\""));
     }
-    host.double_click("TreeItem \"One\"");
+    host.double_click("#file-tree.files > TreeItem \"One\"");
     host.wait("Tab \"One\" selected");
     host.wait("MultilineTextInput value=\"one\" focused");
     host.type_text("!");

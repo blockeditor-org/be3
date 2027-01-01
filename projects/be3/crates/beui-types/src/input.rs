@@ -24,7 +24,7 @@ pub const LONG_PRESS_DELAY: Duration = Duration::from_millis(500);
 pub const WHEEL_LATCH_TIMEOUT: Duration = Duration::from_millis(500);
 pub use be_lib_ui_types::input::{TOUCH_DRAG_THRESHOLD, Tapping, WHEEL_LATCH_SLOP};
 
-const MULTI_CLICK_DELAY: f32 = 0.3;
+pub const MULTI_CLICK_DELAY: f32 = 0.3;
 const MULTI_CLICK_DISTANCE: f32 = 6.0;
 /// How far from the last tap a finger may land to tap again: less than the 100 Android gives it,
 /// so that tapping one row after another seldom counts as a double tap.
@@ -257,6 +257,8 @@ impl Presses {
 pub enum WheelInput {
     Scroll(ScrollGesture),
     Zoom(ZoomGesture),
+    /// How far the fingers of a trackpad pinch went together, in points.
+    PinchMoved(Vec2),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -392,8 +394,6 @@ pub enum Event {
     Time(Instant),
     Zoom(f32),
     Touchpad(TouchpadGesture),
-    /// So many fingers tapped together (`Input::FingerTap`).
-    FingerTap(u32),
     Ime(ImeEvent),
     FileHovered,
     FileHoverCancelled,

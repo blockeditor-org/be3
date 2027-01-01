@@ -1,27 +1,5 @@
 use super::*;
-use beui::reactive::Get;
-
 const SHOWN: &str = "one two\tthree `a b\tc`  end  \nnext\r line\n";
-
-fn area(editor: &BeuiTest<TextRoot>) -> beui::styled::TextAreaState {
-    let document = editor.document();
-    let area = document
-        .find_test_id("text.surface")
-        .expect("the text is drawn");
-    let surface = document
-        .api::<beui::styled::TextAreaSurfaceApi>(area)
-        .surface();
-    document.api::<beui::styled::TextAreaApi>(surface).state()
-}
-
-fn carets(editor: &mut BeuiTest<TextRoot>) -> Vec<Option<beui::Rect>> {
-    let layout = area(editor).layout().get_untracked();
-    beui::native::with_reactive_scope(&mut editor.document_mut(), || {
-        (0..=SHOWN.len())
-            .map(|byte| layout.caret_rect(byte))
-            .collect()
-    })
-}
 
 #[test]
 fn selecting_text_does_not_move_it() {

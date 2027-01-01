@@ -208,7 +208,7 @@ enum Input
   24 InterceptedKey
   25 InterceptedTap
   26 FocusVisible
-  27 FingerTap
+  27 retired FingerTap
 
 struct Input#InterceptedKey
   1 key
@@ -242,6 +242,11 @@ struct InputRemap
   1 app
   2 module
   3 config
+
+enum KeptStorage
+  1 InFiles
+  2 Kept
+  3 MayGo
 
 enum Keyboard
   1 Held

@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use crate::actions::Chord;
 use crate::drag_on::{DragOn, WORD_CLICKS};
+use crate::secrets::Copies;
 use crate::selectable::SelectionMark;
 use beui_view::primitives::*;
 use beui_view::reactive::KeyAt;
@@ -22,7 +23,7 @@ use beui_view::selection::{
 use beui_view::types::CaretHandle;
 use beui_view::types::KeyPhase;
 use beui_view::types::{Area, Claim};
-use beui_view::types::{KeyPress, PointerPress};
+use beui_view::types::{FingerClaim, KeyPress, PointerPress};
 use beui_view::types::{Pos2, Rect, Vec2};
 use beui_view::types::{handle_reached, on_handle, toolbar_anchor};
 
@@ -122,6 +123,7 @@ struct Inner {
     anchor: RefCell<Option<Caret>>,
     focus: RefCell<Option<Caret>>,
     on_mark: Cell<Callback<SelectionMark>>,
+    copies: Cell<Copies>,
     touch: Cell<bool>,
     grab: RefCell<Option<Grab>>,
     unit: Cell<Unit>,
@@ -845,12 +847,7 @@ fn key(
     press: KeyPress,
 ) -> bool {
     if copy_key.is_some_and(|chord| chord.matches(press)) {
-        let text = state.selected_text();
-        if text.is_empty() {
-            return false;
-        }
-        copy(Clip::text(text));
-        return true;
+        return copy_selection(state);
     }
     if select_all_key.is_some_and(|chord| chord.matches(press)) {
         state.select_all();
@@ -859,11 +856,14 @@ fn key(
     false
 }
 
-pub(super) fn copy_selection(state: State) {
+/// Whether anything was selected to copy.
+pub(super) fn copy_selection(state: State) -> bool {
     let text = state.selected_text();
-    if !text.is_empty() {
-        copy(Clip::text(text));
+    if text.is_empty() {
+        return false;
     }
+    state.0.value().copies.get().copy(Clip::text(text));
+    true
 }
 
 fn precedes(items: &[SelectionItem], left: &Caret, right: &Caret) -> bool {
@@ -1017,6 +1017,7 @@ pub(super) fn NativeSelectable(
     let autoscroll = create_signal(false);
     let drag_on = DragOn::new();
     state.0.value().on_mark.set(on_mark);
+    state.0.value().copies.set(Copies::here());
     state.paint();
     on_key(
         KeyAt::Node(focusable),
@@ -1062,7 +1063,7 @@ pub(super) fn NativeSelectable(
             @node_ref=&focusable
             tab_stop=false
             touch_target={Area::Text}
-            takes={move || drag_on.claim()}
+            takes={move || drag_on.claim(FingerClaim::after_hold().within(Area::CaretHandles))}
             claims={vec![Claim::always(Area::CaretHandles)]}
         >
             {children}

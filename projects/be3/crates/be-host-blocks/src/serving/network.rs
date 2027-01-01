@@ -105,6 +105,17 @@ impl Serving {
             self.services.answers.push(refused);
             return;
         }
+        // What a read of the network answers says nothing of a block.
+        let reads = |method: &str| {
+            ["GET", "HEAD"]
+                .iter()
+                .any(|read| method.eq_ignore_ascii_case(read))
+        };
+        match &call {
+            Call::FetchNew { request, .. } if reads(&request.method) => {}
+            Call::FetchResponse { .. } | Call::FetchBody { .. } => {}
+            Call::FetchNew { .. } | Call::OpenUrl { .. } => self.given_other(instance),
+        }
         match call {
             Call::OpenUrl { reply, .. }
                 if self.previewing(instance) || self.hosting(instance).is_some() =>
@@ -116,10 +127,7 @@ impl Serving {
             Call::FetchNew { resource, request } => {
                 let op = resource.op();
                 let mut fetching = Fetching::new(instance);
-                let reads = ["GET", "HEAD"]
-                    .iter()
-                    .any(|method| request.method.eq_ignore_ascii_case(method));
-                let refused = self.previewing(instance) && !reads;
+                let refused = self.previewing(instance) && !reads(&request.method);
                 if refused {
                     fetching.fail(Failure::Denied);
                     self.fetches.held.insert(op, fetching);

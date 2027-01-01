@@ -18,6 +18,7 @@ pub mod color_wheel;
 pub mod command_palette;
 pub mod context_menu;
 pub mod count_badge;
+pub mod data_grid;
 pub mod date_time_picker;
 pub mod dialog;
 pub mod disclosure;
@@ -26,10 +27,12 @@ pub mod focus_ring;
 pub mod form;
 pub mod frame;
 pub mod fullscreen;
+pub mod icon_tile;
 pub mod key_cap;
 pub mod link;
 pub mod list;
 pub mod material;
+pub mod name_field;
 pub mod number_input;
 pub(crate) mod overscroll;
 pub mod page;
@@ -43,6 +46,7 @@ pub mod root;
 pub mod row;
 pub mod scroll;
 mod scrollbar;
+pub mod search_button;
 pub mod search_list;
 pub mod segmented_control;
 pub mod select;
@@ -67,15 +71,17 @@ pub mod toolbar;
 pub mod tooltip;
 pub mod treemap;
 
-pub use action_row::{ActionRow, RowWithControls};
+pub use action_row::{ActionGrid, ActionGridRow, ActionRow, RowWithControls};
 pub use back_button::BackButton;
 pub use back_slide::{BackSlide, Ground, PageEdge};
 pub use backdrop::{Backdrop, Scrim};
 pub use banner::Banner;
 pub use bar_chart::{BarChart, ChartLegend, ChartSeries};
 pub use beui_components_unstyled::ChartBar;
+pub use beui_components_unstyled::NameEnd;
 pub use beui_components_unstyled::NumberDrag;
 pub use beui_components_unstyled::Status;
+pub use beui_components_unstyled::provide_secret_text;
 pub use beui_components_unstyled::search_emoji;
 pub use beui_components_unstyled::settle::LOADING_GRACE;
 pub use beui_components_unstyled::{
@@ -93,15 +99,19 @@ pub use beui_components_unstyled::{
 };
 pub use beui_components_unstyled::{
     ChoiceItem, CollectionApi, CollectionEntryHandle, CollectionItem, CollectionOpen, Container,
-    DragPoint, Edge, Floating, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuNote, MenuThen,
-    MouseActions, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine, RemoteTextCursor,
-    RowDrag, RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale, TextAreaState, TextWidget,
-    container_size, narrower_than,
+    DragPoint, Edge, Floating, LineSelection, MenuCaption, MenuGrid, MenuItem, MenuNodes, MenuNote,
+    MenuThen, MouseActions, PointerLock, PointerLockHandle, PointerOver, Prose, ProseLine,
+    RemoteTextCursor, RowDrag, RowDrop, RowDrops, RowPlaces, ScrollAnchor, SliderScale,
+    TextAreaState, TextWidget, container_size, lay_out_prose, narrower_than,
 };
 pub use beui_components_unstyled::{CommandPaletteItem, CommandPaletteItems};
 pub use beui_components_unstyled::{DialogDismissal, DialogLayout};
 pub use beui_components_unstyled::{
     DropSiteHandle, carrying, is_carried, place_on, slots_in, use_drop_site,
+};
+pub use beui_components_unstyled::{
+    GridArea, GridColumn, GridEdit, GridFormat, GridKey, GridPick, GridReach, GridSelection,
+    GridSort, GridSource, GridValue, cells_to_text, text_to_cells,
 };
 pub use beui_components_unstyled::{HeldValue, ValueDrag};
 pub use beui_components_unstyled::{
@@ -135,6 +145,7 @@ pub use color_wheel::{ColorWheel, WHEEL_SIZE, WheelModel};
 pub use command_palette::CommandPalette;
 pub use context_menu::{ContextMenu, MenuAnchor, MenuPopup, MenuRows};
 pub use count_badge::{COUNT_BADGE_MOST, CountBadge, count_badge_text};
+pub use data_grid::{DataGrid, DataGridMenu, GRID_ROW_HEAD_WIDTH, GRID_ROW_HEIGHT};
 pub use date_time_picker::DateTimePicker;
 pub use dialog::{Dialog, DialogBody, DialogFrame, DialogMessage};
 pub use disclosure::Disclosure;
@@ -143,10 +154,12 @@ pub use focus_ring::FocusRing;
 pub use form::{Field, Form};
 pub use frame::{Border, ColorRole, Frame, Radius};
 pub use fullscreen::Fullscreen;
+pub use icon_tile::IconTile;
 pub use key_cap::KeyCap;
 pub use link::Link;
 pub use list::{Grid, List, Spacer};
 pub use material::{BEAK, Material, Pane, has_glass};
+pub use name_field::NameField;
 pub use number_input::NumberInput;
 pub use page::{Page, Section};
 pub use picture::Picture;
@@ -157,6 +170,7 @@ pub use reorder::{LIFT_DROP, Reorder, ReorderEntry};
 pub use root::Root;
 pub use row::RowTrailing;
 pub use scroll::Scroll;
+pub use search_button::SearchButton;
 pub use search_list::{SearchField, SearchList, SearchResult, SearchResultList, SearchResults};
 pub use segmented_control::SegmentedControl;
 pub use select::Select;
@@ -189,7 +203,7 @@ pub use tile_button::TileButton;
 pub use toast::Toasts;
 pub use tokens::{CornerSet, Length, Movement, Padding, Size, Space, Stroke, TileSize};
 pub use toolbar::{Toolbar, ToolbarRoom};
-pub use tooltip::{TOOLTIP_PLACEMENT, Tooltip};
+pub use tooltip::{Bubble, TOOLTIP_PLACEMENT, Tooltip};
 pub use treemap::Treemap;
 
 pub mod choice;

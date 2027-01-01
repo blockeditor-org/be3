@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use be_block::DisplaySettings;
-use be_block::display_settings::{Arrangement, ScreenPlace, ThemeKind};
+use be_block::display_settings::{Arrangement, CanvasTouch, ScreenPlace, ThemeKind};
 use be_block_content::SettingsLayer;
 use be_block_input::InputSettings;
 use be_lib_geometry::pos2;
@@ -147,6 +147,14 @@ pub fn set_theme(held: &mut HeldSettings<DisplaySettings>, theme: Option<ThemeKi
     let setting = DisplaySettings::theme_setting();
     held.write(setting.layer(&held.this_device()), |own| {
         setting.set(own, theme)
+    });
+}
+
+/// Writes whether fingers draw on canvases on this device.
+pub fn set_canvas_touch(held: &mut HeldSettings<DisplaySettings>, touch: CanvasTouch) {
+    let setting = DisplaySettings::canvas_touch_setting();
+    held.write(setting.layer(&held.this_device()), |own| {
+        setting.set(own, Some(touch))
     });
 }
 

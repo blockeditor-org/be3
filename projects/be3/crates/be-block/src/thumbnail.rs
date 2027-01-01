@@ -6,7 +6,7 @@ use be_block_content::blob::{Blob, BlobKind, BlobOp};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-/// The most pixels along a thumbnail's longer side: a Large icons tile at three pixels a point,
+/// The most pixels along a thumbnail's longer side: a large card at three pixels a point,
 /// and a filmstrip's slide, are drawn from it without blurring.
 pub const THUMBNAIL_PIXELS: u32 = 384;
 
@@ -15,7 +15,7 @@ pub const THUMBNAIL_PIXELS: u32 = 384;
 pub const MAX_THUMBNAIL_BYTES: u64 = 1024 * 1024;
 
 /// What a thumbnail's picture shows: the content it was drawn from, and the editor that drew it.
-/// A picture whose `source`, `nested` blocks and `app` are still the block's is current.
+/// A picture whose `source` and `app` are still the block's is current.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
 pub struct ThumbnailHeader {
@@ -23,21 +23,27 @@ pub struct ThumbnailHeader {
     /// rename, a define (the `THUMBNAIL` define itself included) or a settings change leaves it
     /// current.
     pub source: Vec<u8>,
-    /// Each block whose own preview the picture shows inside it (a canvas's images), with the
-    /// hash of that block's manifest root then.
-    pub nested: Vec<NestedSource>,
     /// The manifest id of the app whose editor drew it.
     pub app: String,
+    /// Whether it was drawn in a light theme: it has no background, so what is written in it is
+    /// read on a page of the same alone.
+    pub light: bool,
     pub width: u32,
     pub height: u32,
+    /// How large its block wants to be shown, in points, if it says: who shows the picture gives it
+    /// that room with no editor open to ask.
+    pub intrinsic: Option<IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture: who shows the block shows its
+    /// icon and name instead.
+    pub empty: bool,
 }
 
-/// A block drawn inside a thumbnail's picture, and the content it was drawn from.
-#[derive(Clone, Debug, Default, Eq, PartialEq, Schema)]
+/// A size in points.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Schema)]
 #[schema(unfrozen)]
-pub struct NestedSource {
-    pub block: Uuid,
-    pub source: Vec<u8>,
+pub struct IntrinsicSize {
+    pub width: u32,
+    pub height: u32,
 }
 
 pub struct ThumbnailFile;

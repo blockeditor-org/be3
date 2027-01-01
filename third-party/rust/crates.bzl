@@ -9115,6 +9115,49 @@ third_party = {
         ],
         "version": "0.10.0",
     },
+    "core-foundation-0.10.1": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "The Servo Project Developers",
+            "CARGO_PKG_DESCRIPTION": "Bindings to Core Foundation for macOS",
+            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
+            "CARGO_PKG_REPOSITORY": "https://github.com/servo/core-foundation-rs",
+            "CARGO_PKG_RUST_VERSION": "1.65",
+        },
+        "library": {
+            "crate": "core_foundation",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "name": "core-foundation",
+        "platforms": {
+            "macos-arm64": {
+                "deps": [
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                ],
+                "features": [
+                    "default",
+                    "link",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                ],
+                "features": [
+                    "default",
+                    "link",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.10.1",
+    },
     "core-foundation-sys-0.8.7": {
         "build_script": None,
         "env": {
@@ -13537,6 +13580,18 @@ third_party = {
                     ":dirs-sys-next-0.1.2",
                 ],
             },
+            "wasi": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":dirs-sys-next-0.1.2",
+                ],
+            },
+            "wasi-html": {
+                "deps": [
+                    ":cfg-if-1.0.4",
+                    ":dirs-sys-next-0.1.2",
+                ],
+            },
             "windows-arm64": {
                 "deps": [
                     ":cfg-if-1.0.4",
@@ -13597,6 +13652,8 @@ third_party = {
                     ":libc-0.2.186",
                 ],
             },
+            "wasi": {},
+            "wasi-html": {},
             "windows-arm64": {
                 "deps": [
                     ":winapi-0.3.9",
@@ -35300,6 +35357,34 @@ third_party = {
         ],
         "version": "4.1.0",
     },
+    "openssl-probe-0.2.2": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Alex Crichton <alex@alexcrichton.com>",
+            "CARGO_PKG_DESCRIPTION": 'A library for helping to find system-wide trust anchor ("root") certificate\nlocations based on paths typically used by `openssl`.\n',
+            "CARGO_PKG_HOMEPAGE": "https://github.com/rustls/openssl-probe",
+            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/rustls/openssl-probe",
+            "CARGO_PKG_RUST_VERSION": "1.60.0",
+        },
+        "library": {
+            "crate": "openssl_probe",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "name": "openssl-probe",
+        "platforms": {
+            "android-arm64": {},
+            "linux-arm64": {},
+            "linux-x86_64": {},
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.2.2",
+    },
     "openxr-0.22.0": {
         "build_script": None,
         "env": {
@@ -41256,9 +41341,11 @@ third_party = {
             "android-arm64": {},
             "linux-arm64": {},
             "linux-x86_64": {},
+            "linux-x86_64-html": {},
             "macos-arm64": {},
             "macos-x86_64": {},
             "wasi-guest": {},
+            "wasi-html": {},
             "windows-arm64": {},
             "windows-x86_64": {},
         },
@@ -46723,6 +46810,86 @@ third_party = {
         ],
         "version": "0.23.43",
     },
+    "rustls-native-certs-0.8.5": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_DESCRIPTION": "rustls-native-certs allows rustls to use the platform native certificate store",
+            "CARGO_PKG_HOMEPAGE": "https://github.com/rustls/rustls-native-certs",
+            "CARGO_PKG_LICENSE": "Apache-2.0 OR ISC OR MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/rustls/rustls-native-certs",
+            "CARGO_PKG_RUST_VERSION": "1.71",
+        },
+        "library": {
+            "crate": "rustls_native_certs",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "name": "rustls-native-certs",
+        "platforms": {
+            "android-arm64": {
+                "deps": [
+                    ":openssl-probe-0.2.2",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "linux-arm64": {
+                "deps": [
+                    ":openssl-probe-0.2.2",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "linux-x86_64": {
+                "deps": [
+                    ":openssl-probe-0.2.2",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "macos-arm64": {
+                "deps": [
+                    ":security-framework-3.7.0",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":security-framework-3.7.0",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "windows-arm64": {
+                "deps": [
+                    ":schannel-0.1.31",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+            "windows-x86_64": {
+                "deps": [
+                    ":schannel-0.1.31",
+                ],
+                "named_deps": {
+                    "pki_types": ":rustls-pki-types-1.15.1",
+                },
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.8.5",
+    },
     "rustls-pki-types-1.15.1": {
         "build_script": None,
         "env": {
@@ -48492,6 +48659,32 @@ third_party = {
         ],
         "version": "1.0.6",
     },
+    "schannel-0.1.31": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Steven Fackler <sfackler@gmail.com>:Steffen Butzer <steffen.butzer@outlook.com>",
+            "CARGO_PKG_DESCRIPTION": "Schannel bindings for rust, allowing SSL/TLS (e.g. https) without openssl",
+            "CARGO_PKG_LICENSE": "MIT",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/steffengy/schannel-rs",
+            "CARGO_PKG_RUST_VERSION": "1.71.0",
+        },
+        "library": {
+            "crate": "schannel",
+            "crate_root": "src/lib.rs",
+            "edition": "2018",
+            "proc_macro": False,
+        },
+        "name": "schannel",
+        "platforms": {
+            "windows-arm64": {},
+            "windows-x86_64": {},
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "0.1.31",
+    },
     "scoped-tls-1.0.1": {
         "build_script": None,
         "env": {
@@ -49102,6 +49295,98 @@ third_party = {
             "-Cdebuginfo=0",
         ],
         "version": "0.8.1",
+    },
+    "security-framework-3.7.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Steven Fackler <sfackler@gmail.com>:Kornel <kornel@geekhood.net>",
+            "CARGO_PKG_DESCRIPTION": "Security.framework bindings for macOS and iOS",
+            "CARGO_PKG_HOMEPAGE": "https://lib.rs/crates/security_framework",
+            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/kornelski/rust-security-framework",
+            "CARGO_PKG_RUST_VERSION": "1.85",
+        },
+        "library": {
+            "crate": "security_framework",
+            "crate_root": "src/lib.rs",
+            "edition": "2024",
+            "proc_macro": False,
+        },
+        "name": "security-framework",
+        "platforms": {
+            "macos-arm64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":core-foundation-0.10.1",
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                    ":security-framework-sys-2.17.0",
+                ],
+                "features": [
+                    "OSX_10_14",
+                    "alpn",
+                    "default",
+                    "session-tickets",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":bitflags-2.12.1",
+                    ":core-foundation-0.10.1",
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                    ":security-framework-sys-2.17.0",
+                ],
+                "features": [
+                    "OSX_10_14",
+                    "alpn",
+                    "default",
+                    "session-tickets",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "3.7.0",
+    },
+    "security-framework-sys-2.17.0": {
+        "build_script": None,
+        "env": {
+            "CARGO_PKG_AUTHORS": "Steven Fackler <sfackler@gmail.com>:Kornel <kornel@geekhood.net>",
+            "CARGO_PKG_DESCRIPTION": "Apple `Security.framework` low-level FFI bindings",
+            "CARGO_PKG_HOMEPAGE": "https://lib.rs/crates/security-framework-sys",
+            "CARGO_PKG_LICENSE": "MIT OR Apache-2.0",
+            "CARGO_PKG_README": "README.md",
+            "CARGO_PKG_REPOSITORY": "https://github.com/kornelski/rust-security-framework",
+            "CARGO_PKG_RUST_VERSION": "1.70",
+        },
+        "library": {
+            "crate": "security_framework_sys",
+            "crate_root": "src/lib.rs",
+            "edition": "2021",
+            "proc_macro": False,
+        },
+        "name": "security-framework-sys",
+        "platforms": {
+            "macos-arm64": {
+                "deps": [
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                ],
+            },
+            "macos-x86_64": {
+                "deps": [
+                    ":core-foundation-sys-0.8.7",
+                    ":libc-0.2.186",
+                ],
+            },
+        },
+        "profile_flags": [
+            "-Cdebuginfo=0",
+        ],
+        "version": "2.17.0",
     },
     "semver-1.0.28": {
         "build_script": None,
@@ -67423,6 +67708,7 @@ third_party = {
                     "Url",
                     "UrlSearchParams",
                     "VideoFrame",
+                    "VisualViewport",
                     "WebGl2RenderingContext",
                     "WebGlActiveInfo",
                     "WebGlBuffer",
@@ -67622,6 +67908,7 @@ third_party = {
                     "RequestCredentials",
                     "RequestInit",
                     "RequestMode",
+                    "RequestRedirect",
                     "Response",
                     "Url",
                     "VideoFrame",

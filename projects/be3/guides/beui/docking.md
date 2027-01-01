@@ -76,12 +76,17 @@ differs (an editor's stage and side panel are about ten lines, projects/be3/guid
   what the gathered mode keeps. A dock with a stage is an editor's layout: every pane is locked,
   and the body of each tab outside a bare pane is the standard panel (a `Scroll`
   filling it, padding inside, `DockPanel` in `styled.rs`) unless the tab is `bare`.
-- `chrome` marks a pane declared only while the frame shows its chrome (`provide_dock_chrome`, which
-  be-sdk-beui gives `Editor::chrome`); a split left with one child is that child. A `DockBar` so
-  marked stays declared, which keeps where the person moved it, and doesn't show while the chrome
-  doesn't. It is empty while that is `Hidden`, and keeps its body while a child holds the frame
-  (`Held`), so it is there in the frame the child gives that back. Who draws the dock leaves the bar
-  out: the host of a joined one, else its own `DockHost`.
+- A split left with one child is that child.
+- `first_page_of` names a tab of another pane (`DockPane`) whose first page this pane's is. From
+  `BESIDE_WIDTH` of the tree the pane is in, it stands beside the others with no bar, takes no tab
+  and can't be moved, and the named tab stays in the dock's main window. Narrower, the layout leaves
+  it out: the first bar starts with a button, which shows it laid over the panes for as long as it
+  then has the focus, or until something is carried out of it (`unstyled/beside.rs`). The state
+  hears nothing of a width: where the pane left out has the focus there, the tab shown beside it
+  acts as the focused one. However wide it is dragged, it leaves the panes `MIN_BESIDE_LENGTH`.
+  Where one tab shows at a time it is the page beneath those over the named tab, and stands for that
+  tab while nothing lies over it and nothing opened it (`DockState::stacked_as`). None of it is
+  saved but the focus and the split's width. A dock declares one such pane at most.
 - A split with no `size` gives `SIDE_PANEL_WIDTH` to the side without the stage, and halves when it
   has none.
 
@@ -97,7 +102,9 @@ a pane or window whose every tab has one gets a close button on its bar too, eve
 and the tab goes only when the caller stops declaring it. A tab's `unread` shows beside its title as
 a `CountBadge`, labelled "N unread", when it is not zero (what is unread in a block tab's block), and
 `notice` stands in for the title while there is one. `group` names the tabs whose windows are
-stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. All of it travels
+stepped through together, and `may_fullscreen` puts Full screen in the tab's menu. `may_rename` has a
+double click on the tab, or F2 while the focus is in its row, edit its title in its place, where that
+shows; `on_rename` hears the name typed, and the tab's page has the keyboard again. All of it travels
 across apps with the title (`dock-tab`). Two traps follow:
 
 - A tab whose declaration disappears for a moment (a `Show` that flips, a `ForEach` rebuilt from new
@@ -267,7 +274,8 @@ close the documents opened from it, and from them, that are still in its tab. Wh
   the link followed (`open_from`), whether the dock had it or not: a link, a file, the profile menu's Settings. A tab newly declared that comes to the front is opened so by
   itself.
 - `DockingLayout::show` (`DockRequest::Show`), the switcher, a tab bar and the tab keys switch to a tab:
-  it keeps the back it had, or none.
+  it keeps the back it had, or none. `DockApi::switch` (`DockRequest::Switch`) opens the switcher itself, for
+  a button of an app's.
 
 Neither moves the keyboard into the tab where it is elsewhere, in the files that opened it.
 `DockingLayout::give_keyboard` (`DockRequest::GiveKeyboard`) does, for one the person goes on in: a double
@@ -280,12 +288,12 @@ still leads there however it is shown again. A page that closes hands what it wa
 The root holds the openers and gives each dock those of its own tabs (`DockArranged::openers`), which a
 saved layout keeps. Closing the tab shown shows the one shown before it.
 
-Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something of its
-page above it (the workspace's notice that a block is linked elsewhere, or deleted), or over its top (the
-line that an update loses it), tells the dock how far down the page is clear (`dock_page_top`), and the bars
-float below that. The root says so of each body by where the session placed the joined dock's tab in it and
-the insets it gave that, as a settle finds that changed
-(`Children::take_page_tops`).
+Bars over a page (`DockBarPlacement::Over`) lie over the page alone: a panel that says something over its
+page's top (the workspace's lines that a block is linked elsewhere, deleted or lost by an update,
+said once in a joined dock, over the document's page, or while no page of it shows over a panel of
+its) tells the dock how far down the page is clear (`dock_page_top`), and the bars float below that.
+The root says so of each body by where the session placed the joined dock's tab in it and the insets
+it gave that, as a settle finds that changed (`Children::take_page_tops`).
 
 A stacked dock builds the page back leads to beneath the one shown, and shows it there, covered, until what it holds opened (`dock_opening`, by which a panel, a tab's or a bar's, says something of
 it opens only while shown); then it is hidden like any tab, so it costs no frames and going back shows
@@ -333,7 +341,7 @@ The stacked bar's switcher (`DockSwitcherHandle`) lists the documents of the tab
 one to add too, then the other tabs
 in the order they were shown, each one card however many documents it holds, then what doesn't close and is
 alone in its tab (the files) as rows. Before those rows come the tabs closed before that the code can open again,
-each declared by a `DockClosedTab`; picking one asks its `on_open` (`DockHostEvent::Reopen`). The one held open by keys walks
+each declared by a `DockClosedTab`; picking one asks its `on_open` (`DockHostEvent::Open`). The one held open by keys walks
 tabs in the order they were shown, across panes and windows, like Alt+Tab;
 `dock.switch.next`/`previous`/`cancel` are actions and the shell picks the keys. Escape always cancels
 a switch, wherever the focus is: the overlay holds no focus, so the dock listens at the window.
@@ -379,7 +387,7 @@ it fades where it is cut, and ends in a menu of them all. The shown tab is one `
 it lies on (`DockPlateFace`), so a tab's content fills itself with no colour of its own. Panes are parted by a
 seam of `SPLITTER_LINE`, held from `SPLITTER_REACH` past either side. Only a floating window
 (`DockChromeHandle`'s and `DockBarHandle`'s `window`) has round corners, a close button red under the pointer,
-and, where it is not glass, an outline (`ColorRole::WindowEdge`); `DockPlateHandle::shape` says which edges of it a pane's body
+and, where it is not glass, an outline (`Border::EDGE`); `DockPlateHandle::shape` says which edges of it a pane's body
 lies along. The focused pane's shown tab has an accent line along its top and an icon in the accent, and nothing else says which pane
 or window has the focus. Where the theme is `lined` (e-paper, where every material is white), a row ends in a
 line but under its shown tab, a seam is a hairline, and a cut strip has an ellipsis instead of a fade.
@@ -429,12 +437,6 @@ what was opened from it (`stand_beside`). One with no `on_close` stands beside t
 group itself. A page laid over the one with the keyboard takes it, and Back returns it.
 Back is a button of the pane's row, named after where it goes, the `dock.back` action (Alt+Left, which text and
 programs keep for themselves, projects/be3/guides/beui_keyboard.md) and the mouse's back button over the pane.
-
-The places above a page are the pages beneath it, or what its `DockTab path` says, each a `DockPathPlace`: a pick then
-calls `on_path` with its index. In a row of tabs the shown one has them before its name, the last two by name and the others in a menu,
-and the switcher starts with them. They take what the tabs leave of the row (`DockPathHandle::spare`), so they fold into the menu
-from the first on, and are gone, before any tab gives up its name. A press on one never carries the tab. They are read only where one of
-those shows. beui-demo's Dock pages page has both.
 
 ## Dragging, groups and locks
 
@@ -544,15 +546,26 @@ only then built (`Parting::go_on`). A group is a tab holding a dock tree of its 
 tidies itself after every change (a one-tab group becomes the tab). A pinned group is never tidied away and
 admits only its own tabs, one that has a dock of its own joined in its place among them.
 
+What an editor inside drags is a tab of the dock too, once the owner declares which (`DockLiftedTab`, by
+the number it is dragged as): `DockHostLayout::carry_lifted` carries it (`DockDragged::Lifted`,
+`unstyled/landing.rs`), with the places of rows of tabs, its middle on a tab among them, which puts it
+in that tab, of an empty pane's middle and of each pane's outer edge, or each half's of a stacked dock,
+not held past `OUTER_EDGE`, since what lies further in may take it itself. One the dock has moves as any
+tab, and is carried out of its own row (`Reorder` knows its row by the payload). One it has not is asked
+for (`on_open`) and its place stays drawn, with the title and icon it is declared with, until it is
+declared as a tab, and lands there in that change with every document of its tab (`DockState::land`),
+the pane it would have opened in showing on what it did, or until it is declared as neither.
+
 A `locked` pane makes an area, which a pane split off it is in too. Locks belong to places, not
 tabs: while an area is locked, what lies in it moves and splits freely inside but cannot leave or
-float, and nothing from elsewhere comes in, though a pane may be split off beside it, no part of
-the area. Unlocked, a tab lands where it is dropped, and is held
-there once that locks. The innermost locked part around a tab decides (`DockState::lock_of`). What a
-tab belongs to is what declares it, wherever it lies: one moved out of a joined dock closes with that
-dock, and one closed and declared again opens in the pane it is declared in. A drop the state refuses
-(`DockState::admits`, `admits_leaf`) is no place: nothing opens there, and a release there
-does nothing and the tab glides back to its bar; check `admits` first when a drop test does nothing.
+float, and nothing from elsewhere comes in but a tab that opens, where a pane of the area stays
+while empty (`keep`), though a pane may be split off beside it, no part of the area. Unlocked, a tab
+lands where it is dropped, and is held there once that locks. The innermost locked part around a tab
+decides (`DockState::lock_of`). What a tab belongs to is what declares it, wherever it lies: one
+moved out of a joined dock closes with that dock, and one closed and declared again opens in the
+pane it is declared in. A drop the state refuses (`DockState::admits`, `admits_leaf`) is no place:
+nothing opens there, and a release there does nothing and the tab glides back to its bar; check
+`admits` first when a drop test does nothing.
 
 ## Nested docks and the host seam
 
@@ -681,11 +694,12 @@ beui-view's `window` module: `WindowHandle` and `use_window` (the window somethi
   `FrameOutput`.
 - **Requests and reports**: the program asks with `WindowRequest`s (`Open` with a `WindowRole`,
   `Resize`, `Raise`, `BeginMove`, `Place`, `Close`), and the host answers with `WindowReport`s
-  (`Resized`, `Placed`, `Moved`, `Scaled`, `Rastered`, `Focused`, `Closed`) applied before the frame lays
+  (`Resized`, `Placed`, `Moved`, `Scaled`, `Rastered`, `Covered`, `Focused`, `Closed`) applied before the frame lays
   out. A `WindowPlacement::Host` is opaque to the program: store it from `Placed` and hand it back.
 - **Hosting** (`Context::windows().window_hosting()`): `None`, every `Window` is an overlay in the main window;
   `Any`, a layer opens every window (space; `Context::windows().opens_windows()` is true only here); `Placed`,
-  the platform opens only windows opened with a placement it handed out (an app's views), the rest
+  the platform opens only windows opened with a placement it handed out (an app's views, a display,
+  a top-level window on a phone: platforms.md), the rest
   are overlays inside their window. Hosting may change while running, and a `Window` follows. A
   platform with no main window of its own (an app's) calls `Context::windows().set_shows_main(false)`.
 

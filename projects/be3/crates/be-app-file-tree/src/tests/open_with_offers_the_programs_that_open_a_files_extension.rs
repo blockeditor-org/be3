@@ -45,7 +45,7 @@ fn open_with_offers_the_programs_that_open_a_files_extension() {
     my_files(&mut fixture, vec![listed_book, listed_sketch]);
     fixture.settle();
 
-    fixture.choose(sketch, "Open with");
+    fixture.choose_more(sketch, "Open with");
     let document = fixture.test.document();
     assert!(
         document
@@ -55,12 +55,15 @@ fn open_with_offers_the_programs_that_open_a_files_extension() {
         "a program is not offered for a file it does not read"
     );
     drop(document);
-    fixture
-        .test
-        .key(be_sdk_beui::beui::Key::Escape, Modifiers::NONE);
-    fixture.settle();
+    // More, and the menu it is in.
+    for _ in 0..2 {
+        fixture
+            .test
+            .key(be_sdk_beui::beui::Key::Escape, Modifiers::NONE);
+        fixture.settle();
+    }
 
-    fixture.choose(book, "Open with");
+    fixture.choose_more(book, "Open with");
     fixture
         .test
         .snapshot("open_with_offers_the_programs_that_open_a_files_extension");

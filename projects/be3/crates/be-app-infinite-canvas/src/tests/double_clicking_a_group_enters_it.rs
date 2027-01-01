@@ -3,23 +3,24 @@ use be_sdk_beui::beui::{Key, Modifiers, Pos2};
 
 #[test]
 fn double_clicking_a_group_enters_it() {
-    let group = Some(Uuid::from_u128(9));
+    let group = group();
     let mut left = card();
     left.style.stroke_width = 0.0;
-    left.transform = CanvasTransform::new(
+    left.set_transform(CanvasTransform::new(
         CanvasPoint::new(-80.0, 0.0),
         CanvasPoint::new(100.0, 60.0),
         0.0,
-    );
-    left.group_id = group;
+    ));
+    left.name_holder(group.id);
     let mut right = left.clone();
     right.id = Uuid::from_u128(2);
-    right.transform.center = CanvasPoint::new(80.0, 0.0);
-    let mut outside = left.clone();
+    right.center_at(CanvasPoint::new(80.0, 0.0));
+    let mut outside = card();
+    outside.style.stroke_width = 0.0;
+    outside.set_transform(left.transform());
     outside.id = Uuid::from_u128(3);
-    outside.group_id = None;
-    outside.transform.center = CanvasPoint::new(0.0, 140.0);
-    let mut editor = vector_editor(&[left.clone(), right.clone(), outside.clone()]);
+    outside.center_at(CanvasPoint::new(0.0, 140.0));
+    let mut editor = vector_editor(&[group, left.clone(), right.clone(), outside.clone()]);
     let anchor = editor.rect_of(&format!("infinite-canvas.entity.{}", left.id));
     let scale = anchor.width() / 104.0;
     let at = |x: f32, y: f32| -> Pos2 { anchor.center() + Vec2::new(x + 80.0, y) * scale };
@@ -53,7 +54,7 @@ fn double_clicking_a_group_enters_it() {
         held.iter()
             .find(|entity| entity.id == id)
             .expect("the member is on the canvas")
-            .transform
+            .transform()
             .center
     };
     assert!(

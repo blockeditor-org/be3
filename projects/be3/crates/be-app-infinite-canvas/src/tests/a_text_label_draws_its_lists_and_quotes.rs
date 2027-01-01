@@ -15,8 +15,11 @@ fn a_text_label_draws_its_lists_and_quotes() {
     };
     let mut label = entity(Uuid::from_u128(1));
     label.shape = CanvasShape::Text;
-    label.transform =
-        CanvasTransform::new(CanvasPoint::default(), CanvasPoint::new(420.0, 470.0), 0.0);
+    label.set_transform(CanvasTransform::new(
+        CanvasPoint::default(),
+        CanvasPoint::new(420.0, 470.0),
+        0.0,
+    ));
     label.text_style = CanvasTextStyle {
         wrap: true,
         ..CanvasTextStyle::default()

@@ -160,7 +160,7 @@ fn AutoscrollMark(direction: Prop<Direction>) -> NodeId {
             width=MARKER_SIZE
             height=MARKER_SIZE
             radius=Radius::Full
-            fill=ColorRole::Control
+            fill=ColorRole::Surface
             border={Border::DEFAULT}
         >
             <List align=Align::Center spacing=Space::None>

@@ -1,6 +1,6 @@
 use super::*;
 use crate::reactive::*;
-use crate::unstyled::PanZoomApi;
+use crate::unstyled::Camera;
 
 #[test]
 fn pinching_a_pan_zoom_with_two_fingers_zooms_and_pans_it() {
@@ -16,7 +16,7 @@ fn pinching_a_pan_zoom_with_two_fingers_zooms_and_pans_it() {
     let scale = |harness: &Harness| {
         let document = harness.document();
         let stage = harness.find("stage");
-        document.api::<PanZoomApi>(stage).view().get().scale
+        document.api::<Camera>(stage).scale().get()
     };
 
     harness.finger(1, TouchPhase::Start, pos2(250.0, 200.0));

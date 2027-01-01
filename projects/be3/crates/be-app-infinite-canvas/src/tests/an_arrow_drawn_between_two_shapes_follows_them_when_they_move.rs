@@ -15,11 +15,11 @@ fn ends(editor: &BeuiTest<CanvasRoot>) -> [CanvasPoint; 2] {
 #[test]
 fn an_arrow_drawn_between_two_shapes_follows_them_when_they_move() {
     let mut from = entity(Uuid::from_u128(1));
-    from.transform = CanvasTransform::new(
+    from.set_transform(CanvasTransform::new(
         CanvasPoint::new(-150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     from.style.fill = CanvasFill::Solid;
     from.style.fill_color = CanvasColor::Rgba {
         red: 250,
@@ -28,11 +28,11 @@ fn an_arrow_drawn_between_two_shapes_follows_them_when_they_move() {
         alpha: 255,
     };
     let mut to = shaped(Uuid::from_u128(2), CanvasShape::Ellipse);
-    to.transform = CanvasTransform::new(
+    to.set_transform(CanvasTransform::new(
         CanvasPoint::new(150.0, 0.0),
         CanvasPoint::new(100.0, 80.0),
         0.0,
-    );
+    ));
     let mut editor = editor(&[from.clone(), to.clone()]);
     let start = editor
         .rect_of(&format!("infinite-canvas.entity.{}", from.id))
@@ -60,7 +60,7 @@ fn an_arrow_drawn_between_two_shapes_follows_them_when_they_move() {
     );
 
     let mut moved = to.clone();
-    moved.transform.center = CanvasPoint::new(150.0, 160.0);
+    moved.center_at(CanvasPoint::new(150.0, 160.0));
     apply(
         &mut editor,
         InfiniteCanvasOperation::Update {
@@ -75,7 +75,7 @@ fn an_arrow_drawn_between_two_shapes_follows_them_when_they_move() {
     );
     editor.snapshot("an_arrow_drawn_between_two_shapes_follows_them_when_they_move");
 
-    editor.click("infinite-canvas.dock.tool.Select");
+    editor.click("infinite-canvas.dock.tool.Cursor");
     editor.drag(start, start + Vec2::new(0.0, -120.0));
     let [tail, _] = ends(&editor);
     assert!(

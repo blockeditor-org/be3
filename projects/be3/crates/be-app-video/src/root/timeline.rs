@@ -19,9 +19,11 @@ use crate::timeline::{
 use super::state::{ClipDrag, VideoState};
 use beui::{Align, Direction};
 
-const RULER_HEIGHT: Size = Size::Custom(22.0);
+const RULER_HEIGHT: Size = Size::Custom(24.0);
 const THUMBNAIL_MARGIN: Space = Space::Xs2;
-const CLIP_RADIUS: Radius = Radius::Sm;
+const CLIP_RADIUS: Radius = Radius::Inner;
+/// What tells a clip from the one that begins where it ends.
+const CLIP_GAP: f32 = 2.0;
 
 /// How far apart, in points, a keyboard carry's stops along a lane are at the least.
 const KEYBOARD_STOP_SPACING: f32 = 8.0;
@@ -358,7 +360,7 @@ fn LaneStrip(lane: usize, area: Memo<Rect>) -> CanvasItem {
     let width = create_memo(move || area.get().width());
     view! {
         <CanvasItem x=0.0 y={y} width={width} height=LANE_HEIGHT>
-            <Frame fill=ColorRole::Surface radius=Radius::Xs />
+            <Frame fill=ColorRole::Surface radius=Radius::Mark />
         </CanvasItem>
     }
 }
@@ -384,7 +386,7 @@ fn Clip(
     scale: ReadSignal<f32>,
 ) -> CanvasItem {
     let x = create_memo(move || row.get().start as f32 * scale.get());
-    let width = create_memo(move || (row.get().length as f32 * scale.get()).max(3.0));
+    let width = create_memo(move || (row.get().length as f32 * scale.get() - CLIP_GAP).max(3.0));
     let y = create_memo(move || ruler.get() + row.get().lane as f32 * (LANE_HEIGHT + LANE_GAP));
     let clips = state.clips;
     let block = create_memo(move || {
@@ -418,9 +420,7 @@ fn Clip(
         }));
         Some(drag::Carry::new(id).preview(move || {
             view! {
-                <Frame fill=ColorRole::Control radius=CLIP_RADIUS padding=THUMBNAIL_MARGIN>
-                    <Text>{name}</Text>
-                </Frame>
+                <Chip label={name} />
             }
         }))
     });
@@ -444,10 +444,6 @@ fn Clip(
                     false => ColorRole::Control,
                 }}
                 radius=CLIP_RADIUS
-                border={move || match selected.get() {
-                    true => Border::FOCUS,
-                    false => Border::DEFAULT,
-                }}
                 padding=THUMBNAIL_MARGIN
             >
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs>

@@ -1,17 +1,19 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::frame::{ColorRole, Frame, Radius};
 use crate::state_shade::StateShade;
+use crate::text_input::field_fill;
 use beui_view::types::Overflow;
 
 use crate::button::Button;
 use crate::calendar::{Calendar, use_calendar_width};
 use crate::focus_ring::FocusRing;
 use crate::list::List;
+use crate::material::unavailable;
 use crate::place::{FIELD_INSET, Place, Placed};
 use crate::popover::{PANEL_PADDING, PopupFace};
 use crate::scroll::Scroll;
 use crate::segmented_control::SegmentedControl;
 use crate::text::{Icon, Text, TextColor, provide_on_fill, use_text_room};
-use crate::theme::{field_border, use_tap_room, use_theme};
+use crate::theme::use_tap_room;
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use be_lib_datetime::{Date, DateTime, Time};
@@ -30,7 +32,7 @@ use beui_view::types::{Align2, Extent, Placement};
 
 const PADDING_HORIZONTAL: Space = Space::Md;
 const SEGMENT_PADDING: Space = Space::Xs2;
-const SEGMENT_RADIUS: Radius = Radius::Sm;
+const SEGMENT_RADIUS: Radius = Radius::Inner;
 const TRIGGER_PADDING: Space = Space::Xs;
 const TRIGGER_GAP: Space = Space::Xs;
 const PANEL_SPACING: Space = Space::Lg;
@@ -97,42 +99,33 @@ fn FieldBox(handle: DateTimePickerFieldHandle, trigger: Option<NodeId>) -> NodeI
         disabled,
     } = handle;
     provide_on_fill(|| true);
-    let theme = use_theme();
-    let border = create_memo(move || {
-        Some(Border::new(field_border(
-            &theme,
-            disabled.get(),
-            focused.get(),
-            hovered.get(),
-        )))
-    });
-    let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::Surface,
-        false => ColorRole::Control,
-    });
+    let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
+    let (_, strength) = unavailable(disabled, || TextColor::Default);
     let outer = trigger.is_some();
     view! {
         <FocusRing focused={move || outer && focused.get()} offset=Stroke::Focus>
             <Frame
                 height={use_text_room(Size::Control)}
                 fill={fill}
-                border={border}
-                radius=Radius::Md
+                radius=Radius::Control
                 padding={Padding::ZERO.right(TRIGGER_GAP)}
             >
-                <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
-                    <ListItem grow=1.0>
-                        <Frame
-                            height={use_text_room(Size::Control)}
-                            padding={Padding::horizontal(PADDING_HORIZONTAL)}
-                        >
-                            <unstyled::DateTimePickerSegments>|handle: DateTimePickerSegmentHandle|
-                                <SegmentFace handle />
-                            </unstyled::DateTimePickerSegments>
-                        </Frame>
-                    </ListItem>
-                    {trigger}
-                </List>
+                <Frame opacity={strength}>
+                    <List direction=Direction::Horizontal align=Align::Center spacing=Space::None>
+                        <ListItem grow=1.0>
+                            <Frame
+                                height={use_text_room(Size::Control)}
+                                padding={Padding::horizontal(PADDING_HORIZONTAL)}
+                            >
+                                <unstyled::DateTimePickerSegments
+                                >|handle: DateTimePickerSegmentHandle|
+                                    <SegmentFace handle />
+                                </unstyled::DateTimePickerSegments>
+                            </Frame>
+                        </ListItem>
+                        {trigger}
+                    </List>
+                </Frame>
             </Frame>
         </FocusRing>
     }
@@ -152,12 +145,11 @@ fn SegmentFace(handle: DateTimePickerSegmentHandle) -> NodeId {
         true => ColorRole::Picked,
         false => ColorRole::None,
     });
-    let ink = create_memo(
-        move || match (disabled.get(), placeholder.get(), focused.get()) {
-            (true, _, _) | (false, true, false) => TextColor::Muted,
-            _ => TextColor::Default,
-        },
-    );
+    let (written, _) = unavailable(disabled, || TextColor::Default);
+    let ink = create_memo(move || match placeholder.get() && !focused.get() {
+        true => TextColor::Muted,
+        false => written.get(),
+    });
     view! {
         <List direction=Direction::Horizontal spacing=Space::None>
             {(!separator.is_empty()).then(|| view! {
@@ -192,10 +184,7 @@ fn PickerTrigger(handle: ButtonHandle, parts: DateTimeParts) -> NodeId {
         (false, false, true) => ColorRole::State(StateShade::Hover),
         (false, false, false) => ColorRole::None,
     });
-    let ink = create_memo(move || match disabled.get() {
-        true => TextColor::Muted,
-        false => TextColor::Default,
-    });
+    let (ink, _) = unavailable(disabled, || TextColor::Default);
     let glyph = match parts {
         DateTimeParts::Time => ICON_CLOCK,
         DateTimeParts::Date | DateTimeParts::DateTime => ICON_CALENDAR_DAYS,
@@ -439,7 +428,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
     } = handle;
     let fill = create_memo(
         move || match (selected.get(), active.get(), hovered.get()) {
-            (true, _, _) => ColorRole::Accent,
+            (true, _, _) => ColorRole::AccentFill,
             (false, true, _) => ColorRole::State(StateShade::Pressed),
             (false, false, true) => ColorRole::State(StateShade::Hover),
             (false, false, false) => ColorRole::None,
@@ -453,7 +442,7 @@ fn TimeListOptionFace(handle: TimeListOptionHandle, centred: bool) -> NodeId {
         <Frame
             height={use_tap_room(TIME_ROW_HEIGHT)}
             fill={fill}
-            radius=Radius::Md
+            radius=Radius::Row
             focus={focused}
             focus_offset=Stroke::Custom(-Stroke::Hairline.px())
             padding={Padding::horizontal(Space::Md)}

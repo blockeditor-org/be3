@@ -50,7 +50,7 @@ fn a_block_whose_key_has_not_arrived_shows_locked_and_a_shared_workspace_can_be_
     });
     fixture.settle();
     fixture.open_menu(team);
-    assert!(fixture.offers("Rename"), "the workspace's menu is open");
+    assert!(fixture.offers("More"), "the workspace's menu is open");
     assert!(
         !fixture.offers("Leave"),
         "an administrator keeps every block whatever it leaves, so it is not offered"

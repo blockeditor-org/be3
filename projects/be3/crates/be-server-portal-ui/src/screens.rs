@@ -106,11 +106,11 @@ fn Brand(page: Shown) -> NodeId {
     let elsewhere = page.read(|page| page.account.is_some() && page.screen != Screen::Account);
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
-            <Text size=TextSize::Xl2 color=TextColor::Accent>
+            <Text size=TextSize::Page color=TextColor::Accent>
                 <Icon glyph=ICON_BLOCKS />
             </Text>
             <ListItem grow=1.0>
-                <Text size=TextSize::Lg weight=Weight::Bold>
+                <Text size=TextSize::Name weight=Weight::Semibold>
                     {PRODUCT}
                     <Span color=TextColor::Muted>" account"</Span>
                 </Text>
@@ -162,11 +162,11 @@ fn Heading(
     view! {
         <List spacing=Space::Sm>
             {glyph.map(|glyph| view! {
-                <Text size=TextSize::Xl3 color={tone}>
+                <Text size=TextSize::Page color={tone}>
                     <Icon glyph />
                 </Text>
             })}
-            <Text style=TextStyle::TITLE weight=Weight::Bold>{title}</Text>
+            <Text style=TextStyle::PAGE>{title}</Text>
             {has_lead.then(|| view! {
                 <Text color=TextColor::Muted>{lead}</Text>
             })}
@@ -185,7 +185,7 @@ fn Notice(text: String, #[prop(default = false)] good: bool) -> Option<NodeId> {
         false => (ColorRole::DangerSoft, TextColor::Danger, ICON_CIRCLE_ALERT),
     };
     Some(view! {
-        <Frame fill radius=Radius::Md padding={Padding::symmetric(Space::Md, Space::Sm)}>
+        <Frame fill radius=Radius::Row padding={Padding::symmetric(Space::Md, Space::Sm)}>
             <List direction=Direction::Horizontal align=Align::Start spacing=Space::Sm>
                 <Text color>
                     <Icon glyph />
@@ -530,7 +530,7 @@ fn ProviderRegister(page: Shown) -> NodeId {
 #[component]
 fn CodeEntry(csrf: String, code: Signal<String>, lead: String) -> NodeId {
     view! {
-        <Frame border={Some(Border::DEFAULT)} radius=Radius::Lg padding={Padding::all(Space::Xl)}>
+        <Frame border={Some(Border::DEFAULT)} radius=Radius::Card padding={Padding::all(Space::Xl)}>
             <List spacing=Space::Lg>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
                     <Text color=TextColor::Muted>
@@ -641,11 +641,11 @@ fn Approve(page: Shown) -> NodeId {
                 />
                 <Frame
                     fill=ColorRole::Background
-                    radius=Radius::Md
+                    radius=Radius::Group
                     padding={Padding::all(Space::Lg)}
                     align={Align2::CENTER}
                 >
-                    <Text size=TextSize::Xl2 family=Family::Mono align=TextAlign::Center>
+                    <Text size=TextSize::Page family=Family::Mono align=TextAlign::Center>
                         {page.code()}
                     </Text>
                 </Frame>
@@ -721,7 +721,7 @@ fn AccountHome(page: Shown) -> NodeId {
 fn Destination(glyph: Glyph, label: String, detail: String, href: String) -> NodeId {
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <Text size=TextSize::Lg color=TextColor::Muted>
+            <Text size=TextSize::Name color=TextColor::Muted>
                 <Icon glyph />
             </Text>
             <ListItem grow=1.0>
@@ -881,12 +881,12 @@ fn SessionRow(session: Session, csrf: String) -> NodeId {
     };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <Text size=TextSize::Lg color=TextColor::Muted>
+            <Text size=TextSize::Name color=TextColor::Muted>
                 <Icon glyph />
             </Text>
             <ListItem grow=1.0>
                 <List spacing=Space::Xs2>
-                    <Text weight=Weight::Bold>{kind}</Text>
+                    <Text weight=Weight::Semibold>{kind}</Text>
                     <Text style=TextStyle::CAPTION>{detail.clone()}</Text>
                 </List>
             </ListItem>
@@ -981,12 +981,12 @@ fn IdentityLine(identity: IdentityRow, csrf: String, fresh: bool) -> NodeId {
     };
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
-            <Text size=TextSize::Lg color=TextColor::Muted>
+            <Text size=TextSize::Name color=TextColor::Muted>
                 <Icon glyph />
             </Text>
             <ListItem grow=1.0>
                 <List spacing=Space::Xs2>
-                    <Text weight=Weight::Bold>{identity.label.clone()}</Text>
+                    <Text weight=Weight::Semibold>{identity.label.clone()}</Text>
                     <Text style=TextStyle::CAPTION>{detail.clone()}</Text>
                 </List>
             </ListItem>
