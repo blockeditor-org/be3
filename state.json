@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -182,26 +182,6 @@
       "since": 1798809777,
       "review": null,
       "commit": null,
-      "report": "",
-      "returned": null
-    },
-    {
-      "id": 66,
-      "title": "CI: one verify at a time",
-      "body": "The user: part of the point of the factory is to run one verify at a time. In the 15 hours to 1 January 13:30 two ran at once for 82 of 607 minutes:\n\n- **main verifies again what its batch just passed** (29 of 30 commits), beside the next batch, about a minute each time. The `ci` job of .github/workflows/ci.yml runs on pull requests and by hand, not on a push to main; the Android and Firefox jobs still do. See whether anything needs what it left behind on main (the comment on caches at the top of the file, be-launcher, the deploy), and keep what the other jobs' caches need.\n- **A batch given up before its CI ended goes on beside the next** (45 beside 46 for 18 minutes, 38 beside 39 for 13). All `factory/batch/` branches share one `concurrency` group, so a new batch's run cancels the old one's.\n- The Tracker workflow runs for every factory pull request and has nothing to do there (96 of 200 runs): skip branches that begin with `factory/`.\n\nLeave the deploy's own verify, and the checks on other people's pull requests. Mind AGENTS.md's rule on workflows, which also run on open pull requests from before the change. Say in parallel_agents.md, Landing, what runs when.",
-      "branch": "b/66-ci-one-verify-at-a",
-      "builder": "helper",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798811385,
-      "review": {
-        "commit": "b04fcdef3f454d3ceddacc44f81442435fe7e961",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "b04fcdef3f454d3ceddacc44f81442435fe7e961",
       "report": "",
       "returned": null
     },
@@ -517,19 +497,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 55,
-    "pull": 1104,
-    "branch": "factory/batch/55",
-    "base": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
-    "built": "325f64828ed6433f06c922e5d4814c794a5330c1",
-    "tasks": [
-      66
-    ],
-    "approved": null,
-    "since": 1798811393,
-    "looked": 1798811393
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -804,6 +772,13 @@
       "batch": 54,
       "commit": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
       "at": 1798811137
+    },
+    {
+      "id": 66,
+      "title": "CI: one verify at a time",
+      "batch": 55,
+      "commit": "325f64828ed6433f06c922e5d4814c794a5330c1",
+      "at": 1798811522
     }
   ]
 }
