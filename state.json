@@ -30,7 +30,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -140,16 +140,12 @@
       "builder": "home",
       "after": [],
       "hold": null,
-      "stage": "submitted",
-      "since": 1798793824,
-      "review": {
-        "commit": "0765a9a0eab132df3bdea4949d551519252af5e4",
-        "passed": true,
-        "notes": "The orchestrator's word."
-      },
-      "commit": "0765a9a0eab132df3bdea4949d551519252af5e4",
+      "stage": "returned",
+      "since": 1798799060,
+      "review": null,
+      "commit": null,
       "report": "Task 33: Settings with all its pages, version history, the share dialog, and the people dialogs (members, invitations, contacts, agents) follow the design. Branch b/33-the-look-step-3a-settings-2.\n\nWhat changed\n- Every settings page is a `Page` with its title (Display, Input, Policies, Home, Tags, Compare devices, ...); what a list holds is a card of rows. `SettingsRow` is also the row of a person or a link and can say a warning (in the demo).\n- Version history shows the revision previewed by its row's fill; the word \"Preview\", which wrapped and moved the rows, is gone.\n- Cured on the way: a wrapped text reused at a narrower width stuck out of its box by its trailing spaces (beui-text-layout); a `Dialog`'s content can ask its width.\n- `BeuiTest::snapshot_looks` paints a page in light, e-paper, and on a phone in light and with large text.\n- Product code outside tests: about 25 lines fewer.\n\nPaintings to look at: the_settings_list_*, a_workspaces_tags_*, the_share_dialog_*, a_revision_picked_shows_by_its_rows_fill_*, devices_and_profiles, an_organizations_policies_show_to_its_administrators_and_fix_what_devices_keep_offline, outside_a_session_input_is_not_offered, be_root_warns_of_a_member_no_invitation_signed_in, be_root_asks_before_connecting_two_accounts_and_lists_the_contact, the_root_lists_an_administrators_invitations, be_root_opens_the_share_dialog_an_editor_asks_for.\n\nTests\n- On the final code: be-app-settings 85, beui-host 1751 and beui-core 49 passed. The whole host suite ran once: 2 of 480 failed, both on a row now further down the Display page; the two tests bring it into view and passed when run alone.\n- After the text layout fix, before its `fits` was folded into `wraps`: be-app-workspace, be-sdk-shell, be-sdk-beui, be-app-text, beui-demo and be-app-chat passed.\n- Before that fix only: be-root, be-root-accounts-ui, be-server-portal-ui, beui-components-styled, beui-tests, be-tool-launcher, and the suites of boat, checklist, database, desktop, deterministic-game, example-counter, file-tree, gem-hunt, infinite-canvas, terminal and version-control passed. Plain text is now reused under the same rule as rich text, so a painting of theirs could still change; none did in the suites run since.\n- be-reports has no test target.\n\nTo know\n- The settings list's rows are buttons now (an acting row is an `ActionRow`), so each is its own tab stop and the arrows no longer walk them.\n- \"Show link\" in Invitations is an icon button named so: beside Revoke both words were cut off.\n- Undone, in the plan: a repository's pages, the table, chat, the map, calendars, the bars of the terminal and the canvas.\n\nFor the backlog\n- With large text on a phone a long word (\"administrators\") breaks mid-word.\n- At 440 wide the share dialog's two selects stack, and on a phone each row's control stands on its own line.\n- The share dialog's link row repeats `SettingsRow`'s insets by hand (ADDRESS_PADDING); a row that takes content beneath it would cure that.\n\n\nSince it came back\n- Rebased onto the batch 33's tip (main, tasks 12 and 36): the one conflict was in `DialogBodyFace`'s props, where main had dropped `inset` and this takes its content to build in a Container. Besides, the needless `disabled: false` in `Yours` is gone.\n- On the rebased commit: be-app-settings 85, be-app-workspace 151, be-root 32, beui-components-styled 6, beui-demo 211, be-sdk-shell 3, be-app-database 78, be-app-file-tree 122 passed, and the host tests of the phone's Rename sheet, the rename card, the members dialog, the share dialog and the settings' pages. No painting changed. The whole host suite was not run again.\n- My first hand-in gave a file's name for the report; this is its text.",
-      "returned": null
+      "returned": "Batch 40's tests all passed; only CI's previews failed, as the portal's old paintings need a font that is gone. The orchestrator cured that on this branch (8e8fab9bab). Nothing to do here."
     },
     {
       "id": 34,
@@ -294,20 +290,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 41,
-    "pull": 1090,
-    "branch": "factory/batch/41",
-    "base": "d2f06402f5b2f8bfabc3bbef0387243f56d0f7aa",
-    "built": "e7eb57628b50ea86273480e986572ffbf865bed7",
-    "tasks": [
-      7,
-      33
-    ],
-    "approved": null,
-    "since": 1798798871,
-    "looked": 1798798871
-  },
+  "batch": null,
   "search": {
     "suspects": [
       7,
