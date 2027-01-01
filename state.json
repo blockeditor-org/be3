@@ -218,15 +218,15 @@
       "builder": "home",
       "after": [],
       "hold": null,
-      "stage": "working",
-      "since": 1798782224,
+      "stage": "submitted",
+      "since": 1798787266,
       "review": {
         "commit": "d6f048eb88fb2db2e6eba8f0ed61db58e2da3fc1",
         "passed": true,
         "notes": "Judged by reading at d6f048eb88; nothing was built and no painting was looked at. All five points of the last review are fixed: Display, Input, Policies and the workspace's Home are titled by their Page; RichLayout::wraps() is the one range of widths, its lower bound set where it is laid out, used by the Galley cache and by Text and checked by the test (fits() is gone); snapshot_looks puts size and preferences back; share.offered is on the offer again; Said is gone for CollectionItem.\nSuggestions, not blocking:\n- be-app-settings/src/root/ui.rs, Yours: 'disabled: false' beside ..CollectionItem::default() says nothing; drop it.\n- Still open from the last review: each settings row is a tab stop of its own now, no longer walked with the arrows, so the report should say whether that is meant; Show link in Invitations is icon-only beside a worded Revoke; LinkRow's ADDRESS_PADDING repeats SettingsRow's insets by hand."
       },
-      "commit": null,
-      "report": "",
+      "commit": "d6f048eb88fb2db2e6eba8f0ed61db58e2da3fc1",
+      "report": "/tmp/claude-0/s/070405635301/scratchpad/r33.md",
       "returned": null
     },
     {
