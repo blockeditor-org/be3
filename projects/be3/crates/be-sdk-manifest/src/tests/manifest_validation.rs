@@ -38,6 +38,7 @@ fn manifest_validation() {
         sharing: false,
         hosts: Vec::new(),
         workers: Vec::new(),
+        commands: None,
     };
     assert_eq!(manifest.validate(), Ok(()));
 

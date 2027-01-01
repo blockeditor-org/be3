@@ -1,4 +1,4 @@
-load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_types", "program")
+load("@root//projects/be3/buck/program:defs.bzl", "app_data", "app_part", "program")
 load("@root//projects/be3/buck/wasm:libraries.bzl", "AppWorkersInfo", "WasmLibrariesInfo")
 load("@root//projects/monorepo/buck/dev:test.bzl", "be_test", "snapshot_attrs")
 load("@root//projects/monorepo/buck/platforms:profile.bzl", "PROFILE_REFS", "RUST_LOCAL", "SYMBOL_FLAGS", "keep_profile", "opt_flags")
@@ -297,6 +297,35 @@ def type_module(module, test = True):
     if test:
         cargo_test()
 
+# An app's commands (projects/be3/guides/adding_an_app.md, Commands): the package's crate as a plain
+# library, which other apps' commands may use, its tests, and :module, the program `be` runs,
+# linked against the base library alone. :module is :wasm, a crate of one line (commands.rs) that
+# exports the entry points and runs the library's `run`, as type_module's is.
+def commands_module(module):
+    facts = cargo_wasm_facts()
+    cargo_library()
+    native.rust_library(
+        name = "wasm",
+        crate = module,
+        crate_root = "commands.rs",
+        deps = ["root//projects/be3/crates/be-sdk:be-sdk"],
+        edition = facts.edition,
+        linker_flags = _needs([BASE_LIBRARY]),
+        mapped_srcs = {"root//projects/be3/buck/wasm:commands.rs": "commands.rs"},
+        named_deps = {"commands": ":" + facts.name},
+        preferred_linkage = "shared",
+        rustc_flags = _guest_exports + opt_flags("app") + SYMBOL_FLAGS,
+        target_compatible_with = ["prelude//cpu/constraints:cpu[wasm32]"] + facts.compatible,
+        **RUST_LOCAL,
+    )
+    wasi_module(
+        name = "module",
+        libraries = [BASE_LIBRARY],
+        library = ":wasm",
+        module = module,
+    )
+    app_tests(libraries = [BASE_LIBRARY])
+
 # The rules of one game (projects/be3/guides/adding_a_game.md), twice: as :module, the only
 # form the app ever loads, and natively, so that the tests drive :module,
 # GAME_WASM, through the host.
@@ -525,7 +554,9 @@ def worker(module, libraries = None, extra_deps = [], visibility = None):
 # An app is linked against DEFAULT_LIBRARIES, or as libraries says
 # (app_module above). types is the app's type module
 # (a pure guest's module, such as checklist's //projects/be3/crates/be-type-checklist:module),
-# which :types names for the app to stage beside :module. workers are its
+# which :types names for the app to stage beside :module, and commands its commands
+# (commands_module, such as //projects/be3/crates/be-command-text:module), which :commands
+# names as well. workers are its
 # worker modules (worker), which :module carries for the program to stage.
 #
 # The app crate itself, its tests, its workspace dependencies and its
@@ -536,7 +567,7 @@ def worker(module, libraries = None, extra_deps = [], visibility = None):
 # projects/be3/buck/platforms/plans.bzl plans it there), as the library named after its package, and each
 # examples/NAME.rs is :example-NAME on the host, such as a benchmark that
 # drives the editor through be-sdk-test.
-def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], types = None, libraries = None, workers = [], manifest = "manifest.json"):
+def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], types = None, commands = None, libraries = None, workers = [], manifest = "manifest.json"):
     kwargs = {"visibility": visibility} if visibility != None else {}
     app_module(
         name = "module",
@@ -548,7 +579,8 @@ def app(module, visibility = None, test_env = {}, data = {}, extra_deps = [], ty
     )
     native.export_file(name = "manifest", src = manifest, **kwargs)
     app_data(name = "data", files = data, **kwargs)
-    app_types(name = "types", module = types, **kwargs)
+    app_part(name = "types", module = types, **kwargs)
+    app_part(name = "commands", module = commands, **kwargs)
     app_tests(
         env = test_env,
         exports = _guest_exports,

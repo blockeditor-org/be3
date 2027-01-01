@@ -1089,16 +1089,18 @@ and the app asks for a frame through `request_repaint` or a
 
 ## Headless
 
-`be BLOCK host` hosts a block from the command line, with no window, gpu or audio output: it
+`be BLOCK host` hosts a block from the command line, and `be BLOCK ARGUMENTS` runs the commands of its
+app on it (below), with no window, gpu or audio output: `be`
 runs be-root in the background (`be_tool_cli::hosting::Hosting`, over be-host-root's `start_root`
 and be-wasm-root-host, `Root::in_background`), as Android runs it for a push, and hands it the
-block to host (`Root::with_task`). `be` first signs in to check the account, organization and
-recovery secret (`session::host_task`) and refuses a type no staged app's manifest `hosts`.
+block as its task (`Root::with_task`), a `Task` that says what it `Does`. `be` first signs in, which
+checks the account, organization and recovery secret, and makes the task of that
+(`session::task`). To host, it refuses a type no staged app's manifest `hosts`.
 
 The root asks for its task (`host.task`, afresh for each stack it spawns) and
-asks the stack's instance to host it (`CoreCommand::HostBlock`, a `HostTask`), which signs in as
+asks the stack's instance to do it (`CoreCommand::Do`), which signs in as
 the account the task names in place of the accounts the device keeps, and keeps nothing of it.
-Its `Hosts` (be-host-blocks' `hosting.rs`) hosts the block as a block kept hosted: it holds the
+To host, its `Hosts` (be-host-blocks' `hosting.rs`) hosts the block as a block kept hosted: it holds the
 block's replica open, so the device is in its session, and whenever no other device hosts it
 (`be_host_stack::may_host`) has the root open the type's host component, which claims the lease
 (`restart_host`, projects/be3/guides/blocks/hosted.md, "Who hosts"); while another device hosts it
@@ -1131,13 +1133,38 @@ may be, as it does when that takes longer than 15 seconds. The stack keeps its d
 machine is refused before it starts. be-tool-cli's `hosting::tests` and
 `a_second_be_host_of_an_organization_is_refused`.
 
+### Commands
+
+`be BLOCK ARGUMENTS` (projects/be3/guides/adding_an_app.md, Commands) takes the same path, with these
+differences:
+
+- The stack lists one headless editor, of role `Command`, which the root spawns with the module the
+  app's manifest names, once: a command that stopped, or whose stack did, is never run again, as what it did
+  would be done twice. It counts as no open editor of the block, so nothing is hosted for it.
+- The root grants it `Grant::Process`, which only `be` holds: the arguments, the standard streams and
+  the exit code of the process (`be_wasm_host::Process`). They cross no protocol, and any other host
+  refuses the grant.
+- The stack reaches the server with HTTP posts, as `be` does: `be` gives it a network whose sockets to
+  the account's server carry their messages so (`be_block_client::Posts`). Where a proxy signs in
+  each request the task's token is empty, and the stack signs in with `Credentials::Header`.
+- What the stack keeps is in a new directory among the system's temporary files, gone at the end. So
+  any number run at once, and an edit that was not sent never is.
+- Once the program exits, the root waits until the server took every edit, or took nothing more for 15
+  seconds (`sent` in be-root's guest.rs), and `be` exits with the program's code. It exits 1, and says
+  that the block must be read before trying again, where an edit was lost or not sent, the program
+  stopped without exiting, the server could not be reached for 15 seconds, or `be` was asked to stop.
+
+be-tool-cli's tests of `a_command_…` run a deployed `be` with the counter's.
+
+### Where `be` finds its apps
+
 `be` finds its apps as be-host does (`be_tool_cli::release`), through
 `be_host_staged::apps` (as the stack settles them, `be_host_stack::apps`): the manifests, the type modules it reads blocks through
-(`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts") and the apps whose
-host components it runs. No app's wasm, manifest, type module, list or hash is compiled
+(`be_host_stack::types::app_sources`, projects/be3/guides/type_modules.md, "Hosts"), the apps whose
+host components it runs and the commands. No app's wasm, manifest, type module, list or hash is compiled
 into it, so an app changing never relinks `be`. A build that was
 not deployed reads the apps staged beside it: `//projects/be3/crates/be-tool-cli:dev` stages every
-app's manifest and type module, and the modules and data of the apps with a host component
+app's manifest, type module and commands, and the modules and data of the apps with a host component
 (`HOST_APPS` in its BUCK) and those `-c be3.apps=NAME,...` names, as be-host's `:dev` takes
 them (a program's `modules` entry may be `None`, which stages its type module alone);
 `:terminal-host`, what a development build uploads as a terminal host (projects/be3/guides/terminal.md),
@@ -1151,8 +1178,8 @@ Android's assets are). Serving it downloads nothing (`be` reads its own `build-i
 never the release's), so a command that needs no block type fetches nothing; the first that
 names a type reads `apps.json`, and the first that reads a block's content
 starts the type modules (`Tracker::types`, every one, since `be sync` asks each type for its
-plain form), then, only when it hosts a block, the modules of the root, the stack's instance and
-the apps with a host component, and the libraries they link.
+plain form), then, only when it hosts a block or runs a command, the modules of the root, the
+stack's instance and the app's host component or commands, and the libraries they link.
 
 What it trusts is what it shipped with, as be-host trusts the apps it ships
 with. The deploy writes the release's `apps` into the `build-info.json` beside
@@ -1166,7 +1193,7 @@ cache (`BE3_CACHE`'s `apps/`) under its hash, downloaded through `HTTPS_PROXY` w
 certificates be-block-client trusts (`tls_config`, which takes `SSL_CERT_FILE`'s); a missing file, a mismatch or a release
 with no list fails, naming the file. A terminal host's `be` gets the host's own `apps`
 (`Metadata::for_be`). A `be` deployed with `--skip-web` names none, so it reads no block
-type and runs no host component, and says so (`be_tool_cli::apps::found` reports what
+type and runs no host component or command, and says so (`be_tool_cli::apps::found` reports what
 could not be read, once, when a command first needs the apps). A development build's
 terminal host gets `:terminal-host`'s files uploaded beside it instead (projects/be3/guides/terminal.md).
 

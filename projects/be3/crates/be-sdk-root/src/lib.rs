@@ -95,7 +95,7 @@ pub use children::{
 pub use embedded::{
     AnchoredView, BlockSpawn, Embedded, Hosted, Kind, ScreenShown, SpawnFailure, Wants,
     frame_after, next_document, next_frame, now, phone, set_clock, set_drive, set_preferences,
-    staged_apps, take_in_deferred, tell_editor, when_apps_change,
+    staged_apps, take_in_deferred, tell_editor, when_apps_change, when_frame_awaited,
 };
 pub use intercept::Interceptor;
 pub use own::OwnSurface;

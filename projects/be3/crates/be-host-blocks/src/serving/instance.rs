@@ -321,6 +321,14 @@ impl Serving {
         }
     }
 
+    /// Nobody sees the editor `instance`, just opened: it is not told to those at its block as
+    /// there, and what it asks of a person is answered as cancelled.
+    pub fn unattended(&mut self, instance: EditorInstanceId) {
+        if let Some(entry) = self.blocks.get_mut(&instance) {
+            entry.unattended = true;
+        }
+    }
+
     /// What `instance` was given, if that is counted.
     pub fn given(&self, instance: EditorInstanceId) -> Option<Vec<be_wasm_stack_api::Given>> {
         Some(self.blocks.get(&instance)?.given.as_ref()?.given())

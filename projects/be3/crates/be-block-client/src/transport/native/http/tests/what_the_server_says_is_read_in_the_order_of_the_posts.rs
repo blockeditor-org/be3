@@ -50,7 +50,7 @@ async fn says(heard: &mut mpsc::UnboundedReceiver<Frame>) -> Vec<u8> {
 async fn what_the_server_says_is_read_in_the_order_of_the_posts() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/", listener.local_addr().unwrap());
-    let (sending, mut heard) = connect(&url).await.unwrap();
+    let (sending, mut heard) = connect(&url, None).await.unwrap();
     let mut line = BufReader::new(listener.accept().await.unwrap().0);
     sending.send(b"greeting".to_vec()).unwrap();
     assert_eq!(arrives(&mut line).await, (None, vec![b"greeting".to_vec()]));

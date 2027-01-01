@@ -78,6 +78,11 @@ impl<H: ServingHost + Default> ServedApp<H> {
         );
     }
 
+    /// Nobody sees the editor `instance`, just opened (`Serving::unattended`).
+    pub fn unattended(&mut self, instance: EditorInstanceId) {
+        self.serving.unattended(instance);
+    }
+
     /// Counts what the editor `instance`, just opened to draw a picture, is given of other blocks.
     pub fn count_given(&mut self, instance: EditorInstanceId) {
         self.serving.count_given(instance);

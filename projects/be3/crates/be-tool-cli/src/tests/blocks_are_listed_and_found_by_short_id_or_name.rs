@@ -82,10 +82,10 @@ async fn blocks_are_listed_and_found_by_short_id_or_name() {
     let pages = run(&tracker, "Issues ls --json").await.unwrap();
     assert!(pages.contains(&page), "{pages}");
     assert_eq!(
-        run(&tracker, &format!("{page} cat")).await.unwrap(),
+        run(&tracker, &format!("{id} page cat")).await.unwrap(),
         "Steps to reproduce."
     );
-    run(&tracker, &format!("{page} append More."))
+    run(&tracker, &format!("{id} page append More."))
         .await
         .unwrap();
     assert_eq!(

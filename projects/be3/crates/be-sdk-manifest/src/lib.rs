@@ -10,8 +10,8 @@ mod document;
 pub mod staged;
 
 pub use document::{
-    EditorDocument, ExporterDocument, FilesDocument, InOrder, ManifestDocument, TemplateDocument,
-    manifest_from_json,
+    CommandsDocument, EditorDocument, ExporterDocument, FilesDocument, InOrder, ManifestDocument,
+    TemplateDocument, manifest_from_json,
 };
 use uuid::Uuid;
 
@@ -40,6 +40,20 @@ pub struct AppManifest {
     /// The app's worker modules, by file name, which it may start through the sandbox API
     /// (projects/be3/guides/adding_an_app.md, Workers).
     pub workers: Vec<String>,
+    /// What `be` runs on a block of the app (projects/be3/guides/adding_an_app.md, "Commands").
+    pub commands: Option<CommandsManifest>,
+}
+
+/// An app's commands: a program of its own, which `be TARGET ARGS` runs as an unseen editor of the
+/// target. Only `be` runs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CommandsManifest {
+    /// The module of the program.
+    pub module: String,
+    /// The names of the app's own block types it works on.
+    pub on: Vec<String>,
+    /// What it takes, in words for people.
+    pub help: String,
 }
 
 /// A host component: a component of the app's wasm with no frame, which the host opens on a
@@ -163,6 +177,17 @@ impl AppManifest {
         self.editors.iter().find(|editor| editor.id == id)
     }
 
+    /// The app's commands, with the editor their opening names, if they work on blocks of
+    /// `content_type`: the one the app edits that type with.
+    pub fn commands_on(&self, content_type: Uuid) -> Option<(&CommandsManifest, Uuid)> {
+        let commands = self.commands.as_ref()?;
+        let block_type = (self.block_types.iter())
+            .find(|block_type| block_type.content_type() == content_type)?;
+        let editor =
+            (self.editors.iter()).find(|editor| editor.edits == Edits::Type(content_type))?;
+        (commands.on.contains(&block_type.name)).then_some((commands, editor.id))
+    }
+
     pub fn type_module(&self) -> Option<&str> {
         self.block_types
             .first()
@@ -208,6 +233,7 @@ pub enum ManifestError {
     InvalidLevels,
     HostOfAnotherType,
     InvalidWorker,
+    InvalidCommands,
 }
 
 impl fmt::Display for ManifestError {
@@ -233,6 +259,10 @@ impl fmt::Display for ManifestError {
             }
             Self::InvalidWorker => formatter.write_str(
                 "a worker is not a plain .wasm file name, is named twice, or is the entry point",
+            ),
+            Self::InvalidCommands => formatter.write_str(
+                "the commands' module is not a plain .wasm file name of its own, or they work on \
+                 no block type, or on one the app does not declare and edit",
             ),
             Self::DuplicateHost => formatter.write_str(
                 "a host component shares an id or name with an editor or another host, or two run on one type",
@@ -367,6 +397,26 @@ impl AppManifest {
                 || self.workers[..index].contains(worker)
             {
                 return Err(ManifestError::InvalidWorker);
+            }
+        }
+        if let Some(commands) = &self.commands {
+            manifest_string("commands' module", &commands.module)?;
+            // As long as it takes to say: it is printed, and reaches no protocol.
+            if commands.help.is_empty() {
+                return Err(ManifestError::Empty("commands' help"));
+            }
+            let edited = |name: &String| {
+                (self.block_types.iter())
+                    .find(|block_type| block_type.name == *name)
+                    .is_some_and(|block_type| self.commands_on(block_type.content_type()).is_some())
+            };
+            if !plain_module(&commands.module)
+                || commands.module == self.entry_point
+                || self.type_module() == Some(commands.module.as_str())
+                || commands.on.is_empty()
+                || !commands.on.iter().all(edited)
+            {
+                return Err(ManifestError::InvalidCommands);
             }
         }
         for (index, extension) in self.extensions.iter().enumerate() {

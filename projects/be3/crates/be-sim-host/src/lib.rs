@@ -320,6 +320,7 @@ impl SimHost {
                         given: setup.arguments,
                         secret: None,
                     },
+                    process: None,
                     warm_apps: Vec::new(),
                     kept: Vec::new(),
                 },

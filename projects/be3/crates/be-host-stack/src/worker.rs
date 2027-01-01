@@ -7,7 +7,7 @@ use std::{
 use std::sync::Mutex;
 
 use be_block_client::Event;
-use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
+use be_block_client::{ClientError, Peer, PeerConfig};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
@@ -1083,7 +1083,7 @@ fn peer_config(config: &Config, refs: be_block_client::RefsDb) -> PeerConfig {
     PeerConfig::new(
         config.socket_url(),
         be_block_keys::RecoverySecret::from_bytes(config.identity),
-        Credentials::Token(config.token.clone()),
+        crate::link::credentials(&config.token),
     )
     .organization(Some(config.organization))
     .refs(refs)
