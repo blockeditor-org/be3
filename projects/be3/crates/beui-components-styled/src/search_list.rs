@@ -77,7 +77,7 @@ pub fn SearchList(
 
 /// A search whose field and results a page places where they go, apart from each other and among
 /// what else it shows: a [`SearchField`], and, in a [`SearchResultList`], a [`SearchResult`] for
-/// each of `results`, in their order (one shown another way, as a tree's row, has none), which
+/// each of `results`, in their order, which
 /// the app finds itself from the `query` typed. The keyboard stays in the field: its
 /// arrows walk the results and Enter chooses the highlighted one. Where the results are all there is
 /// under the field, a [`SearchList`].
@@ -93,8 +93,6 @@ pub fn SearchResults<K>(
     pending: Prop<bool>,
     /// What a screen reader is told of what is found, as it changes; else how many `results`.
     said: Option<Prop<String>>,
-    /// Told what Enter chooses as it changes: nothing while the field is without the keyboard.
-    on_highlight: Callback<Option<K>>,
     on_select: Callback<K>,
     #[prop(children)] content: Build<NodeId>,
 ) -> NodeId
@@ -102,19 +100,10 @@ where
     K: Clone + Eq + Hash + 'static,
 {
     let search_accessibility = search_node(label);
-    let typing = create_signal(false);
-    create_effect(move || {
-        let chosen = match typing.get() {
-            true => highlighted.get(),
-            false => None,
-        };
-        untrack(|| on_highlight.call(chosen));
-    });
     view! {
         <unstyled::SearchList
             query
             highlighted
-            on_focus_change={typing}
             rank={move |_: String| results.get()}
             search_accessibility
             pending

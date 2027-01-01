@@ -1030,7 +1030,8 @@ impl Tree {
         self.zoomed.set(Some(id));
     }
 
-    /// Shows all the files again, unless what is in `parent` has a row under the block shown alone.
+    /// Opens `parent` for what was made there to show: among all the files again, unless it has a row
+    /// under the block shown alone.
     pub(crate) fn show_within(&self, parent: BlockParent) {
         let within =
             |row: &Outlined| matches!(parent, BlockParent::Block(id) if row.id == Some(id));
@@ -1040,6 +1041,14 @@ impl Tree {
                 .with_untracked(|outline| outline.iter().any(within))
         {
             self.zoomed.set(None);
+        }
+        let parent = match parent {
+            BlockParent::Block(parent) => RowKey::Block(vec![parent]),
+            BlockParent::Unfiled => RowKey::Section(FilesSection::Unfiled),
+            BlockParent::Root | BlockParent::Detached => return,
+        };
+        if self.root().as_ref() != Some(&parent) {
+            self.toggle(&parent, false);
         }
     }
 

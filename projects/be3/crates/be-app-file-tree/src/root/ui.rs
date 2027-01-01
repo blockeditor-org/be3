@@ -548,10 +548,11 @@ pub(crate) fn new_workspace(tools: RowTools) {
     // It is there, and taken back as what is put there is.
     let made = editor.place_block(id, WORKSPACE_TYPE, BlockParent::Root, false);
     history.changed(vec![made]);
+    tree.show_within(BlockParent::Root);
     match untrack(|| tree.narrow().get()) {
         // Its row is no tree's, and takes no name.
         true => editor.rename_block(id, PickAnchor::Centre),
-        false => renaming.rename_when_shown(id, BlockParent::Root),
+        false => renaming.rename_when_shown(id),
     }
 }
 
@@ -1484,12 +1485,19 @@ fn picker(
         let into = picked.placed.unwrap_or(place);
         let container = editor.block_types().get().press(block_type) == Press::Zoom;
         let (sidebar, home) = untrack(|| (tree.sidebar(), tree.home_page()));
-        if picked.wants_a_name() {
-            match (container, sidebar) {
+        let to_name = picked.wants_a_name();
+        // What opens as a document elsewhere is there to see; a container shows by its row.
+        if (container && !picked.linked) || (sidebar && to_name) {
+            match home {
                 // Nowhere on this page.
-                (true, _) if home => editor.rename_block(picked.block_id, PickAnchor::Centre),
-                (true, _) | (_, true) => renaming.rename_when_shown(picked.block_id, into),
-                (false, false) => {}
+                true if to_name => editor.rename_block(picked.block_id, PickAnchor::Centre),
+                true => {}
+                false => {
+                    tree.show_within(into);
+                    if to_name {
+                        renaming.rename_when_shown(picked.block_id);
+                    }
+                }
             }
         }
         // One the picker put there stays, and is taken back by deleting it, while it is there. What is

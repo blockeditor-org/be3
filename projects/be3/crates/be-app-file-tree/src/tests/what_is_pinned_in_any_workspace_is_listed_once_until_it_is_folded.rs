@@ -65,7 +65,9 @@ fn what_is_pinned_in_any_workspace_is_listed_once_until_it_is_folded() {
     let top = |id: &str| fixture.test.rect_of(&format!("file-tree.{id}.row")).top();
     let plans = top(&format!("pinned.{PLANS}"));
     let budget = top(&format!("pinned.{BUDGET}"));
-    assert!(top("pinned") < plans && plans < budget && budget < top("places"));
+    let height = plans - top("pinned");
+    assert!(height > 0.0);
+    assert_eq!([budget - plans, top("places") - budget], [height; 2]);
     fixture
         .test
         .snapshot("what_is_pinned_in_any_workspace_is_listed_once_until_it_is_folded");
