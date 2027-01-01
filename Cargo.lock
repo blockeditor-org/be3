@@ -5003,6 +5003,7 @@ dependencies = [
 name = "beui-renderer-wgpu"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "be-lib-layers",
  "be-lib-motion",
  "be-lib-stable-hash",

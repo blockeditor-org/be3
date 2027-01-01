@@ -172,6 +172,16 @@ FIXUPS = {
             "src/util/device.rs": "overlays/wgpu/util/device.rs",
         }
     },
+    # wgpu-core refuses to configure a surface ("Failed to wait for GPU to come
+    # idle"), which beui's handler panics on, when another thread submits between
+    # its wait for the GPU and its look at whether anything is left. The overlay
+    # configures then too, as what the surface was drawn with is done, and keeps
+    # other threads' submits out of the configure itself. Drop it once wgpu has it.
+    "wgpu-core": {
+        "overlay": {
+            "src/device/resource.rs": "overlays/wgpu-core/device/resource.rs",
+        }
+    },
     # Windows API imports as raw-dylib, which rustc turns into import stubs
     # itself, rather than through the import library windows_<arch>_msvc
     # vendors. That library is needed by every final link, and a build
