@@ -31,5 +31,9 @@ fn a_link_cut_off_with_its_text_takes_no_press_though_tab_reaches_it() {
     assert_eq!(followed.get_untracked(), 0, "no press reaches it");
     harness.key(Key::Tab, Modifiers::NONE);
     harness.key(Key::Enter, Modifiers::NONE);
-    assert_eq!(followed.get_untracked(), 1, "the keyboard does, as in a browser");
+    assert_eq!(
+        followed.get_untracked(),
+        1,
+        "the keyboard does, as in a browser"
+    );
 }
