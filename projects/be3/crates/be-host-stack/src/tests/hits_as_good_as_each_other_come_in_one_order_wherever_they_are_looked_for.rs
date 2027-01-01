@@ -76,7 +76,6 @@ fn hits_as_good_as_each_other_come_in_one_order_wherever_they_are_looked_for() {
     // What changed since comes before them.
     let first = numbered([99].into_iter().chain(0..19));
     shows("water", &first);
-
     start(harness.config(harness.directory.join("other device")));
     shows("water", &first);
     shows("rent", &numbered(0..20));

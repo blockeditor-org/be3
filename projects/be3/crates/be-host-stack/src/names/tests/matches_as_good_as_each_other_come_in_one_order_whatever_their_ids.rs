@@ -28,6 +28,15 @@ fn matches_as_good_as_each_other_come_in_one_order_whatever_their_ids() {
         all[40..43],
         ["Budget 05/Costs", "Budget 04/Costs", "Budget 04/Rent"]
     );
+    // One the server has yet to take is the newest.
+    let mut names = table();
+    for (id, changed, name) in [(1, 5, "Trip one"), (2, 0, "Trip two"), (3, 9, "Trip three")] {
+        put_changed(&mut names, NOTE, (id, changed), None, name);
+    }
+    assert_eq!(
+        found(&names, "trip"),
+        ["Trip two", "Trip three", "Trip one"]
+    );
     // Of one name, by the folders.
     let mut names = table();
     for (folder, name) in [(3, "Coast"), (2, "Desert"), (1, "forest")] {
