@@ -1676,7 +1676,10 @@ impl<S: ObjectStore> Peer<S> {
                 let defined = be_block_content::BlockMetadata::decode(&plain)?.defined;
                 self.define(block, |metadata| metadata.defined = defined.clone())
                     .await?;
-                taken()?;
+                // One kept to be sent later may be let go of before it is.
+                if self.refs.pending_for(block, |ops| ops.next().is_none()) {
+                    taken()?;
+                }
                 Ok(Drained::Defined { block })
             }
             Err(ClientError::Refused(code, _)) if lost_access(code) => {
