@@ -562,7 +562,11 @@
       "no_review": false,
       "stage": "working",
       "since": 1798845360,
-      "review": null,
+      "review": {
+        "commit": "9f4ca3c99a376658fc389f45cc3a752b3f093e69",
+        "passed": false,
+        "notes": "Reviewed 9f4ca3c99a by reading; nothing was built.\n\nMust be fixed:\n1. add-column is tested only for relations. be-command-database/src/add_column.rs parses `--options A,B` and the other column types afresh, and no test runs either. On main, an_import_links_rows_to_each_other_by_their_old_ids made its ID column with `add-column ID text`; it now edits the model directly, so that coverage is gone. Run through the deployed `be`, in one of the two tests that already start one: `add-column Size enum --options \"S, M,\"` prints `one of S (gray), M (gray)` (trimmed, the empty one dropped), a `text` column is added, and an unknown type and a relation without --links are each refused with nothing added.\n\nSuggestions, not blocking:\n- cli.rs `run`: a view that shows no database yet, named alone, used to list what is inside it (`ls`). Now database_of fails, so the app's program is started with no arguments and it fails with \"shows no database yet\". Either go to `bare` whenever no arguments but --json were given and the type is a database's or a view's, or say in the PR that this is meant. That also saves asking database_of twice for a bare database.\n- guides/tracker.md: the paragraph \"What `be` has no verb for\" has a line of about 160 characters; wrap it again.\n- find.rs: one view of the wanted name that does not load, or shows no database, fails the whole search even where a database of that name is beside it. Skipping it when another matches would be kinder.\n- add_column.rs accepts an empty NAME, as main did; `option` refuses an empty one.\n\nChecked and fine: the step is out of the plan and step 5's dependency with it; the plan's three named tests are there; no caller of the removed Tracker methods, flags or verbs is left; Live::load hears failures as well as answers; editability is the database's own when run on a view; no frozen format changes. There are no pictures, and none are needed: only command line text changes."
+      },
       "commit": null,
       "report": "",
       "pictures": null,
