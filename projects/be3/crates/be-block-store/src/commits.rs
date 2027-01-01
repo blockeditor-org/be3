@@ -356,8 +356,8 @@ impl<S: ObjectStore> CommitStore<S> {
     }
 
     /// The seal of the order `order` a device numbered offline that `head`'s history holds the
-    /// most of, among those made on `base` itself that `wanted` takes, or on a later head the
-    /// device had heard of and lacks. What lies past `base` is not walked.
+    /// most of, among those `wanted` takes that were made on `base` itself or on a later head the
+    /// device had heard of, none on another of them. What lies past `base` is not walked.
     pub fn sealed_offline_on(
         &self,
         head: CommitId,
@@ -379,12 +379,8 @@ impl<S: ObjectStore> CommitStore<S> {
             if let Some(sealed) = commit.sealed_through
                 && sealed.offline
                 && sealed.run.order == order
-                && match commit.parents.first().copied() {
-                    on if on == base => true,
-                    Some(on) => self.known(on)?.is_none(),
-                    None => false,
-                }
                 && wanted(&sealed)
+                && self.first_offline(commit.parents.first().copied(), base, order)?
                 && found.is_none_or(|(_, held)| held.sequence < sealed.sequence)
             {
                 found = Some((id, sealed));
@@ -392,6 +388,25 @@ impl<S: ObjectStore> CommitStore<S> {
             queue.extend(commit.parents);
         }
         Ok(found)
+    }
+
+    /// Whether a seal of `order`, numbered offline, made on `on` is the first past `base`.
+    fn first_offline(
+        &self,
+        on: Option<CommitId>,
+        base: Option<CommitId>,
+        order: u64,
+    ) -> Result<bool, StoreError> {
+        let (Some(head), Some(base)) = (on.filter(|_| on != base), base) else {
+            return Ok(on == base);
+        };
+        // A head it heard of and never fetched says nothing of what it goes on from.
+        let Some(commit) = self.known(head)? else {
+            return Ok(true);
+        };
+        let another = (commit.sealed_through)
+            .is_some_and(|sealed| sealed.offline && sealed.run.order == order);
+        Ok(!another && self.is_ancestor(base, head)? == Descent::Yes)
     }
 
     /// Whether a merge in `head`'s history merged what was made on `commit`, a head of the block,
