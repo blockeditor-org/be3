@@ -71,7 +71,8 @@ fn a_seal_that_left_the_outbox_before_its_merge_was_taken_back_is_not_taken_for_
                 let status = replicas.status(block);
                 let sealed = peer.known_remote_head(block) != Some(theirs);
                 assert!(
-                    sealed || status.is_none_or(|status| status.head != Some(theirs) || !status.clean),
+                    sealed
+                        || status.is_none_or(|status| status.head != Some(theirs) || !status.clean),
                     "the edit was dropped as the head's"
                 );
                 sealed
