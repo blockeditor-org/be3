@@ -101,7 +101,7 @@ Only manifests are read for help, and no module starts:
   the shell does, `be Issues import < issues.csv`.
 - **Output** is the program's own, as it prints it, so one that follows a block prints as it goes.
 - **The end.** Once the program exits, the root has the stack send what is left, and stops it once the server took
-  everything or took nothing more for 15 seconds. Then `be` exits with the program's code. If an edit was lost or not sent it
+  everything or took nothing more for 15 seconds, which it follows through `be3:stack`'s `saving`. Then `be` exits with the program's code. If an edit was lost or not sent it
   drops it (below), exits 1 and says that the command did not finish, that some of its edits may have been made, and to
   read the block before trying again. A program that stopped without exiting fails with the app's name and why.
 - **Ctrl-C** ends it as it ends `be BLOCK host`.
@@ -123,7 +123,8 @@ No edit ever waits in one. A command that failed may be run again, by an agent a
 later would be made twice, or by an unrelated command. So `be` deletes the directory of a command that ended with an edit
 unsent. It writes the file `ended` in one that ended with none and removes it as it takes the directory, so it also
 deletes one found without it, whose `be` was killed. What is lost with a directory is a cache and the edits of a command that
-did not say it succeeded. And what the stack says is unsent is always this command's own.
+did not say it succeeded. The lock file lies beside the directory, never in it: deleted with it, two `be` could each lock
+a file of that name. And what the stack says is unsent is always this command's own.
 
 ### Reaching the server
 
