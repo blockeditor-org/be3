@@ -61,9 +61,12 @@ checked-in `schema.lock`. The marks say what is frozen; what follows is the same
   an edit writes back whole keep the fields they do not know (`SavedDocument`, `Arrangement`,
   `ScreenPlace`, `OfflineChoice` and the preferences);
 - journals, and the edits kept or set aside for a replica (`Table::JournalBase`, `JournalEntry`,
-  `OpenEdits`, `OpenEdit`, `SetAside`): the edits no seal holds yet are lost by an update that changes a format they are written in
-  (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md;
-  projects/be3/plans/deferred/unsealed_edits_survive_an_update.md);
+  `OpenEdits`, `OpenEdit`, `SetAside`): the edits no commit holds yet are lost by an update that changes a format they are written in
+  (projects/be3/decisions/a_journal_is_tagged_by_its_formats.md). Online and offline alike those are the
+  edits of the last 30 seconds to five minutes
+  (projects/be3/plans/deferred/the_last_minutes_of_edits_survive_an_update.md), but for a block whose
+  connection dropped with an edit unanswered: none of what is typed in it from that edit on is committed
+  until it joins again (projects/be3/plans/unanswered_edits.md);
 - thumbnails and search indexes, which are made again, and in the refs database the listings
   (`Listing`, `ListingEntry`, `ListedThrough`), the access logs checked so far (`Logs`, `LogPlace`),
   local thumbnails, the names shown of contacts (`ContactNames`, `NameCards`) and what is still to be
