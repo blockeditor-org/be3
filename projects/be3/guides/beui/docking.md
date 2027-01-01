@@ -252,6 +252,17 @@ stacked bar) leaves `Pin::Label` actions to More; an icons-only sidebar shows th
 it was sent (`ActionBuilder::detached`) and passes the pick back. `unstyled::ToolbarActions` does the
 split between bar and More for any `Toolbar`.
 
+`Docking` adds a submenu, Panes and tool bars (`dock.shown`), to the menu of the frame around it
+(`menu_scope`), which turns on and off what the dock declares (`beui-dock/src/listed.rs`): in a dock
+with a stage, each tab beside it with a title and no `on_close`, and each `DockBar` with a `title`,
+each ticked while it is on. They are the actions `dock.show.<id>`, so the palette has them too. A
+tab or bar that comes and goes by itself (a selection's bar, a find bar) gets an `on_close` or no
+`title`, and isn't listed. A pane that is off isn't declared to the dock's host, and a bar is hidden,
+so neither takes room. `starts_shown=false` has a pane start turned off; it has a close button, and
+closing it turns it off. `DockingLayout::show` and `open` turn a pane on, `turn_off` off. Which panes
+are off is the `Docking`'s own state (`DockTurned`) with the sizes their splits were dragged to, which
+be-sdk-beui keeps with the layout (`SavedDock`); a bar's is in the layout.
+
 A pane's tab strip scrolls when its tabs do not fit. The face's `strip` gets the tabs and, as
 `DockStripHandle::menu`, a row for every tab that shows it, with the tab's icon (the shown one chosen, marked at the row's end); the styled strip
 fades the edge tabs lie past and, while any are hidden, ends in an All tabs button
@@ -617,7 +628,8 @@ alone even inside another dock's tab.
   wholly by its owner, grip included (`DockBarGrip`). It shows only while its tab is shown, over an
   edge, docked in a band, or popped into a window of its own, whose place counts from the corner of the
   pane that shows its tab. Bars of two canvases are two bars, which follow one another only as each
-  editor follows the layout kept for its block type (projects/be3/guides/apps/children.md). The dock offers no way to show a hidden bar again: its owner must.
+  editor follows the layout kept for its block type (projects/be3/guides/apps/children.md). One with a `title`
+  can be hidden, from its grip's menu and the frame's (Menus and pinned actions).
   A bar of the dock's own is on one display of the dock's (`set_displays`): the one its `display`
   names (its home), or the first with none, until it is dragged to another, whose name the layout
   keeps. While the display it was moved to is away it is on its home, and shows on none while that is
