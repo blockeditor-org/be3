@@ -8788,8 +8788,8 @@ impl<H: Host> Replicas<H> {
     /// - `NotTaken` (the server refused it for now, or it failed before it was sent): the replica, the
     ///   same submission again, once it hears a seal, its timer fires or the device goes offline.
     /// - `Unanswered` (the connection went before the answer, or before now with the edits sent
-    ///   (`Open::submitted_through`), or the block's edits were discarded): the opening the next join makes,
-    ///   unless the order it joins holds them.
+    ///   (`Open::submitted_through`), or the block's edits were discarded): the opening the next
+    ///   join makes, unless the order it joins holds them.
     /// - None, as its replica opened again since: that opening, which was given its edits.
     ///
     /// One refused as this account may not edit the block is numbered here and answered `Kept`
