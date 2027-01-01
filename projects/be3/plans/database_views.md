@@ -129,7 +129,9 @@ a phone. There, a swipe goes before and after. Weeks begin on Monday, as in beui
 - *q* follows the fingers: a step is their distance times 2.2. Past a step the next begins in the same pinch, about the same day, so one pinch can go from the years to a day. Let go of,
   it settles in a fifth of a second: on, if past a third, else back. With the wheel, letting go is 170 ms without a turn.
 - Where motion is off it changes at once, as the pinch has passed a third.
-- The menu and the five go through each step between, in the same way.
+- **The menu, the five, the keys and a press go there in one animation**, however far it is: from the years to a day is a single zoom of a fifth of a second, from the one view to the
+  other, never one step after another. *r* is then the rect of the day within its month's line, within the year, within the years, multiplied out, and the views between are neither
+  laid out nor drawn. A press during it goes on from there to what was pressed last. Between two days or two months that don't lie within each other it is the cross fade a jump has everywhere.
 
 Kept: `calendar_scale` in `DatabaseView`, one of the five, for who opens it next. Which day is shown is the tab's own.
 
@@ -259,7 +261,7 @@ Depends on: step 8.
 
 The rect of a day, week, month or year within a view is asked of the view that drew it, so that the zoom knows nothing of how each is laid out. `PanZoom` in
 `beui-components-unstyled` already tells a pinch and Ctrl with the wheel. Only the days seen are laid out. A recording of a pinch from the years to a day. Tests: where the zoom ends for a pinch let go of before and after a
-third; one pinch over two steps keeps its day; motion off. A year of 2,000 events opens and pinches with no frame over the time a display gives it.
+third; one pinch over two steps keeps its day; motion off; from the years to a day by the menu in one animation as long as any other, with no view between built. A year of 2,000 events opens and pinches with no frame over the time a display gives it.
 
 ### 10. Chart
 
