@@ -6,6 +6,10 @@ fn only_a_reviewed_commit_is_handed_in() {
     world.add("=== a: One\n");
     world.ok("ada", &["next"]);
     let branch = world.state().tasks[0].branch.clone();
+    let git = world.git("ada");
+    git.run(&["fetch", "--quiet", "origin"]).unwrap();
+    git.run(&["reset", "--quiet", "--hard", "origin/main"])
+        .unwrap();
     world.write("ada", A, "a2\n");
     world.commit("ada", &branch, "fix: a");
     assert!(world.command("ada", &["submit", "x"]).is_err());

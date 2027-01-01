@@ -60,8 +60,9 @@ Join once, as `get_session` with no id names your session, then subscribe to the
   only what you cannot decide.
 - `return ID WHY` also takes back a task whose review you disagree with, and `ready ID` lands one whatever its
   review said. Your word is over the reviewer's.
-- **A failed batch** is run once more for flakes, then split until the task that broke it fails alone. When
-  the log already shows whose fault it is, `return` that task instead of waiting for the search.
+- **A failed batch** is never run again as it was. One of several tasks is split until the task that broke it
+  fails alone, and a task that fails alone goes back to its builder with the log. When the log already shows whose
+  fault it is, `return` that task instead of waiting for the search.
 - `./scripts/factory status` is everything there is to know after a restart or a compaction. It marks a task
   `STUCK` whose branch got no push for 3 hours: read the builder's latest `result` (`list_events` with
   `kinds: ["result"]`), then message or replace it.
@@ -100,7 +101,10 @@ Join once, as `get_session` with no id names your session, then subscribe to the
 
 ## Flaky tests
 
-- Every flake gets fixed. `run` says when a batch failed and is tried again; if it then passes, record the flake
-  in projects/be3/plans/backlog.md item 60 and add a task for it.
+- Every flake gets fixed, as a task of its own, which also records it in projects/be3/plans/backlog.md item 60. No
+  batch is run again to find out. A builder whose task failed alone on something it can't have caused adds the task
+  (projects/monorepo/guides/parallel_agents/protocol.md, Flaky tests). When `run` says that a batch of several
+  failed, look at its log: if it shows a flake, add the task yourself. The search goes on meanwhile, and lands
+  the batch's tasks in smaller ones.
 - `./scripts/test` caches results, so running a test again proves nothing about a flake; loop it within one run,
   and say how the flake was counted.
