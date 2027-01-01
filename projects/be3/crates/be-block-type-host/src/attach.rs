@@ -380,7 +380,7 @@ pub async fn survey<S: ObjectStore>(
                 continue;
             }
             let onto = goes_onto(to, there).await?;
-            let told = match brings.and_then(|brings| Ok((brings, onto?))) {
+            let told = match onto.and_then(|shared| Ok((brings?, shared))) {
                 Ok((brings, shared)) => {
                     let bytes = summary.size.saturating_sub(there.size);
                     let lies = there.parent.unwrap_or(BlockParent::Detached);
@@ -613,7 +613,8 @@ async fn goes_onto<S: ObjectStore>(
         let Some((block, owner)) = to.shared_at(there.id).await? else {
             return Ok(None);
         };
-        let name = to.metadata(&to.summary(block).await?)?.name();
+        let metadata = to.metadata(&to.summary(block).await?);
+        let name = metadata.ok().and_then(|metadata| metadata.name());
         Ok(Some(Shared { block, name, owner }))
     };
     match shared.await {
