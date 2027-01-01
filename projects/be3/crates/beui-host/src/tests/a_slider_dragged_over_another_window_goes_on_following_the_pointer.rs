@@ -1,7 +1,7 @@
 use super::*;
 use crate::reactive::*;
 use crate::styled::Slider;
-use crate::{HostPlacement, LayerSpace, WindowId, WindowPlacement};
+use crate::{HostPlacement, WindowId, WindowPlacement};
 
 /// A bar in a window of its own over the foot of a page with a slider: the thumb follows the
 /// pointer over the bar, whose points are told of in the bar's window.
@@ -41,16 +41,8 @@ fn a_slider_dragged_over_another_window_goes_on_following_the_pointer() {
     let value = held.borrow().expect("the signal is captured");
     let mut harness = Harness::hosting_windows(document, WIDE_VIEWPORT);
     harness.frame(Vec::new());
-    for (window, origin) in [(page, pos2(100.0, 50.0)), (bar, pos2(100.0, 250.0))] {
-        let space = LayerSpace {
-            to_host: crate::HostTransform {
-                origin,
-                scale: Vec2::splat(1.0),
-            },
-            ..LAYER_SPACE
-        };
-        (harness.context().windows()).set_layer_space(window, Some(space));
-    }
+    harness.place_window(page, pos2(100.0, 50.0));
+    harness.place_window(bar, pos2(100.0, 250.0));
     harness.frame(Vec::new());
 
     let rect = harness.document().node_rect(slider).expect("it is shown");

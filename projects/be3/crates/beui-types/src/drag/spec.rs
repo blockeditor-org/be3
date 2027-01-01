@@ -657,9 +657,9 @@ impl Carry {
     }
 
     /// Reads every point in `window`'s points, where the pointer's window relates to it
-    /// (`window_point`), rather than leaving the places of `window` to a pointer over it: an
-    /// item that lives in one window and is drawn above that window's own windows (a dock's
-    /// tool bar, carried over a window of its dock or out of the window it was popped into).
+    /// (`window_point`), also over a window that holds places for it, where any other carry reads
+    /// those: an item that lives in one window and is drawn above that window's own windows (a
+    /// dock's tool bar, carried over a window of its dock or out of the window it was popped into).
     pub fn kept_in(self, window: crate::window::WindowId) -> Self {
         Self {
             window: Some(window),

@@ -363,7 +363,7 @@ impl Driver for Board {
                 return;
             }
             self.place(point, false);
-            self.edge_scroll(point);
+            self.edge_scroll(self.read_at(point).0);
         }
     }
 

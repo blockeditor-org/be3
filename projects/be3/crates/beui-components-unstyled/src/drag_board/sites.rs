@@ -63,6 +63,8 @@ pub(crate) struct Placing {
     pub(crate) pointer: PointerId,
     /// Where it was lifted: where its press began.
     lifted: DragPoint,
+    /// The last window it was in that holds a place for it, else the one it was lifted in.
+    home: WindowId,
 }
 
 /// How a carry ends.
@@ -182,6 +184,7 @@ impl Board {
         self.placing.borrow_mut().push(Placing {
             id,
             lifted: carry.pressed.unwrap_or(point),
+            home: carry.pressed.unwrap_or(point).window,
             carry,
             spec: closest_of(&specs),
             specs,
@@ -643,33 +646,52 @@ impl Board {
         })
     }
 
+    /// `point` as the carry of its pointer reads it, in the points of the window whose places it
+    /// chooses among, and whether it can't be read there. Over a window that holds no place for it, a
+    /// bar that floats over a page, that is the one beneath that it was in before, so that it keeps
+    /// its place and scrolls there; where the two don't relate, it stays as it is. A carry `kept_in` a
+    /// window reads no other, whatever that holds.
+    pub(crate) fn read_at(&self, point: DragPoint) -> (DragPoint, bool) {
+        let mut placings = self.placing.borrow_mut();
+        let placing = placings
+            .iter_mut()
+            .find(|placing| placing.pointer == point.pointer);
+        let Some(placing) = placing else {
+            return (point, false);
+        };
+        let holds_place = || {
+            let nodes = beui_view::drag::nodes(&placing.spec);
+            let mut nodes = nodes.iter().filter_map(|node| node.try_get());
+            nodes.any(|node| self.known_window(node) == Some(point.window))
+        };
+        let (window, is_kept) = match placing.carry.window {
+            Some(window) => (window, true),
+            None if placing.home == point.window || holds_place() => {
+                placing.home = point.window;
+                (point.window, false)
+            }
+            None => (placing.home, false),
+        };
+        let pos = (point.window != WindowId::NOWHERE)
+            .then(|| beui_view::reactive::window_point(point.pos, point.window, window))
+            .flatten();
+        match pos {
+            Some(pos) => (
+                DragPoint {
+                    pos,
+                    window,
+                    ..point
+                },
+                false,
+            ),
+            None => (point, is_kept),
+        }
+    }
+
     /// Chooses a place for `point`. Only a change is told: the site it left hears it is over
     /// nothing, and the site it is over hears the place chosen in it when that changes.
     pub(crate) fn place(&self, point: DragPoint, released: bool) {
-        // A carry kept in a window reads a point over another in that window's points.
-        let kept = self
-            .placing
-            .borrow()
-            .iter()
-            .find(|placing| placing.pointer == point.pointer)
-            .and_then(|placing| placing.carry.window);
-        // One it cannot read there is over no place of it.
-        let (point, unread) = match kept {
-            Some(window) if window != point.window => {
-                match beui_view::reactive::window_point(point.pos, point.window, window) {
-                    Some(pos) => (
-                        DragPoint {
-                            pos,
-                            window,
-                            ..point
-                        },
-                        false,
-                    ),
-                    None => (point, true),
-                }
-            }
-            _ => (point, false),
-        };
+        let (point, unread) = self.read_at(point);
         let placed = |node: NodeId| self.placed_in(node, Some(point.window));
         // The lists may have moved since the last place under the same point.
         self.under.take();
