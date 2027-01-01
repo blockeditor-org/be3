@@ -243,6 +243,35 @@ mod web {
         }
         into.set_text_content(None);
         let _ = into.append_child(&copied);
+        if let (Some(source), Some(copied)) = (source.dyn_ref(), copied.dyn_ref()) {
+            match_shown(source, copied);
+        }
+    }
+
+    /// Has a copied element and those within it show what the copied attributes don't say: where each
+    /// is scrolled, and what is drawn in a canvas.
+    fn match_shown(source: &web_sys::Element, copied: &web_sys::Element) {
+        for (at, set) in [
+            (source.scroll_left(), web_sys::Element::set_scroll_left as fn(&_, _)),
+            (source.scroll_top(), web_sys::Element::set_scroll_top),
+        ] {
+            if at != 0 {
+                set(copied, at);
+            }
+        }
+        if let (Some(source), Some(copied)) = (
+            source.dyn_ref::<web_sys::HtmlCanvasElement>(),
+            copied.dyn_ref::<web_sys::HtmlCanvasElement>(),
+        ) && let Ok(Some(context)) = copied.get_context("2d")
+            && let Ok(context) = context.dyn_into::<web_sys::CanvasRenderingContext2d>()
+        {
+            let _ = context.draw_image_with_html_canvas_element(source, 0.0, 0.0);
+        }
+        let mut held = (source.first_element_child(), copied.first_element_child());
+        while let (Some(source), Some(copied)) = held {
+            match_shown(&source, &copied);
+            held = (source.next_element_sibling(), copied.next_element_sibling());
+        }
     }
 
     /// Gives a copied element and those within it the attributes `copied` says.

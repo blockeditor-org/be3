@@ -313,14 +313,15 @@ fn scroll_padding(insets: Sides) -> Option<String> {
 
 /// A browser scroll's content box, as long as what it holds along the scroll and at least
 /// as long as the scroll, clips what is painted past it: a lifted or gliding item's
-/// translation would otherwise add to what the browser lets the scroll reach.
+/// translation would otherwise add to what the browser lets the scroll reach. Its place is given, for
+/// the pictures of a jump to lie over it (`beui_core_html::jump`).
 fn content_clip(direction: Direction) -> String {
     let (length, least) = match direction {
         Direction::Vertical => ("height", "min-height"),
         Direction::Horizontal => ("width", "min-width"),
     };
     format!(
-        "display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); \
+        "grid-area: 1 / 1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); \
          {length}: max-content; {least}: 100%; overflow: clip"
     )
 }
