@@ -1,4 +1,4 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::frame::{ColorRole, Frame, Radius};
 use beui_view::types::Overflow;
 
 use crate::text::{Text, TextSize};
@@ -14,7 +14,7 @@ const PADDING: Padding = Padding::symmetric(Space::Md, Space::Xs2);
 pub fn Chip(label: Prop<String>) -> NodeId {
     let label_text = label.memo();
     view! {
-        <Frame fill=ColorRole::Control border={Border::DEFAULT} radius=Radius::Row padding=PADDING>
+        <Frame fill=ColorRole::Control radius=Radius::Row padding=PADDING>
             <Text overflow=Overflow::Ellipsis size=TextSize::Small align=TextAlign::Center>
                 {label_text}
             </Text>

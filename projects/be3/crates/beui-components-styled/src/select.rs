@@ -1,4 +1,5 @@
-use crate::frame::{Border, ColorRole, Frame, Radius};
+use crate::text_input::field_fill;
+use crate::frame::{Frame, Radius};
 use beui_view::types::Overflow;
 
 use crate::choice::{MARK_BOX, RadioMark};
@@ -9,9 +10,8 @@ use crate::place::Placed;
 use crate::scroll::Scroll;
 use crate::search_list::{SearchField, highlight};
 use crate::sheet::AnchoredSheet;
-use crate::state_shade::StateShade;
 use crate::text::{Icon, Text, TextColor, TextSize, TextStyle, provide_on_fill, use_text_room};
-use crate::theme::{field_border, use_tap_height, use_theme};
+use crate::theme::{use_tap_height};
 use crate::tokens::{Length, Padding, Size, Space, Stroke};
 use crate::tooltip::Tooltip;
 use beui_components_unstyled as unstyled;
@@ -105,19 +105,7 @@ fn TriggerFace(
         title if title.is_empty() => label_text.get(),
         title => format!("{title}: {}", label_text.get()),
     });
-    let theme = use_theme();
-    let border = create_memo(move || {
-        Some(Border::new(field_border(
-            &theme,
-            disabled.get(),
-            focused.get(),
-            hovered.get(),
-        )))
-    });
-    let fill = create_memo(move || match disabled.get() {
-        true => ColorRole::State(StateShade::Unavailable),
-        false => ColorRole::Control,
-    });
+    let fill = create_memo(move || field_fill(disabled.get(), focused.get(), hovered.get()));
     let text_color = create_memo(move || match disabled.get() || empty.get() {
         true => TextColor::Muted,
         false => TextColor::Default,
@@ -161,7 +149,7 @@ fn TriggerFace(
     let grow = upright_or(place, 0.0, 1.0);
     let field = view! {
         <Frame width={width} focus={focused} focus_offset=Stroke::Focus radius=Radius::Control>
-            <Frame height align={inner} fill={fill} border={border} radius=Radius::Control padding>
+            <Frame height align={inner} fill={fill} radius=Radius::Control padding>
                 <List direction align=Align::Center spacing>
                     <ListItem grow align={across}>
                         <Text

@@ -69,6 +69,7 @@ fn what_lies_on_a_chosen_or_pressed_fill_turns_on_e_paper_alone() {
         ColorRole::AccentSoft,
         ColorRole::DangerSoft,
         ColorRole::Track,
+        ColorRole::Control,
     ];
     for (role, drawn) in marked.iter().zip(drawn(Theme::EPAPER, &marked)) {
         assert_eq!(
@@ -80,7 +81,7 @@ fn what_lies_on_a_chosen_or_pressed_fill_turns_on_e_paper_alone() {
     assert_eq!(
         drawn(
             Theme::EPAPER,
-            &[ColorRole::Picked, ColorRole::Surface, ColorRole::Control]
+            &[ColorRole::Picked, ColorRole::Surface, ColorRole::Shade]
         )[1..],
         [(white, false, black), (white, false, black)],
         "what is no longer chosen is as it was"
