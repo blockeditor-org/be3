@@ -27,7 +27,11 @@ fn a_picture_in_a_text_has_its_place_from_the_first_frame() {
     host.click("Button \"Close tab\"");
     host.gone("#text.surface");
     host.run(&["step", "on"]);
-    host.run(&["--no-settle", "click", "#file-tree.files > TreeItem \"above\""]);
+    host.run(&[
+        "--no-settle",
+        "click",
+        "#file-tree.files > TreeItem \"above\"",
+    ]);
     let mut shown = 0;
     for frame in 0..40 {
         host.run(&["--no-settle", "pause", "16"]);

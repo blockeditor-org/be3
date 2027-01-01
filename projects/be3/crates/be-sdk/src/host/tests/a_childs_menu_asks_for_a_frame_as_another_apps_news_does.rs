@@ -1,6 +1,4 @@
-use be_sdk_api::{
-    ChildId, ChildPreview, ChildStatus, EditorInstanceId, EditorState, MenuEntry,
-};
+use be_sdk_api::{ChildId, ChildPreview, ChildStatus, EditorInstanceId, EditorState, MenuEntry};
 
 use super::*;
 

@@ -925,6 +925,7 @@ struct DockStack
   7 empty
   8 bare
   9 hide_empty_bar
+  10 first_page_of
 
 struct DockTab
   1 tab
