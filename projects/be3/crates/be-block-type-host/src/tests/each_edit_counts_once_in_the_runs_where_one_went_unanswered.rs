@@ -1,0 +1,108 @@
+use super::fleet::{
+    Carries::Next,
+    Step::*,
+    Told::{Claim, Head, Seal},
+    *,
+};
+
+/// Short runs that each lost an edit or counted one twice as edits the server never answered were
+/// first sealed offline, or as the content was replaced near one: shrunk from seeded runs
+/// (`each_edit_counts_once_wherever_a_network_or_a_process_stops`).
+#[test]
+fn each_edit_counts_once_in_the_runs_where_one_went_unanswered() {
+    let runs: [(&str, &[Step]); 22] = [
+        (
+            "a replacement made offline, then a crash",
+            &[Away(0, true), Replace(0), Crash(0)],
+        ),
+        (
+            "a seal made on another's replacement",
+            &[Replace(1), Settle, Add(0), Settle, Away(2, true), Finish(2)],
+        ),
+        (
+            "edits made and sealed offline after a replacement",
+            &[Replace(0), Settle, Away(1, true), Settle, Add(1), Finish(1)],
+        ),
+        (
+            "a holder that drains what it sealed offline, heard by who joined before",
+            &[Crash(2), Crash(1), Away(0, true), Settle, Add(0)],
+        ),
+        (
+            "the last one out of a session it left as it typed",
+            &[Stop(1), Stop(2), Add(0), Away(0, true), Stop(0)],
+        ),
+        (
+            "a seal heard and never read as the device goes offline",
+            &[Carries(2, Next(3), Next(3)), Add(0), Settle, Tell(0, Seal), Settle, Add(2), Settle, Away(2, true), Tell(0, Seal), Add(2), Settle, PublishElsewhere],
+        ),
+        (
+            "a replacement's commit beside a head written elsewhere",
+            &[Replace(1), Settle, PublishElsewhere, Away(2, true), Keep(2), Tell(1, Claim), Settle, Tell(0, Claim), Away(2, false), Settle, Add(2)],
+        ),
+        (
+            "a replacement whose reload is not answered",
+            &[Carries(0, Next(0), Next(3)), PublishElsewhere, Replace(2), Tell(2, Head), Settle, Away(2, true)],
+        ),
+        (
+            "a replacement given again after one the order holds",
+            &[Replace(2), PublishElsewhere, Settle, Carries(1, Next(3), Next(2)), Replace(1), Stop(1)],
+        ),
+        (
+            "a replacement made on a commit the drain has yet to merge",
+            &[Crash(2), PublishElsewhere, Start(2), Settle, Away(2, false), Add(2), Replace(2)],
+        ),
+        (
+            "a crash with edits sealed on a head not held",
+            &[PublishElsewhere, Replace(0), Settle, Add(2), Away(2, true), Crash(2)],
+        ),
+        (
+            "another's replacement in an order that ends amid an edit",
+            &[Replace(1), Settle, Add(2), Carries(2, Next(2), Next(2)), Replace(0), Settle, Add(2), Stop(2)],
+        ),
+        (
+            "an entry numbered on a merge the server never got",
+            &[Replace(0), Settle, Away(1, true), Replace(1), PublishElsewhere, Stop(2), Away(0, true), Away(1, false), Settle, Add(1), Settle, Away(1, true), Settle],
+        ),
+        (
+            "an edit numbered offline on a head its drain sends",
+            &[Away(1, true), Settle, Add(1), Add(0), Away(1, false), Settle, Add(1), Crash(1)],
+        ),
+        (
+            "a seal made offline on a head never read",
+            &[Add(0), Carries(2, Next(3), Next(2)), Settle, Tell(0, Seal), Add(2), Settle, Away(2, true), Finish(2)],
+        ),
+        (
+            "the same by the holder",
+            &[Replace(2), Settle, Carries(0, Next(0), Next(3)), Tell(2, Claim), Settle, Away(0, true), Add(0), Finish(0)],
+        ),
+        (
+            "an edit numbered here as another merges the head",
+            &[PublishElsewhere, Replace(2), Settle, Add(0), Settle, Add(2), Stop(2)],
+        ),
+        (
+            "a replacement right after the drain of an edit",
+            &[Away(2, true), Settle, Add(2), Away(2, false), Replace(2)],
+        ),
+        (
+            "the same, edited as the network came back",
+            &[Away(1, true), Settle, Away(1, false), Add(1), Replace(1)],
+        ),
+        (
+            "an edit not answered on a head never read",
+            &[Add(1), Carries(1, Next(2), Next(2)), Finish(0), Add(1), Away(1, true), Add(0), Finish(0), PublishElsewhere],
+        ),
+        (
+            "a drain heard before the replica read its content",
+            &[Add(0), Carries(0, Next(2), Next(0)), Replace(2), Settle, Carries(0, Next(3), Next(2)), Keep(0), Settle, Away(0, true), Stop(0)],
+        ),
+        (
+            "the same, with edits of others between",
+            &[Add(1), Add(2), Add(0), Add(1), Carries(2, Next(2), Next(1)), Add(2), Add(1), Replace(1), Keep(2), Settle, Carries(2, Next(3), Next(2)), Settle, Away(2, true)],
+        ),
+    ];
+    for (what, steps) in runs {
+        if let Err(why) = run(steps) {
+            panic!("{what}:\n{why}");
+        }
+    }
+}
