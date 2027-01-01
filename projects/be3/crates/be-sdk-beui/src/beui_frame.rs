@@ -486,6 +486,7 @@ fn frame_actions(
             Toolkit::of(editor).show_details()
         })
         .glyph(ICON_INFO)
+        .enabled(crate::sections::files_section(editor, id).is_none())
         .register(),
         keep_hosting: keep_hosting.read_only(),
         exports: match joined {

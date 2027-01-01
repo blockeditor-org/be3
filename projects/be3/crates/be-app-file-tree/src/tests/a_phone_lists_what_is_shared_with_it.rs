@@ -15,8 +15,8 @@ fn a_phone_lists_what_is_shared_with_it() {
     let row = format!("file-tree.{plan}.row");
     assert!(fixture.test.shown(&row));
 
-    for shown in [false, true] {
-        fixture.test.click("file-tree.shared.row");
+    for (pressed, shown) in [("row", false), ("chevron", true)] {
+        fixture.test.click(format!("file-tree.shared.{pressed}"));
         fixture.settle();
         assert_eq!(fixture.test.shown(&row), shown, "a tap folds it in place");
     }
