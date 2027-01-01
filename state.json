@@ -142,25 +142,6 @@
       "returned": null
     },
     {
-      "id": 43,
-      "title": "The factory: a report is text, and a cured task is no suspect",
-      "body": "Two things seen in use, in be-tool-factory:\n- Tasks 7 and 33 were handed in with the name of a file as their report (\"/tmp/…/report.md\"), and nobody could read it. Pick one way to hand in a report and have the command refuse what is plainly the other, saying what to type; protocol.md says the same.\n- After batch 40 failed, its tasks 7, 33 and 41 were suspects. 33 was cured on its branch and made ready again, 7 and 33 then passed in batch 42, yet 41 was still verified alone in batch 43 while three ready tasks waited. Once the tasks that were sent back and cured (a new commit) or landed leave only some suspects, and the failed batch held one of those cured ones, the rest are no longer suspects: they go into the next batch with everything that is ready. A failed batch is still never verified again unchanged.\n- The orchestrator's own subagents can't be members: joining takes a session to wake. So work given to them is prompted by hand, isn't on the board, and lands without the review every builder's task gets. Let such an agent be a member like any other, with the same next, review and submit: what differs is only how it is woken, which the command prints (the SendMessage tool and the agent's id in place of send_message and a session). Keep it one notion of a member, not two kinds of task. parallel_agents.md says when to use one: where the work needs this machine, as with a private recording, or every builder has urgent work.\n- The user asks for tasks without a review: a field of the sheet, `review: no`, for what isn't important. Such a task is submitted as soon as its builder is done, `next` says that it takes no review, and status shows it. CI still verifies it in its batch as any other. The orchestrator uses it for every task of projects/cvl and projects/citygame, which parallel_agents.md says; a task of theirs that also changes what other projects build with is reviewed for that part.\nTests for each.",
-      "branch": "b/43-the-factory-a-report-is",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798808295,
-      "review": {
-        "commit": "32918b5a4e17cf497541601e4ca9bbec0aa9e867",
-        "passed": true,
-        "notes": "Both must-fix items are mended in 32918b5a4e, each with a test: a word that ends in a full stop is text, and a batch made while its search ended is made again. I read the code and ran no tests. Suggestions, which don't block: (1) say in the report what the orchestrator does as this lands, since the live state is of version 2 and every command that reads it is refused until it is changed by hand on factory/state: version 3, no_review false on every task, and batch in search if there is a search. (2) parallel_agents.md names projects/cvl and projects/citygame, and main has only projects/cvl2: check the names once those land."
-      },
-      "commit": "32918b5a4e17cf497541601e4ca9bbec0aa9e867",
-      "report": "Task 43: the factory refuses a file's name as a report, ends a search at the cure, and takes subagents and tasks without a review.\n\nTO DO AS IT LANDS, once, by the orchestrator: the state is now of version 3, so every command from main's tip is refused until it is converted, and every command from an older checkout after that. When the `run` that lands this has ended, in any checkout:\ngit fetch origin factory/state && old=$(git rev-parse FETCH_HEAD) &&\nblob=$(git show $old:state.json | jq '.version = 3 | .tasks[] |= . + {no_review: false} | if .search then .search.batch = {} else . end' | git hash-object -w --stdin) &&\ntree=$(printf '100644 blob %s\\tstate.json\\n' $blob | git mktree) &&\ngit push origin $(git commit-tree $tree -p $old -m \"the state's version 3\"):refs/heads/factory/state\nI ran exactly this on a copy of the live state, and the new factory's `status` read it. Builders whose branches are older then run ./scripts/factory from a worktree of main's tip. projects/monorepo/servers/build has to be deployed for the dashboard's part; the old page goes on working.\n\nWhat changed\n- Reports: a file that exists, or one word that reads as a file's name, is refused for REPORT, NOTES and WHY, and the answer says to give \"$(cat FILE)\". protocol.md says the same.\n- Search: once a task of the failed batch is handed in again (submit or ready) with another change, the search ends and the others go on with everything ready. A rebase alone does not count. A cure handed in while `run` makes a batch counts too: that batch is made again.\n- Subagents: `join NAME AGENT`, run in the subagent's own worktree, makes it a member like any other. It is known by its worktree, as it shares the machine. Commands print SendMessage for it; only the orchestrator's session reaches it, so another builder is told to send the orchestrator the call to make. parallel_agents.md says when to use one and how to start it.\n- `review: no` on a task in the sheet: next, show, status, the sheet and the dashboard say so, and submit takes it unreviewed. parallel_agents.md names projects/cvl and projects/citygame, which are to land with tasks 53 and 54.\n\nRan: be-tool-factory's whole suite, 38 passed, six of the tests new. The dashboard's script was only checked to parse. Not tried: waking a real subagent with SendMessage, and a subagent starting its own reviewer; one that can't needs the orchestrator to start it.",
-      "returned": null
-    },
-    {
       "id": 56,
       "title": "The chat's new design",
       "body": "The user wants the chat (be-app-chat) to look and work like this design: https://claude.ai/artifact/Sq5gYRhDHNMDptKALksEBz (a canvas; list_files and read_file on it, project/Main.dc.html holds all of it, Now.dc.html is today's). In the user's words: \"it doesn't need to be a pixel perfect match, that's the rough design we want\". If you can't open it, this describes it:\n\n- **Runs.** Messages in a row by one author show under one line with the name (semibold, one's own in the accent colour), the time and what is to be said of the signature or a late arrival, in small muted text (a changed key in the warning colour). A run ends at another author, another such note, or five minutes of quiet. Messages are plain text at the left, with no cards or bubbles; runs stand 12 apart. A new day is a thin line with the day's name in its middle.\n- **Acting on a message.** With a mouse or the keyboard's focus the row gets a quiet fill and a small bar over its top right corner: the message's time, Reply, React, and on one's own Edit and Delete. React turns the bar into the five reactions in place. Nothing else moves when it shows. On touch there is no bar: holding a message opens a sheet with who wrote it, when and its start, the five reactions in a row, then Reply, and Edit and Delete on one's own, Delete in the danger colour. Add Copy text to both, since holding can't select text there.\n- **Under a message.** What it replies to is one cut off line above it behind a reply icon; a carried block is an icon and its name as a link; reactions are small pills, one's own with the accent's edge and soft fill. \"edited\" and \"Sending\" follow the text in small muted letters; a message that wasn't sent says \"Not sent\" with Send again and Discard; one removed by someone else is muted.\n- **The composer** is one rounded field: the attach button at its left, the text, Send at its right, filled only while there is something to send. What one replies to or edits is one quiet line over it with a cross.\n\nWhat the design doesn't draw is redrawn to match its theme, not left as it looks today (the user): quiet, flat, one small muted line where a line will do, no cards, and actions as small accent words, as \"Not sent\" has them. Go through every state the editor can show. What each of them does stays as guides/chat.md says (refused deletions, edits and reactions, attachments not sent yet, a composer of several lines, no access, earlier and missing messages, imported history, unread). Use the look's own colours, text sizes and radii rather than the design's numbers; the composer's field and its buttons follow the app's sizes (40), and the sheet is the app's sheet. No drop shadows. On e-paper solid black and white, with an outline where the design has a soft fill. The log runs under the floating bars, as every page does. Everything in the bar must be reachable by keys and named to screen readers.\n\nPrefer beui's own components; what other apps would want too (a bar that hangs over a row, if there is none) belongs in beui, with a page in beui-demo. Paintings: a conversation with runs in light, dark, e-paper and on a phone; a message pointed at; the reactions in its bar; the sheet; the message states, those the design doesn't draw too. Update guides/chat.md, and take chat's part out of plans/the_look.md.",
@@ -347,25 +328,6 @@
       "returned": "The user read the plan and changes one thing. In their words: the app should get full access to the block stack, so it can edit whatever it likes; `edits` is fine as a hint for the command line, or for enforcing read-only when it isn't there, but the app isn't to be restricted to editing that one block; \"we should be running a regular block stack instance\". So `command_host` goes: no interface of its own for read, write, create, rename, trash and about, and no rule that `write` takes only the module's own types. A command runs against a regular block stack instance in `be` (be-host-stack, be-host-stack-instance) and reaches it through the interfaces the app's editors already have, with the account's own rights. Only what an editor has no word for stays apart (standard input and files, the person's text editor, what it prints). Settle again, with this: whether a command runs in the type module or in the app's own wasm without a screen (what you rejected, for needing the stack's instance, is now wanted; be-host's own web page shouldn't grow for it either way); how the instance reaches the server where a proxy refuses websockets (`be` posts over HTTP today, and agents in the cloud need that to go on); how long it takes to start, as `be` runs once per command; what then goes of be-tool-cli's own session, replica and tracker code; following a block, which a regular instance gives. A command without `edits` gets an instance that may only read. A row's page can still go through the text app's commands, as a choice, not because the table's may not write it. Count the lines anew. The rest of the plan stands, `be new` and the ls change too. Once its review passes it lands and is built; the user doesn't need to see it again."
     },
     {
-      "id": 57,
-      "title": "Reload for another build waits until what was typed is saved",
-      "body": "The page of an older build gave saving one second before it reloaded, so a slow device lost what was typed just before, and `be-host:older-build-web-host-test` failed the deploy of 1 January. It waits until everything is saved now; Reload pressed again goes at once, and the browser asks about what is unsaved. Made by a helper on the orchestrator's machine and read by the orchestrator.",
-      "branch": "b/older-build-asks",
-      "builder": null,
-      "after": [],
-      "hold": null,
-      "stage": "submitted",
-      "since": 1798808880,
-      "review": {
-        "commit": "8a04920976ee9b13584d4397cf5bdcff47fcc264",
-        "passed": true,
-        "notes": "yes"
-      },
-      "commit": "8a04920976ee9b13584d4397cf5bdcff47fcc264",
-      "report": "",
-      "returned": null
-    },
-    {
       "id": 58,
       "title": "Sheets: styles of cells and columns",
       "body": "Step 1's **Styles** of projects/be3/plans/sheets_in_the_canvas.md: bold, italic, alignment, colours by name and number formats, stored as the plan says, in the grid both apps share, with the controls for them. Take it out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
@@ -485,30 +447,14 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 54,
-    "pull": 1103,
-    "branch": "factory/batch/54",
-    "base": "b9704f9ed7999c789c149bc1651d14556db50d99",
-    "built": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
-    "tasks": [
-      43,
-      57
-    ],
-    "approved": null,
-    "since": 1798810513,
-    "looked": 1798810513
-  },
+  "batch": null,
   "search": {
     "suspects": [
       34,
       43,
       57
     ],
-    "next": [
-      43,
-      57
-    ]
+    "next": []
   },
   "landed": [
     {
@@ -769,6 +715,20 @@
       "batch": 52,
       "commit": "b9704f9ed7999c789c149bc1651d14556db50d99",
       "at": 1798810099
+    },
+    {
+      "id": 43,
+      "title": "The factory: a report is text, and a cured task is no suspect",
+      "batch": 54,
+      "commit": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
+      "at": 1798811137
+    },
+    {
+      "id": 57,
+      "title": "Reload for another build waits until what was typed is saved",
+      "batch": 54,
+      "commit": "745630d7fd9058ba0f4e2117cc77f17bbb5b8b35",
+      "at": 1798811137
     }
   ]
 }
