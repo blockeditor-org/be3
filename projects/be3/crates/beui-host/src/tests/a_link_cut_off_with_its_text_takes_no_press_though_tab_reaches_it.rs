@@ -28,6 +28,10 @@ fn a_link_cut_off_with_its_text_takes_no_press_though_tab_reaches_it() {
             harness.click(pos2(x as f32 * 10.0, y as f32 * 8.0));
         }
     }
+    for x in 0..50 {
+        harness.touch(TouchPhase::Start, pos2(x as f32 * 4.0, 8.0));
+        harness.touch(TouchPhase::End, pos2(x as f32 * 4.0, 8.0));
+    }
     assert_eq!(followed.get_untracked(), 0, "no press reaches it");
     harness.key(Key::Tab, Modifiers::NONE);
     harness.key(Key::Enter, Modifiers::NONE);

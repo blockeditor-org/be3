@@ -134,6 +134,8 @@ pub struct RichLine {
     /// selection among them stops at `edge` rather than running on past the text.
     hung: usize,
     edge: f32,
+    /// Where the bytes an ellipsis stands for begin, in a line that was cut.
+    cut: Option<usize>,
     pub top: f32,
     pub left: f32,
     pub height: f32,
@@ -291,6 +293,7 @@ impl RichLine {
         }
         self.width = runs.last().map_or(0.0, |run| run.x + run.width);
         self.runs = runs;
+        self.cut = Some(cut);
     }
 
     pub fn run_left(&self, run: &RichRun) -> f32 {
@@ -1101,7 +1104,7 @@ impl RichLayout {
     }
 
     /// The rectangles a span's background fills: its own characters, not a gap or icon beside
-    /// them.
+    /// them, and none where an ellipsis stands for all of them.
     pub fn span_rects(&self, range: Range<usize>) -> Vec<Rect> {
         self.range_boxes(range)
             .into_iter()
@@ -1116,7 +1119,7 @@ impl RichLayout {
             .filter_map(|line| {
                 let start = range.start.max(line.range.start);
                 let end = range.end.min(line.range.end);
-                if start >= end {
+                if start >= end || line.cut.is_some_and(|cut| start >= cut) {
                     return None;
                 }
                 let left = line.x_of(start);
@@ -1201,6 +1204,7 @@ fn line(
         limit: f32::INFINITY,
         hung: range.end,
         edge: f32::INFINITY,
+        cut: None,
         top,
         left: 0.0,
         height: ascent + descent + padding.0 + padding.1,
