@@ -7,7 +7,11 @@ use super::fleet::{
 };
 
 /// How many of the holder's writes to the server go before the rest wait, over its seal.
-const WRITES: u64 = 16;
+const WRITES: u64 = 2;
+
+/// How many of the server's writes reach the others from then on, over the restart: with the seal
+/// after it, their journals start past both.
+const HEARD: u64 = 12;
 
 /// Long enough for what a replica holds unsealed to come due.
 const DUE: Duration = Duration::from_secs(120);
@@ -66,12 +70,12 @@ const ENDS: [(&str, &[Step]); 3] = [
 
 /// The holder's seal restarts the order, and an edit is numbered between the two: the commit
 /// the restart names, which its run starts on, lacks the edit, which every replica carries onto
-/// it. Two devices seal the run apart, each with the edit, and it counts once in what comes of
+/// it. Two devices that hear no later seal seal the run apart, each with the edit, and it counts once in what comes of
 /// the two.
 #[test]
 fn an_edit_numbered_between_a_seal_and_its_restart_counts_once() {
     let (mut short, mut failed) = (0, Vec::new());
-    for writes in 0..WRITES {
+    for (writes, heard) in (0..WRITES).flat_map(|up| (0..HEARD).map(move |down| (up, down))) {
         for (what, apart) in ENDS {
             let mut fleet = Fleet::new(DEVICES);
             let mut edits = Edits::default();
@@ -88,6 +92,8 @@ fn an_edit_numbered_between_a_seal_and_its_restart_counts_once() {
                     Settle,
                     Add(1),
                     Settle,
+                    Carries(1, Everything, Next(heard)),
+                    Carries(2, Everything, Next(heard)),
                     Carries(0, Everything, Everything),
                     Settle,
                 ],
@@ -95,7 +101,9 @@ fn an_edit_numbered_between_a_seal_and_its_restart_counts_once() {
             short += usize::from(fleet.devices[1].shown.lock().unwrap().before_a_restart > 0);
             edits.take(&mut fleet, apart);
             if let Err(why) = edits.end(&mut fleet) {
-                failed.push(format!("after {writes} writes, {what}:\n{why}"));
+                failed.push(format!(
+                    "after {writes} writes and {heard} heard, {what}:\n{why}"
+                ));
             }
         }
     }

@@ -304,12 +304,11 @@ order numbered while the join was on its way reaches the replica it opens
 before its edits are given again, so one the order took meanwhile is not
 submitted twice: the join's journal may predate it, and each opening numbers
 its submissions from a fresh counter. A replacement of the content
-(`change.replace`, a file put over it), which the replica makes by a stash and a
-reload rather than as an edit of the order, waits in `Open::replay` while the
-made-up session is one for a join on its way or for a block the server lacks
-yet (`Replayed::Change::deferred`): it counts as an edit the replica has not
-taken, and the replica opened on the session it joined is given it. Offline, a
-replacement stashes on the device as it would online. Until a replacement lands,
+(`change.replace`, a file put over it) is an edit too, which the replica makes by a stash and a
+reload, in a made-up session as in the server's. In the server's it is sent only once the order
+goes on from what it was made on (`Replica::head_beside`): made on a commit this device's drain is
+still to merge, it would bring that in a second time. Made on a later head than the order goes on
+from, it holds that for everyone in the order (`replicas::Order::replaced`). Until a replacement lands,
 the replica's status is not clean (`replacing_from`). `Connection::is_closed` reads true as soon as `close` is called, a moment
 before `Connection::closed` says so, so be-host's link never hands a new stack
 the connection a stopping stack closed.
@@ -458,14 +457,14 @@ the connection a stopping stack closed.
   it is dropped rather than set aside again (`Refs::move_to_unsent`). Nothing
   typed after the account lost access reaches the server once it may edit
   again. Opened before it
-  joins (offline, or joining), those the server may hold already only show
-  (`opening.doubtful-through`, the replica's `doubtful` layer): numbered here
-  they could land twice. Edits made after the first of them wait behind it, so
-  its made-up session numbers and seals none of them while it joins, whatever
-  asks (its timer, a flush): the seal `reconnect` asks holds only what came
-  before, the order this device's journal replayed as the server numbered it,
-  which the seal counts in the server's order (`SealedThrough::offline` false,
-  projects/be3/guides/blocks/client.md). The join opens on the server's journal reaching
+  joins (offline, or joining), or as its session ends, it numbers here those the server may hold
+  already as well (`Submitted::unanswered`), so nothing is refused or left out because an answer
+  never came. It seals first what the server numbered (`Boundary`), which counts in the server's
+  order (`SealedThrough::offline` false, projects/be3/guides/blocks/client.md), then each of
+  those by itself, and the commit says whose edits it holds (`Commit::unanswered`): a merge with a
+  side whose order took one counts it once. An entry the server numbers while the replica is on a
+  commit of this device's that still waits is sealed so too, as the order lacks that commit
+  (`Replica::head_kept`). The join opens on the server's journal reaching
   that seal, whether it is still in the outbox or a drain published it after
   the server answered (be-host-stack's
   `a_seal_made_while_a_join_holding_kept_edits_is_held_lands_each_edit_once`,
@@ -725,21 +724,21 @@ part alone (`from_loop`, `LoopCalls`). A restore
 reads the version so and then has the replica replace what the block holds. A stack that stops
 finishes it first (`Tasks::finish`). A seal and a replacement are answered only by the server, so
 the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `replace`). A
-replacement comes to one of three things (`Changed`): made, not made, or sent and never answered
-(`Unsure`), which the person is told as may have been made. Not made, or in doubt, it is not given
-again as the replica opens again (`keep_what_came_of`). An open block whose key the lane rotates
-is resealed once that command ends. A version command (merging included) is
+replacement comes to one of three things (`Changed`): made, not made, or asked of a replica that went
+before it said (`Unsure`), which the person is told as may have been made. An answer the server
+owes changes none of that: the replica makes it on this device all the same. Not made, or in
+doubt, it is not given again as the replica opens again (`keep_what_came_of`). An open block whose
+key the lane rotates is resealed once that command ends. A version command (merging included) is
 split: the loop has the open replicas seal, and the rest runs in the lane
 (`Served::version`), which waits for those seals and for the outbox to be sent and then reads and
 writes the server between steps, reaching the replicas and type modules through
 the loop (`version::Reach`, `LoopCalls`: describing, applying and merging
 content, moving an open replica to a head it published), so a server that
 stopped answering holds up only the lane. A merge reads its sides from the
-server in the lane first, so the loop finds them on the device. A change is
-not saved while a block of its checkout is `Replicas::in_doubt`
-(`version::Reach::answered`): it would lack an edit the server was sent and had not
-answered as the connection went. Any other command keeps that edit, which the open
-replica gives again over the head the command wrote. What is typed in the checkout itself
+server in the lane first, so the loop finds them on the device. An edit the
+server was sent and had not answered as the connection went is in what a command
+reads as any other is: the replica seals it on this device
+(projects/be3/guides/blocks/client.md, `Commit::unanswered`). What is typed in the checkout itself
 meanwhile is kept too: the command writes over the newest head, reading it again if it
 moved, and the replica gives what it has not sealed over what the command wrote.
 

@@ -49,7 +49,7 @@ fn a_replica_opened_again_as_it_joins_keeps_its_undo_steps() {
                 sequence: held as u64,
                 state: crate::wire::BaseState {
                     content: heads[held].session_state(),
-                    origins: vec![(sim.devices[0].origin, held as u64, held as u64)],
+                    origins: vec![(sim.devices[0].origin, held as u64, (0, held as u64))],
                     ..Default::default()
                 }
                 .encode(),
