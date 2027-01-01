@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "next_task": 66,
+  "next_task": 67,
   "next_batch": 54,
   "inbox": 1048,
   "members": {
@@ -191,6 +191,21 @@
       "hold": null,
       "stage": "queued",
       "since": 1798809777,
+      "review": null,
+      "commit": null,
+      "report": "",
+      "returned": null
+    },
+    {
+      "id": 66,
+      "title": "CI: one verify at a time",
+      "body": "The user: part of the point of the factory is to run one verify at a time. In the 15 hours to 1 January 13:30 two ran at once for 82 of 607 minutes:\n\n- **main verifies again what its batch just passed** (29 of 30 commits), beside the next batch, about a minute each time. The `ci` job of .github/workflows/ci.yml runs on pull requests and by hand, not on a push to main; the Android and Firefox jobs still do. See whether anything needs what it left behind on main (the comment on caches at the top of the file, be-launcher, the deploy), and keep what the other jobs' caches need.\n- **A batch given up before its CI ended goes on beside the next** (45 beside 46 for 18 minutes, 38 beside 39 for 13). All `factory/batch/` branches share one `concurrency` group, so a new batch's run cancels the old one's.\n- The Tracker workflow runs for every factory pull request and has nothing to do there (96 of 200 runs): skip branches that begin with `factory/`.\n\nLeave the deploy's own verify, and the checks on other people's pull requests. Mind AGENTS.md's rule on workflows, which also run on open pull requests from before the change. Say in parallel_agents.md, Landing, what runs when.",
+      "branch": "b/66-ci-one-verify-at-a",
+      "builder": null,
+      "after": [],
+      "hold": null,
+      "stage": "queued",
+      "since": 1798810198,
       "review": null,
       "commit": null,
       "report": "",
@@ -455,7 +470,7 @@
     {
       "id": 64,
       "title": "The factory: tasks of one plan, what they share, and a picture of what waits for what",
-      "body": "Tasks already form a DAG (`after:`), but a plan's steps are copied onto the board by hand, one or two at a time, and what they all need gets lost on the way: the sheets' tasks went out without the link to their design. Three small things, no more:\n\n- **`plan: NAME`** on a task, and in the sheet a section for a plan: its name and a note all its tasks share (the plan's file, a design's link, decisions that hold for all). `next`, `show` and what the reviewer reads print the note with the task. A plan with no tasks left goes.\n- **Whole plans on the board**: parallel_agents.md says that when a plan lands all its steps become tasks at once, with `after:`, and a last one that compares the whole with its design if it has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it. A loop of `after:` is refused, naming the tasks in it, if it isn't today.\n- **The page** (projects/monorepo/servers/build/factory) draws what waits for what, by plan: each task where it stands, lines to those it waits for, and which are ready to be taken. Look at it on a phone's size too, and at 60 tasks.\n\nBeside it, one line of `.github/workflows/tracker.yml`: no run for a pull request whose branch begins with `factory/`. In 15 hours those were 96 of the repository's 200 runs, each for nothing, and they hide the ones that matter.\n\nMove the tasks of sheets_in_the_canvas.md, beui_platform_services.md and android_activities.md under their plans, the sheets with their design's link, once it has landed (the report can say that the orchestrator is to do it).",
+      "body": "Tasks already form a DAG (`after:`), but a plan's steps are copied onto the board by hand, one or two at a time, and what they all need gets lost on the way: the sheets' tasks went out without the link to their design. Three small things, no more:\n\n- **`plan: NAME`** on a task, and in the sheet a section for a plan: its name and a note all its tasks share (the plan's file, a design's link, decisions that hold for all). `next`, `show` and what the reviewer reads print the note with the task. A plan with no tasks left goes.\n- **Whole plans on the board**: parallel_agents.md says that when a plan lands all its steps become tasks at once, with `after:`, and a last one that compares the whole with its design if it has one. A step nobody has thought through yet is a task too, whose work is to write the tasks for it. A loop of `after:` is refused, naming the tasks in it, if it isn't today.\n- **The page** (projects/monorepo/servers/build/factory) draws what waits for what, by plan: each task where it stands, lines to those it waits for, and which are ready to be taken. Look at it on a phone's size too, and at 60 tasks.\n\nMove the tasks of sheets_in_the_canvas.md, beui_platform_services.md and android_activities.md under their plans, the sheets with their design's link, once it has landed (the report can say that the orchestrator is to do it).",
       "branch": "b/64-the-factory-tasks-of-one",
       "builder": "glass",
       "after": [
