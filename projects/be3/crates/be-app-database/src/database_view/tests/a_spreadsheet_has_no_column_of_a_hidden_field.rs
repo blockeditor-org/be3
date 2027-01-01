@@ -21,10 +21,10 @@ fn a_spreadsheet_has_no_column_of_a_hidden_field() {
         .harness
         .snapshot("a_spreadsheet_has_no_column_of_a_hidden_field");
     let data = fixture.data();
-    data.select(Line::Row(fixture.row(0)), Some(name));
-    data.step_selection(0, 1);
+    data.cells.select(Line::Row(fixture.row(0)), Some(name));
+    data.cells.step(0, 1);
     assert_eq!(
-        data.selected.get_untracked().and_then(|at| at.field),
+        data.cells.picked.get_untracked().and_then(|at| at.column),
         Some(owner)
     );
 

@@ -9,6 +9,7 @@ use be_sdk_beui::beui::{BackGesture, NodeId, Vec2};
 use be_sdk_beui::{Editor, EditorExt, LiveExt, Loaded, no_picture_while};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_database::DatabaseValueEditor;
+use be_sdk_database_view::grid::CellsMenu;
 use be_sdk_database_view::table::Line;
 use be_sdk_ui_database::DatabaseValueChange;
 use be_type_database::database::short_id;
@@ -24,7 +25,7 @@ use crate::database_view::root::kanban::Kanban;
 use crate::database_view::root::list::{ListView, OpenRow};
 use crate::database_view::root::scatter::Scatter;
 use crate::database_view::root::spreadsheet::Spreadsheet;
-use be_sdk_database_view::sort::{ROW_HEADER_WIDTH, ROW_HEIGHT, column_name};
+use be_sdk_database_view::sort::column_name;
 use beui::styled::on_back;
 use beui::{Align, Direction};
 
@@ -91,7 +92,7 @@ fn Readable(data: Data, #[prop(children)] content: BuildFn<Child>) -> NodeId {
 #[component]
 pub(crate) fn EditorBody(data: Data) -> NodeId {
     let editor = data.editor();
-    let row = use_tap_room(ROW_HEIGHT);
+    let row = use_tap_room(GRID_ROW_HEIGHT);
     // The other kinds scroll in whatever room they are given, so one that was a spreadsheet keeps
     // the size it had.
     create_effect(move || {
@@ -141,7 +142,7 @@ pub(crate) fn EditorBody(data: Data) -> NodeId {
                                 id=ROW
                                 title={code}
                                 bare=true
-                                on_close={move || data.deselect()}
+                                on_close={move || data.cells.deselect()}
                             >
                                 <OpenRow data={data} row={opened} />
                             </DockTab>
@@ -269,48 +270,50 @@ fn CellEditor(data: Data) -> NodeId {
     let field = selected_field(data);
     let chosen = create_memo(move || field.get().is_some());
     let label = create_memo(move || {
-        let (Some(selection), Some(field)) = (data.selected.get(), field.get()) else {
+        let (Some(selection), Some(field)) = (data.cells.picked.get(), field.get()) else {
             return "Select a cell".to_owned();
         };
         let column = data.position(field.id);
         match column {
-            Some(column) => format!("{}{}", column_name(column), data.index(selection.line) + 1),
+            Some(column) => format!("{}{}", column_name(column), data.index(selection.row) + 1),
             None => String::new(),
         }
     });
-    let values = create_memo(
-        move || match data.selected.get().map(|selection| selection.line) {
-            Some(Line::Row(row)) => data
-                .row(row)
-                .map(|row| data.fields.with(|fields| row.cells(fields)))
-                .unwrap_or_default(),
-            _ => Default::default(),
-        },
-    );
+    let values =
+        create_memo(
+            move || match data.cells.picked.get().map(|selection| selection.row) {
+                Some(Line::Row(row)) => data
+                    .row(row)
+                    .map(|row| data.fields.with(|fields| row.cells(fields)))
+                    .unwrap_or_default(),
+                _ => Default::default(),
+            },
+        );
     let unread = create_memo(move || {
-        let selection = data.selected.get()?;
-        let (Line::Row(row), field) = (selection.line, selection.field?) else {
+        let selection = data.cells.picked.get()?;
+        let (Line::Row(row), field) = (selection.row, selection.column?) else {
             return None;
         };
         data.misread(row, field).map(|misread| (field, misread))
     });
     let changed = move |change: DatabaseValueChange| {
-        if let Some(selection) = data.selected.get_untracked() {
-            data.set_cell(selection.line, change.field_id, change.value);
+        if let Some(selection) = data.cells.picked.get_untracked() {
+            data.set_cell(selection.row, change.field_id, change.value);
         }
     };
     let picked = move |request: DatabaseBlockPickRequest| {
-        if let Some(selection) = data.selected.get_untracked() {
-            data.pick_value(selection.line, request);
+        if let Some(selection) = data.cells.picked.get_untracked() {
+            data.pick_value(selection.row, request);
         }
     };
-    let submitted = move |_: Uuid| data.step_selection(1, 0);
+    let submitted = move |_: Uuid| data.cells.step(1, 0);
     let width = use_text_room(CELL_EDITOR_WIDTH);
     let labels = data.labels;
     let read_only = data.table_read_only;
     view! {
         <Frame height={use_tap_room(CELL_EDITOR_HEIGHT)}>
             <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
+                <CellsMenu data={*data} />
                 <ListItem min=CELL_LABEL_WIDTH>
                     <Frame>
                         <Text @test_id={"database-view.cell-editor.cell"}>{label}</Text>
@@ -339,14 +342,14 @@ fn CellEditor(data: Data) -> NodeId {
 
 fn selected_field(data: Data) -> Memo<Option<DatabaseField>> {
     create_memo(move || {
-        let field = data.selected.get()?.field?;
+        let field = data.cells.picked.get()?.column?;
         data.columns
             .with(|fields| fields.iter().find(|shown| shown.id == field).cloned())
     })
 }
 
 fn spreadsheet_size(data: Data, row: Memo<Size>) -> Vec2 {
-    let width = ROW_HEADER_WIDTH
+    let width = GRID_ROW_HEAD_WIDTH.px()
         + data
             .columns
             .with(|fields| fields.iter().map(|field| data.width(field)).sum::<f32>());

@@ -149,7 +149,7 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
         let chosen = placed.with_untracked(|placed| nearest(placed, at));
         match chosen {
             Some(row) => data.open_row(row),
-            None => data.deselect(),
+            None => data.cells.deselect(),
         }
     };
     let press = beui::styled::Press::new()
@@ -207,9 +207,10 @@ fn Plot(data: Data, axes: Memo<Option<(DatabaseField, DatabaseField)>>) -> NodeI
 fn Dot(point: ReadSignal<Point>, data: Data) -> CanvasItem {
     let row = point.get_untracked().row;
     let selected = create_memo(move || {
-        data.selected
+        data.cells
+            .picked
             .get()
-            .is_some_and(|selection| selection.line == Line::Row(row))
+            .is_some_and(|selection| selection.row == Line::Row(row))
     });
     let side = create_memo(move || match selected.get() {
         true => SELECTED_POINT,

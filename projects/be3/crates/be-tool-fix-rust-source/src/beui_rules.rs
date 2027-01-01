@@ -30,7 +30,7 @@ const UNSTYLED_USERS: [&str; 1] = ["projects/be3/crates/be-sdk-beui/src/popover.
 
 /// Outside beui's own crates, only these use `beui::canvas`
 /// (projects/be3/decisions/beui_outside_crates_use_only_the_styled_layer.md).
-const CANVAS_USERS: [&str; 20] = [
+const CANVAS_USERS: [&str; 19] = [
     // They draw their own content.
     "projects/be3/crates/be-app-database/",
     "projects/be3/crates/be-app-deterministic-game/",
@@ -44,7 +44,6 @@ const CANVAS_USERS: [&str; 20] = [
     "projects/be3/crates/be-app-settings/src/display/arrangement.rs",
     "projects/be3/crates/be-app-text/src/hex.rs",
     "projects/be3/crates/be-app-video/",
-    "projects/be3/crates/be-sdk-database-view/src/grid.rs",
     "projects/be3/crates/be-sdk-terminal/",
     "projects/be3/crates/be-tool-paint-review/",
     // The level display, a layer that comes and goes over everything and takes nothing.

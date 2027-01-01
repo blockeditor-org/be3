@@ -11,7 +11,7 @@ fn a_row_added_leaves_the_list_scrolled_where_it_is() {
             DatabaseValue::String(format!("Row {index}")).into(),
         )]);
     }
-    data.deselect();
+    data.cells.deselect();
     fixture.edit(&DatabaseView::set_kind(
         Database::VIEW_ID,
         DatabaseViewKind::List,

@@ -617,7 +617,10 @@ pub fn row_parts(
                 }
                 (_, CellValue::Links(links)) => Part::Link(labels.row(links.first()?)),
                 (DatabaseFieldType::Enum, CellValue::Value(DatabaseValue::Enum(option))) => {
-                    Part::Choice(field.option(option)?.clone())
+                    match field.option(option) {
+                        Some(option) => Part::Choice(option.clone()),
+                        None => Part::Text(cell_text(entry, field, labels)),
+                    }
                 }
                 (DatabaseFieldType::Boolean, CellValue::Value(DatabaseValue::Boolean(on))) => {
                     if !on {

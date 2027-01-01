@@ -1,0 +1,439 @@
+//! What is done to many of a table's cells at once.
+
+use std::collections::{BTreeMap, HashMap};
+
+use be_sdk_beui::EditorExt as _;
+use be_sdk_beui::be_block_content::ObjectId;
+use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::{GridArea, GridPick, GridReach};
+use be_sdk_ui_database::{cell_text, shown_text, typed_cell};
+use be_type_database::database::{CellValue, Database, DatabaseContent, DatabaseValue, Inverse};
+use be_type_database::database_schema::DatabaseField;
+use uuid::Uuid;
+
+use crate::clip::{CopiedCell, CopiedCells};
+use crate::table::{Line, TableView};
+
+/// Cells to set, by their places.
+type Cells = Vec<(Line, Uuid, Option<CellValue>)>;
+
+impl TableView {
+    /// The cell's value as the view has it, and whether one is there.
+    fn cell_at(&self, line: Line, field: &DatabaseField) -> Option<CellValue> {
+        match line {
+            Line::Row(row) => self.row(row)?.cell(field),
+            Line::New(_) => None,
+        }
+    }
+
+    /// Whether a cell takes what is typed in it.
+    pub fn takes(&self, line: Line, field: Uuid) -> bool {
+        untrack(|| {
+            let locked = match line {
+                Line::Row(row) => self.is_locked(row, field),
+                Line::New(_) => self
+                    .with_field(field, DatabaseField::is_newer)
+                    .unwrap_or(true),
+            };
+            !locked && !self.table_read_only.get()
+        })
+    }
+
+    /// Ticks the box a cell holds, or takes the tick off.
+    pub fn toggle(&self, line: Line, field: Uuid) {
+        let ticked = untrack(|| {
+            let Line::Row(row) = line else {
+                return false;
+            };
+            let row = self.row(row);
+            row.is_some_and(|row| row.value(field) == Some(&DatabaseValue::Boolean(true)))
+        });
+        self.set_cell(line, field, Some(DatabaseValue::Boolean(!ticked).into()));
+    }
+
+    pub fn type_cell(&self, line: Line, field: Uuid, text: &str) {
+        let cell = untrack(|| {
+            let field = self.with_field(field, DatabaseField::clone)?;
+            self.labels.with(|labels| typed_cell(text, &field, labels))
+        });
+        self.set_cell(line, field, cell);
+    }
+
+    /// The cells of `area`, for the clipboard.
+    pub fn copied(&self, area: GridArea) -> CopiedCells {
+        untrack(|| {
+            let fields = self.columns.with(|columns| columns[area.columns].to_vec());
+            let lines = self.lines.with(|lines| lines[area.rows].to_vec());
+            let rows = self.labels.with(|labels| {
+                let rows = lines.iter().map(|line| {
+                    let row = match line {
+                        Line::Row(row) => self.row(*row),
+                        Line::New(_) => None,
+                    };
+                    let cell = |field: &DatabaseField| {
+                        row.as_ref()
+                            .map_or_else(CopiedCell::default, |row| CopiedCell {
+                                value: row.cell(field),
+                                text: cell_text(row, field, labels),
+                            })
+                    };
+                    fields.iter().map(cell).collect::<Vec<CopiedCell>>()
+                });
+                rows.collect::<Vec<Vec<CopiedCell>>>()
+            });
+            CopiedCells { rows }
+        })
+    }
+
+    pub fn clear(&self, area: &GridArea) {
+        let cells = area.rows.clone().flat_map(|row| {
+            let place = move |column| untrack(|| self.cells.cell_of(row, column));
+            area.columns.clone().filter_map(place)
+        });
+        let cells: Cells = cells.map(|(line, field)| (line, field, None)).collect();
+        match cells[..] {
+            [(line, field, _)] => self.set_cell(line, field, None),
+            _ => self.set_cells(cells),
+        }
+    }
+
+    /// Puts the cells where `area` starts, making the rows they need, and selects them. One cell, or
+    /// cells that go into `area` a whole number of times, fill it.
+    pub fn paste(&self, area: &GridArea, copied: &CopiedCells) {
+        let high = copied.rows.len();
+        let wide = copied.rows.iter().map(Vec::len).max().unwrap_or(0);
+        if high == 0 || wide == 0 {
+            return;
+        }
+        let repeated = |held: usize, count: usize| match held.is_multiple_of(count) {
+            true => held,
+            false => count,
+        };
+        let count = self.columns.with_untracked(Vec::len);
+        let lines = area.rows.start..area.rows.start + repeated(area.rows.len(), high);
+        let end = area.columns.start + repeated(area.columns.len(), wide);
+        let columns = area.columns.start..end.min(count);
+        let cells = untrack(|| {
+            let fields = self.columns.with(|held| held[columns.clone()].to_vec());
+            self.labels.with(|labels| {
+                let lines = lines.clone().enumerate().map(|(down, line)| {
+                    let (line, row) = (self.line_at(line), &copied.rows[down % high]);
+                    let cells = fields
+                        .iter()
+                        .enumerate()
+                        .filter_map(move |(across, field)| {
+                            let cell = row.get(across % wide)?;
+                            let value = cell.value.clone();
+                            let value = value.filter(|value| goes_in(value, field));
+                            let value = value.or_else(|| typed_cell(&cell.text, field, labels));
+                            Some((line, field.id, value))
+                        });
+                    cells.collect::<Cells>()
+                });
+                lines.flatten().collect::<Cells>()
+            })
+        });
+        self.set_cells(cells);
+        self.cells.select_area(&GridArea {
+            rows: lines,
+            columns,
+        });
+    }
+
+    /// The line at this place of the view, and past its last the blank ones that go on from there.
+    fn line_at(&self, line: usize) -> Line {
+        self.lines.with(|lines| {
+            let rows = rows_in(lines);
+            match line < rows {
+                true => lines[line],
+                false => Line::New(line - rows),
+            }
+        })
+    }
+
+    /// Goes on from the cells of `from` over the rest of `to`, which is longer one way: numbers, dates
+    /// and numbered text as evenly apart as they are there, anything else over again.
+    pub fn fill(&self, from: &GridArea, to: &GridArea) {
+        let down = to.columns == from.columns;
+        let cells = untrack(|| {
+            let fields = self.columns.with(|columns| columns.clone());
+            let value =
+                |line: usize, column: usize| self.cell_at(self.line_at(line), &fields[column]);
+            let (runs, along, wanted) = match down {
+                true => (to.columns.clone(), from.rows.clone(), to.rows.clone()),
+                false => (to.rows.clone(), from.columns.clone(), to.columns.clone()),
+            };
+            let mut cells = Cells::new();
+            for run in runs {
+                let at = |along: usize| match down {
+                    true => (along, run),
+                    false => (run, along),
+                };
+                let held: Vec<Option<CellValue>> = along
+                    .clone()
+                    .map(|place| {
+                        let (line, column) = at(place);
+                        value(line, column)
+                    })
+                    .collect();
+                let series = Series::of(held);
+                for place in wanted.clone().filter(|place| !along.contains(place)) {
+                    let (line, column) = at(place);
+                    let field = &fields[column];
+                    let filled = series.at(place as i64 - along.start as i64);
+                    let filled = filled.map(|filled| match goes_in(&filled, field) {
+                        true => Some(filled),
+                        false => {
+                            let (_, source) = at(along.start);
+                            self.labels.with(|labels| {
+                                let text = shown_text(&filled, &fields[source], labels);
+                                typed_cell(&text, field, labels)
+                            })
+                        }
+                    });
+                    cells.push((self.line_at(line), field.id, filled.flatten()));
+                }
+            }
+            cells
+        });
+        self.set_cells(cells);
+    }
+
+    /// Sets the cells, in one step to undo. Those that take no change are left as they are, and the
+    /// selection follows the lines it is on.
+    pub fn set_cells(&self, cells: Cells) {
+        let Some(table) = self.database_id.get_untracked() else {
+            return;
+        };
+        let rows = self.rows.keys().with_untracked(Clone::clone);
+        let places: HashMap<ObjectId, usize> = rows
+            .iter()
+            .enumerate()
+            .map(|(place, row)| (*row, place))
+            .collect();
+        let place = |line: Line| match line {
+            Line::Row(row) => places.get(&row).copied(),
+            Line::New(at) => Some(rows.len() + at),
+        };
+        let inverses = self.inverses.get_untracked();
+        let inverse = |field: Uuid| inverses.iter().find(|inverse| inverse.id == field);
+        let mut own = Vec::new();
+        let mut links: BTreeMap<Uuid, Vec<(usize, &Inverse, Option<CellValue>)>> = BTreeMap::new();
+        for (line, field, cell) in cells {
+            let Some(place) = place(line).filter(|_| self.takes(line, field)) else {
+                continue;
+            };
+            match inverse(field) {
+                Some(inverse) => links
+                    .entry(inverse.source)
+                    .or_default()
+                    .push((place, inverse, cell)),
+                None => own.push((place, field, cell)),
+            }
+        }
+        let selected = self.cells.picked.get_untracked();
+        let reach = self.cells.reach.get_untracked();
+        let held = selected.map(|selected| (selected.row, place(selected.row)));
+        let held_far = reach.map(|reach| reach.row.map(|line| (line, place(line))));
+
+        let content = self.editor.content_signal::<DatabaseContent>(table);
+        let step = content.begin_gesture();
+        let edit = content.read(|content| Database::set_cells(content, self.made(), own));
+        if let Ok(edit) = edit
+            && !edit.0.is_empty()
+        {
+            content.operate_in(step, edit);
+        }
+        let now = self.rows.keys().with_untracked(Clone::clone);
+        for (source, links) in links {
+            for (place, inverse, cell) in links {
+                let Some(row) = now.get(place) else {
+                    continue;
+                };
+                let Some(edit) = self.inverse_edit(inverse, *row, cell) else {
+                    continue;
+                };
+                match source == table {
+                    true => content.operate_in(step, edit),
+                    false => self
+                        .editor
+                        .content_signal::<DatabaseContent>(source)
+                        .operate(edit),
+                }
+            }
+        }
+        content.commit_gesture(step);
+
+        let follow = |(line, place): (Line, Option<usize>)| match place {
+            Some(place) => match now.get(place) {
+                // A row that is there still, wherever it is.
+                _ if matches!(line, Line::Row(row) if now.contains(&row)) => line,
+                Some(row) => Line::Row(*row),
+                None => Line::New(place - now.len()),
+            },
+            None => line,
+        };
+        if let Some((selected, held)) = selected.zip(held) {
+            let line = follow(held);
+            if line != selected.row {
+                self.cells.picked.set(Some(GridPick {
+                    row: line,
+                    ..selected
+                }));
+                let gone = match selected.row {
+                    Line::Row(row) => Some((row, line)),
+                    Line::New(_) => None,
+                };
+                self.cleared.set(gone);
+            }
+        }
+        if let Some((reach, held)) = reach.zip(held_far) {
+            let line = held.map(follow);
+            if line != reach.row {
+                self.cells.reach.set(Some(GridReach { row: line, ..reach }));
+            }
+        }
+    }
+}
+
+/// How many of the lines are rows: the blank ones come after them all.
+pub(super) fn rows_in(lines: &[Line]) -> usize {
+    lines.partition_point(|line| matches!(line, Line::Row(_)))
+}
+
+/// Whether the value is one the field may hold as it is, rather than by its text.
+fn goes_in(value: &CellValue, field: &DatabaseField) -> bool {
+    match value {
+        CellValue::Value(value) => field.suits(value),
+        CellValue::Links(links) => {
+            let to = field.relation_options.database;
+            links.iter().all(|link| Some(link.database) == to)
+                && (field.relation_options.multiple || links.len() == 1)
+        }
+    }
+}
+
+/// What a fill goes on with.
+enum Series {
+    Numbers { first: f64, step: f64 },
+    Dates { first: i64, step: i64 },
+    Moments { first: i64, step: i64 },
+    /// The same words with a number after them, as in "Week 1".
+    Counted {
+        words: String,
+        /// How many digits the number has at least, where it began with a zero.
+        digits: usize,
+        first: i64,
+        step: i64,
+    },
+    Repeated(Vec<Option<CellValue>>),
+}
+
+impl Series {
+    fn of(held: Vec<Option<CellValue>>) -> Self {
+        let value = |cell: &Option<CellValue>| match cell {
+            Some(CellValue::Value(value)) => Some(value.clone()),
+            _ => None,
+        };
+        let values: Option<Vec<DatabaseValue>> = held.iter().map(value).collect();
+        let number = |value: &DatabaseValue| match value {
+            DatabaseValue::Number(number) => Some(*number),
+            _ => None,
+        };
+        let date = |value: &DatabaseValue| match value {
+            DatabaseValue::Date(days) => Some(*days),
+            _ => None,
+        };
+        let moment = |value: &DatabaseValue| match value {
+            DatabaseValue::LocalDateTime(minutes) => Some(*minutes),
+            _ => None,
+        };
+        // One alone goes on by one.
+        let even = |values: Vec<i64>| {
+            let step = values.get(1).map_or(1, |second| second - values[0]);
+            values
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] == step)
+                .then_some((values[0], step))
+        };
+        let values = values.as_deref().unwrap_or_default();
+        let all = |read: &dyn Fn(&DatabaseValue) -> Option<i64>| {
+            let values: Option<Vec<i64>> = values.iter().map(read).collect();
+            values.filter(|values| !values.is_empty()).and_then(even)
+        };
+        let numbers: Option<Vec<f64>> = values.iter().map(number).collect();
+        if let Some(numbers) = numbers.filter(|numbers| numbers.len() > 1) {
+            let step = numbers[1] - numbers[0];
+            let near = |pair: &[f64]| (pair[1] - pair[0] - step).abs() <= step.abs() * 1e-9;
+            if numbers.windows(2).all(near) {
+                return Self::Numbers {
+                    first: numbers[0],
+                    step,
+                };
+            }
+        }
+        if let Some((first, step)) = all(&date) {
+            return Self::Dates { first, step };
+        }
+        // A time alone is the same time again.
+        if values.len() > 1
+            && let Some((first, step)) = all(&moment)
+        {
+            return Self::Moments { first, step };
+        }
+        let counted = |value: &DatabaseValue| match value {
+            DatabaseValue::String(text) => {
+                let words = text.trim_end_matches(|last: char| last.is_ascii_digit());
+                let number = &text[words.len()..];
+                let digits = if number.starts_with('0') { number.len() } else { 0 };
+                let number = number.parse::<i32>().ok()?;
+                (!words.is_empty()).then(|| (words.to_owned(), digits, number.into()))
+            }
+            _ => None,
+        };
+        let first = values.first().and_then(counted);
+        if let Some((words, digits, _)) = first
+            && let Some((first, step)) = all(&|value| {
+                let (before, _, number) = counted(value)?;
+                (before == words).then_some(number)
+            })
+        {
+            return Self::Counted {
+                words,
+                digits,
+                first,
+                step,
+            };
+        }
+        Self::Repeated(held)
+    }
+
+    /// What is `place` cells on from the first, which is before it where that is negative.
+    fn at(&self, place: i64) -> Option<CellValue> {
+        let value = match self {
+            Self::Numbers { first, step } => {
+                DatabaseValue::Number(tidy(first + step * place as f64))
+            }
+            Self::Dates { first, step } => DatabaseValue::Date(first + step * place),
+            Self::Moments { first, step } => DatabaseValue::LocalDateTime(first + step * place),
+            Self::Counted {
+                words,
+                digits,
+                first,
+                step,
+            } => {
+                let number = (first + step * place).abs();
+                DatabaseValue::String(format!("{words}{number:0digits$}"))
+            }
+            Self::Repeated(held) => {
+                return held[place.rem_euclid(held.len() as i64) as usize].clone();
+            }
+        };
+        Some(value.into())
+    }
+}
+
+/// The number without what adding steps of a fraction leaves at its end (0.1 + 0.2).
+fn tidy(number: f64) -> f64 {
+    format!("{number:.12e}").parse().unwrap_or(number)
+}

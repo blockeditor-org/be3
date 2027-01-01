@@ -6,6 +6,7 @@ use be_sdk_beui::be_block_content::be_block_model::{FieldRef, List, Model, ReadW
 use be_sdk_beui::be_block_content::{Edit, Misread, ObjectId, Touched};
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
+use be_sdk_beui::beui::styled::{GridPick, GridSelection};
 use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockQuery, ContentProjection, Editor, EditorExt, LiveExt, Objects,
     RelatedContent,
@@ -24,6 +25,8 @@ use be_type_database::database_view::{
 };
 use uuid::Uuid;
 
+mod cells;
+
 use crate::groups::{Arrangement, Group, GroupKey, Place, groupable};
 use crate::sort::{BlockLabels, column_width};
 
@@ -33,12 +36,6 @@ use crate::sort::{BlockLabels, column_width};
 pub enum Line {
     Row(ObjectId),
     New(usize),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Selection {
-    pub line: Line,
-    pub field: Option<Uuid>,
 }
 
 /// What a row's place in the view is worked out from. It reads the labels and the inverses only
@@ -170,9 +167,8 @@ pub struct TableView {
     pub search: Signal<String>,
     pub groups: Memo<Vec<Group>>,
     pub lines: Memo<Vec<Line>>,
-    pub selected: Signal<Option<Selection>>,
-    /// Where the selected line is among `lines`, or was when it left them.
-    selected_at: Signal<usize>,
+    /// The cells as a grid has them, and the selected one: also the row that is open.
+    pub cells: GridSelection<Line, Uuid>,
     /// The row whose clearing selected the blank line it left, selected again if it comes back.
     cleared: Signal<Option<(ObjectId, Line)>>,
     /// Whether what the view keeps (its kind, filters, order and columns) takes no change here.
@@ -304,7 +300,7 @@ impl TableView {
         });
         let labels = Reader::from(labels);
 
-        let selected = create_signal(None::<Selection>);
+        let selected = create_signal(None::<GridPick<Line, Uuid>>);
         let search = create_signal(String::new());
         let arrangement = create_memo(move || {
             let table = kind.get() == DatabaseViewKind::Spreadsheet;
@@ -353,12 +349,10 @@ impl TableView {
                 })
             })
         });
-        let blank = create_memo(
-            move || match selected.get().map(|selection| selection.line) {
-                Some(Line::New(at)) => at + 2,
-                _ => 1,
-            },
-        );
+        let blank = create_memo(move || match selected.get().map(|picked| picked.row) {
+            Some(Line::New(at)) => at + 2,
+            _ => 1,
+        });
         let lines = create_memo(move || {
             groups.with(|groups| {
                 let rows = groups.iter().flat_map(|group| &group.rows).copied();
@@ -368,10 +362,14 @@ impl TableView {
             })
         });
 
-        let selected_at = create_signal(0);
+        let held = create_memo(move || lines.with(|lines| cells::rows_in(lines)));
+        let keys = create_memo(move || {
+            columns.with(|columns| columns.iter().map(|field| field.id).collect::<Vec<Uuid>>())
+        });
+        let cells = GridSelection::new(selected, lines, held, keys);
         let cleared = create_signal(None);
         create_effect(move || {
-            let Some(Selection { line, field }) = selected.get() else {
+            let Some(GridPick { row: line, column }) = selected.get() else {
                 return;
             };
             if let Some((row, left)) = cleared.get() {
@@ -381,7 +379,7 @@ impl TableView {
                 } else if rows.contains(&row) {
                     // Undone.
                     let line = Line::Row(row);
-                    selected.set(Some(Selection { line, field }));
+                    selected.set(Some(GridPick { row: line, column }));
                     return;
                 }
             }
@@ -390,12 +388,7 @@ impl TableView {
                 if !rows.contains(&row) {
                     // Someone else removed it, or an undo did.
                     selected.set(None);
-                    return;
                 }
-            }
-            let at = lines.with(|lines| lines.iter().position(|shown| *shown == line));
-            if let Some(at) = at {
-                selected_at.set(at);
             }
         });
 
@@ -426,8 +419,7 @@ impl TableView {
             search,
             groups,
             lines,
-            selected,
-            selected_at,
+            cells,
             cleared,
             view_read_only,
             view_locked,
@@ -466,53 +458,11 @@ impl TableView {
         })
     }
 
-    pub fn select(&self, line: Line, field: Option<Uuid>) {
-        self.selected.set(Some(Selection { line, field }));
-    }
-
-    /// Selects the cell `rows` down and `columns` across, or the first with none selected. From a
-    /// row that left the view, down is the line now in its place.
-    pub fn step_selection(&self, rows: isize, columns: isize) {
-        let fields = self.columns.get_untracked();
-        let step = |at: Option<usize>, by: isize, count: usize| match at {
-            Some(at) => at.saturating_add_signed(by).min(count.saturating_sub(1)),
-            None => 0,
-        };
-        let selected = self.selected.get_untracked();
-        let field = selected.map(|selected| {
-            let column = |id| fields.iter().position(|field| field.id == id);
-            selected.field.and_then(column).unwrap_or(0)
-        });
-        let line = self.lines.with_untracked(|lines| {
-            let Some(selected) = selected else {
-                return lines.first().copied();
-            };
-            if rows == 0 {
-                return Some(selected.line);
-            }
-            let (at, rows) = match lines.iter().position(|line| *line == selected.line) {
-                Some(at) => (at, rows),
-                None => (
-                    self.selected_at.get_untracked(),
-                    rows - rows.max(0).signum(),
-                ),
-            };
-            lines.get(step(Some(at), rows, lines.len())).copied()
-        });
-        if let (Some(line), Some(field)) = (line, fields.get(step(field, columns, fields.len()))) {
-            self.select(line, Some(field.id));
-        }
-    }
-
     /// Which of the table's columns `field` is, those a view hides counted too: what a cell is
     /// called is the same in every view.
     pub fn position(&self, field: Uuid) -> Option<usize> {
         self.fields
             .with(|fields| fields.iter().position(|held| held.id == field))
-    }
-
-    pub fn deselect(&self) {
-        self.selected.set(None);
     }
 
     /// The view in the content `operate_view` edits.
@@ -541,12 +491,17 @@ impl TableView {
             .edit(|view| view.set_hidden(self.view_id(), column, hidden));
     }
 
+    pub fn set_width(&self, column: ColumnRef, width: f32) {
+        self.view
+            .edit(|view| view.set_width(self.view_id(), column, width.into()));
+    }
+
     pub fn set_search(&self, query: String) {
         self.search.set(query);
     }
 
     pub fn selected_row(&self) -> Option<ObjectId> {
-        let Line::Row(row) = self.selected.get()?.line else {
+        let Line::Row(row) = self.cells.picked.get()?.row else {
             return None;
         };
         self.rows.keys().track();
@@ -678,8 +633,8 @@ impl TableView {
 
     /// How wide the spreadsheet draws `field`.
     pub fn width(&self, field: &DatabaseField) -> f32 {
-        let drawn = self.widths.with(|widths| widths.get(&field.id).copied());
-        drawn.unwrap_or_else(|| column_width(field.field_type))
+        let set = self.widths.with(|widths| widths.get(&field.id).copied());
+        set.unwrap_or_else(|| column_width(field.field_type))
     }
 
     /// What a view stores to name `field`, if it is shown.
@@ -708,7 +663,11 @@ impl TableView {
         })
     }
 
-    fn with_field<T>(&self, field: Uuid, read: impl FnOnce(&DatabaseField) -> T) -> Option<T> {
+    pub(crate) fn with_field<T>(
+        &self,
+        field: Uuid,
+        read: impl FnOnce(&DatabaseField) -> T,
+    ) -> Option<T> {
         self.fields
             .with(|fields| fields.iter().find(|known| known.id == field).map(read))
     }
@@ -737,9 +696,21 @@ impl TableView {
     }
 
     fn set_inverse(&self, inverse: &Inverse, row: ObjectId, value: Option<CellValue>) {
-        let Some(database) = self.database_id.get_untracked() else {
-            return;
-        };
+        if let Some(edit) = self.inverse_edit(inverse, row, value) {
+            self.editor
+                .content_signal::<DatabaseContent>(inverse.source)
+                .operate(edit);
+        }
+    }
+
+    /// The edit of the table whose rows link to this one's that has those of `value` link to `row`.
+    fn inverse_edit(
+        &self,
+        inverse: &Inverse,
+        row: ObjectId,
+        value: Option<CellValue>,
+    ) -> Option<Edit> {
+        let database = self.database_id.get_untracked()?;
         let wanted = value.map_or_else(Vec::new, CellValue::links);
         let target = RowRef {
             database,
@@ -757,14 +728,12 @@ impl TableView {
             cell.ok().flatten() == Some(Misread::Newer)
         };
         if wanted.iter().any(locked) {
-            return;
+            return None;
         }
         let edit = inverse.edits(target, &wanted, &self.made(), |row| {
             source.read(|rows| rows.read::<DatabaseRow>(row)).ok()?
         });
-        if !edit.0.is_empty() {
-            source.operate(edit);
-        }
+        (!edit.0.is_empty()).then_some(edit)
     }
 
     /// Sets the cell, or clears it. The selection follows the line it is on: a blank one typed
@@ -783,11 +752,11 @@ impl TableView {
             (Line::New(_), None) => None,
             (Line::New(at), Some(value)) => self.fill_line(at, field, value),
         };
-        let selected = self.selected.get_untracked();
-        if let Some(selected) = selected.filter(|selected| selected.line == line)
+        let picked = self.cells.picked.get_untracked();
+        if let Some(picked) = picked.filter(|picked| picked.row == line)
             && let Some(now) = now
         {
-            self.select(now, selected.field);
+            self.cells.select(now, picked.column);
         }
     }
 

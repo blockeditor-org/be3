@@ -2791,6 +2791,7 @@ dependencies = [
  "be-sdk-test",
  "be-sdk-ui-database",
  "be-type-database",
+ "be-wasm-schema",
  "beui",
  "uuid",
 ]

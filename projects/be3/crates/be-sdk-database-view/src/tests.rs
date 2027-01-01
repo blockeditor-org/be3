@@ -4,11 +4,13 @@ use std::collections::HashMap;
 use be_sdk_beui::be_block_content::Edit;
 use be_sdk_beui::be_sdk_ui::BlockLabel;
 use be_sdk_beui::beui::reactive::*;
-use be_sdk_beui::beui::styled::Root;
+use be_sdk_beui::beui::styled::{Root, ThemeKind};
+use be_sdk_beui::beui::{Key, Modifiers, PointerButton, Vec2};
 use be_sdk_beui::{BeuiRoot, Editor};
 use be_sdk_database::DatabaseBlockPickRequest;
 use be_sdk_test::BeuiTest;
 use be_sdk_test::prelude::*;
+use be_sdk_ui_database::{ValueLabels, cell_text, typed_cell};
 use be_type_database::database::{
     Database, DatabaseColor, DatabaseContent, DatabaseValue, Made, RowRef,
 };
@@ -22,9 +24,24 @@ use crate::grid::Grid;
 use crate::sort::{BlockLabels, sort_value};
 use crate::table::{TableView, value_block_filter};
 
+mod a_column_fits_what_it_holds;
+mod a_column_is_drawn_wider_and_its_width_is_kept;
+mod a_date_and_numbered_words_alone_are_counted_on;
+mod a_finger_selects_scrolls_and_draws_the_selection_wider;
+mod a_press_on_a_head_selects_its_column_and_its_menu_sorts;
+mod a_range_is_selected_by_a_drag_or_with_shift;
+mod a_screen_reader_hears_the_grid_and_the_cell_selected;
 mod an_edit_costs_what_it_touches_whatever_the_number_of_rows;
 mod block_values_sort_by_resolved_label_then_reference;
+mod cells_are_cut_and_pasted_and_one_undo_takes_it_back;
+mod enter_goes_back_to_where_the_tabs_began;
+mod keys_go_to_the_ends_of_what_is_filled_and_select_rows_and_columns;
 mod new_values_sort_by_their_typed_order;
+mod one_cell_pasted_over_a_range_fills_it;
+mod text_from_another_program_is_pasted_and_what_does_not_fit_is_marked;
+mod the_corner_of_the_selection_fills_on;
+mod the_menu_of_the_cells_opens_by_a_secondary_press_or_a_key;
+mod typing_starts_in_the_cell_and_enter_or_tab_go_on;
 mod value_picker_filter_is_exact;
 
 struct TableRoot;
@@ -56,8 +73,63 @@ fn table(fields: &[(&str, DatabaseFieldType)]) -> (BeuiTest<TableRoot>, Vec<Uuid
     let ids = fields.iter().map(&mut add).collect();
     let mut harness = BeuiTest::<TableRoot>::editing(TABLE);
     harness.hold(None, content);
+    harness.store().keep_history::<DatabaseContent>(None);
     harness.run();
     (harness, ids)
+}
+
+/// A table of text with these cells, named A, B and so on.
+fn words(rows: &[&[&str]]) -> (BeuiTest<TableRoot>, Vec<Uuid>) {
+    let wide = rows.iter().map(|row| row.len()).max().unwrap_or(0);
+    let names = ["A", "B", "C", "D"];
+    let fields = names[..wide]
+        .iter()
+        .map(|name| (*name, DatabaseFieldType::String));
+    let (mut harness, ids) = table(&fields.collect::<Vec<_>>());
+    fill(&mut harness, &ids, rows);
+    (harness, ids)
+}
+
+/// Puts these texts in the cells, as if they were typed there.
+fn fill(harness: &mut BeuiTest<TableRoot>, fields: &[Uuid], rows: &[&[&str]]) {
+    let content = harness.content::<DatabaseContent>(None);
+    let held = content.root().fields();
+    let labels = ValueLabels::new();
+    let mut cells = Vec::new();
+    for (line, row) in rows.iter().enumerate() {
+        for (id, text) in fields.iter().zip(*row) {
+            let field = held.iter().find(|field| field.id == *id).unwrap();
+            cells.push((line, *id, typed_cell(text, field, &labels)));
+        }
+    }
+    let edit = Database::set_cells(&content, Made::default(), cells);
+    harness.edit::<DatabaseContent>(None, &edit);
+    harness.run();
+}
+
+/// What the cells say, a line a row.
+fn said(harness: &BeuiTest<TableRoot>) -> String {
+    let table = harness.content::<DatabaseContent>(None).root();
+    let (fields, labels) = (table.fields(), ValueLabels::new());
+    let rows = table.rows.iter().map(|row| {
+        let cells = fields.iter().map(|field| cell_text(row, field, &labels));
+        cells.collect::<Vec<String>>().join("|")
+    });
+    rows.collect::<Vec<String>>().join("\n")
+}
+
+fn cell(line: usize, field: Uuid) -> String {
+    format!("database-view.cell.{line}.{field}")
+}
+
+fn undo(harness: &mut BeuiTest<TableRoot>) {
+    harness.editor().undo(TABLE);
+    harness.run();
+}
+
+fn copied_text(harness: &mut BeuiTest<TableRoot>) -> Vec<String> {
+    harness.key(Key::C, Modifiers::CTRL);
+    harness.take_copied_text()
 }
 
 fn order(

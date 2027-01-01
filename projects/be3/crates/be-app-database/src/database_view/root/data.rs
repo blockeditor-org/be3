@@ -93,7 +93,8 @@ impl ViewData {
     /// Selects `row`, which shows what is in it in front of the table's fields. A spreadsheet only
     /// selects it.
     pub fn open_row(&self, row: ObjectId) {
-        self.select(Line::Row(row), self.title_field.get_untracked());
+        self.cells
+            .select(Line::Row(row), self.title_field.get_untracked());
         if self.kind.get_untracked() != DatabaseViewKind::Spreadsheet {
             self.layout.open(&ROW);
         }
@@ -202,7 +203,7 @@ impl ViewData {
             self.editor().set_parent(page, BlockParent::Detached);
         }
         if untrack(|| self.selected_row()) == Some(row) {
-            self.deselect();
+            self.cells.deselect();
         }
         let Some(database) = self.database_id.get_untracked() else {
             return;
