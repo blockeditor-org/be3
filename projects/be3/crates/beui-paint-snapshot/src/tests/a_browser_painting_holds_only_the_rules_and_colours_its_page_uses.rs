@@ -8,6 +8,8 @@ const USED: &str = "\
 .root [title^=\"a\"] { margin: 0; }
 @media (prefers-color-scheme: dark) { .root:not([data-scheme=light]) { --v-ink: #fff; } }
 .root[data-scheme=dark] { --v-ink: #fff; }
+@supports (display: grid) { .root { display: grid; } }
+@property --size { syntax: \"<length>\"; inherits: false; }
 .blink { animation: blink 1s; }
 @keyframes blink { 50% { opacity: 0; } }
 @font-face { font-family: Inter; src: url(\"/Inter.ttf\"); }
@@ -22,6 +24,7 @@ fn a_browser_painting_holds_only_the_rules_and_colours_its_page_uses() {
         ".root[data-scheme=light] { --v-ink: #000; }",
         "#gone, .root [data-gone] { margin: 0; }",
         "@media (pointer: coarse) { .gone { margin: 0; } }",
+        "@supports (display: grid) { .gone { margin: 0; } .root { --v-gone: #111; } }",
         ".root { --v-gone: #111; }",
         "@keyframes vanish { 50% { opacity: 0; } }",
         "@font-face { font-family: Gone; src: url(\"/Gone.ttf\"); }",

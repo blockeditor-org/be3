@@ -16,20 +16,26 @@ pub(super) fn only_used(document: &str) -> String {
     let read: BTreeSet<&str> = (kept.split("var(").skip(1))
         .map(|after| &after[..name_len(after)])
         .collect();
-    in_styles(&kept, |css| {
-        each_rule(css, |rule| match rule.at_rule() {
-            Some("keyframes") => {
-                let name = rule.prelude.trim_start_matches("@keyframes").trim();
-                rule.when(mentioned(&kept, rule.text, name))
-            }
-            Some("font-face") => {
-                let family = (rule.body.split("font-family:").nth(1))
-                    .and_then(|after| after.split(';').next())
-                    .unwrap_or_default();
-                rule.when(mentioned(&kept, rule.text, family.trim()))
-            }
-            _ => colors_read(rule, &read),
-        })
+    in_styles(&kept, |css| read_in(css, &kept, &read))
+}
+
+/// `css`, of `document`, without the animations and fonts that the document doesn't name, and the
+/// colour variables not in `read`.
+fn read_in(css: &str, document: &str, read: &BTreeSet<&str>) -> String {
+    each_rule(css, |rule| match rule.at_rule() {
+        Some("keyframes") => {
+            let name = rule.prelude.trim_start_matches("@keyframes").trim();
+            rule.when(mentioned(document, rule.text, name))
+        }
+        Some("font-face") => {
+            let family = (rule.body.split("font-family:").nth(1))
+                .and_then(|after| after.split(';').next())
+                .unwrap_or_default();
+            rule.when(mentioned(document, rule.text, family.trim()))
+        }
+        Some(_) if rule.holds_rules() => rule.with(&read_in(rule.body, document, read)),
+        Some(_) => rule.text.to_owned(),
+        None => colors_read(rule, read),
     })
 }
 
@@ -40,9 +46,6 @@ fn mentioned(document: &str, rule: &str, name: &str) -> bool {
 
 /// `rule` without the colour variables that nothing reads, or nothing if it has only those.
 fn colors_read(rule: &Rule, read: &BTreeSet<&str>) -> String {
-    if rule.at_rule().is_some() {
-        return rule.with(&each_rule(rule.body, |rule| colors_read(rule, read)));
-    }
     if !rule.body.contains(COLOR) {
         return rule.text.to_owned();
     }
@@ -85,6 +88,12 @@ impl Rule<'_> {
         Some(&name[..name_len(name)])
     }
 
+    /// Whether it is an at-rule around other rules (`@media`), rather than one of declarations
+    /// (`@font-face`) or of an animation's steps.
+    fn holds_rules(&self) -> bool {
+        self.body.contains('{') && !matches!(self.at_rule(), None | Some("keyframes"))
+    }
+
     fn when(&self, kept: bool) -> String {
         match kept {
             true => self.text.to_owned(),
@@ -107,6 +116,11 @@ fn each_rule(css: &str, change: impl Fn(&Rule) -> String) -> String {
     let mut rest = css.trim_start();
     while let Some(open) = rest.find('{') {
         let close = closing(rest, open, ['{', '}']);
+        assert!(
+            !rest[..open].contains(';'),
+            "a page's style has a statement that is no rule: {}",
+            &rest[..open]
+        );
         let changed = change(&Rule {
             text: &rest[..=close],
             prelude: rest[..open].trim(),
@@ -118,6 +132,7 @@ fn each_rule(css: &str, change: impl Fn(&Rule) -> String) -> String {
         }
         rest = rest[close + 1..].trim_start();
     }
+    assert!(rest.is_empty(), "a page's style ends in no rule: {rest}");
     out
 }
 
@@ -182,11 +197,11 @@ impl Elements {
         Self(names)
     }
 
-    /// The rules of `css` whose selectors name only what is there, and every at-rule of another
-    /// kind than those that hold rules.
+    /// The rules of `css` whose selectors name only what is there, and every at-rule that holds
+    /// none.
     fn rules(&self, css: &str) -> String {
         each_rule(css, |rule| match rule.at_rule() {
-            Some("media") => rule.with(&self.rules(rule.body)),
+            Some(_) if rule.holds_rules() => rule.with(&self.rules(rule.body)),
             Some(_) => rule.text.to_owned(),
             None => rule.when(self.any_matches(rule.prelude)),
         })
