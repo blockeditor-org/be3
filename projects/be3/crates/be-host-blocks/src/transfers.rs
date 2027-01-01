@@ -1775,8 +1775,8 @@ impl Transfers {
     }
 }
 
-/// Whether the account may change `block`, as moving a block into, out of or along it, or
-/// restoring it, does: at the access the stack gives it, under any simulated
+/// Whether the account may change what `block` holds, as moving a block into, out of or along it, or
+/// restoring one, does: at the access the stack gives it, under any simulated
 /// (`be_host_stack::access`). The signed-in account's own Unfiled (`be_host_stack::unfiled`),
 /// which lists nothing, is its own; another Unfiled is not (`is_unfiled` says only what type a
 /// block is).
@@ -1804,7 +1804,7 @@ fn child_unchecked(child: Uuid, reparents: bool) -> Result<bool, ()> {
 /// Refuses a transfer that gives `child` another parent when the account may not edit it, as
 /// setting its parent outright (`BlockCommand::SetParent`) is refused.
 fn refused_reparenting(child: Uuid) -> bool {
-    if may_edit(child) {
+    if be_host_stack::access(child).can_edit() {
         return false;
     }
     let name = name_of(child, "That block");

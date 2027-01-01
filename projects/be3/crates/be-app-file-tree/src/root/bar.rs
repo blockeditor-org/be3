@@ -11,14 +11,13 @@ use be_sdk_beui::beui::{Direction, Key, KeyPhase, NodeId};
 use be_sdk_beui::block_menu::{
     CANT_EDIT, MenuBlock, ask_to_move, deletable, delete_blocks, movable,
 };
-use be_sdk_beui::{
-    AccountRole, BlockParent, EditorExt, LiveExt, PickAnchor, SettingsExt, be_block,
-};
+use be_sdk_beui::be_block::{self, FilesSection};
+use be_sdk_beui::{AccountRole, EditorExt, LiveExt, PickAnchor, SettingsExt};
 use beui::Align;
 use uuid::Uuid;
 
 use super::arrange::{Arrangements, Display, Sort};
-use super::menu::{RowTools, open_settings};
+use super::menu::{MOVE_UNUSED, RowTools, delete_unused, open_settings};
 use super::rows::{Row, RowKey};
 use super::ui::new_workspace;
 
@@ -34,12 +33,11 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     });
     let adds = create_memo(move || {
         let holds = |row: &Row| row.can_add && !row.marked_deleted;
-        place.with(|row| row.as_ref().filter(|row| holds(row))?.id)
+        place.with(|row| row.as_ref().filter(|row| holds(row))?.as_place())
     });
     let new = Action::new("file-tree.new", "New", move || {
-        if let Some(id) = adds.get_untracked() {
+        if let Some(place) = adds.get_untracked() {
             query.set(String::new());
-            let place = BlockParent::Block(id);
             tools
                 .picker
                 .open(editor, place, PickAnchor::of_action(editor));
@@ -54,12 +52,16 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
     let maker = create_memo(move || role.get() != Some(AccountRole::Guest));
     if tree.root().is_some() {
         create_effect(move || {
-            let mut items: Vec<MenuNode> = maker
-                .get()
+            let section = tree.section();
+            let lists = section.is_none_or(|section| section == FilesSection::Unfiled);
+            let mut items: Vec<MenuNode> = (maker.get() && lists)
                 .then(|| MenuNode::action(&new))
                 .into_iter()
                 .collect();
-            items.extend(container_menu(tools, place));
+            match section {
+                Some(section) => items.extend(section_menu(tools, section)),
+                None => items.extend(container_menu(tools, place)),
+            }
             add_to_menu(items);
         });
         return;
@@ -77,6 +79,19 @@ pub(crate) fn page_menu(tools: RowTools, query: Signal<String>) {
         let view = shown_as(tools.arrangements, editor.block_id(), &Display::TREES);
         add_to_menu(made.chain([view_menu(view)]).collect());
     });
+}
+
+/// How the page of `section` lists what it does, and what is done to all of that.
+fn section_menu(tools: RowTools, section: FilesSection) -> Vec<MenuNode> {
+    let unused = (section == FilesSection::Unfiled).then(|| {
+        let move_unused = Action::new("file-tree.unfiled.move-unused", MOVE_UNUSED, move || {
+            delete_unused(tools);
+        });
+        let some = !tools.tree.unused().is_empty();
+        MenuNode::action(&move_unused.glyph(ICON_TRASH).enabled(some).detached())
+    });
+    let arranged = arranged(tools.arrangements, tools.editor.block_id());
+    [arranged].into_iter().chain(unused).collect()
 }
 
 /// What is done to the block `row` whose page it is, as its row's menu has it but for what that has
@@ -133,17 +148,12 @@ fn container_menu(tools: RowTools, row: Memo<Option<Row>>) -> Vec<MenuNode> {
         action("delete", "Delete", ICON_TRASH, Box::new(delete)).danger()
     });
     let delete = delete.map(|delete| only(delete, block.kept()));
-    let view = view_menu(
-        shown_as(arrangements, id, &Display::ALL)
-            .chain([MenuNode::Separator])
-            .chain(sorted_by(arrangements, id)),
-    );
     let node = |action: Option<Action>| action.as_ref().map(MenuNode::action);
     [
         node(rename),
         node(moved),
         node(share),
-        Some(view),
+        Some(arranged(arrangements, id)),
         node(settings),
         node(delete),
     ]
@@ -171,13 +181,23 @@ fn shown_as(
 
 /// The choices of the order container `id` lists its children in.
 fn sorted_by(arrangements: Arrangements, id: Uuid) -> impl Iterator<Item = MenuNode> {
-    let now = arrangements.sort(id);
-    Sort::ALL.into_iter().map(move |sort| {
+    let (now, unsorted) = (arrangements.sort(id), arrangements.unsorted(id));
+    let there = move |sort: &Sort| *sort != Sort::BlockOrder || *sort == unsorted;
+    Sort::ALL.into_iter().filter(there).map(move |sort| {
         let name = format!("file-tree.sort.{}", sort.named());
         let choose = Action::new(name, sort.label(), move || arrangements.sort_by(id, sort));
         let choose = choose.glyph(sort.glyph()).radio(now == sort);
         MenuNode::action(&choose.detached())
     })
+}
+
+/// How the page of container `id` shows and sorts its children.
+fn arranged(arrangements: Arrangements, id: Uuid) -> MenuNode {
+    view_menu(
+        shown_as(arrangements, id, &Display::ALL)
+            .chain([MenuNode::Separator])
+            .chain(sorted_by(arrangements, id)),
+    )
 }
 
 /// The View menu, which holds `choices`.

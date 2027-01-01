@@ -45,7 +45,7 @@ fn the_files_are_shown_by_workspace_then_what_is_shared() {
         top(&fixture, &team.to_string()),
         top(&fixture, "shared"),
         top(&fixture, &plan.to_string()),
-        top(&fixture, "orphans"),
+        top(&fixture, "deleted"),
     ];
     assert!(
         order.windows(2).all(|pair| pair[0] < pair[1]),
