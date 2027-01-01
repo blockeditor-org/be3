@@ -784,7 +784,38 @@
       },
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798840269,
+        "shown": [
+          {
+            "says": "The last lines, under Links: two links within a sentence. The first has the keyboard, so it is filled; the second has the mouse over it.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/34149188eb783f8ee7bc5073df48f6ea9b102f6e359ab03dfb596dbbcd20d12f.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "The same in the dark theme.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/94a2bd557d94b90b362c63b773c04157f7c7372b5975f731a390461f2ed1ef1f.webp",
+              "width": 1100,
+              "height": 800
+            }
+          },
+          {
+            "says": "The same on e-paper, where the underline alone tells a link from the words around it.",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/b12b57379b9511a172ffe9eb998f46d7f8a532a3f966bc6ac0b37ae1fd13b80d.webp",
+              "width": 1100,
+              "height": 800
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
