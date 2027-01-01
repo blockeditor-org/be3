@@ -181,15 +181,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798812074,
+      "stage": "submitted",
+      "since": 1798827596,
       "review": {
         "commit": "5348cdfa92172e22de001d3a6f9c5a929139e81a",
         "passed": true,
         "notes": "Reviewed 5348cdfa92 by reading; nothing was built or run. All five are fixed: a window's close is recorded and ends its last frame, with tests in the recorder and the tool; the host test asserts that the late canvas is held and then is not; the copy test shares the loop of its sibling and no longer sleeps; replay.md's section is after what is of any replay; a frame written whole sets LAYERS, tested. Not clearing log.windows while the disk is behind is right: the next frame differs from the last one written, and a window closed meanwhile is said to be then. The suggestions are done too. The rebase changed only the lock hash, and it merges with main cleanly. Doesn't block: the comment over told() in be-tool-replay/src/places.rs is one overlong line."
       },
-      "commit": null,
-      "report": "",
+      "commit": "5348cdfa92172e22de001d3a6f9c5a929139e81a",
+      "report": "Each frame of be-host's windows is recorded in the root's recording, between the root's steps (Keeper::framed), so it goes where that goes and under the same rules for secrets; no new files and no second way to record. be-tool-replay has 'window --frames FROM..TO' and 'window --places'. Guides: replay.md, runtime.md, performance.md.\nCost (host-bench recorder, release, a host that draws and is filmed): 25 B a frame for a shape dragged in its canvas, 83 B for the canvas dragged out to a window, 98 B for that window dragged about; a window at rest writes nothing. The bench's passes that compare CPU with recording on and off draw nothing and so record no frames: the CPU time of recording frames is not measured.\nTests after the rebase: all of be-host-recorder (38 ok) and be-tool-replay (6 ok); be-host-tests a_recorded_window_replays_frame_by_frame_as_it_showed (an app that presents late, every shot compared with the frame replayed, held while late and not after), a_recorded_window_replays_whole_as_it_showed, a_report_replays_from_its_zip_alone. Before the last rebase and the review's fixes, all ok: be-host, be-wasm-host, be-sdk-root, be-lib-layers, be-root, be-wasm-gpu-host, be-wasm-sandbox-host, beui-runner, beui-paint-format, and the host tests named record, report, replay and secret. be-host was compile-checked for Windows, Android and the web before the review's fixes, and for macOS before the first rebase only. No full verify was run.\nLeft open: when a frame was shown is only known on a display be-host drives (DRM), and nothing tests that on one; winit, Android and the web don't say. Glass is drawn as plain panes. Windows in space are not recorded, nor is the reports strip. Layer::held for a place held on to (be-sdk-root, four places) is tested by the one host test of a late app only.\nNotes: a headless window counts as seen only while drive films or takes a shot, so a bench or test that needs frames recorded must film ('record start DIR'). lock.sha256 conflicts with main whenever another branch changes a Cargo.toml.",
       "returned": null
     },
     {
