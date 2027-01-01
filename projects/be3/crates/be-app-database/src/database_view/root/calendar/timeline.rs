@@ -51,7 +51,6 @@ pub(super) fn Timeline(
         <List spacing=Space::None>
             <ListItem sticky=true>
                 <Frame fill=ColorRole::Background>
-                    <List spacing=Space::None>
                         <List direction=Direction::Horizontal spacing=Space::None>
                             <Frame width={use_text_room(GUTTER)} />
                             <ForEach value={columns}>|day: i64|
@@ -64,8 +63,6 @@ pub(super) fn Timeline(
                                 </ListItem>
                             </ForEach>
                         </List>
-                        <Separator />
-                    </List>
                 </Frame>
             </ListItem>
             <ListItem grow=1.0>
@@ -113,7 +110,7 @@ fn DayHeader(day: i64, events: Memo<Vec<Event>>, on_pick_event: Callback<ObjectI
     view! {
         <List spacing=Space::Xs2>
             <Frame height={move || Length::AtLeast(height.get())}>
-                <Text align=TextAlign::Center color={color}>{label}</Text>
+                <Text weight=Weight::Medium align=TextAlign::Center color={color}>{label}</Text>
             </Frame>
             <ForEach value={rows}>|row: ObjectId|
                 <EventLine row={row} events={whole} on_pick={forward(on_pick_event)} />

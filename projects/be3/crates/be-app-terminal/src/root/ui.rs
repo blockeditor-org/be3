@@ -104,7 +104,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                             <Icon glyph={ICON_UNPLUG.to_owned()} />
                                         </Text>
                                         <Text
-                                            style=TextStyle::CAPTION
+                                            weight=Weight::Medium
                                             @test_id={"terminal.offline"}
                                         >
                                             "No machine is running this terminal"
@@ -122,7 +122,7 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                                     </List>
                                 }}
                             >
-                                <Text style=TextStyle::CAPTION @test_id={"terminal.host"}>
+                                <Text weight=Weight::Medium @test_id={"terminal.host"}>
                                     {place}
                                 </Text>
                             </Show>
@@ -131,12 +131,14 @@ fn Running(session: Session, editor: Editor) -> NodeId {
                             </Text>
                             <Spacer />
                             <Show value={alternate}>
-                                <ToggleButton
-                                    label="Main screen"
-                                    glyph={ICON_SCROLL_TEXT.to_owned()}
-                                    pressed={peek}
-                                    @test_id={"terminal.peek"}
-                                />
+                                <Toolbar>||
+                                    <ToggleButton
+                                        label="Main screen"
+                                        glyph={ICON_SCROLL_TEXT.to_owned()}
+                                        pressed={peek}
+                                        @test_id={"terminal.peek"}
+                                    />
+                                </Toolbar>
                             </Show>
                         </List>
                     </ListItem>
