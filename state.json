@@ -127,9 +127,9 @@
       "stage": "working",
       "since": 1798810240,
       "review": {
-        "commit": "77cf487c47f305f54fffbf658309fe810ecdb5cf",
+        "commit": "fa4f076a4fbe64b88c38a343f7a9d29ebe081f28",
         "passed": true,
-        "notes": "Reviewed at 77cf487c47, by reading only: nothing was built and the paintings were not looked at. The branch was rebased onto c801afa8d3; compared commit by commit with e59b6535a6, which passed, its code is the same but for the lines around it. What main gained in between adds no other use of toasts or keep_clear that the change would have to take along. The new commit only accepts paintings again on main's look and wraps the line of login_session.md.\n\nSuggestion, not blocking, as before: EscapedLayer::kept_clear (beui-core/src/escape.rs, be-sdk-beui-platform/src/escaped.rs) still has no test."
+        "notes": "Reviewed at fa4f076a4f, by reading only: nothing was built and the paintings were not looked at. Only a rebase, onto b9704f9ed7: compared commit by commit with 77cf487c47, which passed, the last two commits are the same and the first two differ only in the lines around the change (the chat's imports, components.md). What main gained in between touches no toasts, keep_clear or frame reports that the change would have to take along.\n\nSuggestion, not blocking, as before: EscapedLayer::kept_clear (beui-core/src/escape.rs, be-sdk-beui-platform/src/escaped.rs) still has no test."
       },
       "commit": null,
       "report": "/tmp/claude-0/s/460153648780/scratchpad/report37.md",
