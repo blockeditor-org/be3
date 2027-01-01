@@ -24,6 +24,7 @@ use be_sdk_type_api::PlainFile;
 use be_sdk_type_api::Publication;
 use be_sdk_type_api::PublishOutcome;
 use be_sdk_type_api::Recipients;
+use be_sdk_type_api::Replaced;
 use be_sdk_type_api::ReplicaId;
 use be_sdk_type_api::Resume;
 use be_sdk_type_api::Status;
@@ -3893,7 +3894,7 @@ impl<H: Host> Replicas<H> {
             journal_kept,
             commits_kept: kept.0,
             refused_commits: kept.1,
-            server_head: peer.known_remote_head(block),
+            server_head: beside(peer.known_remote_head(block), head, self.gone.get(&block)),
             sealed_head,
             epoch: 0,
             shown: self
@@ -4373,7 +4374,7 @@ impl<H: Host> Replicas<H> {
             journal_kept,
             commits_kept: commits_kept.0,
             refused_commits: commits_kept.1,
-            server_head,
+            server_head: beside(server_head, head, gone.as_ref()),
             sealed_head,
             epoch: open.epoch,
             shown: open.shown.told(),
@@ -8121,7 +8122,11 @@ impl<H: Host> Replicas<H> {
                 journal_kept,
                 commits_kept: kept.0,
                 refused_commits: kept.1,
-                server_head: peer.known_remote_head(open.block),
+                server_head: beside(
+                    peer.known_remote_head(open.block),
+                    head,
+                    self.gone.get(&open.block),
+                ),
                 sealed_head,
                 epoch: open.epoch,
                 shown: open.shown.told(),
@@ -9774,7 +9779,7 @@ impl<H: Host> Replicas<H> {
                             theirs,
                             ref unanswered,
                         } = resumed
-                            && let Some(shared) = shared
+                            && let Some((counts, shared)) = shared
                         {
                             let unanswered = unanswered.clone();
                             let base = Base {
@@ -9783,7 +9788,7 @@ impl<H: Host> Replicas<H> {
                                 on: base,
                             };
                             let kind = kind.ok_or(ClientError::Unexpected)?;
-                            let sides = (ours, theirs);
+                            let sides = (counts, theirs);
                             let found = match base.found(&peer, &kind, tag, sides, &shared).await {
                                 Err(ClientError::Contended) => {
                                     return Ok(Resumed::As(Resume::Moved));
@@ -10504,14 +10509,15 @@ async fn fetched_for_join<S: be_block_store::ObjectStore>(
 pub(crate) struct Order {
     pub(crate) local: Option<CommitId>,
     pub(crate) on: Option<CommitId>,
-    pub(crate) replaced: Option<(CommitId, u64)>,
+    pub(crate) replaced: Option<Replaced>,
     pub(crate) run: be_block_commit::Run,
 }
 
 /// How `local`, the commit `on` a replica of `block` is on or a stash made on it, relates to
-/// `remote`, and the entries to replay on a merge's base. Of a seal it `named`, the replica asks
-/// only whether that holds the commit it is on, and merges nothing: there are none. Of a type that
-/// loads by its `first_part`, what a base lacks is fetched as it is read.
+/// `remote`, and the entries to replay on a merge's base, with the commit of this side that holds
+/// them. Of a seal it `named`, the replica asks only whether that holds the commit it is on, and
+/// merges nothing: there are none. Of a type that loads by its `first_part`, what a base lacks is
+/// fetched as it is read.
 pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
     block: Uuid,
@@ -10524,7 +10530,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     remote: Option<CommitId>,
     named: bool,
     first_part: bool,
-) -> Result<(Resume, Option<be_block_store::SharedEntries>), ClientError> {
+) -> Result<(Resume, Option<(CommitId, be_block_store::SharedEntries)>), ClientError> {
     use be_block_store::{Descent, MergeBase};
     for head in [remote, local].into_iter().flatten() {
         peer.fetch_history(head).await?;
@@ -10541,11 +10547,12 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     {
         left = Some(under);
     }
-    let (mut resume, mut shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    let (mut resume, shared) = crate::resume::resume(peer.commits(), local, remote, left)?;
+    let mut shared = local.zip(shared);
     if let (Some(theirs), Some(ours)) = (remote, local)
         && matches!(resume, Resume::Merge { .. } | Resume::FastForward { .. })
         && let Some((base, entries)) =
-            replacement_base(peer, on, replaced, run, theirs, left).await?
+            replacement_base(peer, block, on, replaced, run, theirs, left).await?
     {
         resume = Resume::Merge {
             base: Some(base),
@@ -10553,7 +10560,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
             theirs,
             unanswered: crate::resume::unanswered(peer.commits(), [local, remote])?,
         };
-        shared = entries;
+        shared = replaced.map(|replaced| replaced.by).zip(entries);
     }
     if named {
         return Ok((resume, None));
@@ -10573,7 +10580,7 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
         match peer.at_hand(MergeBase::Base(on)).await? {
             Some(MergeBase::Replayed { on, shared }) => {
                 *base = on;
-                return Ok((resume, Some(shared)));
+                return Ok((resume, local.zip(Some(shared))));
             }
             Some(_) => {}
             None => {
@@ -10585,27 +10592,46 @@ pub(crate) async fn relates<S: be_block_store::ObjectStore>(
     Ok((resume, shared))
 }
 
-/// What a merge with `theirs` starts from where that counts less of the order than the last entry
-/// that `replaced` the content outright, with the entries to replay on it. The replacement may
-/// have been made on a later head than the order goes on from, `on`, and what the order holds past
-/// it holds that head too. None where that says no more than the order does.
+/// What a merge with `theirs` starts from where that lacks the entry that `replaced` the content
+/// outright last, with the entries to replay on it. The replacement may have been made on a later
+/// head than the order goes on from, `on`, and what the order holds past it holds that head too.
+/// None where that says no more than the order does.
 async fn replacement_base<S: be_block_store::ObjectStore>(
     peer: &Peer<S>,
+    block: Uuid,
     on: Option<CommitId>,
-    replaced: Option<(CommitId, u64)>,
+    replaced: Option<Replaced>,
     run: be_block_commit::Run,
     theirs: CommitId,
     left: Option<CommitId>,
 ) -> Result<Option<(CommitId, Option<be_block_store::SharedEntries>)>, ClientError> {
     use be_block_store::{Descent, MergeBase};
-    let Some((by, at)) = replaced else {
+    let Some(replaced) = replaced else {
         return Ok(None);
     };
+    let by = replaced.by;
     let commits = peer.commits();
     let counted = commits.counted(theirs, run.order)?;
     peer.fetch_history(by).await?;
-    if counted.is_some_and(|counted| counted >= (run.number, at)) {
+    let unanswered = commits.unanswered(theirs)?;
+    if counted.is_some_and(|counted| counted >= (run.number, replaced.sequence))
+        || unanswered
+            .iter()
+            .any(|edits| edits.origin == replaced.origin && edits.through >= replaced.edit)
+    {
         return Ok(None);
+    }
+    // It may have been made on a later head than `on`, and `theirs` is later still, though the
+    // server may have thinned away what says so.
+    let mut left = left;
+    if let Some(from) = (commits.try_get(by)?).and_then(|commit| commit.ordered?.from)
+        && peer.left_head(block, from) == Some(from)
+        && match left {
+            Some(left) => commits.is_ancestor(left, from)? == Descent::Yes,
+            None => true,
+        }
+    {
+        left = Some(from);
     }
     let base = match commits.common_ancestor(by, theirs, left)? {
         MergeBase::Base(base) => base,
@@ -10875,6 +10901,19 @@ fn opens_past<S: be_block_store::ObjectStore>(
     gone: Option<CommitId>,
 ) -> Option<CommitId> {
     known_head_of(peer, block).filter(|head| Some(*head) != gone)
+}
+
+/// The server's head as a replica opening on `head` is told of it, to read what `head` adds over it:
+/// `head` itself where the content of the server's is `gone`, as it would not open for that.
+fn beside(
+    server: Option<CommitId>,
+    head: Option<CommitId>,
+    gone: Option<&CommitId>,
+) -> Option<CommitId> {
+    match server {
+        Some(server) if Some(&server) == gone => head,
+        server => server,
+    }
 }
 
 /// Whether a replica cannot open on `journal` without `commit`: its base, or one a reload in it
