@@ -56,6 +56,7 @@ struct AttachedRow
   3 blocks
   4 bytes
   5 shared
+  6 there
 
 struct AttachedTo
   1 name
@@ -901,6 +902,11 @@ enum SyncState
   4 Offline
   5 Failed
   6 OtherBuild
+
+enum There
+  1 In
+  2 SameName
+  3 Of
 
 struct ThumbnailRead
   1 head

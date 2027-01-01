@@ -439,7 +439,7 @@ APPS = {
     "rises_the_host_menu_as_a_sheet_on_a_phone": [],
     "settings_open_from_the_profile_menu_and_a_phone_goes_back": ["settings"],
     "settles_while_an_app_is_held": ["text"],
-    "sharing_from_a_local_account_says_that_it_needs_an_account": ["text"],
+    "sharing_from_a_local_account_offers_to_attach_it": ["text"],
     "shows_a_picker_a_canvas_places": ["infinite-canvas", "checklist"],
     "shows_a_presentations_slides_as_previews": ["infinite-canvas", "presentation", "text"],
     "shows_an_artifacts_settings": ["image", "infinite-canvas"],

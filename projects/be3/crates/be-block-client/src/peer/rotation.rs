@@ -564,15 +564,18 @@ impl<S: ObjectStore> Peer<S> {
 
     pub async fn refresh_contacts(&self) -> Result<Vec<crate::Contact>, ClientError> {
         let pinned = self.refs.contacts().into_iter().collect();
-        let (contacts, retired) = crate::contacts::contacts_and_retired(
+        let read = crate::contacts::read_contacts(
             &self.connection(),
             self.account,
             self.keys.identity(),
             &pinned,
         )
         .await?;
-        self.retire(retired, &contacts);
-        let contacts = self.named(contacts).await;
+        self.retire(read.retired, &read.listed);
+        if let Some(former) = read.former {
+            self.adopt_former(former)?;
+        }
+        let contacts = self.named(read.listed).await;
         self.adopt_contacts(&contacts);
         // Keys a contact sealed before this device verified it open now, and arrive as any key
         // that opens does (`KeyBook::on_opened`).

@@ -405,6 +405,13 @@ impl Editor {
         self.host().changed();
     }
 
+    /// Asks the host to attach the account, which has no server to share through
+    /// (`Editor::offers_share`), to one that has.
+    pub fn attach_account(&self) {
+        self.host().tell(ShellMessage::AttachAccount);
+        self.host().changed();
+    }
+
     /// What the host says of `W`: none until it does, or where it has no such thing.
     pub(crate) fn watched<W: Watched>(&self) -> Live<Option<W::Value>> {
         let (editor, host) = (*self, self.host());

@@ -41,6 +41,7 @@ fn what_a_newer_build_says_beside_a_session_or_contacts_is_written_back() {
     newer.keep(Key::new(99), Value::Fixed32(7)).unwrap();
     let kept = kept_rows::KeptContacts {
         contacts: Vec::new(),
+        former: Vec::new(),
         rest: newer.clone(),
     };
     let rows = vec![

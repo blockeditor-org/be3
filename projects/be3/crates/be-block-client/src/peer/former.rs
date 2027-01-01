@@ -1,0 +1,110 @@
+//! The accounts kept on a device alone whose files came to this one
+//! (projects/be3/guides/blocks/client.md, "Attaching a local account"): the account's block names each, so
+//! every device of the account takes what one wrote for the account's own.
+
+use be_block_keys::SigningPublic;
+use be_block_store::ObjectStore;
+use be_wasm_schema::Unknown;
+use uuid::Uuid;
+
+use super::Peer;
+use crate::{AccountRecords, ClientError};
+
+/// An account kept on a device alone, as the account its files came to keeps it
+/// (`AccountBlock::former`).
+#[derive(Clone, Debug, Eq, PartialEq, be_wasm_schema::Schema)]
+#[schema(frozen)]
+pub struct FormerAccount {
+    pub name: String,
+    /// What it signed with, which no server knows.
+    pub signing: SigningPublic,
+    /// The workspaces that came from it, and when, in milliseconds.
+    pub workspaces: Vec<(Uuid, i64)>,
+    #[schema(unknown)]
+    pub rest: Unknown,
+}
+
+impl FormerAccount {
+    pub(crate) fn decode(bytes: &[u8]) -> Option<Self> {
+        be_wasm_schema::decode(bytes).ok()
+    }
+
+    fn encode(&self) -> Vec<u8> {
+        be_wasm_schema::encode(self).expect("a former account always encodes")
+    }
+}
+
+/// Those `block` names, by their ids.
+pub(crate) fn former_of(block: &be_block::AccountBlock) -> Vec<(Uuid, FormerAccount)> {
+    let mut former: Vec<_> = (block.former.iter())
+        .filter_map(|(account, bytes)| Some((*account, FormerAccount::decode(bytes)?)))
+        .collect();
+    former.sort_unstable_by_key(|(account, _)| *account);
+    former
+}
+
+impl<S: ObjectStore> Peer<S> {
+    pub fn former_accounts(&self) -> Vec<(Uuid, FormerAccount)> {
+        self.refs.former()
+    }
+
+    /// Who `account` is now: this account, for one whose files came to it.
+    pub fn is_now(&self, account: Uuid) -> Uuid {
+        let former = self.refs.former();
+        match former.iter().any(|(former, _)| *former == account) {
+            true => self.account(),
+            false => account,
+        }
+    }
+
+    /// Keeps that the files of `from`, an account kept on this device called `name`, come to this
+    /// one, `workspaces` among them. An account with no block keeps nothing (an agent).
+    pub async fn keep_former(
+        &self,
+        from: &Self,
+        name: &str,
+        workspaces: &[Uuid],
+    ) -> Result<(), ClientError> {
+        let connection = self.connection();
+        let identity = self.keys.identity();
+        let Some(block) = AccountRecords::open(&connection, self.account(), identity).await? else {
+            return Ok(());
+        };
+        let (account, signing) = (from.account(), from.keys.identity().signing());
+        let now = be_block_commit::now_milliseconds();
+        let all = std::sync::Mutex::new(Vec::new());
+        block
+            .update(|content| {
+                let root = content.root();
+                let held = (root.former.get(&account)).and_then(|it| FormerAccount::decode(it));
+                let mut former = held.unwrap_or_else(|| FormerAccount {
+                    name: String::new(),
+                    signing,
+                    workspaces: Vec::new(),
+                    rest: Unknown::default(),
+                });
+                former.name = name.to_owned();
+                (former.workspaces).retain(|(block, _)| !workspaces.contains(block));
+                (former.workspaces).extend(workspaces.iter().map(|block| (*block, now)));
+                let edit = be_block::AccountBlock::set_former(account, Some(former.encode()));
+                let mut kept = former_of(&root);
+                kept.retain(|(kept, _)| *kept != account);
+                kept.push((account, former));
+                *all.lock().unwrap() = kept;
+                super::account_block::answered(vec![edit])
+            })
+            .await?;
+        self.adopt_former(all.into_inner().unwrap())
+    }
+
+    /// Takes `former` as the account's block names them: what each signed is the account's.
+    pub(crate) fn adopt_former(
+        &self,
+        former: Vec<(Uuid, FormerAccount)>,
+    ) -> Result<(), ClientError> {
+        for (account, former) in &former {
+            (self.refs).add_signer(*account, former.signing.0, true, None)?;
+        }
+        Ok(self.refs.set_former(former)?)
+    }
+}
