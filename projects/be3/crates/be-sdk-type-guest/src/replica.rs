@@ -4257,9 +4257,16 @@ where
     }
 
     /// A publish that failed, or could not have the part its state goes by: a seal and a merge
-    /// are each made again on their timer.
+    /// are each made again on their timer. The stash a seal keeps may not be on this device, as
+    /// one another made before the connection dropped: the edits are sealed without it.
     fn publish_failed(&mut self, then: AfterPublish<C>) {
         match then {
+            AfterPublish::Seal {
+                kept: Some(_),
+                retry,
+                reply,
+                ..
+            } if self.applied > self.sealed => self.seal_applied(None, retry, reply),
             AfterPublish::Seal { reply, .. } => {
                 self.sealing = false;
                 self.seal_failed();
@@ -7438,7 +7445,11 @@ where
                 },
             );
         }
-        let kept = self.keep.first().copied();
+        self.seal_applied(self.keep.first().copied(), sealing != Sealing::Once, reply);
+    }
+
+    /// Seals all this replica applied, `kept` kept in history with it.
+    fn seal_applied(&mut self, kept: Option<CommitId>, retry: bool, reply: Option<RequestId>) {
         let content = self.written(&self.confirmed);
         let merging = kept.map(|ours| Merging {
             base: self.base,
@@ -7452,7 +7463,7 @@ where
             content,
             AfterPublish::Seal {
                 rest: None,
-                retry: sealing != Sealing::Once,
+                retry,
                 reply,
                 kept,
                 through,
