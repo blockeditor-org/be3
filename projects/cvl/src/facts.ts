@@ -337,13 +337,13 @@ export class Compiler {
   }
   private output(path: string, content: Value, made: Record<string, Term>): any {
     if (content.c === 'written') return { path, text: content.as[0].s }
-    const { op, target, main } = content.as[0], [unit, layout, first, last] = target.as
+    const { op, parts: [main, unit, padding, order, first, last] } = content.as[0]
     if (main.v !== 'Lam' || !main.top) throw new RunProblem(`${path} has to start from a function that is defined at the top of a file`)
-    const [padding, order] = layout.as; let by = unit.g
+    let by = unit.g
     if (!unit.top) { const t = inMode(false, () => quote(0, unit)); by = hash(JSON.stringify(t)); made[by] = t }
     return { path, op, unit: by, main: main.g, padding: padding.s, fixed: order.c === 'fixed', first: chunk(first), last: chunk(apply(last, [reference(this.facts, main.g)])) }
   }
-  /** Compiles one definition. The key is the target's unit function|its instructions|definition. */
+  /** Compiles one definition. The key is the compiler's unit function|its instructions|definition. */
   unit(k: string): any {
     const [by, op, g] = k.split('|'), t = this.made.get(by) ?? { t: 'Glob', g: by }
     return this.guard(g, () => this.run(() => ({ chunk: chunk(apply(ev(t, env0), [reflect(this, g, op)])) })))

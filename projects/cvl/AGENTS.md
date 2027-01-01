@@ -5,7 +5,7 @@ builds patch their outputs in place. This is its bootstrap compiler, in TypeScri
 other project, and nothing uses it (projects/monorepo/guides/projects.md).
 
 Guides:
-- projects/cvl/guides/language.md: the language: syntax, names, references, context, proofs, targets
+- projects/cvl/guides/language.md: the language: syntax, names, references, context, proofs, compilers, building
 - projects/cvl/guides/compiler.md: the compiler: which file does what, how a build is kept and patched, how it is tested
 - projects/cvl/plans/the_rest_of_the_language.md: what isn't built yet, and in which order
 

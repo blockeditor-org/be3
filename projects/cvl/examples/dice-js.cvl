@@ -1,8 +1,8 @@
 // Compiles a dice game to JavaScript that can be played in a terminal.
 
 (Bool, Text, List, Integer, file, if, match) := #import("std")
-(Chunk, Function, Local, Node, Target, error, ref, slots) := #import("std/target")
-(Op) := #import("./dice")
+(Chunk, Function, Local, Content, Node, compiled, error, ref) := #import("std/target")
+(CardGame, Op) := #import("./dice")
 
 variable := (local: Local) Text :: "\(local.name)_\(local.id)"
 
@@ -60,9 +60,11 @@ unit := (f: Function(Op)) Chunk :: if(f.isFunction) {
   "const \(ref(f.self)) = \(value(f.body));\n"
 }
 
-javascript := Target(Op)(
+compile := (game: CardGame) Content :: compiled(
+  game.play
   unit: unit
-  layout: slots(padding: " ", order: .any)
+  padding: " "
+  order: .any
   first: runtime
   last: (main) "setImmediate(\(ref(main)));\n"
 )
