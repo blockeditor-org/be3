@@ -725,21 +725,20 @@ reads the version so and then has the replica replace what the block holds. A st
 finishes it first (`Tasks::finish`). A seal and a replacement are answered only by the server, so
 the loop starts them and a task beside it awaits them (`Replicas::seal_all`, `replace`). A
 replacement comes to one of three things (`Changed`): made, not made, or asked of a replica that went
-before it said (`Unsure`), which the person is told as may have been made. An answer the server owes
-changes none of that: the replica makes it on this device all the same. Not made, or in doubt, it is not given
-again as the replica opens again (`keep_what_came_of`). An open block whose key the lane rotates
-is resealed once that command ends. A version command (merging included) is
+before it said (`Unsure`), which the person is told as may have been made. An answer the server
+owes changes none of that: the replica makes it on this device all the same. Not made, or in
+doubt, it is not given again as the replica opens again (`keep_what_came_of`). An open block whose
+key the lane rotates is resealed once that command ends. A version command (merging included) is
 split: the loop has the open replicas seal, and the rest runs in the lane
 (`Served::version`), which waits for those seals and for the outbox to be sent and then reads and
 writes the server between steps, reaching the replicas and type modules through
 the loop (`version::Reach`, `LoopCalls`: describing, applying and merging
 content, moving an open replica to a head it published), so a server that
 stopped answering holds up only the lane. A merge reads its sides from the
-server in the lane first, so the loop finds them on the device. A change is
-not saved while a block of its checkout is `Replicas::in_doubt`
-(`version::Reach::answered`): it would lack an edit the server was sent and had not
-answered as the connection went. Any other command keeps that edit, which the open
-replica gives again over the head the command wrote. What is typed in the checkout itself
+server in the lane first, so the loop finds them on the device. An edit the
+server was sent and had not answered as the connection went is in what a command
+reads as any other is: the replica seals it on this device
+(projects/be3/guides/blocks/client.md, `Commit::unanswered`). What is typed in the checkout itself
 meanwhile is kept too: the command writes over the newest head, reading it again if it
 moved, and the replica gives what it has not sealed over what the command wrote.
 

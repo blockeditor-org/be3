@@ -3277,8 +3277,9 @@ where
 
     /// A heard seal's content could not be read: tried again on a timer, as the order goes on
     /// from it. Once another was heard, the server let go of this one as that replaced it: the
-    /// replica opens again on its journal, which starts from the newest, and what came after waits. In a session of this
-    /// device's own no other is heard, and the replica compares with the head itself.
+    /// replica opens again on its journal, which starts from the newest, and what came after
+    /// waits. In a session of this device's own no other is heard, and the replica compares with
+    /// the head itself.
     fn seal_unread(&mut self, seal: HeardSeal, error: String) {
         self.error(error);
         if self.state.is_made_up() || self.session_ended() {
@@ -5349,9 +5350,9 @@ where
     }
 
     /// `op` restarts the session from a seal another came after before the order had it (its
-    /// holder lost the lease), or a replacement did: starting over from that one would drop what came between, so the
-    /// content stays, and only what every replica counts of a restart is done. Edits on their
-    /// way were made before it and are passed over, so each goes again.
+    /// holder lost the lease), or a replacement did: starting over from that one would drop what
+    /// came between, so the content stays, and only what every replica counts of a restart is
+    /// done. Edits on their way were made before it and are passed over, so each goes again.
     fn restart_superseded(&mut self, op: &SessionOp) {
         let positions = self.positions;
         self.restarted();
