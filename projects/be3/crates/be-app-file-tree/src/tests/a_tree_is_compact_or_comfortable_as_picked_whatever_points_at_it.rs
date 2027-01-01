@@ -4,7 +4,7 @@ use super::*;
 const COMPACT: &str = "compact";
 const COMFORTABLE: &str = "comfortable";
 
-/// The displays the page's menu marks as the one shown.
+/// The sizes the menu of the files marks as the one shown.
 fn marked(fixture: &Fixture) -> Vec<String> {
     let ids = fixture.test.menu_ids();
     let shown = ids.iter().filter_map(|id| {
@@ -44,12 +44,10 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
         let sizes = |shown: &str| match shown {
             COMPACT if on_phone => (28.0, 2.0, 44.0, 28.0),
             COMPACT => (28.0, 2.0, 20.0, 20.0),
-            _ => (44.0, 0.0, 44.0, 44.0),
+            _ => (60.0, 0.0, 44.0, 60.0),
         };
-        assert_eq!(marked(&fixture), [by_pointer]);
         assert_eq!(pitch(&fixture), sizes(by_pointer));
         fixture.show_as(other);
-        assert_eq!(marked(&fixture), [other]);
         assert_eq!(pitch(&fixture), sizes(other));
 
         let displays: &[&str] = match on_phone {
@@ -59,10 +57,9 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
         let device = if on_phone { "a_phone" } else { "a_desktop" };
         for display in displays {
             fixture.show_as(display);
-            let named = display.replace('-', "_");
             fixture
                 .test
-                .snapshot(&format!("a_folder_on_{device}_as_{named}"));
+                .snapshot(&format!("a_folder_on_{device}_as_{display}"));
         }
         if on_phone {
             fixture.show_as(COMFORTABLE);
@@ -70,7 +67,7 @@ fn a_tree_is_compact_or_comfortable_as_picked_whatever_points_at_it() {
             fixture.settle();
             fixture
                 .test
-                .snapshot("a_folder_on_a_phone_as_comfortable_tree_in_large_text");
+                .snapshot("a_folder_on_a_phone_as_comfortable_in_large_text");
         }
     }
 

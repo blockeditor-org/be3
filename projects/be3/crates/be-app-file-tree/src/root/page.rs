@@ -10,7 +10,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{Align, Align2, Color32, Direction, Justify, NodeId, Overflow, TextAlign};
 use be_sdk_beui::{
     BlockFilter, BlockInfo, BlockParent, Editor, EditorExt, LiveExt, OpenRequest, PagePlace,
-    PickAnchor, PickPurpose, block_icon_color, phone_layout,
+    PickAnchor, PickPurpose, Press, block_icon_color, phone_layout,
 };
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::be_sdk_ui::BlockTypes as _;
@@ -29,9 +29,8 @@ const NARROW: f32 = 640.0;
 /// How far up a folder's path is told.
 const DEEPEST: usize = 64;
 const KIND_WIDTH: Size = Size::Custom(96.0);
-const WIDE_PADDING: Space = Space::Xl;
-const PHONE_PADDING: Space = Space::Lg;
-const FOOT_PADDING: Space = Space::Lg;
+const WIDE_PADDING: Space = Space::Xl3;
+const PHONE_PADDING: Space = Space::Xl;
 
 #[component]
 pub(crate) fn FolderPage(
@@ -82,7 +81,7 @@ pub(crate) fn FolderPage(
     let control = use_text_room(Size::Control);
     let foot = create_memo(move || {
         Padding::ZERO.bottom(match phone.get() {
-            true => Space::Custom(control.get().px() + FOOT_PADDING.px()),
+            true => Space::Custom(control.get().px() + 2.0 * PHONE_PADDING.px()),
             false => Space::None,
         })
     });
@@ -153,10 +152,6 @@ fn PageTop(
     grid: Memo<bool>,
 ) -> NodeId {
     let phone = phone_layout();
-    let says = match tools.tree.section() {
-        Some(FilesSection::Unfiled) => "Blocks made without choosing a folder.",
-        _ => "",
-    };
     view! {
         <Container>|_size| {
             let narrow = narrower_than(NARROW);
@@ -172,26 +167,19 @@ fn PageTop(
                                     spacing=Space::Sm
                                 >
                                     <ListItem grow=1.0><Path tools /></ListItem>
-                                    <Arranging tools grid />
+                                    <Arranging tools menu grid />
                                 </List>
                             },
                             (false, true) => view! {
                                 <List spacing=Space::Sm>
                                     <Path tools />
+                                    <Title tools />
                                     <List
                                         direction=Direction::Horizontal
                                         align=Align::Center
                                         spacing=Space::Sm
                                     >
-                                        <ListItem grow=1.0><Title tools /></ListItem>
-                                        <PageMenu menu />
-                                    </List>
-                                    <List
-                                        direction=Direction::Horizontal
-                                        align=Align::Center
-                                        spacing=Space::Sm
-                                    >
-                                        <Arranging tools grid />
+                                        <Arranging tools menu grid />
                                         <ListItem grow=1.0>
                                             <List
                                                 direction=Direction::Horizontal
@@ -213,31 +201,35 @@ fn PageTop(
                                         spacing=Space::Md
                                     >
                                         <ListItem grow=1.0><Title tools /></ListItem>
-                                        <Arranging tools grid />
-                                        <PageMenu menu />
-                                        <NewButton tools adds wide=false />
+                                        <Arranging tools menu grid />
+                                                                                <NewButton tools adds wide=false />
                                     </List>
                                 </List>
                             },
                         }
                     }</Dynamic>
-                    {(!says.is_empty()).then(|| view! {
-                        <Text style=TextStyle::CAPTION>{says}</Text>
-                    })}
                 </List>
             }
         }</Container>
     }
 }
 
-/// The folders this one is in, from the outermost, each of which a press opens.
+/// The folders this one is in, from the outermost, each of which a press opens, or what the section is
+/// of.
 #[component]
 fn Path(tools: RowTools) -> NodeId {
     let editor = tools.editor;
     let above = create_memo(move || folders_above(editor));
     let ids = create_memo(move || above.with(|above| above.iter().map(|(id, _)| *id).collect::<Vec<_>>()));
+    let says = (tools.tree.section() == Some(FilesSection::Unfiled))
+        .then_some("Blocks made without choosing a folder.");
     view! {
         <List direction=Direction::Horizontal align=Align::Center spacing=Space::Xs2>
+            {says.map(|says| view! {
+                <ListItem shrink=1.0>
+                    <Text style=TextStyle::CAPTION>{says}</Text>
+                </ListItem>
+            })}
             <ForEach value={ids}>|id: Uuid| {
                 let name = create_memo(move || {
                     above.with(|above| {
@@ -317,9 +309,13 @@ fn Title(tools: RowTools) -> NodeId {
     }
 }
 
-/// How the page lists what it holds: in which order and how large, and as rows or as cards.
+/// How the page lists what it holds: in which order and how large, and as rows or as cards. And what
+/// is done to the folder itself.
 #[component]
-fn Arranging(tools: RowTools, grid: Memo<bool>) -> NodeId {
+fn Arranging(tools: RowTools, menu: Memo<Vec<MenuNode>>, grid: Memo<bool>) -> NodeId {
+    // A phone's bar has the menu.
+    let phone = phone_layout();
+    let more = create_memo(move || !phone.get() && !menu.with(Vec::is_empty));
     let RowTools {
         editor,
         arrangements,
@@ -334,7 +330,7 @@ fn Arranging(tools: RowTools, grid: Memo<bool>) -> NodeId {
             .collect::<Vec<_>>()
     });
     view! {
-        <List direction=Direction::Horizontal align=Align::Center spacing=Space::Sm>
+        <Toolbar label="Folder" spacing=Space::Sm>||
             <Button
                 label={order}
                 description="How this folder is ordered, and how large it is shown"
@@ -362,25 +358,18 @@ fn Arranging(tools: RowTools, grid: Memo<bool>) -> NodeId {
                     />
                 }}
             />
-        </List>
-    }
-}
-
-/// More: what is done to the folder itself.
-#[component]
-fn PageMenu(menu: Memo<Vec<MenuNode>>) -> DynamicSegment<ListItem> {
-    view! {
-        <Show value={move || !menu.with(Vec::is_empty)}>
-            <Button
-                label="More"
-                icon_only=true
-                glyph=ICON_ELLIPSIS
-                menu={view! {
-                    <MenuNodes nodes={menu} test_prefix="more" />
-                }}
-                @test_id={"file-tree.page.more"}
-            />
-        </Show>
+            <Show value={more}>
+                <Button
+                    label="More"
+                    icon_only=true
+                    glyph=ICON_ELLIPSIS
+                    menu={view! {
+                        <MenuNodes nodes={menu} test_prefix="more" />
+                    }}
+                    @test_id={"file-tree.page.more"}
+                />
+            </Show>
+        </Toolbar>
     }
 }
 
@@ -418,7 +407,7 @@ fn PageFoot(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
     };
     view! {
         <Frame align={Align2::new(Align::Stretch, Align::End)}>
-            <Frame padding=FOOT_PADDING>
+            <Frame padding=PHONE_PADDING>
                 <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                     <Button
                         label="Search"
@@ -484,6 +473,11 @@ fn Instead(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
         let (barred, offline) = info
             .with(|info| info.as_ref().filter(|_| section.is_none()).map(kept))
             .unwrap_or_default();
+        let folder = info.with(|info| {
+            let kind = info.as_ref().map(|info| info.block_type);
+            let types = editor.block_types().get();
+            kind.is_some_and(|kind| types.press(kind) == Press::Zoom)
+        });
         let message = match (section, adds.get()) {
             (Some(FilesSection::Unfiled), _) => {
                 "What is made without a place chosen for it is listed here."
@@ -493,7 +487,12 @@ fn Instead(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
                 "What you delete is listed here, and can be restored."
             }
             (None, Some(_)) => "",
-            (None, None) => "You can view this folder but not add to it.",
+            (None, None) if folder => "You can view this folder but not add to it.",
+            (None, None) => "",
+        };
+        let title = match folder {
+            true => "Empty folder",
+            false => "Nothing here yet",
         };
         match standing {
             _ if barred => Says::Line("No access", "Ask whoever shared this folder.".to_owned()),
@@ -503,7 +502,7 @@ fn Instead(tools: RowTools, adds: Memo<Option<BlockParent>>) -> NodeId {
             Standing::Failed(why) => Says::Failed(why),
             Standing::Empty if adds.get().is_some() => Says::Empty,
             Standing::Empty => Says::Line(
-                section.map_or("Empty folder", nothing_in),
+                section.map_or(title, nothing_in),
                 message.to_owned(),
             ),
         }

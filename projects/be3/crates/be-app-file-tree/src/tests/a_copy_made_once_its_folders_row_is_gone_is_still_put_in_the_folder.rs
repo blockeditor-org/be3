@@ -6,11 +6,13 @@ use super::*;
 
 #[test]
 fn a_copy_made_once_its_folders_row_is_gone_is_still_put_in_the_folder() {
-    let page_of = named_block(2, FolderContent::CONTENT_TYPE, MY_FILES, "Projects");
-    let mut house = named_block(3, FolderContent::CONTENT_TYPE, page_of.id, "House");
+    let mut house = named_block(3, FolderContent::CONTENT_TYPE, MY_FILES, "House");
     let inside = named_block(5, PLAIN, house.id, "Plan");
     house.references = vec![inside.id];
-    let mut fixture = page(page_of.clone(), vec![house.clone()]);
+    let mut fixture = editor();
+    containers_hold_blocks(&mut fixture);
+    my_files(&mut fixture, vec![house.clone()]);
+    fixture.settle();
     expand(&mut fixture, &house, vec![inside.clone()]);
     fixture.settle();
     fixture.asked();
@@ -23,8 +25,8 @@ fn a_copy_made_once_its_folders_row_is_gone_is_still_put_in_the_folder() {
         other => Err(other),
     });
     let [reply]: [_; 1] = replies.try_into().ok().expect("one copy is asked for");
-    let note = named_block(7, PLAIN, page_of.id, "Note");
-    let references = BlockQuery::References(page_of.id);
+    let note = named_block(7, PLAIN, MY_FILES, "Note");
+    let references = BlockQuery::References(MY_FILES);
     fixture.host.set_blocks(references, vec![note]);
     fixture.settle();
     let copy = Uuid::from_u128(9);

@@ -48,8 +48,8 @@ fn every_row_opens_its_page_even_one_with_nothing_inside() {
         "the page of a block that holds nothing says so"
     );
     assert!(
-        !fixture.test.menu_entry("file-tree.new").enabled,
-        "New does nothing in a block that cannot hold others"
+        !fixture.test.shown("file-tree.new"),
+        "nothing is added to a block that cannot hold others"
     );
     fixture
         .test

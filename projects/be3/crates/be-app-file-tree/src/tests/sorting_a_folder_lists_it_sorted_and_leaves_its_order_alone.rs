@@ -40,14 +40,16 @@ fn sorting_a_folder_lists_it_sorted_and_leaves_its_order_alone() {
         [budget.id, notes.id, roadmap.id],
         "by name, whatever the case"
     );
-    let above = files_workspace(&fixture.host, std::slice::from_ref(&listed));
     let view = fixture.test.kept_view(Some(PAGE_VIEW));
-    let mut above = page_in(view, above, vec![listed.clone()]);
+    let mut above = viewed(view);
+    containers_hold_blocks(&mut above);
+    my_files(&mut above, vec![listed.clone()]);
+    above.settle();
     expand(&mut above, &listed, inside);
     assert_eq!(
         order(&above, &ids),
         [budget.id, notes.id, roadmap.id],
-        "and so within the page above it"
+        "and so in the tree"
     );
     above.test.snapshot("a_folder_s_children_sorted_by_name");
 

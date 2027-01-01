@@ -16,7 +16,7 @@ fn in_a_folders_page_new_adds_straight_into_it() {
         "the page is of what the folder holds, not of the folder"
     );
     assert!(!fixture.test.shown("file-tree.shared.row"));
-    assert!(fixture.test.menu_entry("file-tree.new").enabled);
+    assert!(fixture.says("New in Projects"));
     fixture.test.snapshot("a_folders_page");
 
     fixture.new();
