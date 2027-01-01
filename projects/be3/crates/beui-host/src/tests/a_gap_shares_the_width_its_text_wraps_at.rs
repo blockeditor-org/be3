@@ -43,9 +43,12 @@ fn a_gap_shares_the_width_its_text_wraps_at() {
         a + 100.0,
         "the text starts halfway"
     );
-    assert!(laid.fits(200.0), "the layout holds at its own width");
-    assert!(!laid.fits(201.0), "but at no wider one");
-    assert!(!laid.fits(199.0), "nor a narrower one");
+    assert!(
+        laid.wraps().contains(200.0),
+        "the layout holds at its own width"
+    );
+    assert!(!laid.wraps().contains(201.0), "but at no wider one");
+    assert!(!laid.wraps().contains(199.0), "nor a narrower one");
 
     let unwrapped = RichLayout::new(&pieces, at(f32::INFINITY), &mut shaper);
     assert_eq!(
@@ -53,5 +56,5 @@ fn a_gap_shares_the_width_its_text_wraps_at() {
         a,
         "a text that wraps nowhere gives a share no room"
     );
-    assert!(!unwrapped.fits(200.0));
+    assert!(!unwrapped.wraps().contains(200.0));
 }
