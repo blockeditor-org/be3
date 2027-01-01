@@ -6,10 +6,6 @@ struct Block
   1 markdown
   2 text
 
-struct Book
-  1 client
-  2 revision
-
 struct Chapter
   1 markdown
   2 blocks
@@ -29,12 +25,9 @@ struct Entry
   4 id
 
 struct Job
-  1 retired document
-  2 retired page
-  3 retired target
-  4 data
-  5 book
-  6 task
+  1 book
+  2 data
+  3 task
 
 struct Opened
   1 title

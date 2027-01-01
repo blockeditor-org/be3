@@ -11,6 +11,7 @@
 //!   `be_sdk_worker::worker!`, the module's entry point. It has WASI and its libraries, but no
 //!   gpu, and may take as long as a job needs without holding up the app's frames.
 //! - The app awaits `Worker::call`.
+//! - A worker whose jobs are about a file holds the last few open (`HeldFiles`).
 
 use std::{
     any::type_name,
@@ -24,6 +25,10 @@ use std::{
 use be_wasm_ops::{Carried, Frames, OpError, carried_alone, guest};
 use be_wasm_sandbox_api::sandbox::{Config, Module, guest::Instance};
 use be_wasm_schema::{Decode, Encode};
+
+mod files;
+
+pub use files::{HELD_FILES, HeldFile, HeldFiles};
 
 #[doc(hidden)]
 pub mod __private {

@@ -6,10 +6,6 @@ struct Answer
   1 result
   2 measures
 
-struct Document
-  1 client
-  2 revision
-
 struct Job
   1 document
   2 page

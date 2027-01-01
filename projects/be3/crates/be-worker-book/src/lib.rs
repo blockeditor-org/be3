@@ -1,7 +1,7 @@
 //! What the book reader and its worker say to each other (projects/be3/guides/adding_an_app.md, Workers). The
 //! one worker, the converter (projects/be3/crates/be-worker-book-convert), reads an EPUB: what the book is, then
 //! a chapter at a time as Markdown, and a picture at a time as pixels. It keeps the last few books
-//! it opened (`OPEN_BOOKS`), so a job carries a file's bytes only when its book is new to the
+//! it opened (`be_sdk_worker::HeldFiles`), so a job carries a file's bytes only when its book is new to the
 //! converter.
 //!
 //! # A chapter's text
@@ -13,23 +13,11 @@
 //! - one byte for a `LineBreak` and for a `<br>`, and none for any other tag;
 //! - one byte for an `Image`, whatever is in it, and for a `ThematicBreak`.
 
+pub use be_sdk_worker::HeldFile;
 use be_sdk_worker::Worker;
 use be_wasm_schema::Schema;
 
 pub const CONVERTER: Worker<Job, Answer> = Worker::new("convert.wasm");
-
-/// How many books the converter keeps open, the most recently used, for every client.
-pub const OPEN_BOOKS: usize = 4;
-
-/// A book the converter holds: a revision of a block's file, as one client sent it. A client holds
-/// one at a time, so opening another revision lets the one it held before go.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Schema)]
-#[schema(unfrozen)]
-pub struct Book {
-    /// The client that sent it, unique among the app's clients of the converter.
-    pub client: u64,
-    pub revision: u64,
-}
 
 /// What the app asks of `book`. `data` is the file's bytes, sent when the converter may not hold
 /// the book yet; without it, a converter that does not answers `Unconverted::Unopened`, and the app
@@ -37,7 +25,7 @@ pub struct Book {
 #[derive(Debug, Schema)]
 #[schema(unfrozen)]
 pub struct Job {
-    pub book: Book,
+    pub book: HeldFile,
     pub data: Option<Vec<u8>>,
     pub task: Task,
 }
@@ -100,14 +88,16 @@ pub struct Entry {
     /// How many entries it lies within.
     pub depth: u32,
     pub chapter: u32,
-    /// The id within the chapter it leads to, one of `Chapter::ids`; none is the chapter's start.
+    /// The id within the chapter it leads to. None is the chapter's start, as one is that
+    /// `Chapter::ids` lacks: a book may name what it has not.
     pub id: Option<String>,
 }
 
 /// One document of the book as Markdown: CommonMark with GFM's tables, and of HTML only `<sup>`,
 /// `<sub>` and, in a table's cell or a heading, `<br>`.
 ///
-/// A link within the book leads to `#chapter/id`: the chapter's index, and the id in it, if any. One
+/// A link within the book leads to `#chapter/id`: the chapter's index, and the id in it, if any, as
+/// `Entry` has them. One
 /// the book marks as a footnote's has the title `NOTE`. Any other link leads out of the book.
 #[derive(Debug, Schema)]
 #[schema(unfrozen)]

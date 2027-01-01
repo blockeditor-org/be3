@@ -329,6 +329,8 @@ projects/be3/crates/be-sdk-worker; projects/be3/decisions/guests_are_single_thre
   call starts it anew. A call whose future is dropped is still run, so an editor
   that may cancel work keeps a queue of its own and sends a job or two at a time,
   as the map does. An answer that can fail is a `Result` of its own.
+  A worker that reads a file the app holds keeps the last few open (`be_sdk::worker::HeldFiles`), so a
+  job carries the bytes only of one the worker lacks.
 - A worker has WASI and its libraries but no gpu and no host services: it
   computes and returns bytes, which the app uploads or shows. It may block
   its own thread as long as a job needs.

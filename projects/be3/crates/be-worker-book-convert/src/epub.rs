@@ -98,7 +98,10 @@ impl Epub {
         let document = self.document(&path)?;
         let package = document.find("package")?;
 
-        let said = |name: &str| package.find("metadata")?.named(name).find_map(Node::line);
+        let said = |name: &str| {
+            let mut all = package.find("metadata")?.elements();
+            all.find_map(|node| node.line().filter(|_| node.name == name))
+        };
         self.title = said("title");
         self.language = said("language");
 
@@ -121,12 +124,15 @@ impl Epub {
             paths.insert(item.attribute("id").unwrap_or_default(), file);
         }
         self.cover = cover.or_else(|| {
-            let mut said = package.find("metadata")?.named("meta");
-            let named = said.find(|meta| meta.attribute("name") == Some("cover"))?;
+            let mut all = package.find("metadata")?.elements();
+            let named = all.find(|meta| meta.attribute("name") == Some("cover"))?;
             paths.get(named.attribute("content")?).cloned()
         });
 
         let spine = package.find("spine")?;
+        if let Some(toc) = spine.attribute("toc").and_then(|toc| paths.get(toc)) {
+            self.contents[1] = Some(toc.clone());
+        }
         self.right_to_left = spine.attribute("page-progression-direction") == Some("rtl");
         for item in spine.named("itemref") {
             let Some(file) = paths.get(item.attribute("idref").unwrap_or_default()) else {
