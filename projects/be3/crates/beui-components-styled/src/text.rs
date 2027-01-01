@@ -60,10 +60,10 @@ impl TextSize {
     }
 
     /// What it is drawn at where text is shown `scale` times as large (`use_text_scale`), in whole
-    /// points, which are drawn sharpest and, where `scale` is no less than one, keep every size apart from the next. A `Custom` size
-    /// says itself what it is drawn at, as text in a zoomed world does. What is large already grows
-    /// no more than text of the usual size does, as on Android: a heading twice as large would leave
-    /// no room for what it heads.
+    /// points, which are drawn sharpest and, where `scale` is no less than one, keep every size
+    /// apart from the next. A `Custom` size says itself what it is drawn at, as text in a zoomed
+    /// world does. What is large already grows no more than text of the usual size does, as on
+    /// Android: a heading twice as large would leave no room for what it heads.
     pub fn at(self, scale: TextScale) -> f32 {
         match self {
             TextSize::Custom(px) => px,
