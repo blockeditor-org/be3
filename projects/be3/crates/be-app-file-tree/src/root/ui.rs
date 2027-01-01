@@ -15,7 +15,7 @@ use be_sdk_beui::beui::styled::*;
 use be_sdk_beui::beui::{ClipItem, Color32, NodeId, Rect};
 use be_sdk_beui::sections::files_section;
 use be_sdk_beui::{
-    AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, MovedBlock, NewBlock,
+    AccountRole, Arrival, BlockFilter, Editor, EditorExt, Lifted, LiveExt, MovedBlock, NewBlock, PickAnchor,
     OpenRequest, PagePlace, PickPurpose, Press, block_icon_color,
 };
 use be_sdk_beui::{BlockParent, BlockQuery, DropAction};
@@ -524,7 +524,7 @@ pub(crate) fn new_workspace(tools: RowTools) {
     history.changed(vec![made]);
     match untrack(|| tree.narrow().get()) {
         // Its row is no tree's, and takes no name.
-        true => editor.rename_block(id, None),
+        true => editor.rename_block(id, PickAnchor::Centre),
         false => renaming.rename_when_shown(id, BlockParent::Root),
     }
 }
@@ -1446,7 +1446,7 @@ fn picker(
         if picked.wants_a_name() {
             match (container, sidebar) {
                 // Nowhere on this page.
-                (true, _) if home => editor.rename_block(picked.block_id, None),
+                (true, _) if home => editor.rename_block(picked.block_id, PickAnchor::Centre),
                 (true, _) | (_, true) => renaming.rename_when_shown(picked.block_id, into),
                 (false, false) => {}
             }

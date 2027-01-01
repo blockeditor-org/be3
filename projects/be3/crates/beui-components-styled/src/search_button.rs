@@ -44,7 +44,7 @@ pub fn SearchButton(
                     fill={fill}
                     border={Border::DEFAULT}
                     focus={handle.focused}
-                    radius=Radius::Md
+                    radius=Radius::Control
                     padding={Padding::horizontal(PADDING)}
                 >
                     <List direction=Direction::Horizontal align=Align::Center spacing=SPACING>
