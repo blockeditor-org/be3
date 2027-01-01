@@ -24,14 +24,16 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         named("next"),
         named("merge"),
     );
+    let (before, merge_of_before) = (named("before"), named("merge of before"));
     let push = |block, commit, on, journaled| {
         refs.push_publish(Pending {
             block,
             commit,
             expected: Some(on),
-            parents: match commit == merge {
-                true => vec![on, seal],
-                false => vec![on],
+            parents: match commit {
+                _ if commit == merge => vec![on, seal],
+                _ if commit == merge_of_before => vec![on, before],
+                _ => vec![on],
             },
             chunks: Vec::new(),
             time: 0,
@@ -71,4 +73,15 @@ fn only_a_seal_the_servers_journal_holds_is_taken_back() {
         assert!(refs.withdraw_numbered(beside, merge, why).unwrap());
         assert_eq!(waiting(beside), left);
     }
+
+    // One that left the outbox before the merge is taken back with it: a replica may be on it.
+    let left = Uuid::new_v4();
+    push(left, before, remote, true);
+    push(left, merge_of_before, next, true);
+    let sequence = refs.pending_for(left, |ops| ops.next().unwrap().0);
+    refs.remove(&[sequence]).unwrap();
+    assert!(!refs.taken_back(before), "the merge that holds it waits");
+    assert!(refs.withdraw_numbered(left, merge_of_before, why).unwrap());
+    assert!(refs.taken_back(before) && refs.left_aside(left, before));
+    assert!(!refs.taken_back(remote));
 }

@@ -183,8 +183,9 @@ impl<S: ObjectStore> Peer<S> {
     }
 
     /// The newest commit in `head`'s history the server took, as far as this device knows:
-    /// `head` itself unless it waits in the outbox, else the head the waiting commits under it
-    /// were built on. None when they were built on no head.
+    /// `head` itself unless it waits in the outbox or was taken back from it
+    /// (`take_back_refused`), else the head those commits under it were built on. None when they
+    /// were built on no head, or one taken back does not load.
     pub fn left_head(&self, block: Uuid, head: CommitId) -> Option<CommitId> {
         let waiting: HashMap<CommitId, Option<CommitId>> = self.refs.pending_for(block, |ops| {
             ops.filter_map(|(_, op)| match op {
@@ -194,13 +195,17 @@ impl<S: ObjectStore> Peer<S> {
             .collect()
         });
         let mut current = head;
-        for _ in 0..=waiting.len() {
-            match waiting.get(&current) {
+        // Each goes on an older commit, so the walk ends.
+        loop {
+            current = match waiting.get(&current) {
+                Some(expected) => (*expected)?,
+                // A commit goes on its first parent, and brings the others in.
+                None if self.refs.taken_back(current) => {
+                    *(self.commits.try_get(current).ok()??.parents).first()?
+                }
                 None => return Some(current),
-                Some(expected) => current = (*expected)?,
-            }
+            };
         }
-        None
     }
 
     pub(crate) fn pending_publish(&self, block: Uuid, commit: CommitId) -> Option<(u64, Pending)> {

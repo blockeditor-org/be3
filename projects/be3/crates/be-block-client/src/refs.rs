@@ -1458,6 +1458,9 @@ struct State {
     /// The seals taken out of the outbox as the server refused them for good
     /// (`withdraw_numbered`), and why: what goes on one is refused too.
     withdrawn: HashMap<CommitId, Aside>,
+    /// What a merge among those (`withdrawn`) brought in, which may have left the outbox before it:
+    /// a replica may have taken it for sent, by that merge.
+    brought_to_withdrawn: HashSet<CommitId>,
     logs: HashMap<Uuid, KeptLog>,
     log_heads: HashMap<Uuid, KeptLogHead>,
     /// The entries of each block's signed log this device read, by place, payloads sealed.
@@ -1858,6 +1861,11 @@ impl State {
             _ => None,
         });
         self.waiting_below(block, brings.unwrap_or_default())
+    }
+
+    /// `Refs::taken_back`.
+    fn taken_back(&self, commit: CommitId) -> bool {
+        self.withdrawn.contains_key(&commit) || self.brought_to_withdrawn.contains(&commit)
     }
 
     /// Whether the server's journal holds every edit in the waiting `commits`
@@ -5665,6 +5673,7 @@ impl Refs {
             let mut state = self.state.lock().unwrap();
             let mut commits = HashSet::from([commit]);
             let mut taken = Vec::new();
+            let mut brought_in = HashSet::new();
             let brought = state.brought_in(block, commit);
             if state.all_journaled(block, &brought) {
                 commits.extend(brought);
@@ -5680,6 +5689,7 @@ impl Refs {
                     return Ok(false);
                 }
                 commits.insert(pending.commit);
+                brought_in.extend(pending.brings_in());
                 taken.push(*sequence);
             }
             // Taken back already, by whichever of its own publish and the drain heard first.
@@ -5693,6 +5703,7 @@ impl Refs {
             state
                 .withdrawn
                 .extend(commits.iter().map(|commit| (*commit, why)));
+            state.brought_to_withdrawn.extend(brought_in);
             let head = state.heads.get(&block);
             if head.is_some_and(|head| commits.contains(head)) {
                 Self::head_falls_back(&mut state, block, &mut rows);
@@ -5702,12 +5713,18 @@ impl Refs {
         Ok(true)
     }
 
-    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back
-    /// (`withdraw_numbered`), and is not the block's head on this device any more.
+    /// Whether `commit` was taken back (`withdraw_numbered`), itself or as what a merge brought in:
+    /// the server does not have it, though it waits no more.
+    pub fn taken_back(&self, commit: CommitId) -> bool {
+        self.state.lock().unwrap().taken_back(commit)
+    }
+
+    /// Whether `commit` was set aside from `block` (`put_aside`) or taken back (`taken_back`), and
+    /// is not the block's head on this device any more.
     pub fn left_aside(&self, block: Uuid, commit: CommitId) -> bool {
         let state = self.state.lock().unwrap();
         state.heads.get(&block) != Some(&commit)
-            && (state.withdrawn.contains_key(&commit)
+            && (state.taken_back(commit)
                 || state
                     .unsent
                     .get(&block)
