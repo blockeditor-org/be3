@@ -385,7 +385,7 @@ fn PlaceTree(
             on_open={move |open: CollectionOpen<Uuid>| {
                 let again = chosen.get_untracked() == Some(open.key);
                 chosen.set(Some(open.key));
-                if again && open.clicks > 1 {
+                if again && open.clicks != 1 {
                     confirm.call(());
                 }
             }}

@@ -37,6 +37,17 @@ fn a_section_of_the_files_is_a_page_that_a_restart_keeps() {
     host.wait("TreeItem \"Old plans\"");
     host.snapshot("recently_deleted_on_a_phone");
     host.click(FOLDER);
-    host.wait("SearchInput \"Search files\"");
+    lists_what_is_in(&mut host, "files");
+    // The other page's tab was shown lately. Nothing is done to it there but opening it.
+    let tree = host.tree();
+    let recent = tree
+        .split_whitespace()
+        .find(|word| word.starts_with("#file-tree.recent.") && word.ends_with(".more"));
+    host.click(recent.expect("Recent lists the page of Shared with me"));
+    host.wait("MenuItem \"Open in new tab\"");
+    assert!(!host.shown("MenuItem \"Share\"") && !host.shown("MenuItem \"Delete\""));
+    host.pause(600);
+    host.snapshot("shared_with_me_among_the_files_shown_lately");
+    host.key("Escape");
     host.close();
 }

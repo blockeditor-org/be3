@@ -222,8 +222,8 @@ pub(crate) fn BlockPanel(
         true => TopBar::Hidden,
         false => TopBar::Shown,
     });
-    // There is as little to say of a section of the files.
-    let session = untrack(|| workspace.tab(tab)).is_some_and(|item| {
+    // A session's view and a section of the files are no blocks of the person's.
+    let unsaid = untrack(|| workspace.tab(tab)).is_some_and(|item| {
         item.block_type
             == <be_sdk_beui::be_block_content::EditorViewContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE
             || files_section(editor, item.id).is_some()
@@ -232,7 +232,7 @@ pub(crate) fn BlockPanel(
     let child_menu = create_signal(Vec::<MenuNode>::new());
     dock_menu(create_memo(move || {
         let nodes = child_menu.get();
-        match session {
+        match unsaid {
             true => nodes,
             false => info.with(|info| match info {
                 Some(info) => with_block_menu(workspace, info, on_history, nodes),
@@ -246,7 +246,7 @@ pub(crate) fn BlockPanel(
             <DockedBlockTab
                 workspace={workspace}
                 info={info.read_only()}
-                session
+                unsaid
                 speakers
                 docked
                 on_history
@@ -254,7 +254,7 @@ pub(crate) fn BlockPanel(
             />
         }
     });
-    let page = create_memo(move || info.get().filter(|_| !session));
+    let page = create_memo(move || info.get().filter(|_| !unsaid));
     view! {
         <Said workspace={workspace} page>
             <List spacing=Space::None>
@@ -375,7 +375,7 @@ fn BlockChild(
 fn DockedBlockTab(
     workspace: Workspace,
     info: ReadSignal<Option<TabInfo>>,
-    session: bool,
+    unsaid: bool,
     speakers: Speakers,
     docked: ChildDockTab,
     on_history: Option<Callback<()>>,
@@ -388,23 +388,23 @@ fn DockedBlockTab(
         aside,
     } = docked;
     let own = owner.is_none();
-    let (outer, outer_session) = (info, session);
+    let (outer, outer_unsaid) = (info, unsaid);
     let on_history = on_history.filter(|_| own);
-    let (info, session) = match owner {
-        None => (info, session),
+    let (info, unsaid) = match owner {
+        None => (info, unsaid),
         Some(block) => {
             let owned = create_signal(None::<TabInfo>);
             let watched = RefCell::new(Watched::default());
             create_effect(move || owned.set(read_owner_info(&workspace, block, &watched)));
-            let session = untrack(|| workspace.known_type(block)) == Some(
+            let unsaid = untrack(|| workspace.known_type(block)) == Some(
                 <be_sdk_beui::be_block_content::EditorViewContent as be_sdk_beui::be_block_content::BlockContent>::CONTENT_TYPE,
             );
-            (owned.read_only(), session)
+            (owned.read_only(), unsaid)
         }
     };
     dock_menu(create_memo(move || {
         let nodes = menu.get();
-        match session {
+        match unsaid {
             true => nodes,
             false => info.with(|info| match info {
                 Some(info) => with_block_menu(workspace, info, on_history, nodes),
@@ -417,8 +417,8 @@ fn DockedBlockTab(
     let mut of = vec![None];
     of.extend(owner.map(Some));
     let speaks = speakers.join(aside, of);
-    let page = create_memo(move || (!session && speaks(owner)).then(|| info.get())?);
-    let within = create_memo(move || (!outer_session && speaks(None)).then(|| outer.get())?);
+    let page = create_memo(move || (!unsaid && speaks(owner)).then(|| info.get())?);
+    let within = create_memo(move || (!outer_unsaid && speaks(None)).then(|| outer.get())?);
     let within = owner.is_some().then_some(within);
     view! {
         <Said workspace={workspace} page within>

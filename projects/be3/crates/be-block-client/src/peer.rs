@@ -4623,7 +4623,8 @@ impl<S: ObjectStore> Peer<S> {
 
     /// What this device has of `listing`, as `listing` answers it offline, and whether that is
     /// the listing rather than only a part of it: what a block references from the content it
-    /// kept of it and, with no server, the deleted blocks from that of their parents, else the listing as it last fetched it, as summaries now place its blocks.
+    /// kept of it and, with no server, the deleted blocks from that of their parents, else the
+    /// listing as it last fetched it, as summaries now place its blocks.
     async fn held_listing(&self, listing: Listing) -> Option<(Listed, bool)> {
         let fetched = self.refs.cached_listing(listing);
         let known = match listing {
