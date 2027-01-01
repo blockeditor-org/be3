@@ -4464,6 +4464,31 @@ name = "be-wasm-threads"
 version = "0.1.0"
 
 [[package]]
+name = "be-worker-book"
+version = "0.1.0"
+dependencies = [
+ "be-sdk-worker",
+ "be-wasm-schema",
+]
+
+[[package]]
+name = "be-worker-book-convert"
+version = "0.1.0"
+dependencies = [
+ "be-lib-picture-size",
+ "be-sdk-worker",
+ "be-worker-book",
+ "comrak",
+ "finl_unicode",
+ "flate2",
+ "image",
+ "percent-encoding",
+ "quick-xml 0.42.0",
+ "rand 0.9.4",
+ "zip",
+]
+
+[[package]]
 name = "be-worker-map"
 version = "0.1.0"
 dependencies = [

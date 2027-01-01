@@ -41,6 +41,7 @@ cpal = "0.15"
 directories-next = "2"
 ed25519-dalek = "2"
 emojis = "0.9"
+finl_unicode = { version = "1.4", default-features = false }
 flate2 = { version = "1", default-features = false }
 foldhash = "0.2"
 futures-channel = "0.3"
@@ -84,6 +85,7 @@ openidconnect = { version = "4", default-features = false }
 openxr = { version = "0.22", default-features = false }
 p12-keystore = "0.4"
 p256 = { version = "0.13", default-features = false }
+percent-encoding = "2"
 png = "0.18"
 pollster = "0.4"
 portable-pty = "0.9"
@@ -93,6 +95,7 @@ prost = "0.14"
 prost-types = "0.14"
 pulseaudio = "0.3"
 qrcodegen = "1.8"
+quick-xml = { version = "0.42", default-features = false }
 quote = "1"
 ra_ap_syntax = "0.0.351"
 rand = { version = "0.9", default-features = false }

@@ -242,6 +242,8 @@ members = [
     "projects/be3/crates/be-wasm-stack-api",
     "projects/be3/crates/be-wasm-thread-priority",
     "projects/be3/crates/be-wasm-threads",
+    "projects/be3/crates/be-worker-book",
+    "projects/be3/crates/be-worker-book-convert",
     "projects/be3/crates/be-worker-map",
     "projects/be3/crates/be-worker-map-tiles",
     "projects/be3/crates/be-worker-pdf",
