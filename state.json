@@ -14,7 +14,7 @@
     },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
-      "waiting": true
+      "waiting": false
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
@@ -63,9 +63,7 @@
       "body": "Step 3 of projects/be3/plans/files_pages.md, as the plan has it.",
       "branch": "b/8-step-3-of-files-pages",
       "builder": "files",
-      "after": [
-        7
-      ],
+      "after": [],
       "hold": null,
       "stage": "queued",
       "since": 1798759830,
