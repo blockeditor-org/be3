@@ -6,7 +6,7 @@ use be_block_content::blob::{Blob, BlobKind, BlobOp};
 use be_wasm_schema::Schema;
 use uuid::Uuid;
 
-/// The most pixels along a thumbnail's longer side: a Large icons tile at three pixels a point,
+/// The most pixels along a thumbnail's longer side: a large card at three pixels a point,
 /// and a filmstrip's slide, are drawn from it without blurring.
 pub const THUMBNAIL_PIXELS: u32 = 384;
 

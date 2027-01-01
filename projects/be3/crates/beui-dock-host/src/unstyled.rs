@@ -150,8 +150,6 @@ pub struct DockTabHandle {
     pub picture: Memo<Option<Image>>,
     /// An unread count the tab shows beside its title as a badge; zero shows none.
     pub unread: Memo<u32>,
-    /// What marks the tab beside its title.
-    /// What stands before its title, in a row of tabs.
     pub tabs: Memo<Vec<TabId>>,
     pub has_next: Memo<bool>,
     pub selected: Memo<bool>,
