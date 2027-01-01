@@ -187,6 +187,8 @@ pub struct Frame {
     pub loading: bool,
     /// It lacks something for good (`presented-frame.failed`).
     pub failed: bool,
+    /// It has nothing to picture (`presented-frame.empty`).
+    pub empty: bool,
     /// The slabs of effects the host draws under it, in the points of what is drawn of it
     /// (`presented-frame.effects`). One whose slabs changed has `changed`.
     pub effects: Vec<EffectSlab>,

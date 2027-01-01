@@ -397,6 +397,7 @@ impl<A: BeuiRoot> Parts<A> {
             fitted: document.fitted_window_size(window),
             loading: false,
             failed: false,
+            empty: false,
             effects: slabs.map(|(_, slab)| slab).collect(),
         }
     }
@@ -571,6 +572,7 @@ impl<A: BeuiRoot> Shown for Parts<A> {
                 Report {
                     loading: self.preview_loads.loading(document, window),
                     failed: self.preview_loads.failed(),
+                    empty: self.preview_loads.empty(),
                     ..Report::default()
                 }
             }

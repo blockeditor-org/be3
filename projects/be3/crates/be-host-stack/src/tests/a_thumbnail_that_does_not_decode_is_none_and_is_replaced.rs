@@ -38,6 +38,7 @@ fn a_thumbnail_that_does_not_decode_is_none_and_is_replaced() {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let kept = runtime().block_on(thumbnails::keep(
         block,

@@ -857,6 +857,10 @@ pub mod types {
         /// The screens of `painted` whose view lacks something it shows for good (content that does
         /// not open), and says so in its place: a picture of one shows, but is not kept.
         pub failed: Vec<crate::ScreenId>,
+        /// The screens of `painted` whose view has nothing to picture (a text with no words, a table
+        /// with no rows): whoever places it as a preview shows the block's icon and name in its
+        /// place (`child-preview.label`).
+        pub empty: Vec<crate::ScreenId>,
         /// What the host draws beneath the screens of `painted` that lie on effects it offered
         /// (`screen-request.effects`). They are of the picture painted: the host shows, keeps and
         /// drops them with it.

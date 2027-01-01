@@ -14,6 +14,7 @@ fn write(block: Uuid, source: Vec<u8>, picture: &[u8]) {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let written = runtime().block_on(thumbnails::keep(
         block,

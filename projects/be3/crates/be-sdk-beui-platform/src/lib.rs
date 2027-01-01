@@ -922,6 +922,7 @@ impl ModuleRunner {
             backdrop,
             loading: report.loading,
             failed: report.failed,
+            empty: report.empty,
             effects,
             ..Frame::default()
         }

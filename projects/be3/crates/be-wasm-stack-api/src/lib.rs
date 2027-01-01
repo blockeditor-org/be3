@@ -1032,6 +1032,8 @@ pub mod types {
         pub given: Vec<Given>,
         /// How large its block wants to be shown, if it says.
         pub intrinsic: Option<IntrinsicSize>,
+        /// Whether it shows nothing, as its block has nothing to picture.
+        pub empty: bool,
     }
 
     /// A size in points.
@@ -1086,6 +1088,8 @@ pub mod types {
         pub height: u32,
         /// How large its block wants to be shown, if its editor says.
         pub intrinsic: Option<IntrinsicSize>,
+        /// Whether it shows nothing, as its block has nothing to picture.
+        pub empty: bool,
     }
 
     /// What the stack reads of a block placed as a preview (`thumbnail`).
@@ -1875,6 +1879,9 @@ pub mod types {
         /// Its editor draws no preview, so its placer draws the block's
         /// name in its place.
         Label,
+        /// Its block has nothing to picture (the app protocol's `presented-frame.empty`), so its
+        /// placer draws the block's name in its place until it has.
+        Empty,
     }
 
     /// A program window a child shows (`shown-child.window`): the host's id of it, and what it

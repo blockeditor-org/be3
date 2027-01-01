@@ -33,6 +33,9 @@ pub struct ThumbnailHeader {
     /// How large its block wants to be shown, in points, if it says: who shows the picture gives it
     /// that room with no editor open to ask.
     pub intrinsic: Option<IntrinsicSize>,
+    /// Whether it shows nothing, as its block has nothing to picture: who shows the block shows its
+    /// icon and name instead.
+    pub empty: bool,
 }
 
 /// A size in points.

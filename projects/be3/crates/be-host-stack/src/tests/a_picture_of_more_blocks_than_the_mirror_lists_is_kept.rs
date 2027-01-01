@@ -42,6 +42,7 @@ fn a_picture_of_more_blocks_than_the_mirror_lists_is_kept() {
         width: 2,
         height: 1,
         intrinsic: None,
+        empty: false,
     };
     let stood = given[0].was.clone();
     let kept = thumbnails::keep(folder, header.clone(), given.clone(), b"a picture".to_vec());
