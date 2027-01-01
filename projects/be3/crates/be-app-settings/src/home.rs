@@ -44,7 +44,7 @@ fn HomeView(editor: Editor) -> NodeId {
     let pinned = home.project(|home| home.root().pinned());
     let templates = home.project(|home| home.root().templates());
     view! {
-        <Page>
+        <Page title="Home">
             <Section
                 grouped=true
                 title="Landing page"
