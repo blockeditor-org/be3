@@ -193,7 +193,7 @@
       "id": 33,
       "title": "The look, step 3a: Settings, version history and sharing",
       "body": "projects/be3/plans/the_look.md, its step The pages, for these pages alone: Settings with all its pages, a file's version history, the share dialog and people/members pages. The design the user wants them to match is known by what is on main of it: the first-launch and account pages (be-root-accounts-ui), New and the picker (be-app-workspace) and the demo; follow those for headings, groups, cards, rows, spacing and empty places. Known already: a settings page's own title (\"Compare devices\", \"Designs\") has become a small muted heading, smaller than main had it: a page's title must look like one.\n- Light, dark and e-paper; wide and on a phone; large text. No page sets a colour, a radius or a size of its own: what several pages need becomes one styled component (and goes into the demo), replacing what they have by hand. The change should remove more than it adds where it can.\n- Controls stay 40 high, no shadows, glass and its edges as they are, e-paper solid black and white. What is chosen shows by its fill; nothing moves as it is chosen or as the caret or pointer comes.\n- No new settings, texts or functions; words only where one is wrong.\n- Look at the paintings of each page yourself, before and after; name in the report which ones to look at.\nLeave out the files' own pages, menus and Home (other tasks have them) and the remaining pages of the step, and say in the plan what is left.",
-      "branch": "b/33-the-look-step-3a-settings",
+      "branch": "b/33-the-look-step-3a-settings-2",
       "builder": "home",
       "after": [],
       "hold": null,
