@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -60,15 +60,15 @@
       "after": [],
       "hold": null,
       "no_review": false,
-      "stage": "working",
-      "since": 1798838564,
+      "stage": "submitted",
+      "since": 1798864255,
       "review": {
         "commit": "21eb7be29d73c5cfd78363113fb392f4e2618e5d",
         "passed": true,
         "notes": "Reviewed 6154756fdb..21eb7be29d; the rest passed at 6154756fdb. Both findings at 13f1e8f724 are fixed, and it is smaller than before.\n\n1. Nested scrolls: keeps run first and jumps last, so the last call to scrollIntoView, in each scroll for itself, is the jump's. `gone` and its early returns are out.\n2. Canvases: the jump is now the last to set what a canvas reveals, in either order. By reading; no web test covers it, as the report says.\n3. Around::before is the right start. A scroll is noted when it is first placed, on each scroll event, which a browser sends before the frame that lays out, and by show(). So it is where the scroll was last drawn, also after a keep or a put in the same update, and for a second jump in one update it is where the first went. Around::of has no callers left and is gone.\n4. scroll.drive does both orders from the same place (inner and outer at the start), checks that the outer ends at the end and the inner kept its row, that one picture is up, and compares the first frame with what was drawn before. Run: beui-tests:web-test passes, scroll among it, and the native scroll script passes.\n\nTo know, also in the report: where a keep moved a scroll inside the one that jumps, the old picture shows that inner scroll at its new place already. The comparison is inset by 25 points, so it doesn't look at the edges."
       },
-      "commit": null,
-      "report": "",
+      "commit": "21eb7be29d73c5cfd78363113fb392f4e2618e5d",
+      "report": "beui: a scroll that is sent somewhere is there at once, and for a moment two pictures show how it went, on both cores. Short ways (up to 1.2 views) move whole for 180 ms; long ones move 0.4 of a view with a cross fade for 220 ms. Natively `Offset` draws its own last painting beside what it holds (beui-core/src/jumps.rs); on the HTML core two inert copies of what is in sight lie over the browser's own scroll (beui-core-html/src/jump.rs). The timing is once, in beui-types/src/jump.rs.\n\nA jump during a jump starts from the place the last one went to, as that is, whatever showed of it on its way; there is never more than one old picture. Where that place was not drawn whole, the second jump is there at once.\n\nJudged by me, not in the task:\n- Who moves a scroll says what for: `reveal` goes somewhere and jumps, `keep_in_view` keeps something in sight and is there at once. Where both ask the same scroll in one update, the jump wins, in each scroll for itself. On the web, where the keep moved a scroll inside the one that jumps, the old picture shows that inner scroll at its new place already.\n- What a test, `drive` or a screen reader brings into view is there at once.\n- On the web more than 600 elements in sight are not copied: the scroll is there at once. At 1,100 elements, from the middle of the page, Page Down's handler takes 18 ms against 13 without motion; below that and above the limit there is no or little difference.\n- A way under 2 points is there at once.\n\nNot done:\n- A canvas's camera: a zoom and pan in two directions would need a second mechanism.\n- A scroll with stops (a sheet, a pager) never animates, reveals included: its picture would be of what lies under the sheet too.\n- On the web, a press on the browser's own scrollbar track (the page doesn't hear it) and a bare `Offset` show nothing.\n\nTests:\n- Whole `./scripts/test tests::`, before the last two commits: all passed but beui-view:html-test (below) and one test of be-lib-window-services (`a_second_start_in_the_same_directory_finds_the_first_running`), which passed when run again.\n- With the commit before the last: beui-host, beui's html-test, be-app-desktop, database, presentation, text and beui-demo whole. All passed.\n- With the last commit, which changes only the HTML core and beui-tests: beui-tests whole on both cores (89 native, 110 on the web) and beui's html-test. Its scroll script has a keep in an inner scroll and a jump in the outer one, in both orders, and fails on the web if the keep runs last or the old picture starts from where the keep put the scroll. The canvas half of the rule on the web has no test.\n- The second `settle()` of the windows bar's test stays: the test's painting fails without it, as the focus goes to another window there, which is a jump.\n- No light picture: the effect has no colours of its own.\n\nBacklog:\n- beui-view:html-test has five stale paintings on main. Four lack `--beui-clear-right` and `--beui-clear-bottom` since d0d1f5a348; `text_in_a_drawing_lands_where_a_text_node_puts_it` is older. CI doesn't notice because the target is labelled `THOROUGH` (crates/beui-view/BUCK), which `./scripts/verify` leaves out; only `./scripts/verify --thorough` runs it, in thorough.yml, started by hand, and in `./scripts/deploy`. beui:html-test has the same label.\n- be-host-stack's `a_detach_has_what_another_device_left_out_of_every_commit` failed once and passed after: it read 4 for 7.\n- `web-test` can't be narrowed to one drive script.\n- `drive wheel TARGET 2000` times out after 30 seconds on a headless beui program, over a plain button too; 1000 is fine. Seen on this branch, not tried on main.",
       "pictures": {
         "at": 1798861691,
         "shown": [
