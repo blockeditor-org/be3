@@ -51,63 +51,6 @@
   },
   "tasks": [
     {
-      "id": 106,
-      "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
-      "body": "The user: \"we should make programmatic scroll use the cross fade animation that artifact has everywhere in beui, not just for text\". The artifact is https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU, and its function `cut` is the animation.\n\nA jump is never travelled. The offset is at its new place at once, so reading, pressing and scrolling go on from there and nothing is under way that a touch could stop halfway; only the picture moves. Two pictures are drawn, the one from before and the one from now:\n\n- **A short way** (up to 1.2 times the view): both move by the true distance, without fading, so that it looks like a scroll. 180 ms.\n- **A long way**: both move by 0.4 of the view in the direction one goes, the old one fading out within the first 45%, the new one fading in over the whole. 220 ms. What lies between is neither laid out nor drawn.\n- Easing of both: cubic-bezier(.2,.7,.2,1). A jump during a jump replaces the old picture with what shows now and starts anew. What floats over the scroll, its insets and its bar don't move with it. Where motion is off and on e-paper it is there at once.\n\nOne place does this, in beui's scroll, for both cores: everything that asks a scroll to be somewhere goes through it, and no caller chooses. That is a reveal (the next match of a search, a heading or a link gone to, a row the keyboard goes to, what focus goes to), to the top or the end, Page Up and Down, the scrollbar's track, and a text area's, a virtual list's and a collection's own ways of scrolling; remove whatever animation or sudden jump each has today. A canvas whose camera is sent somewhere does the same, if that fits `Camera` without a second mechanism; say in the report if it doesn't.\nNot a jump: a finger, a wheel, a fling and its coast; a snap stop or sheet settling (`settle_to`); a log that follows its end; what keeps the content in place as something above it grows; the caret kept in sight while one types, and a key held that repeats, which must not lag behind: those are there at once. A place put back as a page opens isn't animated either.\n\nIt is an effect of the picture alone, so a frame of it lays out nothing. Add it to beui-demo, and record it: short, long, and one interrupted by a finger. The guides (projects/be3/guides/beui/components.md, text.md) say it in the place of what they say now. Nothing for the user to approve.",
-      "plan": null,
-      "branch": "b/106-scrolls-jump-whole",
-      "builder": "helper",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798864255,
-      "review": {
-        "commit": "21eb7be29d73c5cfd78363113fb392f4e2618e5d",
-        "passed": true,
-        "notes": "Reviewed 6154756fdb..21eb7be29d; the rest passed at 6154756fdb. Both findings at 13f1e8f724 are fixed, and it is smaller than before.\n\n1. Nested scrolls: keeps run first and jumps last, so the last call to scrollIntoView, in each scroll for itself, is the jump's. `gone` and its early returns are out.\n2. Canvases: the jump is now the last to set what a canvas reveals, in either order. By reading; no web test covers it, as the report says.\n3. Around::before is the right start. A scroll is noted when it is first placed, on each scroll event, which a browser sends before the frame that lays out, and by show(). So it is where the scroll was last drawn, also after a keep or a put in the same update, and for a second jump in one update it is where the first went. Around::of has no callers left and is gone.\n4. scroll.drive does both orders from the same place (inner and outer at the start), checks that the outer ends at the end and the inner kept its row, that one picture is up, and compares the first frame with what was drawn before. Run: beui-tests:web-test passes, scroll among it, and the native scroll script passes.\n\nTo know, also in the report: where a keep moved a scroll inside the one that jumps, the old picture shows that inner scroll at its new place already. The comparison is inset by 25 points, so it doesn't look at the edges."
-      },
-      "commit": "21eb7be29d73c5cfd78363113fb392f4e2618e5d",
-      "report": "beui: a scroll that is sent somewhere is there at once, and for a moment two pictures show how it went, on both cores. Short ways (up to 1.2 views) move whole for 180 ms; long ones move 0.4 of a view with a cross fade for 220 ms. Natively `Offset` draws its own last painting beside what it holds (beui-core/src/jumps.rs); on the HTML core two inert copies of what is in sight lie over the browser's own scroll (beui-core-html/src/jump.rs). The timing is once, in beui-types/src/jump.rs.\n\nA jump during a jump starts from the place the last one went to, as that is, whatever showed of it on its way; there is never more than one old picture. Where that place was not drawn whole, the second jump is there at once.\n\nJudged by me, not in the task:\n- Who moves a scroll says what for: `reveal` goes somewhere and jumps, `keep_in_view` keeps something in sight and is there at once. Where both ask the same scroll in one update, the jump wins, in each scroll for itself. On the web, where the keep moved a scroll inside the one that jumps, the old picture shows that inner scroll at its new place already.\n- What a test, `drive` or a screen reader brings into view is there at once.\n- On the web more than 600 elements in sight are not copied: the scroll is there at once. At 1,100 elements, from the middle of the page, Page Down's handler takes 18 ms against 13 without motion; below that and above the limit there is no or little difference.\n- A way under 2 points is there at once.\n\nNot done:\n- A canvas's camera: a zoom and pan in two directions would need a second mechanism.\n- A scroll with stops (a sheet, a pager) never animates, reveals included: its picture would be of what lies under the sheet too.\n- On the web, a press on the browser's own scrollbar track (the page doesn't hear it) and a bare `Offset` show nothing.\n\nTests:\n- Whole `./scripts/test tests::`, before the last two commits: all passed but beui-view:html-test (below) and one test of be-lib-window-services (`a_second_start_in_the_same_directory_finds_the_first_running`), which passed when run again.\n- With the commit before the last: beui-host, beui's html-test, be-app-desktop, database, presentation, text and beui-demo whole. All passed.\n- With the last commit, which changes only the HTML core and beui-tests: beui-tests whole on both cores (89 native, 110 on the web) and beui's html-test. Its scroll script has a keep in an inner scroll and a jump in the outer one, in both orders, and fails on the web if the keep runs last or the old picture starts from where the keep put the scroll. The canvas half of the rule on the web has no test.\n- The second `settle()` of the windows bar's test stays: the test's painting fails without it, as the focus goes to another window there, which is a jump.\n- No light picture: the effect has no colours of its own.\n\nBacklog:\n- beui-view:html-test has five stale paintings on main. Four lack `--beui-clear-right` and `--beui-clear-bottom` since d0d1f5a348; `text_in_a_drawing_lands_where_a_text_node_puts_it` is older. CI doesn't notice because the target is labelled `THOROUGH` (crates/beui-view/BUCK), which `./scripts/verify` leaves out; only `./scripts/verify --thorough` runs it, in thorough.yml, started by hand, and in `./scripts/deploy`. beui:html-test has the same label.\n- be-host-stack's `a_detach_has_what_another_device_left_out_of_every_commit` failed once and passed after: it read 4 for 7.\n- `web-test` can't be narrowed to one drive script.\n- `drive wheel TARGET 2000` times out after 30 seconds on a headless beui program, over a plain button too; 1000 is fine. Seen on this branch, not tried on main.",
-      "pictures": {
-        "at": 1798861691,
-        "shown": [
-          {
-            "says": "Before (Page Down every 60 ms): Section 11 flashes back in and blank bands. After (Further, To the end, To the start, 40 ms apart, two frames each, then at rest): the old picture is always the last place, whole",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/a84fcf6ceea04b79d727a8c946dd8276836b6d863e40b9ec7d637d449bbd9774.webp",
-              "width": 2310,
-              "height": 490
-            },
-            "after": {
-              "url": "https://be-previews.b-cdn.net/10583bdcd3fc1640e578c8f957b83a81e26f452476c411c92557a7329545eeaf.webp",
-              "width": 1520,
-              "height": 524
-            }
-          },
-          {
-            "says": "A short way, one frame in",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/860d46a80e55e5a90d665bed9f5220ef06ceb75f90e7cb4235e700649eec03f2.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "A long way, one frame in: both pictures, cross fading",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/237905b09c61c5c698f6636e2f645b0fedaf701602387b994ee151c8a203fc44.webp",
-              "width": 390,
-              "height": 844
-            }
-          }
-        ]
-      },
-      "returned": null
-    },
-    {
       "id": 107,
       "title": "Zooming out of a text with a pinch, to its outline",
       "body": "The user: \"queue zoom out on markdown like this https://claude.ai/artifact/P5srB3gMAu9p6zJJtHkdRU\". The artifact is a working page in the text editor's own look: read its code, it is the design, with all that is in it. Nothing for the user to approve: what it leaves open is decided here or by the orchestrator. In short:\n\n- **Four stops**: the text; each paragraph as its first line; the headings; the top headings alone. Two fingers together zoom out, 110 points of their way for a step, the same for each and both ways. Every block has a height at each stop and what shows is between them, so the whole text folds evenly under the fingers; paragraphs leave shortest first. What is under the fingers stays under them. Let go of, it settles on the nearest stop, a flick goes one further and never past the next. At the ends it gives a little.\n- **A tap** on a line, a heading or a part opens the text there, as a jump (task \"beui: whatever scrolls by itself jumps\").  Spreading the fingers opens it where they are, and where nothing was scrolled, just where one came from.\n- **Your place** is where one last tapped or reads. Reading on takes it along; going further than 1.5 views away leaves it, and a button at the bottom, \"Back to (heading)\", goes there; after that it offers the way forward for ten seconds. It shrinks to its arrow after six seconds. A mark at the scroll bar and a line beside the heading that holds the place show it. The last three places are in the ⋯ menu, with the four stops for those who have no pinch.\n- Also by a touchpad's pinch, Ctrl with the wheel, and keys: pick ones that are free while one writes, by projects/be3/guides/beui_keyboard.md.\n\nIt is the real editor, so beyond the artifact: any Markdown, with as many levels of headings as there are (a text with one level has no last stop, and one without headings only the first two; numbers of stops come from the text, without a setting), lists, code, quotes, tables, pictures and embeds, each with one line of its own when folded. Zoomed out one reads and goes places; typing opens the text at the caret first. Folding by heading that the editor has today stays what it is and isn't changed by zooming. Nothing of this is stored in the text. Only what shows is built: a text of a whole novel zooms without a slow frame; measure it and say so. The caret still never shifts the text.\nIt works in every text in the app that fills its page; not in small fields, nor in a preview.\nIf it is more than one step's work, write projects/be3/plans/zooming_a_text.md first, build the first step in this task, and name the others in the report so that they become tasks.\nRecordings of a pinch through all stops and back on a phone; paintings of each stop wide, on a phone, light, dark and e-paper.",
@@ -787,19 +730,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 79,
-    "pull": 1129,
-    "branch": "factory/batch/79",
-    "base": "e90f484a3c05816f8835f022a2520839708b90fd",
-    "built": "088e8b2f00232fb88588ef3f33343c22cefa412b",
-    "tasks": [
-      106
-    ],
-    "approved": null,
-    "since": 1798864367,
-    "looked": 1798864367
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1746,6 +1677,49 @@
               "url": "https://be-previews.b-cdn.net/92159e034debfd8de7a83f65516b2ec09a3deb92de3cb7f37bd3b698f47ca932.webp",
               "width": 1100,
               "height": 800
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 106,
+      "title": "beui: whatever scrolls by itself jumps, and only the picture moves",
+      "batch": 79,
+      "commit": "b238372f2a0ec2f457a785c61801f986f5abd5ec",
+      "at": 1798865282,
+      "pictures": {
+        "at": 1798861691,
+        "shown": [
+          {
+            "says": "Before (Page Down every 60 ms): Section 11 flashes back in and blank bands. After (Further, To the end, To the start, 40 ms apart, two frames each, then at rest): the old picture is always the last place, whole",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/a84fcf6ceea04b79d727a8c946dd8276836b6d863e40b9ec7d637d449bbd9774.webp",
+              "width": 2310,
+              "height": 490
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/10583bdcd3fc1640e578c8f957b83a81e26f452476c411c92557a7329545eeaf.webp",
+              "width": 1520,
+              "height": 524
+            }
+          },
+          {
+            "says": "A short way, one frame in",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/860d46a80e55e5a90d665bed9f5220ef06ceb75f90e7cb4235e700649eec03f2.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "A long way, one frame in: both pictures, cross fading",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/237905b09c61c5c698f6636e2f645b0fedaf701602387b994ee151c8a203fc44.webp",
+              "width": 390,
+              "height": 844
             }
           }
         ]
