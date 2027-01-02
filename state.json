@@ -414,7 +414,7 @@
       "commit": null,
       "report": "",
       "pictures": {
-        "at": 1798848534,
+        "at": 1798849480,
         "shown": [
           {
             "says": "The Cell bar shows the picked cell's formula in the colours of the cells it names, which are outlined in the table, and gives it to the whole column",
@@ -423,15 +423,6 @@
               "url": "https://be-previews.b-cdn.net/c2e0471d386300d2c65f7e81cc95ce055a59c3f7816a873ffcf0587c862dcf83.webp",
               "width": 800,
               "height": 600
-            }
-          },
-          {
-            "says": "The same on a phone",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/0603985f61ff6b4da60abc9188694ad3b975246c4d923e7d223bb82b070fb0ef.webp",
-              "width": 390,
-              "height": 844
             }
           },
           {
@@ -444,19 +435,32 @@
             }
           },
           {
-            "says": "The formula of a whole column is typed over its head, with what it comes to in the first row",
+            "says": "A column with a formula says fx in its head, a cell typed over it has a mark, and totals stand below the columns",
             "before": null,
             "after": {
-              "url": "https://be-previews.b-cdn.net/fd162374c19c1d14bad68dfd8b5dfab2eab3b08ae77ca4f08a09a5e8d6d64b28.webp",
+              "url": "https://be-previews.b-cdn.net/9c86d70ca876c5f434348f0de5a1e716a7765a24325f1f810796f546ed771d45.webp",
               "width": 800,
               "height": 600
             }
           },
           {
-            "says": "Totals below the columns, and the menu a press on one opens",
+            "says": "A column's menu: Formula for every row, Total, and Show totals",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/e18e37ccab17810a02caf784a2879c3b2723fa46f275b78c7d95ae151b2ca827.webp",
+              "width": 800,
+              "height": 600
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/980154fb943ea83d5e953119ac0ce80ffbf3a2be7dcad4d9a42685aeb87da8bf.webp",
+              "width": 800,
+              "height": 600
+            }
+          },
+          {
+            "says": "A row's fields: the formula stands below the field's name, and why it comes to nothing below its value",
             "before": null,
             "after": {
-              "url": "https://be-previews.b-cdn.net/90e853e899c517ad66f49b94faa49d464407d373d4308bb48e6430f469deb6b3.webp",
+              "url": "https://be-previews.b-cdn.net/3342746d243cc7474bfc0b39df2aeb566df2de5b41326458ce93345f8200319f.webp",
               "width": 800,
               "height": 600
             }
