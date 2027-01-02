@@ -170,6 +170,8 @@ pub struct Display {
 pub enum Part {
     Shapes { start: u32, end: u32, bounds: Rect },
     Child(NodeId, Vec2, Rc<Display>),
+    /// What a node drew before, as it was: it stands for no node, and nothing changes it.
+    Picture(Vec2, Rc<Display>),
     Group(Group, Box<[Part]>),
 }
 
@@ -177,7 +179,7 @@ impl Part {
     pub fn bounds(&self) -> Rect {
         match self {
             Self::Shapes { bounds, .. } => *bounds,
-            Self::Child(_, at, display) => display.bounds.translate(*at),
+            Self::Child(_, at, display) | Self::Picture(at, display) => display.bounds.translate(*at),
             Self::Group(group, parts) => group.place(bounds_of(parts)),
         }
     }
@@ -194,7 +196,7 @@ fn count_of(parts: &[Part]) -> usize {
         .iter()
         .map(|part| match part {
             Part::Shapes { start, end, .. } => (end - start) as usize,
-            Part::Child(_, _, display) => display.count,
+            Part::Child(_, _, display) | Part::Picture(_, display) => display.count,
             Part::Group(_, parts) => count_of(parts),
         })
         .sum()
@@ -203,7 +205,7 @@ fn count_of(parts: &[Part]) -> usize {
 fn translucent(parts: &[Part]) -> bool {
     parts.iter().any(|part| match part {
         Part::Shapes { .. } => false,
-        Part::Child(_, _, display) => display.translucent,
+        Part::Child(_, _, display) | Part::Picture(_, display) => display.translucent,
         Part::Group(group, parts) => group.translucent() || translucent(parts),
     })
 }
@@ -213,7 +215,7 @@ fn ragged(parts: &[Part], shapes: &[Shape]) -> bool {
         Part::Shapes { start, end, .. } => shapes[*start as usize..*end as usize]
             .iter()
             .any(ragged_hole),
-        Part::Child(_, _, display) => display.ragged,
+        Part::Child(_, _, display) | Part::Picture(_, display) => display.ragged,
         Part::Group(group, parts) => group.faded() || ragged(parts, shapes),
     })
 }
@@ -309,7 +311,7 @@ impl Display {
                         push_shown(into, placed_shape(shape, at, clip), fade);
                     }
                 }
-                Part::Child(_, translation, display) => {
+                Part::Child(_, translation, display) | Part::Picture(translation, display) => {
                     display.flatten_within(at + *translation, clip, fade, into);
                 }
                 Part::Group(group, inner) => match *group {
@@ -488,6 +490,9 @@ fn same_parts(left: &Display, parts: &[Part], right: &Display, others: &[Part]) 
             (Part::Child(id, at, display), Part::Child(other_id, other_at, other)) => {
                 id == other_id && at == other_at && display.same_tree(other)
             }
+            (Part::Picture(at, display), Part::Picture(other_at, other)) => {
+                at == other_at && display.same_tree(other)
+            }
             (Part::Group(group, inner), Part::Group(other_group, other_inner)) => {
                 group == other_group && same_parts(left, inner, right, other_inner)
             }
@@ -508,6 +513,7 @@ fn rechilded(
                 end: *end,
                 bounds: *bounds,
             },
+            Part::Picture(at, display) => Part::Picture(*at, Rc::clone(display)),
             Part::Child(id, at, display) => {
                 let current = child(*id).unwrap_or_else(|| Rc::clone(display));
                 changed |= !Rc::ptr_eq(&current, display);
@@ -535,6 +541,7 @@ fn copied(parts: &[Part]) -> Box<[Part]> {
                 bounds: *bounds,
             },
             Part::Child(id, at, display) => Part::Child(*id, *at, Rc::clone(display)),
+            Part::Picture(at, display) => Part::Picture(*at, Rc::clone(display)),
             Part::Group(group, inner) => Part::Group(*group, copied(inner)),
         })
         .collect()
@@ -543,7 +550,7 @@ fn copied(parts: &[Part]) -> Box<[Part]> {
 fn collect_children<'a>(parts: &'a [Part], into: &mut Vec<(NodeId, Vec2, &'a Rc<Display>)>) {
     for part in parts {
         match part {
-            Part::Shapes { .. } => {}
+            Part::Shapes { .. } | Part::Picture(..) => {}
             Part::Child(id, at, display) => into.push((*id, *at, display)),
             Part::Group(_, inner) => collect_children(inner, into),
         }

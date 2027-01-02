@@ -1441,7 +1441,7 @@ impl Renderer {
                         }
                     }
                 }
-                Part::Child(_, translation, child) => {
+                Part::Child(_, translation, child) | Part::Picture(translation, child) => {
                     self.walk(frame, child, at.child(*translation), steps);
                 }
                 Part::Group(group, inner) => {
@@ -1501,7 +1501,7 @@ impl Renderer {
         let mut encodings = Vec::new();
         for part in parts {
             match part {
-                Part::Child(..) => {}
+                Part::Child(..) | Part::Picture(..) => {}
                 Part::Group(group, inner) => {
                     let within = at.group(group, &mut NoSpaces);
                     self.encode_parts(queue, display, inner, within, encoded);

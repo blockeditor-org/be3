@@ -67,9 +67,14 @@ pub fn RowsFixture() -> NodeId {
 #[component]
 pub fn ScrollFixture() -> NodeId {
     let position = create_signal(String::from("unknown"));
+    let sent = create_signal(0);
     view! {
         <List spacing=Space::Md>
-            <Frame width=Size::Custom(200.0) height=Size::Custom(120.0)>
+            <Frame
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                @test_id="scroll.view"
+            >
                 <Scroll
                     on_change={move |at: ScrollPosition| {
                         position.set(match at.offset >= at.max_offset() - 0.5 {
@@ -79,15 +84,19 @@ pub fn ScrollFixture() -> NodeId {
                         })
                     }}
                 >
-                    <ForEach value={(1..=30).collect::<Vec<u32>>()}>|row: u32|
-                        <Button
-                            label={format!("Item {row}")}
-                            @test_id={format!("scroll.item{row}")}
-                        />
-                    </ForEach>
+                    <beui::styled::Form on_submit={move || sent.update(|sent| *sent += 1)}>
+                        <Button label="Send" submit=true @test_id="scroll.send" />
+                        <ForEach value={(1..=30).collect::<Vec<u32>>()}>|row: u32|
+                            <Button
+                                label={format!("Item {row}")}
+                                @test_id={format!("scroll.item{row}")}
+                            />
+                        </ForEach>
+                    </beui::styled::Form>
                 </Scroll>
             </Frame>
             <Text>{create_memo(move || format!("Scrolled to the {}", position.get()))}</Text>
+            <Text>{create_memo(move || format!("Sent {}", sent.get()))}</Text>
         </List>
     }
 }

@@ -26,6 +26,14 @@ use crate::types::{ScrollPosition, Sides};
 ///
 /// `insets` is how far in from each of its edges what a reveal brings into view stops: the
 /// insets a scroll took, which its content is padded by.
+///
+/// What someone asked to see (a reveal, `OffsetMove::Jumps`) is at its place at once, and for a moment
+/// shows how it got there ([`Jump`](crate::types::Jump)): the picture of what was shown goes out as the
+/// one of what is shown comes in, the whole way where that is short, and else with a cut between them.
+/// Only the picture moves, so what is pressed or scrolled meanwhile is what is there. It keeps up with a
+/// held key, a drag and typing instead. Without `jumps` nothing is shown of the way: for one that moves
+/// what its content lies on too, as a sheet does. On the HTML core only the browser's own scroll shows
+/// it, which a `Scroll` without stops is there.
 #[component]
 pub fn Offset(
     #[prop(default = 0.0)] offset: Prop<f32>,
@@ -33,6 +41,7 @@ pub fn Offset(
     #[prop(default = false)] fit: bool,
     #[prop(default = false)] follow_end: Prop<bool>,
     #[prop(default = Sides::ZERO)] insets: Prop<Sides>,
+    #[prop(default = true)] jumps: bool,
     on_change: Callback<ScrollPosition>,
     children: Child,
 ) -> NodeId {
@@ -42,6 +51,7 @@ pub fn Offset(
         fit,
         follow_end,
         insets,
+        jumps,
         on_change,
         children,
     })
@@ -54,6 +64,7 @@ pub(crate) struct OffsetProps {
     pub(crate) fit: bool,
     pub(crate) follow_end: Prop<bool>,
     pub(crate) insets: Prop<Sides>,
+    pub(crate) jumps: bool,
     pub(crate) on_change: Callback<ScrollPosition>,
     pub(crate) children: Child,
 }

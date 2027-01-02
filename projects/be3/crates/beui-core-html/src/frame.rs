@@ -299,8 +299,12 @@ pub fn frame() {
         flush_in_frame();
         lay_out();
     }
+    #[cfg(target_arch = "wasm32")]
+    let jumps = crate::jump::step();
+    #[cfg(not(target_arch = "wasm32"))]
+    let jumps = false;
     IN_FRAME.with(|held| held.set(false));
-    if timer_left(now) {
+    if timer_left(now) || (jumps && !frozen()) {
         request_frame();
     }
     if !FROZEN.with(Cell::get) {

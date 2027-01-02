@@ -237,7 +237,7 @@ fn embed_blocks(state: State, blocks: &[ClipBlock], byte: usize) {
         };
         state.embed(block.id, block.block_type, &name);
     }
-    state.text.reveal_cursor();
+    state.text.keep_cursor();
 }
 
 fn paste_image(state: State, file: PickedFile) {

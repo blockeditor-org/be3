@@ -2,7 +2,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::context::Context;
-use crate::display::Group;
+use crate::display::{Display, Group};
 use crate::document::Document;
 use crate::drawing::Drawing;
 use crate::fade::Fade;
@@ -513,6 +513,11 @@ impl Painter {
 
     pub fn rotation(&self) -> Rotation {
         self.state.rotation
+    }
+
+    /// Draws `display`, what a node drew before, as it was, moved `at`.
+    pub(crate) fn picture(&self, display: &Rc<Display>, at: Vec2) {
+        self.context.paint_picture(&self.scope, display, at);
     }
 
     pub fn paint_child(&self, id: NodeId, at: Vec2) {

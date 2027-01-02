@@ -358,10 +358,15 @@ fn WindowChip(
     });
     let face = NodeRef::new();
     create_effect(move || {
-        count.track();
-        icons.track();
         if focused.get() {
             untrack(|| face.get().reveal());
+        }
+    });
+    create_effect(move || {
+        count.track();
+        icons.track();
+        if focused.get_untracked() {
+            untrack(|| face.get().keep_in_view());
         }
     });
     let prefix = chip.test_id();

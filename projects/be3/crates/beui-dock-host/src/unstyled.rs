@@ -4697,7 +4697,7 @@ fn DockTabBar(
                     None => {}
                     Some(was) if was == lengths => kept.set(in_sight),
                     Some(_) if kept.get() && !in_sight => {
-                        reveal(entry);
+                        node_of(entry).inspect(NodeId::keep_in_view);
                     }
                     Some(_) => {}
                 }

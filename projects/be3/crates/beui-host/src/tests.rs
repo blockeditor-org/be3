@@ -11,6 +11,9 @@ use crate::{CanvasView, FontId, Weight};
 use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
+mod a_jump_during_a_jump_goes_on_from_the_last_place_whole;
+mod a_scroll_keeps_up_with_a_hand_and_opens_where_it_is_put;
+mod a_scroll_shows_how_it_went_without_laying_anything_out;
 mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;
 mod a_back_gesture_catches_a_page_that_slides_in_and_drops_it;
 mod a_back_gesture_closes_the_layer_it_began_on_though_one_beneath_closes_meanwhile;
@@ -1360,6 +1363,7 @@ mod each_window_of_a_display_is_shot_and_paced_like_the_main_one;
 mod editing_one_row_of_a_keyed_list_leaves_every_node_in_place;
 mod empty_choices_and_invalid_selection_do_not_break_tab_navigation;
 mod enabling_touch_emulation_in_the_inspector_does_not_paint_a_pointer;
+mod enter_in_the_find_bar_jumps_to_the_next_match;
 mod enter_activates_the_focused_button;
 mod enter_confirms_the_highlighted_select_option_and_closes_the_popup;
 mod enter_in_a_palette_waits_for_what_is_still_looked_for;
@@ -2461,7 +2465,7 @@ impl Harness {
             .and_then(|tools| tools.inspector.as_deref_mut())
             .expect("the inspector is closed")
             .document
-            .reveal_node(node);
+            .reveal(node, None, beui::OffsetMove::Jumps);
         self.frame(Vec::new());
         self.click(self.node_center(node));
     }
@@ -2787,6 +2791,48 @@ pub(crate) fn LabelledButton(label: String, on_click: Callback<()>) -> NodeId {
             <ButtonFace label />
         </unstyled::Button>
     }
+}
+
+/// How many pictures of scrolls on their way `output` shows.
+pub(crate) fn pictures(output: &crate::native::FrameOutput) -> usize {
+    use beui_core::display::{Layer, Part};
+    fn of_parts(parts: &[Part]) -> usize {
+        let of_part = |part: &Part| match part {
+            Part::Shapes { .. } => 0,
+            Part::Child(_, _, child) => of_parts(&child.parts),
+            Part::Picture(_, child) => 1 + of_parts(&child.parts),
+            Part::Group(_, inner) => of_parts(inner),
+        };
+        parts.iter().map(of_part).sum()
+    }
+    fn of_layers(layers: &[Layer]) -> usize {
+        let of_layer = |layer: &Layer| match layer {
+            Layer::Shape(_) => 0,
+            Layer::Display(_, display) => of_parts(&display.parts),
+            Layer::Group(_, inner) => of_layers(inner),
+        };
+        layers.iter().map(of_layer).sum()
+    }
+    of_layers(&output.main().layers)
+}
+
+/// A scroll that `api` moves, of `JUMP_ROWS` rows of `GLIDE_ROW`, which stood for a while.
+pub(crate) fn a_scroll_to_go_about_in(api: ComponentRef<crate::unstyled::ScrollApi>) -> Harness {
+    let document = build_node(move || {
+        view! {
+            <PlainScroll api>
+                <ForEach value={indices(JUMP_ROWS)}>|index: usize|
+                    <Frame height=GLIDE_ROW @test_id={format!("row.{index}")}>
+                        <Text>{format!("Row {index}")}</Text>
+                    </Frame>
+                </ForEach>
+            </PlainScroll>
+        }
+    });
+    let mut harness = Harness::new(document);
+    harness.settle();
+    harness.pause(Duration::from_millis(100));
+    harness
 }
 
 /// An unstyled scroll that shows nothing of itself, around a list.
@@ -4200,6 +4246,7 @@ impl Intaken {
     }
 }
 
+pub(crate) const JUMP_ROWS: usize = 200;
 pub(crate) const GLIDE_ROW: f32 = 20.0;
 
 pub(crate) fn gliding_rows(

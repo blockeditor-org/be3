@@ -8,7 +8,7 @@ use beui_view::reactive::NodeId;
 use beui_view::reactive::Painter;
 use beui_view::reactive::*;
 use beui_view::types::PointerPress;
-use beui_view::types::{Direction, FingerClaim, ScrollPosition, Sides, WheelInput};
+use beui_view::types::{Direction, FingerClaim, OffsetMove, ScrollPosition, Sides, WheelInput};
 use beui_view::types::{Rect, pos2};
 
 use crate::scroll::ScrollRoot;
@@ -233,7 +233,8 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
     let held = create_signal(false);
     let engaged = create_memo(move || over_bar.get() || held.get());
     let visibility = reveal(root, from, position, engaged);
-    let scroll_to = move |offset: f32| root.scroll_to(offset + from.get_untracked());
+    let scroll_to =
+        move |offset: f32, how| root.scroll_to(offset + from.get_untracked(), how);
     provide_context(ScrollbarRoot {
         position,
         direction,
@@ -254,7 +255,10 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
         || false,
         (
             move || position.get_untracked().offset,
-            move |offset: f32| scroll_to(offset + thumb.get().map_or(0.0, |held| held.landed)),
+            move |offset: f32| {
+                let landed = thumb.get().map_or(0.0, |held| held.landed);
+                scroll_to(offset + landed, OffsetMove::Holds);
+            },
         ),
         move |press: PointerPress| {
             let (Some(held), position) = (thumb.get(), position.get_untracked()) else {
@@ -264,7 +268,7 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
                 let offset = offset_at(position, along(&direction, press) - held.at);
                 let put = ScrollPosition { offset, ..position };
                 thumb.set(Some(Held { put, ..held }));
-                scroll_to(offset);
+                scroll_to(offset, OffsetMove::Holds);
             }
         },
     );
@@ -300,7 +304,8 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
             true => -position.clear(),
             false => position.clear(),
         };
-        scroll_to((position.offset + page).clamp(0.0, position.max_offset()));
+        let offset = (position.offset + page).clamp(0.0, position.max_offset());
+        scroll_to(offset, OffsetMove::Steps);
     });
     let drag_source = crate::DragSource::new(carry.drag())
         .drag(

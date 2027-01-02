@@ -12,7 +12,7 @@ use crate::context::Context;
 use crate::input::event_times;
 use crate::keys::{AtNode, Handler, Placed, Stop};
 use beui_types::Event;
-use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers};
+use beui_types::{BackGesture, ImeEvent, Key, KeyChord, KeyPress, Modifiers, OffsetMove};
 use beui_types::{KeyEvent, KeyInput, KeyPhase, KeyTarget};
 use beui_types::{Vec2, WindowId};
 
@@ -60,13 +60,17 @@ pub fn interact(document: &mut Document, ctx: &Context, rects: &Rects, root: Nod
             keep.push(true);
             continue;
         }
+        let focused = document.input.focused;
         let kept = match run_in(document, |doc| {
             doc.input_at = Some(at);
             doc.validate_focus();
             key_event(doc, ctx, event)
         }) {
             Ok(kept) => kept,
-            Err(fate) => run_in(document, |doc| key_pressed(doc, event, fate, tap)),
+            Err(fate) => run_in(document, |doc| {
+                let moved = doc.input.focused != focused;
+                key_pressed(doc, event, fate, tap, moved)
+            }),
         };
         keep.push(kept);
     }
@@ -170,6 +174,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
             if press.key == Key::Space && !press.repeat {
                 doc.pointers.space = press.pressed;
             }
+            doc.input.held = press.pressed && press.repeat;
             if press.pressed {
                 doc.input.acted = Acted::Keys;
                 doc.input.paste_for = None;
@@ -194,7 +199,7 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         }
         Event::Text(text) if !forward::takes_keys(doc) => {
             doc.text_focused(text);
-            doc.reveal_focus();
+            doc.reveal_focus(OffsetMove::Puts);
             return Ok(false);
         }
         // Nothing came of what the document asked for.
@@ -204,13 +209,13 @@ fn key_event(doc: &mut Document, ctx: &Context, event: &Event) -> Result<bool, F
         }
         Event::Paste(pasted) if !forward::takes_keys(doc) => {
             doc.paste_focused(pasted.clone());
-            doc.reveal_focus();
+            doc.reveal_focus(OffsetMove::Puts);
             return Ok(false);
         }
         Event::Ime(ime) if !forward::takes_keys(doc) => {
             doc.ime_focused(ime.clone());
             if !matches!(ime, ImeEvent::Enabled | ImeEvent::Disabled) {
-                doc.reveal_focus();
+                doc.reveal_focus(OffsetMove::Puts);
             }
         }
         _ => {}
@@ -222,16 +227,19 @@ fn pastes(press: KeyPress) -> bool {
     press.pressed && press.key == Key::V && press.modifiers.ctrl && !press.modifiers.alt
 }
 
-fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool) -> bool {
+fn key_pressed(doc: &mut Document, event: &Event, fate: Fate, tap: bool, moved: bool) -> bool {
     let Event::Key { press, text, .. } = event else {
         return true;
     };
     if let Fate::Handled { reveal: true } = fate {
-        doc.reveal_focus();
+        doc.reveal_focus(match moved {
+            true => OffsetMove::Jumps,
+            false => OffsetMove::Puts,
+        });
     }
     if let Some(text) = text.as_ref().filter(|_| fate.local()) {
         doc.text_focused(text);
-        doc.reveal_focus();
+        doc.reveal_focus(OffsetMove::Puts);
     }
     if tap && fate != Fate::Taken {
         let route = route(doc);

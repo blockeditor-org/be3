@@ -36,14 +36,14 @@ fn a_scroll_never_anchors_on_a_sticky_header() {
         let node = document
             .first_offset_within(scroll)
             .expect("a scroll lays its content out in an offset");
-        document.drive_offset(node, 100.0, false);
+        document.drive_offset(node, 100.0, beui::OffsetMove::Puts);
     }
     harness.frame(Vec::new());
     assert_eq!(harness.rect(header.get()).top(), 0.0, "the header sticks");
 
     // Anchored on the header, which moves with the offset, the reveal's shift would move the
     // anchor by as much again on every layout, and the layout would never settle.
-    harness.document_mut().reveal_node(last.get());
+    harness.document_mut().reveal(last.get(), None, beui::OffsetMove::Jumps);
     harness.frame(Vec::new());
     assert_eq!(
         harness.rect(last.get()).bottom(),
