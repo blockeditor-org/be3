@@ -54,5 +54,6 @@ what was an error before, and a function that is to do something else gets anoth
   when a cell is cleared if a formula of the table names one, or if another table refers to this one at all.
 - **Whoever deletes a row or a column** adds `close_ranges` to the edit, first, so that the table's own ranges keep what is left.
 - **A copy** of a formula in its table reads as far away as it is (`Book::copied`), and in another table is what it came to.
+- **Where nothing works a formula out**, as in `be` and in the names that rows linked from another table go by, such a cell says "Formula" or nothing.
 - **A1** counts rows and columns as the table has them, hidden ones too, whatever the view's order: the grid's numbers say the same.
 - **Totals** are the view's (`DatabaseView::TOTALS`): the name of a function over the rows shown, one of `table::TOTALS`.

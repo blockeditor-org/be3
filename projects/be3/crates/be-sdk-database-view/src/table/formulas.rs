@@ -87,7 +87,8 @@ impl TableView {
             self.change_cells(vec![SetCell::typed(line, field, formula)], true);
             return;
         }
-        if self.table_read_only.get_untracked() {
+        // One that is typed away in a cell is not taken off its column.
+        if self.table_read_only.get_untracked() || cell.is_some() && formula.trim().is_empty() {
             return;
         }
         if !untrack(|| self.sheets.seek(formula)) {

@@ -61,4 +61,15 @@ fn the_bar_shows_a_cells_formula_and_gives_it_to_the_whole_column() {
         fixture.harness.label("database-view.formula.wrong"),
         "It divides by zero."
     );
+
+    // A word that only begins a name is wrong once nobody types it.
+    press(&mut fixture, "database-view.formula");
+    fixture.harness.key(Key::A, Modifiers::CTRL);
+    fixture.harness.type_text("=Seat");
+    fixture.harness.key(Key::Enter, Modifiers::NONE);
+    fixture.settle();
+    fixture.harness.advance(Duration::from_secs(1));
+    press(&mut fixture, &format!("database-view.cell.0.{cost}"));
+    let wrong = fixture.harness.label("database-view.formula.wrong");
+    assert!(wrong.contains("Seat"), "{wrong}");
 }

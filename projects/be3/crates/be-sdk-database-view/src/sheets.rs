@@ -169,7 +169,7 @@ impl Sheets {
             }
             _ => return,
         };
-        untrack(|| content.read(|content| self.put_table(own, content))).ok();
+        untrack(|| content.read(|content| self.put_table(own, Some(content)))).ok();
     }
 
     /// Has the tables that a formula typed names in the book, and returns whether they are there,
@@ -265,16 +265,20 @@ impl Sheets {
             around.labels.track();
             if !first.replace(false) {
                 untrack(|| {
-                    content.read(|content| {
+                    let is_kept = self.followed(table, |followed| followed.is_kept) == Some(true);
+                    let read = content.read(|content| {
                         self.read_fields(table, content);
-                        let is_kept = self.followed(table, |followed| followed.is_kept);
-                        if is_kept == Some(true) {
-                            let places = self.put_table(table, content);
+                        if is_kept {
+                            let places = self.put_table(table, Some(content));
                             self.show_from(table, content, places);
                         }
-                    })
-                })
-                .ok();
+                    });
+                    // One that is denied or gone has no content to read.
+                    if read.is_err() && is_kept {
+                        let places = self.put_table(table, None);
+                        self.show(places);
+                    }
+                });
             }
         });
     }
@@ -326,7 +330,7 @@ impl Sheets {
         let mut places = Vec::new();
         if is_kept {
             places = match fields || ordered || !was_kept {
-                true => self.put_table(table, content),
+                true => self.put_table(table, Some(content)),
                 false => self.put_rows(table, &read),
             };
         }
@@ -373,8 +377,9 @@ impl Sheets {
         followed.fields = Rc::new(fields);
     }
 
-    /// Puts the whole table in the book, and returns what `Book::set_table` does.
-    fn put_table(&self, table: Uuid, content: &DatabaseContent) -> Vec<Place> {
+    /// Puts the whole table in the book, of whose content there may be none, and returns what
+    /// `Book::set_table` does.
+    fn put_table(&self, table: Uuid, content: Option<&DatabaseContent>) -> Vec<Place> {
         let inner = self.inner.value();
         let Some((fields, around, source)) = self.followed(table, |followed| {
             let source = followed.source.get_untracked();
@@ -383,11 +388,12 @@ impl Sheets {
             return Vec::new();
         };
         let (state, name) = source;
-        let source = match state {
-            State::Loading if inner.table.get_untracked() != Some(table) => Source::Loading,
-            State::Denied => Source::Denied,
-            State::Gone => Source::Gone,
-            State::Loading | State::Here => {
+        let source = match (state, content) {
+            (State::Denied, _) => Source::Denied,
+            (State::Gone, _) => Source::Gone,
+            (State::Loading, _) if inner.table.get_untracked() != Some(table) => Source::Loading,
+            (_, None) => Source::Loading,
+            (State::Loading | State::Here, Some(content)) => {
                 let rows = around.labels.with_untracked(|labels| {
                     let rows = content.ids(ObjectId::ROOT, Database::ROWS).into_iter();
                     let rows = rows.filter_map(|id| {

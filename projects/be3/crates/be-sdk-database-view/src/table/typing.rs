@@ -83,16 +83,18 @@ impl TableView {
         });
     }
 
-    /// What there is to say of the formula `typing`. Tracked.
+    /// What there is to say of the formula `typing`: what it may go on with only where the caret is
+    /// in it. Tracked.
     pub fn read_typing(&self, typing: &Typing) -> GridFormula {
         self.sheets.track();
         let (text, start) = after_sign(&typing.text);
         let moved = |at: Range<usize>| at.start + start..at.end + start;
-        let caret = typing.caret.saturating_sub(start).min(text.len());
+        let caret = (typing.caret).map(|caret| caret.saturating_sub(start).min(text.len()));
         let suggested = |others: &[String]| {
-            let suggested = self
-                .sheets
-                .with(|book, own| book.suggested(own, text, caret, others));
+            let suggested = caret.and_then(|caret| {
+                self.sheets
+                    .with(|book, own| book.suggested(own, text, caret, others))
+            });
             suggested.unwrap_or_default()
         };
         // The tables that go by the word are asked for once there is one.
@@ -125,7 +127,9 @@ impl TableView {
         let (note, wrong) = match &value {
             // What is not typed to its end names nothing yet, nor does a cell of a row that is made
             // as the formula is kept.
-            Value::Error(Error::Name(_)) if !suggestions.is_empty() || !needs.is_empty() => {
+            Value::Error(Error::Name(_))
+                if !suggestions.is_empty() || caret.is_some() && !needs.is_empty() =>
+            {
                 (String::new(), true)
             }
             Value::Error(error) => (hint(error), true),

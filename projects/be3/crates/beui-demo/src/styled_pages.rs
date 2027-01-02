@@ -4055,6 +4055,9 @@ pub(crate) fn TreePage() -> NodeId {
                     Budget::SOURCE,
                     budget_column::SOURCE,
                     budget_value::SOURCE,
+                    budget_row::SOURCE,
+                    budget_cost::SOURCE,
+                    budget_formula::SOURCE,
                     budget_edit::SOURCE,
                 ]}
             >
@@ -4440,13 +4443,33 @@ fn Budget() -> NodeId {
     let highest = create_signal(false);
     let source = GridSource {
         column: Func::new(move |column: usize| budget_column(column, widths.get()[column])),
-        value: Func::new(move |at: (usize, usize)| budget_value(at.1, text(at))),
+        value: Func::new(move |at: (usize, usize)| {
+            let text = text(at);
+            let cost = held.with(|held| budget_cost(held, &text));
+            budget_value(at.1, text, cost)
+        }),
         number: Func::new(|row: usize| row + 1),
         takes: Func::new(|_: (usize, usize)| true),
         read_only: create_memo(|| false),
         widths_read_only: create_memo(|| false),
         format: None,
-        formulas: None,
+        formulas: Some(GridFormulas {
+            held: Func::new(move |(row, column): (Option<usize>, usize)| {
+                let text = text((row?, column));
+                (column == 1 && text.starts_with('=')).then_some(text)
+            }),
+            read: Func::new(move |typing: GridTyping<usize, usize>| {
+                held.with(|held| budget_formula(held, &typing))
+            }),
+            named: Func::new(
+                |(_, named): (GridTyping<usize, usize>, GridNamed<usize>)| match named {
+                    GridNamed::Cells(area) if area.is_cell() && area.columns.start == 1 => {
+                        Some(format!("B{}", area.rows.start + 1))
+                    }
+                    _ => None,
+                },
+            ),
+        }),
         totals: Some(GridTotals {
             shown: create_memo(|| true),
             of: Func::new(move |column: usize| {
@@ -4461,6 +4484,15 @@ fn Budget() -> NodeId {
             edit => held.update(|held| budget_edit(held, edit)),
         }),
     };
+    let formula = selection.watch_formula(source.formulas);
+    let formula_text = create_memo(move || {
+        let text = formula.with(|formula| Some(formula.as_ref()?.0.text.clone()));
+        text.unwrap_or_default()
+    });
+    let references = create_memo(move || {
+        let of = formula.with(|formula| Some(formula.as_ref()?.1.references.clone()));
+        of.unwrap_or_default()
+    });
     let total_items = RenderFn::new(move |_: ReadSignal<usize>| {
         view! {
             <MenuItem
@@ -4480,10 +4512,17 @@ fn Budget() -> NodeId {
     view! {
         <List spacing=SECTION_SPACING>
             <Text style=TextStyle::CAPTION>
-                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider. What stands below a column says what it is by a press."
+                "A press selects a cell, and a drag or Shift more of them. Typing goes straight into a cell, Enter and Tab go on to the next, and the corner of the selection fills on. Ctrl+C, X and V copy to and from any spreadsheet. A head selects its column, and its edge draws it wider. A cost that begins with = adds up numbers and other costs, each named as B2 is, by a press on it or by its item. What stands below a column says what it is by a press."
             </Text>
-            <List direction=Direction::Horizontal spacing=Space::None>
+            <List direction=Direction::Horizontal align=Align::Center spacing=Space::Md>
                 <DataGridMenu selection source parts_test_id="demo.budget" />
+                <ListItem grow=1.0 shrink=1.0>
+                    <GridFormulaText
+                        text={formula_text}
+                        references
+                        @test_id="demo.budget.formula"
+                    />
+                </ListItem>
             </List>
             <DataGrid
                 selection
@@ -4510,8 +4549,8 @@ fn budget_column(column: usize, width: Option<f32>) -> GridColumn {
 
 /// What doesn't read as a cost is kept as it was typed, and marked.
 #[sample]
-fn budget_value(column: usize, text: String) -> GridValue {
-    let cost = text.parse::<f64>().ok().filter(|_| column == 1);
+fn budget_value(column: usize, text: String, cost: Option<f64>) -> GridValue {
+    let cost = cost.filter(|_| column == 1);
     let wrong = column == 1 && !text.is_empty() && cost.is_none();
     GridValue {
         shown: cost.map(|cost| format!("€{cost:.2}")),
@@ -4528,10 +4567,77 @@ fn budget_value(column: usize, text: String) -> GridValue {
     }
 }
 
+/// The row of a cost that a formula names, as B2 is the one of the second.
+#[sample]
+fn budget_row(name: &str) -> Option<usize> {
+    let number = name.trim().strip_prefix(['B', 'b'])?;
+    number.parse::<usize>().ok()?.checked_sub(1)
+}
+
+/// What a text comes to: a number, or after `=` the sum of numbers and of costs that are numbers.
+#[sample]
+fn budget_cost(held: &[Vec<String>], text: &str) -> Option<f64> {
+    let number = |text: &str| text.trim().parse::<f64>().ok();
+    let Some(sum) = text.strip_prefix('=') else {
+        return number(text);
+    };
+    let terms = sum.split('+').map(|term| match budget_row(term) {
+        Some(row) => number(&held.get(row)?[1]),
+        None => number(term),
+    });
+    terms.sum()
+}
+
+/// What the grid says of a formula: the costs it names, those whose item begins as the word at the
+/// caret does, and what it comes to.
+#[sample]
+fn budget_formula(held: &[Vec<String>], typing: &GridTyping<usize, usize>) -> GridFormula {
+    let text = typing.text.as_str();
+    let mut references = Vec::new();
+    let mut start = 1;
+    for term in text.get(1..).unwrap_or_default().split('+') {
+        if let Some(row) = budget_row(term).filter(|row| *row < held.len()) {
+            references.push(GridReference {
+                range: start..start + term.len(),
+                color: row,
+                areas: vec![GridArea::cell(row, 1)],
+            });
+        }
+        start += term.len() + 1;
+    }
+
+    // With no caret it is only read.
+    let before = typing.caret.and_then(|caret| text.get(..caret));
+    let before = before.unwrap_or_default();
+    let word = before.rfind(['=', '+']).map_or(0, |sign| sign + 1)..before.len();
+    let begun = before[word.clone()].trim().to_lowercase();
+    let items = held.iter().enumerate().filter(|(_, row)| {
+        let item = row[0].to_lowercase();
+        !begun.is_empty() && item.starts_with(&begun)
+    });
+    let suggestions = items.map(|(at, row)| GridSuggestion {
+        name: row[0].clone(),
+        about: row[1].clone(),
+        text: format!("B{}", at + 1),
+    });
+
+    let cost = budget_cost(held, text);
+    GridFormula {
+        references,
+        word,
+        suggestions: suggestions.collect(),
+        note: match cost {
+            Some(cost) => format!("= €{cost:.2}"),
+            None => "Press a cost to add it".to_owned(),
+        },
+        wrong: cost.is_none(),
+    }
+}
+
 /// What stands below the costs.
 #[sample]
 fn budget_total(held: &[Vec<String>], highest: bool) -> GridTotal {
-    let costs = held.iter().filter_map(|row| row[1].parse::<f64>().ok());
+    let costs = (held.iter()).filter_map(|row| budget_cost(held, &row[1]));
     let (name, total) = match highest {
         true => ("Highest", costs.fold(0.0, f64::max)),
         false => ("Sum", costs.sum::<f64>()),

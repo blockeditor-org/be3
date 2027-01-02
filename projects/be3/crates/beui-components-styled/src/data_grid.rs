@@ -455,7 +455,6 @@ fn TotalFace(handle: GridTotalHandle, height: Memo<Size>) -> NodeId {
         test_id: id,
         total,
         width,
-        ..
     } = handle;
     let name = create_memo(move || {
         total.with(|total| {

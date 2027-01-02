@@ -26,7 +26,8 @@ pub struct GridTyping<R, C> {
     pub row: Option<R>,
     pub column: C,
     pub text: String,
-    pub caret: usize,
+    /// None of a formula that the picked cell has and nobody types.
+    pub caret: Option<usize>,
 }
 
 impl<R, C> GridTyping<R, C> {
@@ -130,7 +131,7 @@ impl<R: GridKey, C: GridKey> GridSelection<R, C> {
                     formulas.held.call((row, column)).map(|text| GridTyping {
                         row,
                         column,
-                        caret: text.len(),
+                        caret: None,
                         text,
                     })
                 }
@@ -152,11 +153,12 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
             if let Some((range, _)) = pointed {
                 return Some(range);
             }
-            let before = typing.text.get(..typing.caret)?;
+            let caret = typing.caret?;
+            let before = typing.text.get(..caret)?;
             let in_text = before.matches('"').count() % 2 == 1;
             let before = before.trim_end();
             let can = before.is_empty() || before.ends_with(|last| BEFORE_A_NAME.contains(last));
-            (can && !in_text).then_some(typing.caret..typing.caret)
+            (can && !in_text).then_some(caret..caret)
         })
     }
 
@@ -175,7 +177,7 @@ impl<R: GridKey, C: GridKey> Sheet<R, C> {
         let (before, after) = (&typing.text[..range.start], &typing.text[range.end..]);
         let at_caret = GridTyping {
             text: before.to_owned(),
-            caret: before.len(),
+            caret: Some(before.len()),
             ..typing
         };
         if let Some(name) = untrack(|| formulas.named.call((at_caret, at))) {
