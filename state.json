@@ -10,11 +10,11 @@
     },
     "canvas": {
       "session": "session_01UbiTXzs18dQxvKYYEqGS8Q",
-      "waiting": true
+      "waiting": false
     },
     "files": {
       "session": "session_01UbiTY4W8NaMRcSHqWEg6c6",
-      "waiting": true
+      "waiting": false
     },
     "glass": {
       "session": "session_01UbiTY3pokek2LGXKKjm2RL",
@@ -121,14 +121,14 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798847302,
+      "stage": "returned",
+      "since": 1798850121,
       "review": {
         "commit": "104485fff78e251c1de7fdb0e9df4e9a10586396",
         "passed": true,
         "notes": "Reviewed the rebase, 104485fff7 on a4b785bcb4, by range-diff against 0d2a16d344: nothing to fix. What main changed meanwhile is kept whole and joined rightly: how much the soft keyboard takes (SafeArea::keyboard) goes through nativeInsets with the window's number, in the same order in Java and Rust, and on Android, the web and be-sdk-beui-root reaches the runner through the main window's `covered`, which sets Windows::keyboard_takes as before. The branch's other code and its paintings are as reviewed. The last commit only remakes main's four new link paintings, whose demo now lists the Windows page. It merges with main of now without conflict.\n\nNot blocking: a top-level window beside the main one has no keyboard_takes of its own: WindowReport::Covered carries the four sides alone. Nothing asks for it yet, as be-host opens none, but a tall picture in a text block would be made smaller by the keyboard there. It belongs in android_activities.md's step 1, which puts the dock's tabs in such windows.\n\nBefore landing, the orchestrator still has to run both emulator checks on this branch and look at window.png, main.png, side-by-side.png and recents.png. I read the code only, and ran no tests on the rebased branch."
       },
-      "commit": "104485fff78e251c1de7fdb0e9df4e9a10586396",
+      "commit": null,
       "report": "Step 1 of android_activities.md: beui opens windows as activities, now on b/47-android-beui-opens-windows-as-7. Nothing but a rebase since the passed review: it conflicted with task 104 (the keyboard's height), which has landed since. The reviewer read the rebase too: pass.\n\nWHY THE EMULATOR FAILED: the check waited for the wrong line; the page did come back. Android made a second activity (task #9, displayed at 20:55:14.545) before the old one's window went (14.590), so the app never went to the background, and be-host said \"the root shows\" again only on coming back from there. Main passes because it sends background and foreground for each activity; in this order that tells the app it is in the background while it is shown, which this branch no longer does.\n\nTHE FIX: beui's Android platform logs \"beui: window 0 shows on a new surface\" once for each surface a whole frame is on, and scripts/android-emulator waits for that after Back. It no longer checks that be-host's root says again that it shows: the page was open already, and the frame on the new surface is what has to come. There was no fault of the app to reproduce on the dummy platform, but what it relies on had no test of its own and has one now: a window given another surface at once, nothing else changed, is drawn on it.\n\nFound by the review of this round and fixed: an activity that ends late closed a window another activity already showed (Back then Show at once, or a window closed and opened again under the same id). That is in the Java, compile-checked only.\n\nPLEASE RUN BOTH EMULATOR CHECKS before landing: be-host's, and the demo's two windows, which have never run. Look at window.png, main.png, side-by-side.png and recents.png: the job fails on a window that is missing, blank or doubled, but does not check that the two stood side by side.\n\nTests on this branch, all passing:\nbeui-host 1792, beui-runner 21, be-sdk-beui-platform 39, beui-demo 213 (four of main's new link paintings remade: the sidebar lists the Windows page), be-host-tests window 48 and keyboard 21. The Android libraries and Java of be-host, beui-demo and be-tool-launcher build. :fix of the crates this round changed is clean.\nReviewed by a new subagent: pass, after two rounds of fixes.\nBefore the last rebase and the review's fixes: be-lib-window-dummy 4, beui-components-unstyled 39, be-root 34.\nEarlier versions of the branch: beui-core 49, beui-platform-winit 25, beui-platform-drm 90, beui-layer-space 113, beui-dock-host 10, be-sdk-beui-root 9, be-sdk-beui 53, be-tool-launcher 24, be-sim-host 17, be-app-workspace 153, be-host-tests on_a_phone 67, display 9, replays 6.\nNot run: the rest of be-host-tests, the web tests.\n\nBacklog notes (none blocking):\n- A second window's card left by a process that ended starts the program and goes; that is step 2 of the plan.\n- The broad check's clippy has some 340 complaints of main's, so it can't pass for anybody now.\n- A window beside the main one doesn't say how much its soft keyboard takes (Windows::keyboard_takes is the main window's). Nothing reads it there until the dock's tabs are activities, which is the next step of the plan: it belongs to task 48.",
       "pictures": {
         "at": 1798839038,
@@ -171,7 +171,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/be-host/android/AndroidManifest.xml, projects/be3/crates/be-host/android/java/com/be3/host/MainActivity.java, projects/be3/crates/be-lib-window-dummy/src/tests.rs, projects/be3/crates/be-lib-window-system/src/lib.rs, projects/be3/crates/beui-platform-android/src/lib.rs, projects/be3/crates/beui-platform-winit/src/lib.rs, projects/be3/plans/android_activities.md. Rebase it onto main."
     },
     {
       "id": 48,
@@ -349,14 +349,14 @@
       ],
       "hold": null,
       "no_review": false,
-      "stage": "submitted",
-      "since": 1798849785,
+      "stage": "returned",
+      "since": 1798850121,
       "review": {
         "commit": "0c44478d9e0381f56009e3c2cf873cf2111cfdd1",
         "passed": true,
         "notes": "Reviewed 0c44478d9e: the two commits since 2176ce1874, by reading only (no builds or tests run), and all the pictures as they are now. All five things are fixed:\n\n1. Sheets::follow puts a table that can't be read in the book as denied or gone, with a test in which its info arrives after the formula.\n2. set_cells collects the rows that formulas name once, and only once a row is blank.\n3. A formula that is only selected has no caret (GridTyping::caret is an Option), so it gets no suggestions, no search and always its note; tested with `=Seat`.\n4. beui-demo's Budget grid takes formulas and shows GridFormulaText, with a test and two paintings.\n5. The pictures show the mark, fx and totals, the column's menu before and after, and a row's fields.\n\nThe suggestions are taken too: `=` alone in a cell leaves the column's formula, a total's error is its accessible description, a paste into another table is tested, and the guide says where nothing works a formula out.\n\nOne suggestion, which doesn't block: in a row's fields a worked out number that can't be typed in shows as 240 where the list beside it says €240.00. As nobody types there, it could be shown as its format says."
       },
-      "commit": "0c44478d9e0381f56009e3c2cf873cf2111cfdd1",
+      "commit": null,
       "report": "Task 60, Sheets: formulas and totals in tables. Branch b/60-sheets-formulas-and-totals-in-2 (moved onto main of 1 January because a generated hash conflicted).\n\nA cell or a whole column of a table can now be worked out from a formula, and totals can stand below its columns.\n\nWhat a person can do\n- Type `=` in a cell, or press the Cell bar's formula button. Columns, tables, choices, cells and functions are suggested below the field. What it comes to stands there too, or what is wrong.\n- Press a cell to name it: its column's name in the same row, A1 elsewhere, a range for a drag, a column for its head. A tap does the same. A further press replaces the last one.\n- See each cell a formula names outlined in the colour its name has, while typing and when the cell is picked.\n- Give a column a formula: \"Formula for every row\" in its menu types it over the head, and \"Use for the whole column\" in the Cell bar takes that of a cell. A formula typed in a cell of such a column is the column's. Another value typed there is that cell's own, and gets a mark.\n- Fill and copy formulas. A1 references move as far as the copy does, and in another table the result is pasted.\n- Show totals (Sum, Average, Lowest, Highest, Count) from a column's menu, and change one by pressing it. They stay in view at the foot of the table.\n- Sort, filter and group by results, in every kind of view. Lists, boards and a row's page show results; a row's page says the formula and locks the field.\n- Delete a row or a column: the table's own ranges close up over it. This works from the command line too.\n\nWhat to know\n- Totals are worked out over all rows shown at each edit, and a formula over a whole column reads all of it.\n- The command line and the desktop's calendar widget show \"Formula\" for a cell that has one.\n- A row whose title comes from a formula is called by its short id in other tables' links.\n- A word that names a table while the search for tables still runs may stay unnamed (#NAME) until it is typed again.\n- A range whose corner is the other side of a relation closes up over rows only.\n- While one types, cells of other tables are named by typing. Pointing at them is for the canvas, in step 3 of the plan.\n- `=` alone typed in a cell leaves its column's formula; it is taken off over the head.\n- Clearing cells no longer costs more for each row that is left blank at the end.\n- In a row's fields a worked-out number is shown plain (240), where the list has its format (€240.00).\n- No setting or option was added.\n\nAgainst the design: the same way of working. Differences: names have a tint behind them instead of coloured text, cells named are outlined and not filled, and the Cell bar shows the formula but it is typed in the cell. Columns with a formula say fx in their head and are not tinted.\n\nPlan: step 2 is out of sheets_in_the_canvas.md, and step 3 no longer waits for it. projects/be3/guides/formulas.md says how it works. freezing_block_types.md and database_views.md no longer wait for it either.\n\nSuites run: be-type-database, be-sdk-formula, be-sdk-database-view and be-app-database whole, after the review's fixes, beui-demo's grid, beui-host's sticky lists. Built: the demo's web page, the database app's wasm, be-tool-cli.",
       "pictures": {
         "at": 1798849480,
@@ -412,7 +412,7 @@
           }
         ]
       },
-      "returned": null
+      "returned": "It conflicts in projects/be3/crates/beui-demo/src/base_pages.rs. Rebase it onto main."
     },
     {
       "id": 61,
