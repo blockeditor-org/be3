@@ -1803,7 +1803,8 @@ impl Document {
             return true;
         }
         if request.action == Action::ScrollIntoView {
-            self.reveal(target, None, beui_types::OffsetMove::Jumps);
+            // What a reader or a driver goes on with is kept in view, as by hand.
+            self.reveal(target, None, beui_types::OffsetMove::Puts);
             return true;
         }
         if self

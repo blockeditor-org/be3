@@ -31,7 +31,6 @@ fn turning_touch_off_in_the_dock_keeps_fingers_off_the_canvas() {
         ..Preferences::default()
     });
     editor.run();
-    editor.settle();
     editor.snapshot("touch_is_off_in_the_dock");
 
     let center = editor.rect_of(&shape).center();
