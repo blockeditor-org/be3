@@ -74,7 +74,8 @@ mod web {
         static RUNNING: RefCell<Vec<Running>> = RefCell::default();
         /// When each scroll was first laid out, in seconds since `EPOCH`.
         static STANDS: js_sys::WeakMap = js_sys::WeakMap::new();
-        /// Where each scroll that moved was when it last said so, across and down.
+        /// Where each scroll was when it was first laid out or last said that it moved, across and
+        /// down.
         static SCROLLED: js_sys::WeakMap = js_sys::WeakMap::new();
         static EPOCH: Instant = crate::frame::now();
     }
@@ -106,6 +107,7 @@ mod web {
         STANDS.with(|stands| {
             if !stands.has(scroll) {
                 stands.set(scroll, &JsValue::from_f64(seconds(crate::frame::now())));
+                note(scroll);
             }
         });
     }
@@ -434,10 +436,7 @@ mod web {
         pub(crate) fn before(element: &web_sys::Element) -> Self {
             let said = |scroll: web_sys::Element| {
                 let at = SCROLLED.with(|scrolled| scrolled.get(&scroll));
-                let Ok(at) = at.dyn_into::<js_sys::Array>() else {
-                    let (across, down) = (scroll.scroll_left() as f32, scroll.scroll_top() as f32);
-                    return (scroll, across, down);
-                };
+                let at = at.dyn_into::<js_sys::Array>().unwrap_or_default();
                 let along = |index: u32| at.get(index).as_f64().unwrap_or(0.0) as f32;
                 (scroll, along(0), along(1))
             };
