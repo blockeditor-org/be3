@@ -189,13 +189,13 @@ public class BeuiActivity extends Activity {
     }
 
     /**
-     * The window `intent` shows, which its data names: the system finds the task that shows a
-     * document by it.
+     * The window `intent` shows, which the data of one to a `BeuiWindow` names: the system finds
+     * the task that shows a document by it. Any app may open the main one with data of its own.
      */
     private static long windowOf(Intent intent) {
-        Uri data = intent == null ? null : intent.getData();
-        if (data == null || !WINDOW_SCHEME.equals(data.getScheme())) return MAIN_WINDOW;
-        return Long.parseLong(data.getSchemeSpecificPart());
+        ComponentName shows = intent == null ? null : intent.getComponent();
+        boolean beside = shows != null && BeuiWindow.class.getName().equals(shows.getClassName());
+        return beside ? Long.parseLong(intent.getData().getSchemeSpecificPart()) : MAIN_WINDOW;
     }
 
     private Intent mainIntent() {
