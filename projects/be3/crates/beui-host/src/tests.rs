@@ -12,6 +12,7 @@ use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
 mod a_jump_during_a_jump_goes_on_from_the_last_place_whole;
+mod a_jump_wins_over_what_is_kept_in_view_in_the_same_update;
 mod a_scroll_keeps_up_with_a_hand_and_opens_where_it_is_put;
 mod a_scroll_shows_how_it_went_without_laying_anything_out;
 mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;

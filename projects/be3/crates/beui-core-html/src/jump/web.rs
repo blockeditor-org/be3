@@ -414,7 +414,7 @@ pub(crate) fn focused(element: &web_sys::Element) {
 pub(crate) struct Around(Vec<(web_sys::Element, f32, f32)>);
 
 impl Around {
-    fn scrolls(element: &web_sys::Element) -> impl Iterator<Item = web_sys::Element> + use<> {
+    pub(crate) fn scrolls(element: &web_sys::Element) -> impl Iterator<Item = web_sys::Element> + use<> {
         let above = std::iter::successors(element.parent_element(), |at| at.parent_element());
         above.filter(|above| STANDS.with(|stands| stands.has(above)))
     }

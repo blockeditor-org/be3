@@ -835,7 +835,12 @@ impl Document {
 }
 
 impl Document {
+    /// Where someone goes in it in the same update wins over what is only kept in view.
     fn reveal_in(&mut self, host: NodeId, reveal: Reveal) {
+        let asked = self.reveals.get(&host);
+        if asked.is_some_and(|asked| asked.how.shows() && !reveal.how.shows()) {
+            return;
+        }
         let target = reveal.target;
         self.reveals.insert(host, reveal);
         if !self.arena.taken(host) {
