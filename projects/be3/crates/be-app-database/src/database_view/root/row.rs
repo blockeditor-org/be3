@@ -294,31 +294,31 @@ fn Property(data: Data, row: ObjectId, field: Uuid) -> NodeId {
             <Show
                 value={code}
                 fallback={move || view! {
-            <Show
-                value={choice}
-                fallback={move || view! {
-                    <DatabaseValueEditor
-                        fields={move || known.get().into_iter().collect::<Vec<_>>()}
-                        values={values}
-                        unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
-                        formats={formats}
-                        labels={labels}
-                        disabled={off}
-                        prefix="database-view.detail"
-                        headings=false
-                        on_change={changed}
-                        on_pick={pick_block}
-                    />
-                }}
-            >
-                <ChoicePicker
-                    field={known}
-                    chosen={chosen}
-                    disabled={off}
-                    picker_id={format!("database-view.detail.field.{field}")}
-                    on_pick={picked}
-                />
-            </Show>
+                    <Show
+                        value={choice}
+                        fallback={move || view! {
+                            <DatabaseValueEditor
+                                fields={move || known.get().into_iter().collect::<Vec<_>>()}
+                                values={values}
+                                unread={move || unread.get().map(|why| (field, why)).into_iter().collect::<BTreeMap<_, _>>()}
+                                formats={formats}
+                                labels={labels}
+                                disabled={off}
+                                prefix="database-view.detail"
+                                headings=false
+                                on_change={changed}
+                                on_pick={pick_block}
+                            />
+                        }}
+                    >
+                        <ChoicePicker
+                            field={known}
+                            chosen={chosen}
+                            disabled={off}
+                            picker_id={format!("database-view.detail.field.{field}")}
+                            on_pick={picked}
+                        />
+                    </Show>
                 }}
             >|code: ReadSignal<String>|
                 <Text color=TextColor::Muted>{code}</Text>

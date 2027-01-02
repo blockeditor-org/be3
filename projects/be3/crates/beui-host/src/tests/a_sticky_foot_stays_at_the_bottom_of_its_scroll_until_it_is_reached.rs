@@ -17,9 +17,13 @@ fn a_sticky_foot_stays_at_the_bottom_of_its_scroll_until_it_is_reached() {
                     <PlainScroll @node_ref=&scroll>
                         <Frame height=ROW />
                         <List spacing=0.0>
-                            <ForEach value={indices(4)}>|_: usize| <Frame height=ROW /></ForEach>
+                            <ForEach value={indices(4)}>|_: usize|
+                                <Frame height=ROW />
+                            </ForEach>
                             <Frame @node_ref=&fifth height=ROW />
-                            <ForEach value={indices(5)}>|_: usize| <Frame height=ROW /></ForEach>
+                            <ForEach value={indices(5)}>|_: usize|
+                                <Frame height=ROW />
+                            </ForEach>
                             <ListItem sticky=Sticky::End>
                                 <Frame @node_ref=&foot height=ROW />
                             </ListItem>

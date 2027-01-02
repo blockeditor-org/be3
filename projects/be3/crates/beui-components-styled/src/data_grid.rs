@@ -12,7 +12,9 @@ use beui_view::types::icons::{
     ICON_ARROW_DOWN, ICON_ARROW_UP, ICON_CHEVRON_DOWN, ICON_ELLIPSIS, ICON_SQUARE,
     ICON_SQUARE_CHECK, ICON_TRIANGLE_ALERT,
 };
-use beui_view::types::{Align, Color, Direction, Overflow, TextAlign, TextLayout, TextMark, TextRun};
+use beui_view::types::{
+    Align, Color, Direction, Overflow, TextAlign, TextLayout, TextMark, TextRun,
+};
 
 use crate::button::Button;
 use crate::context_menu::{MenuAnchor, MenuPopup};
@@ -490,12 +492,7 @@ fn TotalFace(handle: GridTotalHandle, height: Memo<Size>) -> NodeId {
                     <Text style=TextStyle::CAPTION>{name}</Text>
                 </Show>
                 <ListItem grow=1.0>
-                    <Text
-                        style
-                        align=TextAlign::End
-                        overflow=Overflow::Ellipsis
-                        @test_id={id}
-                    >
+                    <Text style align=TextAlign::End overflow=Overflow::Ellipsis @test_id={id}>
                         {text}
                     </Text>
                 </ListItem>

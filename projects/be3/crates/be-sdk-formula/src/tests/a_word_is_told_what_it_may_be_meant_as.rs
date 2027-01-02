@@ -31,10 +31,7 @@ fn a_word_is_told_what_it_may_be_meant_as() {
         "s: Seats column; Scratch. table; Sales. table; SUM( numbers…; \
          SUMIF( where, is, sum"
     );
-    assert_eq!(
-        asked("SUM([Month"),
-        "[Month: Monthly column; MONTH( date"
-    );
+    assert_eq!(asked("SUM([Month"), "[Month: Monthly column; MONTH( date");
     assert_eq!(asked("Budget.l"), "Budget.l: Budget.Left column");
     assert_eq!(
         asked("Assumptions."),

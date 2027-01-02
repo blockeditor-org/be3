@@ -6,7 +6,10 @@ struct CopiedCell
   1 value
   2 text
   3 style
+  4 formula
 
 struct CopiedCells
   1 rows
   2 fields
+  3 table
+  4 lines

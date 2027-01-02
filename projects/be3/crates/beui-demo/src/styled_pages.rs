@@ -4524,13 +4524,7 @@ fn Budget() -> NodeId {
                     />
                 </ListItem>
             </List>
-            <DataGrid
-                selection
-                source
-                total_items
-                label="Budget"
-                parts_test_id="demo.budget"
-            />
+            <DataGrid selection source total_items label="Budget" parts_test_id="demo.budget" />
         </List>
     }
 }
