@@ -376,7 +376,7 @@
       "title": "Sheets: formulas and totals in tables",
       "body": "The rest of step 2 of projects/be3/plans/sheets_in_the_canvas.md: formulas of a column and of a cell in the database app, typing them by name, by A1 and by pointing, filling and copying them, totals under a column, sorting and filtering by results. Take step 2 out of the plan.\n\nThe design is https://claude.ai/artifact/Vg4evKxGjUi5azpjC41MkT, a mockup that works (app.js and engine.js hold how it behaves): use it first, follow it where the plan leaves something open, and have the reviewer compare the two. It is a rough design, not pixels to match; the app's own look wins.",
       "plan": "sheets_in_the_canvas",
-      "branch": "b/60-sheets-formulas-and-totals-in-2",
+      "branch": "b/60-sheets-formulas-and-totals-in-3",
       "builder": "canvas",
       "after": [
         58,
