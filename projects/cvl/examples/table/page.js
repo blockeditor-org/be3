@@ -25,7 +25,9 @@ const Table = (() => {
   // A picture, by its name: "card/8/hearts", "card/back", or anything else as a tile.
   function picture(name, tag, attributes, classes) {
     const [kind, rank, suit] = name.split('/')
-    if (kind !== 'card') return `<${tag} class="tile ${classes}" ${attributes} aria-label="${esc(name)}">${name === 'square' ? '' : MARKS[name] ?? esc(name)}</${tag}>`
+    if (kind === 'square') return `<${tag} class="tile ${classes}" ${attributes} aria-label="${esc(`square ${rank ?? ''}`.trim())}">${rank ? `<small>${esc(rank)}</small>` : ''}</${tag}>`
+    if (kind === 'disc') return `<${tag} class="tile ${classes}" ${attributes} aria-label="${esc(`${rank} disc`)}"><span class="disc" style="background:${INK[rank] ?? INK.black}"></span></${tag}>`
+    if (kind !== 'card') return `<${tag} class="tile ${classes}" ${attributes} aria-label="${esc(name)}">${MARKS[name] ?? esc(name)}</${tag}>`
     if (rank === 'back') return `<${tag} class="card back ${classes}" ${attributes} aria-label="face-down card"></${tag}>`
     const symbol = SUITS[suit], short = SHORT[rank] ?? rank, court = ['jack', 'queen', 'king'].includes(rank)
     const all = [classes, symbol ? RED.includes(suit) ? 'red' : '' : 'ink', court ? 'picture' : '', LIGHT.includes(suit) ? 'light' : ''].filter(Boolean).join(' ')
@@ -68,7 +70,7 @@ const Table = (() => {
       const caption = `${label ? esc(cap(a.name)) : ''}${n > 1 && a.look !== 'grid' ? ` (${n})` : ''}`.trim(), all = list => list.map(c => `<i>${cell(a, c.p, c.i)}</i>`).join('')
       let html
       if (!n) html = '<div class="slot"></div>'
-      else if (a.look === 'grid') html = `<div class="grid">${all(cells)}</div>`
+      else if (a.look === 'grid') html = `<div class="grid${a.columns > 3 ? ' small' : ''}" style="--columns:${a.columns}">${all(cells)}</div>`
       else if (a.look === 'column') html = `<div class="cascade">${all(cells)}</div>`
       else if (a.look === 'row' && a.owner !== me && a.pictures.every(p => !p.id) && !some) html = `<div class="row">${all(cells.slice(0, narrow ? 8 : 13))}</div>`
       else if (a.look === 'row') {

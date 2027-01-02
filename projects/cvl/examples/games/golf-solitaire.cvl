@@ -1,7 +1,8 @@
 (Bool, context, exit, if, struct, with) := #import("std")
-(Card, CardGame, Pile, Piles, Seat, Seats, acesLow, deal, option, pile, piles, repeat, seats, shuffle, standardDeck, using) := #import("../cards")
+(Card, Pile, Piles, acesLow, deal, fill, pile, piles, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seats, optionAt, repeat, seats, using) := #import("../table/game")
 
-golfSolitaire := CardGame(
+golfSolitaire := Game(
   title: "Golf Solitaire"
   goal: "Clear all the columns."
   play: play
@@ -22,18 +23,18 @@ table := context(Table)
 play "play the game" := () {
   with(players, seats(least: 1, most: .some(1), best: 1) { Player() }) { with(table, Table()) {
     (stock, wastePile, columns) := (table.*.stock, table.*.wastePile, table.*.columns)
-    stock.fill(standardDeck)
+    fill(stock, standardDeck)
     shuffle(stock)
     deal(stock, columns, 5)
-    stock.card().moveTo(wastePile)
+    stock.topOne().moveTo(wastePile)
     you := players.*.only()
     exit((giveUp "give up": _) {
       repeat {
         you.choose((
           using("play a card", columns.tops().where(playable), (card) { card.moveTo(wastePile) })
-          option("turn over a card", at: stock, when: !stock.isEmpty()) { stock.card().moveTo(wastePile) }
+          optionAt("turn over a card", stock, when: !stock.isEmpty()) { stock.topOne().moveTo(wastePile) }
         )) or { giveUp() }
-        if(columns.cards().isEmpty()) {
+        if(columns.pieces().isEmpty()) {
           you.win()
         }
       }
@@ -41,4 +42,4 @@ play "play the game" := () {
   } }
 }
 
-playable "[card] is playable" := (card: Card) Bool :: acesLow.adjacent(card.rank(), table.*.wastePile.card().rank())
+playable "[card] is playable" := (card: Card) Bool :: acesLow.adjacent(card.rank(), table.*.wastePile.topOne().rank())

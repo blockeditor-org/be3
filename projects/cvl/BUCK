@@ -33,13 +33,12 @@ package_fix(
 # Every test, by its name, to its file in test/ and what it is run with. The random edits
 # (test/edits.ts) take a seed, how many edits to make and the example to make them in.
 TESTS = {
-    "cards": ("cards", []),
     "edits": ("edits", ["1", "40", "pig"]),
     "examples": ("examples", []),
     "format": ("format", []),
+    "games": ("games", []),
     "mistakes": ("mistakes", []),
     "programs": ("programs", []),
-    "table": ("table", []),
     "unfinished": ("unfinished", []),
 }
 
@@ -47,8 +46,8 @@ TESTS = {
 # each costs more CPU than every test above together, and any change to the compiler reruns it.
 THOROUGH_TESTS = {
     "edits-basics": ("edits", ["2", "500", "basics"]),
-    "edits-cards": ("edits", ["2", "30", "cards"]),
-    "edits-cards-2": ("edits", ["3", "30", "cards"]),
+    "edits-games": ("edits", ["2", "30", "games"]),
+    "edits-games-2": ("edits", ["3", "30", "games"]),
     "edits-pig-2": ("edits", ["2", "500", "pig"]),
     "edits-pig-3": ("edits", ["3", "500", "pig"]),
     "edits-pig-4": ("edits", ["4", "500", "pig"]),

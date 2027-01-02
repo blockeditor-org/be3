@@ -8,6 +8,14 @@
 (Export, Host, I32, Op, as, attached, forgetting, i32, narrow, owner, pause, program, stop) := #import("std/wasm")
 wasm := #import("std/wasm")
 
+// What to compile. `play` waits for the players itself.
+Game := struct(
+  title: Text
+  goal: Text
+  notes: List(Text) = ()
+  play: () ()
+)
+
 // What a player may do. A choice is the number of the offer, and then those of `least` to `most` of its targets.
 Offer := struct(label: Text, least: Integer = 0, most: Integer = 0, targets: List(Target) = ())
 
@@ -24,8 +32,8 @@ Look := enum(
   .row
   // Below each other.
   .column
-  // Rows of three.
-  .grid
+  // Rows of that many.
+  grid: (columns: Integer) Look
 )
 
 // ---------------------------------------------------------------- what happens
@@ -92,7 +100,7 @@ win := (winners: List(Integer)) Never :: {
 
 // Everything that is drawn after this, up to the next area, is in it. `owner` is .none for what everyone shares. An `id` is any
 // number above 0 that stays the same.
-area := (id: Integer, owner: Option(Integer), look: Look, name: Text) () :: emit(Op.host("area"), (narrow(id), narrow(owner.or(-1)), narrow(match(look, (.stack) 0, (.row) 1, (.column) 2, (.grid) 3)), name))
+area := (id: Integer, owner: Option(Integer), look: Look, name: Text) () :: emit(Op.host("area"), (narrow(id), narrow(owner.or(-1)), narrow(match(look, (.stack) 0, (.row) 1, (.column) 2, (.grid(n)) 2 + n)), name))
 
 // A picture, by its name. What has the same `id` in the next screen is the same thing, which may have moved. One that the viewer
 // can't tell apart from others has the id 0.

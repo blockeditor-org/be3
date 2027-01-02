@@ -1,7 +1,8 @@
 (Bool, context, if, match, struct, with) := #import("std")
-(Card, CardGame, Deck, Pile, Piles, Seat, Seats, acesHigh, deal, divideUp, pile, piles, seats, shuffle, until) := #import("../cards")
+(Card, Deck, Pile, Piles, acesHigh, deal, fill, pile, piles, shuffle) := #import("../table/cards")
+(Game, Seat, Seats, divideUp, seats, until) := #import("../table/game")
 
-palace := CardGame(
+palace := Game(
   title: "Palace"
   goal: "Be the first to get rid of all your cards."
   play: play
@@ -25,7 +26,7 @@ table := context(Table)
 play "play the game" := () {
   with(players, seats(least: 2, most: .none, best: 4) { Player() }) { with(table, Table()) {
     drawPile := table.*.drawPile
-    drawPile.fill(Deck.copies(.standard, divideUp(players.*.count(), 5)))
+    fill(drawPile, Deck.copies(.standard, divideUp(players.*.count(), 5)))
     shuffle(drawPile)
     players.*.each((p "the player": _) {
       deal(drawPile, p.state.piles, 2)
@@ -34,7 +35,7 @@ play "play the game" := () {
     deal(drawPile, players.*.piles((p) p.state.hand), 3)
     players.*.from(players.*.random()).around((you) {
       if(you.state.hand.isEmpty()) { playFromPiles(you) } else { playFromHand(you) }
-      if(you.state.hand.isEmpty() && you.state.piles.cards().isEmpty()) {
+      if(you.state.hand.isEmpty() && you.state.piles.pieces().isEmpty()) {
         you.win()
       }
     })
@@ -48,7 +49,7 @@ playFromHand "play from your hand" := (you: Seat(Player)) {
     (.none) table.*.discardPile.moveTo(hand)
   )
   until({ hand.count() >= 3 || drawPile.isEmpty() }) {
-    drawPile.card().moveTo(hand)
+    drawPile.topOne().moveTo(hand)
   }
 }
 
@@ -68,4 +69,4 @@ playCard "play [card]" := (card: Card) {
   }
 }
 
-playable "[card] is playable" := (card: Card) Bool :: table.*.discardPile.isEmpty() || card.rank() == 2 || card.rank() == 10 || acesHigh.atLeast(card.rank(), table.*.discardPile.card().rank())
+playable "[card] is playable" := (card: Card) Bool :: table.*.discardPile.isEmpty() || card.rank() == 2 || card.rank() == 10 || acesHigh.atLeast(card.rank(), table.*.discardPile.topOne().rank())

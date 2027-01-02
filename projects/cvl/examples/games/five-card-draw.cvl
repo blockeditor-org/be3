@@ -1,7 +1,8 @@
 (Bool, Integer, Mut, context, exit, if, struct, with) := #import("std")
-(CardGame, Pile, Seat, Seats, acesHigh, deal, flag, gather, min, number, option, pile, player, seats, shuffle, standardDeck, times) := #import("../cards")
+(Pile, acesHigh, deal, fill, gather, pile, pokerValue, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seat, Seats, flag, min, number, option, player, seats, times) := #import("../table/game")
 
-fiveCardDraw := CardGame(
+fiveCardDraw := Game(
   title: "Five-Card Draw"
   goal: "Win chips with the best poker hand, or by betting so that the others fold."
   play: play
@@ -29,7 +30,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
-    table.*.stock.fill(standardDeck)
+    fill(table.*.stock, standardDeck)
     table.*.starter = players.*.random()
     exit((finish "finish playing": _) {
       times(10) {
@@ -115,9 +116,9 @@ putInBet "put in your bet" := (you: Seat(Player)) {
 
 payOut "pay out the pot" := () {
   if(stillIn().count() >= 2) {
-    stillIn().piles((p) p.state.hand).cards().reveal()
+    stillIn().piles((p) p.state.hand).pieces().reveal()
   }
-  winners "the winners" := stillIn().withMost((p) p.state.hand.pokerValue(acesHigh))
+  winners "the winners" := stillIn().withMost((p) pokerValue(p.state.hand, acesHigh))
   share "each winner's share" := table.*.pot.* / winners.count()
   winners.each((you) {
     you.state.chips += share

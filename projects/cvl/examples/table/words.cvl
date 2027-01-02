@@ -1,0 +1,116 @@
+// What a word of a game is: an instruction that says how it reads in the rulebook. What it does is its meaning, as for any other
+// instruction. Words that any game can use are in game.cvl, and those for cards and boards in cards.cvl and boards.cvl. A game can
+// have words of its own.
+
+(Bool, Integer, List, Option, Text, enum, match, struct, type) := #import("std")
+(Chunk, Local, Node) := #import("std/target")
+
+Word := struct(
+  name: Text
+  says: Says
+  // Which place on the table it is.
+  place: (List(Node(Word))) Option(Place) = (_) .none
+  // Something that is said by way of what has it: cards are compared, not their ranks.
+  belongs: Bool = .false
+  // The rest is for where English has more to say than "the number of cards in your hand is 1".
+  // Whether it is the same as something.
+  equal: Option((List(Node(Word)), Node(Word), Scope, Bool) Chunk) = .none
+  // How it compares to a number, such as "at least".
+  compared: Option((List(Node(Word)), Node(Word), Text, Scope) Chunk) = .none
+  // That there are some of them, with a word as for a group and something to say after it.
+  holds: Option((List(Node(Word)), Text, Bool, Scope, Chunk) Chunk) = .none
+  // Who or what has the most of it.
+  most: Option((List(Node(Word)), Most, Scope) Chunk) = .none
+  // What to do if it is there, for something that may be missing. The program calls it by the name.
+  given: Option((List(Node(Word)), Local, List(Item), Scope) List(Item)) = .none
+  // Is it said again each time, if the program gives it no title? Otherwise it goes by the name that the program calls it.
+  repeated: Bool = .false
+  // "choose a card", if it is what a player chooses.
+  choosing: Option((List(Node(Word)), Scope) Chunk) = .none
+  // When something becomes it.
+  becomes: Option((List(Node(Word)), Said, Scope) Chunk) = .none
+  // With whom a group of players starts.
+  starting: Option((List(Node(Word)), Scope) Option(Said)) = .none
+  // A test for one exact thing, by its name: "the 2 of clubs".
+  exactly: Option((List(Node(Word))) Chunk) = .none
+  // What the game needs for it, such as a deck.
+  needs: (List(Node(Word))) List(Text) = (_) ()
+)
+
+Says := enum(
+  value: ((List(Node(Word)), Scope) Said) Says
+  // Several things. It is given a word such as "the", "any", "each", "a" or "at least 3", and whether that goes with more than one.
+  group: ((List(Node(Word)), Text, Bool, Scope) Chunk) Says
+  // The last is whether it is so.
+  test: ((List(Node(Word)), Scope, Bool) Chunk) Says
+  step: ((List(Node(Word)), Scope) List(Item)) Says
+  // One of the things that a player can choose to do.
+  option: ((List(Node(Word)), Scope) List(Item)) Says
+  place: (Place) Says
+  // The first of several things whose condition is true.
+  .cases
+  // Whether two things are the same.
+  .equal
+  // Waits for the players.
+  .seats
+)
+
+Most := struct(highest: Text, count: Text, hand: Text)
+
+// Something that is on the table from when it is made.
+Place := struct(
+  name: Text
+  holds: Holds
+  // What else there is to say about it: ", face down".
+  about: Text
+  // One of the things in it.
+  noun: Text = ""
+  into: Text = "onto"
+  // What can be taken from it: "the top card of".
+  top: Text = ""
+)
+
+Holds := enum(
+  .pile
+  // For one thing.
+  .slot
+  piles: (count: Integer) Holds
+  // Things that go by the name of the place: "your books".
+  own: (count: Integer) Holds
+  // Squares.
+  .board
+  // Something to remember.
+  .value
+  .flag
+)
+
+// Anything is said by way of this: what to call it, and which words go with it. A test such as "its rank is 8" gets a subject put
+// into it, so that the same test reads "the card is an 8", "any card in your hand is an 8" or "a card that is an 8".
+//
+// `own` is for what belongs to it: "the starter's" or "whose". It is .none if that takes more words: "the suit of the top card
+// of the discard pile". `their` is the same after it was mentioned: "who has the 8 in their hand".
+Said := type(
+  struct(text: Chunk, own: Option(Chunk), their: Chunk, many: Bool)
+  text: (text: Text) Said :: thing(Chunk.text(text))
+  // Something of it.
+  of: (said: Said, word: Text) Chunk :: match(said.own
+    (.some(own)) "\(own) \(word)"
+    (.none) "the \(word) of \(said.text)"
+  )
+)
+
+thing := (text: Chunk, many: Bool = .false) Said :: Said(text, .some("\(text)'s"), "their", many)
+
+phrase := (text: Chunk, many: Bool = .false) Said :: Said(text, .none, "their", many)
+
+// A step of the rulebook, with those that it consists of.
+Item := enum(item: (text: Chunk, below: List(Item)) Item)
+
+Known := struct(id: Integer, said: Said)
+
+// What the locals are called, and how to leave the steps around this one.
+Scope := type(
+  struct(known: List(Known), stop: Text)
+  with: (scope: Scope, local: Local, said: Said) Scope :: Scope(scope.known + (Known(local.id, said)), scope.stop)
+  until: (scope: Scope, stop: Text) Scope :: Scope(scope.known, stop)
+)

@@ -1,6 +1,6 @@
 # The Games app's games, written in cvl
 
-Depends on: cvl compiling to wasm and its card games rewritten on that (not built yet, and planned in projects/cvl).
+Depends on: nothing. The games are in projects/cvl/examples/games (projects/cvl/guides/games.md).
 
 Set aside until the user picks it up.
 
@@ -51,17 +51,17 @@ today it can't be made at all.
    its tests.
 2. **The editor.** Depends on: step 1. Moves of several choices, buttons, several players choosing at once, and a page with
    the game's rules. Done when: each has a test, with the module of step 1.
-3. **Moving the games.** Depends on: step 1. The card language, its games and their tests go from projects/cvl/examples/cards to
-   projects/be3/games, with the random edits as a thorough test there. A buck2 rule runs `cvl build` and gives its folder to
+3. **Moving the games.** Depends on: step 1. The language for games, the games and their tests go from projects/cvl/examples/table and
+   projects/cvl/examples/games to projects/be3/games, with the random edits as a thorough test there. A buck2 rule runs `cvl build` and gives its folder to
    the Games app beside the Rust modules. be3 then depends on cvl, which projects/monorepo/guides/projects.md has to allow.
-   cvl keeps a small game as its example and for its own tests, and the web page that plays the card games there is deleted.
-   Done when: cvl's tests pass without the card games, and the app's manifest lists them.
+   cvl keeps a small game as its example and for its own tests, and the web page that plays the games there is deleted.
+   Done when: cvl's tests pass without the games, and the app's manifest lists them.
 4. **The card games in the app.** Depends on: steps 2 and 3. Crazy Eights replaces tabletop-rules-crazy-8s. They differ: one
    scores rounds to 100, the other is a single round with more decks for more players. Done when: each game is played to the
    end in the app's tests, no screen shows a viewer a card they may not see, and size, load time and fuel per move are
    compared with the Rust module's.
-5. **Board games.** Depends on: step 3. A language of squares, pieces, sides, moving and capturing, with a rulebook compiler.
-   Then Tic-Tac-Toe, Connect Four, Checkers, Chess, and Chess vs Checkers. Measure chess's move generation in wasmi against
+5. **Board games.** Depends on: step 3. Tic-Tac-Toe and Connect Four exist in cvl. Words for sides, moving and capturing go beside
+   those for boards. Then Checkers, Chess, and Chess vs Checkers. Measure chess's move generation in wasmi against
    the 10 million units of fuel a move has (`TURN_FUEL`) before writing the rest. Done when: the tests of the Rust games pass
    on the cvl ones.
 6. **Deleting the Rust games.** Depends on: steps 4 and 5. The `tabletop-rules-*` crates, tabletop-pieces, the guest half of

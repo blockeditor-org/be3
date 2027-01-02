@@ -1,0 +1,298 @@
+// Cards, decks and what is done with them, as words for a game (game.cvl).
+
+(Bool, Integer, List, Mut, Text, Type, emit, enum, fail, for, match, mut, range, struct, type) := #import("std")
+(Chunk, Node) := #import("std/target")
+(address, at) := #import("std/wasm")
+(Facing, Group, Kind, Named, Order, Shown, add, case, cases, everyPiece, groupOf, itemsOf, move, moveWord, newPieces, newPile, order, pieces, pileOf, pilesKind, pilesOf, revealWord, show, slotOf, valueWord) := #import("./game")
+(any, follow, last, position, sorted, where) := #import("./lists")
+(Look, random) := #import("./table")
+(meaning, parts) := #import("./trees")
+(Scope, Word, phrase) := #import("./words")
+rulebook := #import("./rulebook")
+std := #import("std")
+
+// ---------------------------------------------------------------- cards
+
+// What is named otherwise is made with `Rank("skip")`.
+Rank := type(
+  struct(name: Text)
+  ace: Rank = Rank("ace")
+  jack: Rank = Rank("jack")
+  queen: Rank = Rank("queen")
+  king: Rank = Rank("king")
+  number: (n: Integer) Rank :: Rank(n.text())
+  equal: (a: Rank, b: Rank) Bool :: emit(sameRankWord, (a, b)) { a.name == b.name }
+  // For counting points, which has nothing to do with which card is higher.
+  asNumber "the number of [rank]": (rank: Rank) Integer :: cases((
+    case(rank == .ace) { 1 }
+    case(rank == .jack) { 11 }
+    case(rank == .queen) { 12 }
+    case(rank == .king) { 13 }
+  )) else { rank.numberOnIt() }
+  numberOnIt: (rank: Rank) Integer :: emit(Word("numberOnIt", .value((_, _) phrase("the number on it"))), (rank)) {
+    n := position(acesLow.items, rank)
+    std.if(n < 0) { fail("only the cards of a standard deck have a number") } else { n + 1 }
+  }
+)
+
+// What is named otherwise is made with `Suit("red")`. A wild card has none, and a suit that was never decided is that one too.
+Suit := type(
+  struct(name: Text)
+  none "no suit": Suit = Suit("")
+  clubs: Suit = Suit("clubs")
+  diamonds: Suit = Suit("diamonds")
+  hearts: Suit = Suit("hearts")
+  spades: Suit = Suit("spades")
+  equal: (a: Suit, b: Suit) Bool :: emit(sameSuitWord, (a, b)) { a.name == b.name }
+)
+
+// It starts with what every `Piece` has.
+Card := type(
+  struct(id: Integer, picture: Text, words: Text, itsRank: Rank, itsSuit: Suit)
+  rank: (card: Card) Rank :: emit(rankWord, (card)) { card.itsRank }
+  suit: (card: Card) Suit :: emit(suitWord, (card)) { card.itsSuit }
+  // One exact card.
+  is: (card: Card, rank: Rank, suit: Suit) Bool :: emit(isWord, (card, rank, suit)) { card.itsRank == rank && card.itsSuit == suit }
+  isFace: (card: Card) Bool :: emit(Word("isFace", .test((xs, scope, yes) rulebook.is(rulebook.say(xs.get(0), scope), yes, "a jack, queen or king"))), (card)) { card.itsRank == .jack || card.itsRank == .queen || card.itsRank == .king }
+  moveTo: (card: Card, pile: Pile) () :: emit(moveWord, (card, pile)) { move(pieces((card)), itemsOf(pile)) }
+  // Turns it face up, until it is moved.
+  reveal: (card: Card) () :: emit(revealWord, (card)) { show(pieces((card))) }
+)
+
+rankWord := Word("rank", .value((xs, scope) phrase(rulebook.say(xs.get(0), scope).of("rank"))), belongs: .true)
+
+suitWord := Word("suit", .value((xs, scope) phrase(rulebook.say(xs.get(0), scope).of("suit"))))
+
+// "the card is an 8", "the card has the same rank as the top card of the discard pile"
+sameRankWord := Word("equal", .test((xs, scope, yes) {
+  (left, right) := (xs.get(0), xs.get(1))
+  card := rulebook.say(cardOf(left, "rank"), scope)
+  std.if(rulebook.wordFor(right) != "") { rulebook.is(card, yes, Chunk.text(rulebook.a(rulebook.wordFor(right)))) } else {
+    std.if(!isOf(left, "rank")) { rulebook.same(left, right, scope, yes) } else {
+      "\(rulebook.has(card, yes)) \(std.if(isOf(right, "rank")) { "the same rank as " } else { "" })\(rulebook.value(cardOf(right, "rank"), scope))"
+    }
+  }
+}))
+
+// "the card is a heart", "the card matches the led suit"
+sameSuitWord := Word("equal", .test((xs, scope, yes) std.if(!isOf(xs.get(0), "suit")) { rulebook.same(xs.get(0), xs.get(1), scope, yes) } else {
+  card := rulebook.say(cardOf(xs.get(0), "suit"), scope)
+  name := rulebook.wordFor(xs.get(1))
+  std.if(name == "") { rulebook.matches(card, yes, rulebook.value(xs.get(1), scope)) } else {
+    usual := any(("clubs", "diamonds", "hearts", "spades"), (each) each == name)
+    rulebook.is(card, yes, Chunk.text(std.if(usual && !card.many) { rulebook.a(rulebook.singular(name)) } else { name }))
+  }
+}))
+
+// Is it the rank or the suit of a card, and of which?
+isOf := (node: Node(Word), what: Text) Bool :: match(node, (.emit(word, _)) word.name == what, (_) .false)
+
+cardOf := (node: Node(Word), what: Text) Node(Word) :: match(node, (.emit(word, xs)) std.if(word.name == what) { xs.get(0) } else { node }, (_) node)
+
+isWord := Word("is", .test((xs, scope, yes) rulebook.is(rulebook.say(xs.get(0), scope), yes, exactly(xs))), exactly: .some(exactly))
+
+exactly := (xs: List(Node(Word))) Chunk :: "the \(rulebook.wordFor(xs.get(1))) of \(rulebook.wordFor(xs.get(2)))"
+
+cardKind := Kind("card", .false, .piece)
+
+Cards := Group(Card, cardKind)
+
+Pile := Group(Card, cardKind.pile())
+
+Piles := Group(Pile, pilesKind)
+
+Deck := type(
+  enum(
+    .standard
+    suited: (ranks: List(Rank), suits: List(Suit)) Deck
+    plain: (ranks: List(Rank)) Deck
+    both: (a: Deck, b: Deck) Deck
+    copies: (deck: Deck, count: Integer) Deck
+    without: (deck: Deck, rank: Rank, suit: Suit) Deck
+  )
+  add: (a: Deck, b: Deck) Deck :: .both(a, b)
+  multiply: (deck: Deck, count: Integer) Deck :: .copies(deck, count)
+)
+
+standardDeck := Deck.standard
+
+acesLow "the order of the ranks" := order(T: Rank, (.ace, 2, 3, 4, 5, 6, 7, 8, 9, 10, .jack, .queen, .king))
+
+acesHigh "the order of the ranks" := order(T: Rank, (2, 3, 4, 5, 6, 7, 8, 9, 10, .jack, .queen, .king, .ace))
+
+// ---------------------------------------------------------------- places
+
+pile := (name: Text, facing: Facing, spread: Bool = .false) Pile :: emit(pileOf("card", name, facing, spread), ()) { newPile(name, facing, std.if(spread || facing == .private) { Look.row } else { Look.stack }) }
+
+// For one card.
+slot := (name: Text, facing: Facing) Pile :: emit(slotOf("card", name, facing), ()) { newPile(name, facing, .stack) }
+
+piles := (name: Text, count: Integer, facing: Facing, spread: Bool = .false) Piles :: emit(pilesOf("card", name, count, facing, spread), ()) { groupOf(range(0, count).map((_) Pile :: newPile(name, facing, std.if(spread) { Look.column } else { Look.stack }))) }
+
+suit := (name: Text) Mut(Suit) :: emit(valueWord(name), ()) {
+  it := mut(Suit.none)
+  add(Shown.named(name, at(Mut(Named), address(it))))
+  it
+}
+
+// ---------------------------------------------------------------- groups of cards
+
+sameRank := (K: Kind = _, cards: Group(Card, K)) Bool :: emit(Word("sameRank", .test((xs, scope, _) "\(rulebook.has(rulebook.say(xs.get(0), scope))) the same rank")), (cards)) { !any(cards.items.*, (card) card.itsRank != cards.items.*.get(0).itsRank) }
+
+sameSuit := (K: Kind = _, cards: Group(Card, K)) Bool :: emit(Word("sameSuit", .test((xs, scope, _) "\(rulebook.has(rulebook.say(xs.get(0), scope))) the same suit")), (cards)) { !any(cards.items.*, (card) card.itsSuit != cards.items.*.get(0).itsSuit) }
+
+// Do their ranks follow each other, whichever way the cards lie?
+inOrder := (K: Kind = _, cards: Group(Card, K), by: Order(Rank)) Bool :: emit(Word("inOrder", .test((xs, scope, yes) rulebook.is(rulebook.say(xs.get(0), scope), yes, "in rank order without gaps\(rulebook.by(xs.get(1)))"))), (cards, by)) { follow(sorted(cards.items.*.map((card) by.position(card.itsRank)))) }
+
+ranks := (K: Kind = _, cards: Group(Card, K)) Group(Rank, rankKind) :: emit(Word("ranks", .group((xs, which, many, scope) "\(rulebook.some(which, "rank", many)) in \(rulebook.place(xs.get(0), scope).text)")), (cards)) { groupOf(ranksOf(cards.items.*)) }
+
+rankKind := Kind("rank", .false, .named)
+
+// The suits of the cards in the game.
+suits := () Group(Suit, suitKind) :: emit(Word("suits", .group((_, which, many, _) rulebook.some(which, "suit", many))), ()) { groupOf(everyCard().fold((), (all, card) std.if(card.itsSuit == .none || position(all, card.itsSuit) >= 0) { all } else { all + (card.itsSuit) })) }
+
+suitKind := Kind("suit", .false, .named)
+
+// How good the best five cards are as a poker hand.
+pokerValue := (K: Kind = _, cards: Group(Card, K), by: Order(Rank)) Integer :: emit(Word("pokerValue", .value((xs, scope) phrase("how good \(rulebook.place(xs.get(0), scope).text) is as a poker hand\(rulebook.by(xs.get(1)))")), most: .some((xs, words, _) "\(words.hand) poker \(rulebook.placeName(xs.get(0)))\(rulebook.by(xs.get(1)))")), (cards, by)) { poker(cards.items.*, by) }
+
+// ---------------------------------------------------------------- steps with cards
+
+// Puts the cards of a deck there, which are new.
+fill := (pile: Pile, deck: Deck) () :: emit(Word("fill", .step((xs, scope) rulebook.line("put all the cards in the deck \(rulebook.onto(xs.get(0), scope))")), needs: (xs) decks(xs.get(1))), (pile, deck)) { pile.items = pile.items.* + made(faces(deck)) }
+
+shuffle := (pile: Pile) () :: emit(Word("shuffle", .step((xs, scope) rulebook.line("shuffle \(rulebook.place(xs.get(0), scope).text)"))), (pile)) { pile.items = shuffled(pile.items.*) }
+
+// Puts every card in the game into one pile.
+gather := (to: Pile) () :: emit(Word("gather", .step((xs, scope) rulebook.line("gather all the cards \(rulebook.onto(xs.get(0), scope))"))), (to)) { move(pieces(everyCard()), itemsOf(to)) }
+
+// That many cards for each pile, one at a time.
+deal := (K: Kind = _, from: Group(Card, K), to: Piles, count: Integer) () :: emit(Word("deal", .step((xs, scope) rulebook.onCases(xs.get(2), scope, (count) rulebook.line(match(count
+  (.integer(n)) "deal \(n) \(rulebook.plural("card", n != 1)) from \(rulebook.place(xs.get(0), scope).text) \(toEach(xs.get(1), scope))"
+  (_) "deal cards from \(rulebook.place(xs.get(0), scope).text) \(toEach(xs.get(1), scope)), as many as \(rulebook.value(count, scope))"
+))))), (from, to, count)) { dealt(from.items.*, to.items.*, count * to.items.*.length()) }
+
+// Deals until there are none left.
+dealOut := (K: Kind = _, from: Group(Card, K), to: Piles) () :: emit(Word("dealOut", .step((xs, scope) rulebook.line("deal all the cards from \(rulebook.place(xs.get(0), scope).text) \(toEach(xs.get(1), scope)), one at a time, until none are left"))), (from, to)) { dealt(from.items.*, to.items.*, from.items.*.length()) }
+
+// "to each player", "onto each column"
+toEach := (to: Node(Word), scope: Scope) Chunk :: match(to
+  (.emit(_, xs)) std.if(rulebook.placeName(to) == "hand") { "to \(rulebook.group(xs.get(0), "each", .false, scope))" } else { "onto \(rulebook.group(to, "each", .false, scope))" }
+  (_) "onto each of \(rulebook.place(to, scope).text)"
+)
+
+// What you need for a deck
+
+decks := (deck: Node(Word)) List(Text) :: match(deck
+  (.use(_)) decks(meaning(deck))
+  (.data(_, "standard", _)) ("a standard deck of 52 cards, without jokers")
+  (.data(_, "copies", xs)) match((xs.get(0), xs.get(1))
+    (.data(_, "standard", _), .emit(_, by)) ("one standard deck of 52 cards for every \(rulebook.plain(by.get(1))) players, rounded up, without jokers")
+    (.data(_, "standard", _), n) ("\(rulebook.plain(n)) standard decks of 52 cards, without jokers")
+    (deck, n) special(deck, n)
+  )
+  (.data(_, "without", xs)) match(xs.get(0)
+    (.data(_, "standard", _)) ("a standard deck of 52 cards, without jokers and without \(exactly(xs).parts.fold("", (all, part) match(part, (.text(text)) "\(all)\(text)", (_) all)))")
+    (_) rulebook.error(deck, "I can only say what is missing from a standard deck")
+  )
+  (.data(_, "both", xs)) decks(xs.get(0)) + decks(xs.get(1))
+  (_) special(deck, .integer(1))
+)
+
+special := (deck: Node(Word), n: Node(Word)) List(Text) :: {
+  many := std.if(rulebook.plain(n) == "1") { "one card" } else { "\(rulebook.plain(n)) cards" }
+  words := (list: Node(Word)) Text :: rulebook.listed(parts(list).map(rulebook.wordFor), "and")
+  match(deck
+    (.data(_, "suited", xs)) ("\(many) of each of these in \(words(xs.get(1))): \(words(xs.get(0)))")
+    (.data(_, "plain", xs)) ("\(many) of each of these: \(words(xs.get(0)))")
+    (_) rulebook.error(deck, "I don't know how to say this deck")
+  )
+}
+
+// ---------------------------------------------------------------- what is below the words
+
+everyCard := () List(Card) :: at(List(Card), address(everyPiece()))
+
+made := (faces: List(Face)) List(Card) :: {
+  first := newPieces(faces.length())
+  faces.numbered((face, i) Card(first + i, "card/\(face.rank.name)/\(face.suit.name)", cardText(face), face.rank, face.suit))
+}
+
+Face := struct(rank: Rank, suit: Suit)
+
+faces := (deck: Deck) List(Face) :: match(deck
+  (.standard) suited(acesLow.items, (.clubs, .diamonds, .hearts, .spades))
+  (.suited(ranks, suits)) suited(ranks, suits)
+  (.plain(ranks)) ranks.map((rank) Face(rank, .none))
+  (.both(a, b)) faces(a) + faces(b)
+  (.copies(deck, n)) {
+    one := faces(deck)
+    range(0, n).fold((), (all, _) all + one)
+  }
+  (.without(deck, rank, suit)) {
+    all := faces(deck)
+    gone := position(all, Face(rank, suit))
+    range(0, all.length()).fold((), (left, i) std.if(i == gone) { left } else { left + (all.get(i)) })
+  }
+)
+
+suited := (ranks: List(Rank), suits: List(Suit)) List(Face) :: suits.fold((), (all, suit) all + ranks.map((rank) Face(rank, suit)))
+
+cardText := (face: Face) Text :: std.if(face.suit == .none) { face.rank.name } else {
+  std.if(any(("clubs", "diamonds", "hearts", "spades"), (each) each == face.suit.name)) { "\(face.rank.name) of \(face.suit.name)" } else { "\(face.suit.name) \(face.rank.name)" }
+}
+
+shuffled := (T: Type = _, list: List(T)) List(T) :: {
+  // Where each one comes from. Swapping the numbers in place is quicker than making a list for every card.
+  from := range(0, list.length()).map((i) mut(i))
+  for(range(1, list.length()), (i) {
+    j := random(i + 1)
+    was := from.get(i).*
+    from.get(i) = from.get(j).*
+    from.get(j) = was
+  })
+  from.map((i) list.get(i.*))
+}
+
+dealt := (cards: List(Card), to: List(Pile), count: Integer) {
+  std.if(cards.length() < count) {
+    fail("there are too few cards to deal")
+  }
+  // The top card goes first.
+  for(range(0, to.length()), (i) move(pieces(range(0, count).fold((), (all, n) std.if(n % to.length() == i) { all + (cards.get(cards.length() - 1 - n)) } else { all })), itemsOf(to.get(i))))
+}
+
+ranksOf := (cards: List(Card)) List(Rank) :: {
+  found: List(Rank) = cards.fold((), (all, card) std.if(position(all, card.itsRank) >= 0) { all } else { all + (card.itsRank) })
+  where(acesLow.items, (rank) position(found, rank) >= 0) + where(found, (rank) position(acesLow.items, rank) < 0)
+}
+
+// ---------------------------------------------------------------- poker
+
+// How good the best five of these cards are, as one number.
+poker := (cards: List(Card), by: Order(Rank)) Integer :: std.if(cards.length() > 5) {
+  cards.map((out) poker(where(cards, (card) card.id != out.id), by)).fold(0, (most, n) std.if(n > most) { n } else { most })
+} else {
+  // The order says which card is high. An ace can also be the lowest card of a straight.
+  top := by.items.length() - 1
+  values := sorted(cards.map((card) by.position(card.itsRank) + 1))
+  count := (n: Integer) Integer :: where(values, (each) each == n).length()
+  // The values that there are, those that there are most of first, and then the highest first.
+  kinds := sorted(values.numbered((n, i) std.if(i > 0 && values.get(i - 1) == n) { 0 } else { count(n) * 100 + n }))
+  kindOf := (i: Integer) Integer :: std.if(kinds.length() > i) { kinds.get(kinds.length() - 1 - i) } else { 0 }
+  flush := cards.length() == 5 && !any(cards, (card) card.itsSuit != cards.get(0).itsSuit)
+  low := cards.length() == 5 && last(values) == top + 1 && follow(sorted(values.map((n) std.if(n == top + 1) { 0 } else { n })))
+  straight := low || cards.length() == 5 && follow(values)
+  (most, next) := (kindOf(0) / 100, kindOf(1) / 100)
+  hand := cases((
+    case(straight && flush) { 8 }
+    case(most == 4) { 7 }
+    case(most == 3 && next == 2) { 6 }
+    case(flush) { 5 }
+    case(straight) { 4 }
+    case(most == 3) { 3 }
+    case(most == 2 && next == 2) { 2 }
+    case(most == 2) { 1 }
+  )) else { 0 }
+  std.if(straight) { range(0, 4).fold(hand * 15 + (std.if(low) { 4 } else { values.get(4) }), (all, _) all * 15) } else { range(0, 5).fold(hand, (all, i) all * 15 + kindOf(i) % 100) }
+}

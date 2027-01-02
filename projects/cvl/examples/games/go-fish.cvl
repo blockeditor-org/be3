@@ -1,7 +1,8 @@
 (context, exit, if, match, struct, with) := #import("std")
-(CardGame, Pile, Seat, Seats, deal, pile, repeat, seats, shuffle, standardDeck) := #import("../cards")
+(Pile, deal, fill, pile, ranks, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seat, Seats, repeat, seats) := #import("../table/game")
 
-goFish := CardGame(
+goFish := Game(
   title: "Go Fish"
   goal: "Collect the most books. A book is all four cards of one rank."
   play: play
@@ -23,13 +24,13 @@ table := context(Table)
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(5), best: 3) { Player() }) { with(table, Table()) {
     drawPile := table.*.drawPile
-    drawPile.fill(standardDeck)
+    fill(drawPile, standardDeck)
     shuffle(drawPile)
     deal(drawPile, players.*.piles((p) p.state.hand), if(players.*.count() == 2) { 7 } else { 5 })
     exit((finish "finish playing": _) {
       players.*.from(players.*.random()).around((you) {
         takeTurn(you)
-        if(players.*.piles((p) p.state.hand).cards().isEmpty() && drawPile.isEmpty()) {
+        if(players.*.piles((p) p.state.hand).pieces().isEmpty() && drawPile.isEmpty()) {
           finish()
         }
       })
@@ -50,7 +51,7 @@ takeTurn "take a turn" := (you: Seat(Player)) {
         )
       }
       target "the player you ask" := you.pick(players.*.where((p) p != you), "choose a player to ask")
-      rank "the rank you ask for" := you.pick(hand.ranks(), "choose a rank to ask for")
+      rank "the rank you ask for" := you.pick(ranks(hand), "choose a rank to ask for")
       if(target.state.hand.any((card) card.rank() == rank)) {
         target.state.hand.where((card) card.rank() == rank).moveTo(hand)
       } else {
@@ -72,7 +73,7 @@ takeTurn "take a turn" := (you: Seat(Player)) {
 
 layBooks "lay down any books" := (you: Seat(Player)) {
   hand := you.state.hand
-  hand.ranks().each((rank "that rank": _) {
+  ranks(hand).each((rank "that rank": _) {
     if(hand.where((card) card.rank() == rank).count() == 4) {
       hand.where((card) card.rank() == rank).moveTo(you.state.books)
     }

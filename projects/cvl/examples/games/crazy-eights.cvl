@@ -1,7 +1,8 @@
 (Bool, Integer, Mut, context, exit, if, struct, with) := #import("std")
-(Card, CardGame, Pile, Seat, Seats, Suit, acesLow, case, cases, deal, gather, number, option, pile, player, seats, shuffle, standardDeck, suit, suits, until, using) := #import("../cards")
+(Card, Pile, Suit, deal, fill, gather, pile, shuffle, standardDeck, suit, suits) := #import("../table/cards")
+(Game, Seat, Seats, case, cases, number, option, optionAt, player, seats, until, using) := #import("../table/game")
 
-crazyEights := CardGame(
+crazyEights := Game(
   title: "Crazy Eights"
   goal: "Get rid of your cards before anyone else, and be ahead on points when someone reaches 100."
   play: play
@@ -25,7 +26,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
-    table.*.drawPile.fill(standardDeck)
+    fill(table.*.drawPile, standardDeck)
     table.*.starter = players.*.random()
     until({ players.*.any((p) p.state.score.* >= 100) }) {
       playRound()
@@ -40,13 +41,13 @@ playRound "play a round" := () {
   gather(drawPile)
   shuffle(drawPile)
   deal(drawPile, players.*.piles((p) p.state.hand), if(players.*.count() == 2) { 7 } else { 5 })
-  drawPile.card().moveTo(discardPile)
-  table.*.currentSuit = discardPile.card().suit()
+  drawPile.topOne().moveTo(discardPile)
+  table.*.currentSuit = discardPile.topOne().suit()
   exit((endRound "end the round": _) {
     players.*.from(table.*.starter.*).around((you) {
       takeTurn(you)
       if(you.state.hand.isEmpty()) {
-        you.state.score += players.*.piles((p) p.state.hand).cards().sum(points)
+        you.state.score += players.*.piles((p) p.state.hand).pieces().sum(points)
         endRound()
       }
     })
@@ -56,7 +57,7 @@ playRound "play a round" := () {
 takeTurn "take a turn" := (you: Seat(Player)) {
   you.choose((
     using("play a card", you.state.hand.where(playable), (card) { playCard(you, card) })
-    option("draw a card", at: table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
+    optionAt("draw a card", table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
       drawn "the card you drew" := drawCard(you)
       if(playable(drawn)) {
         you.choose((
@@ -74,10 +75,10 @@ takeTurn "take a turn" := (you: Seat(Player)) {
 drawCard "draw a card" := (you: Seat(Player)) Card :: {
   (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
   if(drawPile.isEmpty()) {
-    discardPile.except(discardPile.card()).moveTo(drawPile)
+    discardPile.except(discardPile.topOne()).moveTo(drawPile)
     shuffle(drawPile)
   }
-  drawn "the card you drew" := drawPile.card()
+  drawn "the card you drew" := drawPile.topOne()
   drawn.moveTo(you.state.hand)
   drawn
 }
@@ -87,7 +88,7 @@ playCard "play [card]" := (you: Seat(Player), card: Card) {
   table.*.currentSuit = if(card.rank() == 8) { you.pick(suits(), "choose the current suit") } else { card.suit() }
 }
 
-playable "[card] is playable" := (card: Card) Bool :: card.rank() == 8 || card.suit() == table.*.currentSuit.* || card.rank() == table.*.discardPile.card().rank()
+playable "[card] is playable" := (card: Card) Bool :: card.rank() == 8 || card.suit() == table.*.currentSuit.* || card.rank() == table.*.discardPile.topOne().rank()
 
 points "the points for [card]" := (card: Card) Integer :: cases((
   case(card.rank() == 8) { 50 }

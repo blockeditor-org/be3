@@ -177,7 +177,7 @@ export function reflect(c: Compiler, key: string, target: Target, part?: { T: Va
         case 'Var': { const i = n - 1 - (t.i - d); if (t.i >= d && heavy.includes(i)) met.push(i); return }
         case 'Lam': case 'Pi': case 'TupT': return
         case 'App': first(t.f, d); first(t.as, d); throw stop
-        case 'Emit': first(t.op, d); first(t.d === op || !t.m ? t.xs : t.m, d); throw stop
+        case 'Emit': first(t.d === op || !t.m ? t.xs : t.m, d); throw stop          // which instruction it is was known before
         case 'Let': first(t.v, d); first(t.b, d + 1); return
         case 'Match': first(t.s, d); throw stop
         case 'With': case 'ReadKey': throw stop

@@ -16,7 +16,7 @@ const Host = (() => {
           random: below => this.random(below),
           chosen: i => this.choice[i] ?? -1,
           record: at => { this.log.push(this.text(at)) },
-          area: (id, owner, look, name) => { this.screen.areas.push({ id, owner, look: ['stack', 'row', 'column', 'grid'][look], name: this.text(name), pictures: [] }) },
+          area: (id, owner, look, name) => { this.screen.areas.push({ id, owner, look: ['stack', 'row', 'column'][look] ?? 'grid', columns: Math.max(look - 2, 0), name: this.text(name), pictures: [] }) },
           picture: (id, name) => { last(this.screen.areas).pictures.push({ id, name: this.text(name) }) },
           value: (owner, name, text) => { this.screen.values.push({ owner, name: this.text(name), text: this.text(text) }) },
           seating: (least, most, best) => { this.screen.seating = { least, most, best } },

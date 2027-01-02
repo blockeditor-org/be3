@@ -1,8 +1,9 @@
 // Nobody takes turns here: everyone bids at the same moment.
 (Integer, Mut, context, match, struct, with) := #import("std")
-(CardGame, Pile, Seat, Seats, number, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
+(Pile, fill, pile, shuffle, slot, standardDeck) := #import("../table/cards")
+(Game, Seats, number, seats, times) := #import("../table/game")
 
-goofspiel := CardGame(
+goofspiel := Game(
   title: "Goofspiel"
   goal: "Win the most valuable prizes by spending your bid cards well."
   notes: ("If the highest bid is tied, the prize stays on offer and goes with the next one. If the last bid is tied, nobody wins it.")
@@ -29,11 +30,11 @@ table := context(Table)
 play "play the game" := () {
   with(players, seats(least: 3, most: .some(3), best: 3) { Player() }) { with(table, Table()) {
     (prizePile, spentBids) := (table.*.prizePile, table.*.spentBids)
-    spentBids.fill(standardDeck)
+    fill(spentBids, standardDeck)
     spentBids.where((card) card.suit() == .diamonds).moveTo(prizePile)
     shuffle(prizePile)
     players.*.each((p "the player": _) {
-      suit "the player's suit" := spentBids.card().suit()
+      suit "the player's suit" := spentBids.topOne().suit()
       spentBids.where((card) card.suit() == suit).moveTo(p.state.hand)
     })
     times(13) {
@@ -45,16 +46,16 @@ play "play the game" := () {
 
 auctionPrize "auction a prize" := () {
   prizesOnOffer := table.*.prizesOnOffer
-  table.*.prizePile.card().moveTo(prizesOnOffer)
+  table.*.prizePile.topOne().moveTo(prizesOnOffer)
   players.*.atOnce((you) {
     you.pick(you.state.hand, "choose your bid").moveTo(you.state.bid)
   })
-  match(players.*.withMost((p) p.state.bid.card().rank().asNumber()).onlyOrNone()
+  match(players.*.withMost((p) p.state.bid.topOne().rank().asNumber()).onlyOrNone()
     (.some(bidWinner)) {
       bidWinner.state.score += prizesOnOffer.sum((card) card.rank().asNumber())
       prizesOnOffer.moveTo(bidWinner.state.wonPile)
     }
     (.none) ()
   )
-  players.*.piles((p) p.state.bid).cards().moveTo(table.*.spentBids)
+  players.*.piles((p) p.state.bid).pieces().moveTo(table.*.spentBids)
 }

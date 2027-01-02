@@ -1,0 +1,37 @@
+// Tokens that fall to the lowest empty square.
+(context, if, struct, with) := #import("std")
+(Board, Tokens, board, disc, emptySquares, inLine, lowest, supply) := #import("../table/boards")
+(Game, Seat, Seats, nobodyWins, seats) := #import("../table/game")
+
+connectFour := Game(
+  title: "Connect Four"
+  goal: "Get four of your discs in a line."
+  play: play
+)
+
+Player := struct(discs: Tokens = supply("discs", 21, (disc("red"), disc("yellow"))))
+
+Table := struct(grid: Board = board("grid", rows: 6, columns: 7))
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 2, most: .some(2), best: 2) { Player() }) { with(table, Table()) {
+    players.*.around((you) {
+      takeTurn(you)
+    })
+  } }
+}
+
+takeTurn "take your turn" := (you: Seat(Player)) {
+  grid := table.*.grid
+  you.state.discs.topOne().moveTo(you.pick(lowest(emptySquares(grid))))
+  if(inLine(you.state.discs, grid, 4)) {
+    you.win()
+  }
+  if(emptySquares(grid).isEmpty()) {
+    nobodyWins()
+  }
+}
