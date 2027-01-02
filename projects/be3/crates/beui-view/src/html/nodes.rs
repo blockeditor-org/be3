@@ -57,12 +57,8 @@ pub(crate) fn is_overlay_open(node: NodeId) -> bool {
     overlay::find(node).is_some_and(|layer| layer.is_open())
 }
 
-pub(crate) fn reveal(node: NodeId) {
-    scroll::reveal(node);
-}
-
-pub(crate) fn reveal_part(node: NodeId, part: crate::types::Rect) {
-    scroll::reveal_part(node, Some(part));
+pub(crate) fn reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove) {
+    scroll::reveal(node, part, how);
 }
 
 pub(crate) fn first_offset_within(node: NodeId) -> Option<NodeId> {

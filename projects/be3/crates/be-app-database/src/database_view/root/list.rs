@@ -160,9 +160,14 @@ pub fn ListView(data: Data, heading: Memo<Heading>) -> NodeId {
             <Container>|viewport: ReadSignal<Vec2>| {
                 let opened = create_memo(move || data.selected_row());
                 create_effect(move || {
-                    viewport.track();
                     if let Some(row) = opened.get() {
                         untrack(|| collection.get().reveal(&Line::Row(row)));
+                    }
+                });
+                create_effect(move || {
+                    viewport.track();
+                    if let Some(row) = opened.get_untracked() {
+                        untrack(|| collection.get().keep_in_view(&Line::Row(row)));
                     }
                 });
                 view! {

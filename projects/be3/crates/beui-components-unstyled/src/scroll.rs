@@ -1992,7 +1992,7 @@ fn BrowserScroll(root: ScrollRoot, insets: Prop<Sides>, children: Child) -> Node
                     focusable=true
                     tab_stop={overflows}
                     yields_tab_stop=true
-                    on_key={move |press: KeyPress| !browser::typed_in() && motion.value().key(press)}
+                    on_key={move |press: KeyPress| !browser::taken(press) && motion.value().key(press)}
                     @node_ref=&viewport
                 >
                     {node}

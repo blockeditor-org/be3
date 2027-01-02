@@ -6,14 +6,12 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use be_lib_stable_hash::HashMap;
-use beui_types::{JUMP_LEAST, JUMP_SETTLES, Jump, JumpFrame, KeepsUp, NodeId};
+use beui_types::{JUMP_LEAST, Jump, JumpFrame, NodeId, Vec2};
 
 use crate::base::offset::OffsetNode;
 use crate::display::Display;
 use crate::document::Document;
-
-/// How many pictures may be in one another where jumps come one on the other.
-const DEEPEST: u8 = 3;
+use crate::sight::CULLING_MARGIN;
 
 #[derive(Default)]
 pub(crate) struct Jumps {
@@ -25,14 +23,21 @@ pub(crate) struct Jumps {
 struct Running {
     jump: Jump,
     began: Instant,
+    /// What the scroll held, whole, and where it lay in the scroll.
     picture: Rc<Display>,
-    /// How many pictures are in the picture.
-    depth: u8,
-    /// The offset that what the picture shows was at, as the content is now.
-    from: f32,
-    /// How far a finger or a wheel moved the scroll meanwhile, which takes the picture along.
-    carried: f32,
+    at: Vec2,
+    /// The offset it went to, as the content is now.
+    to: f32,
     shows: Option<JumpFrame>,
+}
+
+/// What a scroll on its way shows besides its content.
+pub(crate) struct Shows<'a> {
+    pub picture: &'a Rc<Display>,
+    /// Where the picture is drawn.
+    pub at: Vec2,
+    pub frame: JumpFrame,
+    pub fades: bool,
 }
 
 impl Jumps {
@@ -45,16 +50,20 @@ impl Jumps {
         !self.running.is_empty()
     }
 
-    /// What `scroll` shows besides its content, if it is on its way: the picture of what it showed,
-    /// and where that and the content are.
-    pub(crate) fn of(&self, scroll: NodeId) -> Option<(&Rc<Display>, JumpFrame, bool)> {
+    /// What `scroll`, now at `offset`, shows if it is on its way. Whatever moved it since it went
+    /// there takes the picture along.
+    pub(crate) fn of(&self, scroll: NodeId, offset: f32) -> Option<Shows<'_>> {
         let running = self.running.get(&scroll)?;
-        let shows = running.shows?;
-        let shows = JumpFrame {
-            old: shows.old - running.carried,
-            ..shows
-        };
-        Some((&running.picture, shows, running.jump.fades()))
+        let frame = running.shows?;
+        Some(Shows {
+            picture: &running.picture,
+            at: running.at,
+            frame: JumpFrame {
+                old: frame.old - (offset - running.to),
+                ..frame
+            },
+            fades: running.jump.fades(),
+        })
     }
 
     /// What was laid out above what `scroll` shows moved its offset `by`.
@@ -63,35 +72,17 @@ impl Jumps {
             *from += by;
         }
         if let Some(running) = self.running.get_mut(&scroll) {
-            running.from += by;
-        }
-    }
-
-    /// A finger, a wheel or a fling moved `scroll` `by`.
-    pub(crate) fn carry(&mut self, scroll: NodeId, by: f32) {
-        self.push(scroll, by);
-        if let Some(running) = self.running.get_mut(&scroll) {
-            running.carried += by;
+            running.to += by;
         }
     }
 }
 
 impl Document {
     /// `scroll`, at the offset `from`, is asked to go somewhere: once laid out there, it shows how it
-    /// went, unless it keeps up with a hand.
+    /// went, unless it is to keep up with a hand.
     pub(crate) fn ask_jump(&mut self, scroll: NodeId, from: f32) {
-        if !self.preferences().motion().animates() || self.keeps_up(scroll) {
-            return;
-        }
-        self.jumps.asked.entry(scroll).or_insert(from);
-    }
-
-    fn keeps_up(&self, scroll: NodeId) -> bool {
-        match self.input.keeps_up {
-            KeepsUp::No => false,
-            KeepsUp::Held => true,
-            KeepsUp::Typing => (self.input.focused)
-                .is_some_and(|focused| self.is_within(focused, scroll)),
+        if self.preferences().motion().animates() && !self.input.held {
+            self.jumps.asked.entry(scroll).or_insert(from);
         }
     }
 
@@ -118,45 +109,32 @@ impl Document {
             return;
         };
         let node = self.arena.get_as::<OffsetNode>(node);
-        let settled = |since: Instant| now.saturating_duration_since(since) >= JUMP_SETTLES;
-        let Some(position) = node.position.filter(|_| node.shown.is_some_and(settled)) else {
+        let (Some(position), Some(child)) = (node.position, node.child) else {
             return;
         };
-        let to = node.offset.clamp(0.0, position.max_offset());
-        let held = self.jumps.running.remove(&scroll);
-        let started = match held {
-            Some(held) if !settled(held.began) => held,
-            held => {
-                if (to - from).abs() < JUMP_LEAST {
-                    self.jumps.running.extend(held.map(|held| (scroll, held)));
-                    return;
-                }
-                let Some((shown, _)) = self.paint_cache.borrow().painting_of(scroll) else {
-                    return;
-                };
-                let (picture, depth, off) = match &held {
-                    Some(held) => {
-                        let off = held.shows.filter(|_| !held.jump.fades());
-                        let (picture, depth) = match held.depth < DEEPEST {
-                            true => (shown, held.depth + 1),
-                            false => (Rc::clone(&held.picture), held.depth),
-                        };
-                        (picture, depth, off.map_or(0.0, |shows| shows.new))
-                    }
-                    None => (shown, 0, 0.0),
-                };
-                Running {
-                    jump: Jump::new(0.0, position.viewport),
-                    began: now,
-                    picture,
-                    depth,
-                    from: from - off,
-                    carried: 0.0,
-                    shows: None,
-                }
-            }
+        let to = position.clamped();
+        if (to - from).abs() < JUMP_LEAST {
+            return;
+        }
+        // One under way is at its place, which this one goes on from.
+        let interrupts = self.jumps.running.remove(&scroll).is_some();
+        let painted = self.paint_cache.borrow().picture_of(child);
+        // What opens goes to its place, never drawn before. Drawn only as far as it showed on its way
+        // there, it would be cut off at its place: the second of two so close is there at once.
+        let Some((picture, at, whole)) = painted.filter(|(_, _, whole)| *whole || !interrupts) else {
+            return;
         };
-        let jump = Jump::new(to - started.from, position.viewport);
-        self.jumps.running.insert(scroll, Running { jump, ..started });
+        let beyond = if whole { CULLING_MARGIN } else { 0.0 };
+        self.jumps.running.insert(
+            scroll,
+            Running {
+                jump: Jump::new(to - from, position.viewport, beyond),
+                began: now,
+                picture,
+                at: at + node.drawn.get(),
+                to,
+                shows: None,
+            },
+        );
     }
 }

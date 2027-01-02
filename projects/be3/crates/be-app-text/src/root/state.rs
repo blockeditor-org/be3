@@ -228,7 +228,7 @@ impl State {
         self.text
             .execute(EditorCommand::InsertText(directive.as_bytes()));
         self.text.end_undo_group();
-        self.text.reveal_cursor();
+        self.text.keep_cursor();
     }
 
     /// Whether the text shows as text, not bytes, and may be changed: what its actions wait for.

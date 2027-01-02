@@ -11,7 +11,7 @@ use crate::{CanvasView, FontId, Weight};
 use be_lib_stable_hash::HashMap;
 use be_lib_window_system::app::Setup;
 use be_lib_window_system::app::Waker;
-mod a_jump_during_a_jump_goes_on_from_what_shows;
+mod a_jump_during_a_jump_goes_on_from_the_last_place_whole;
 mod a_scroll_keeps_up_with_a_hand_and_opens_where_it_is_put;
 mod a_scroll_shows_how_it_went_without_laying_anything_out;
 mod a_back_button_on_a_sheet_is_what_back_does_and_a_press_outside_closes_the_sheet;
@@ -1354,6 +1354,7 @@ mod each_window_of_a_display_is_shot_and_paced_like_the_main_one;
 mod editing_one_row_of_a_keyed_list_leaves_every_node_in_place;
 mod empty_choices_and_invalid_selection_do_not_break_tab_navigation;
 mod enabling_touch_emulation_in_the_inspector_does_not_paint_a_pointer;
+mod enter_in_the_find_bar_jumps_to_the_next_match;
 mod enter_activates_the_focused_button;
 mod enter_confirms_the_highlighted_select_option_and_closes_the_popup;
 mod enter_in_a_palette_waits_for_what_is_still_looked_for;
@@ -2454,7 +2455,7 @@ impl Harness {
             .and_then(|tools| tools.inspector.as_deref_mut())
             .expect("the inspector is closed")
             .document
-            .reveal_node(node);
+            .reveal(node, None, beui::OffsetMove::Jumps);
         self.frame(Vec::new());
         self.click(self.node_center(node));
     }

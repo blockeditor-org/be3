@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_long_jump_cuts_between_the_two_pictures() {
-    let jump = Jump::new(-481.0, 400.0);
+    let jump = Jump::new(-481.0, 400.0, 256.0);
     assert!(jump.fades());
     let first = jump.at(Duration::ZERO).unwrap();
     assert!(first.old.abs() < 0.01 && (first.new + 160.0).abs() < 0.01);

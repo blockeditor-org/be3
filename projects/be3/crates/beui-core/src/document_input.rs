@@ -35,8 +35,9 @@ pub struct DocumentInput {
     pub(crate) screen_pointer: Option<Pos2>,
     pub(crate) last_pointer: Option<beui_types::PointerSample>,
     pub(crate) acted: Acted,
-    /// Whether a scroll asked to go somewhere follows the hand.
-    pub(crate) keeps_up: beui_types::KeepsUp,
+    /// Whether a key held repeats, or a pointer that is down moves: a scroll asked to go somewhere
+    /// is there at once then, as what follows the hand must not lag behind it.
+    pub(crate) held: bool,
     /// The frame, by its clock, that last took a press or its release, or a key pressed: what
     /// moves the focus in it does so for a person.
     pub(crate) pressed_in: Option<Instant>,
@@ -178,7 +179,7 @@ impl DocumentInput {
             screen_pointer: None,
             last_pointer: None,
             acted: Acted::Nothing,
-            keeps_up: beui_types::KeepsUp::No,
+            held: false,
             pressed_in: None,
             focus_dirty: false,
             focus_wanted: None,

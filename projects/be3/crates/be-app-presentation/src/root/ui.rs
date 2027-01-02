@@ -571,9 +571,14 @@ fn Filmstrip(editor: Editor, slides: Slides, duplicate: Action) -> NodeId {
                                         entry_test_id={|id: Uuid| format!("presentation.slide.{id}")}
                                     >|slide: CollectionEntryHandle<Uuid>| {
                                         create_effect(move || {
-                                            area.track();
                                             if slide.current.get() {
                                                 untrack(|| collection.get().reveal(&slide.key.get()));
+                                            }
+                                        });
+                                        create_effect(move || {
+                                            area.track();
+                                            if slide.current.get_untracked() {
+                                                untrack(|| collection.get().keep_in_view(&slide.key.get()));
                                             }
                                         });
                                         view! {

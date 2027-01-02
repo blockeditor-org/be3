@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_short_jump_moves_both_pictures_the_whole_way() {
-    let jump = Jump::new(480.0, 400.0);
+    let jump = Jump::new(480.0, 400.0, 80.0);
     assert!(!jump.fades());
     let first = jump.at(Duration::ZERO).unwrap();
     assert!(first.old.abs() < 0.01 && (first.new - 480.0).abs() < 0.01);
@@ -15,4 +15,5 @@ fn a_short_jump_moves_both_pictures_the_whole_way() {
         last = frame.new;
     }
     assert_eq!(jump.at(Duration::from_millis(180)), None);
+    assert!(Jump::new(480.0, 400.0, 79.0).fades(), "what lies between them would be blank");
 }

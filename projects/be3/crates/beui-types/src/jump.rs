@@ -20,7 +20,7 @@ pub enum OffsetMove {
     /// Along with what holds what is shown in place, as a finger, a wheel or a fling moves it: what
     /// lands above it in the same frame pushes nothing.
     Holds,
-    /// To that place, whatever is laid out there.
+    /// To that place, whatever is laid out there, at once: it is put back there, or kept in view.
     Puts,
     /// To that place, which someone asked to see: it is shown as a [`Jump`].
     Jumps,
@@ -61,9 +61,10 @@ pub struct JumpFrame {
 }
 
 impl Jump {
-    /// One `by` offsets on in a scroll that shows `view` of its content.
-    pub fn new(by: f32, view: f32) -> Self {
-        let fades = by.abs() > view * SHORT;
+    /// One `by` offsets on in a scroll that shows `view` of its content, whose pictures hold `beyond`
+    /// more at either end: what lies between the two is never shown blank.
+    pub fn new(by: f32, view: f32, beyond: f32) -> Self {
+        let fades = by.abs() > (view * SHORT).min(view + beyond);
         let way = match fades {
             true => view * CUT * by.signum(),
             false => by,
@@ -117,38 +118,8 @@ fn eased(time: f32) -> f32 {
     along(y1, y2, (low + high) / 2.0)
 }
 
-/// What the person did last, as far as a scroll that goes somewhere keeps up with it instead of
-/// showing how it went: what follows the hand must not lag behind it.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
-pub enum KeepsUp {
-    #[default]
-    No,
-    /// Typed: for what is revealed, and in the scrolls around what has the focus, which keep the
-    /// caret in sight. What another scroll is sent to (a match found) shows how it went.
-    Typing,
-    /// Held a key until it repeated, or moved a pointer that is down.
-    Held,
-}
-
-impl KeepsUp {
-    /// Of a key pressed, `typing` where the focus is typed in.
-    pub fn of_key(key: crate::Key, repeat: bool, typing: bool) -> Self {
-        use crate::Key;
-        let edits = matches!(key, Key::Backspace | Key::Delete | Key::Enter);
-        match repeat {
-            true => Self::Held,
-            false if typing && edits => Self::Typing,
-            false => Self::No,
-        }
-    }
-}
-
 /// How far a scroll goes at least to show how: less is not seen as a way, and is there at once.
 pub const JUMP_LEAST: f32 = 2.0;
-/// How soon after a jump began, or after the scroll first showed, another is the same one still
-/// finding its place: one that goes by an estimate of rows not laid out yet, or puts a page back
-/// where it was as it opens.
-pub const JUMP_SETTLES: Duration = Duration::from_millis(50);
 
 #[cfg(test)]
 mod tests;

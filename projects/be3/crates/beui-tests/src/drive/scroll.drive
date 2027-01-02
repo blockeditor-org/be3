@@ -25,3 +25,31 @@ wait 'value="Scrolled to the start"'
 #web elements '[data-beui-lent]' 1
 pause 300
 #web elements '[data-beui-lent]' 0
+# A jump during another starts from the place that one went to, as that is, whatever showed of it.
+pause 300
+#web shot start '[data-testid="scroll.view"]'
+key PageDown
+pause 300
+#web shot page '[data-testid="scroll.view"]'
+key End
+pause 300
+#web shot end '[data-testid="scroll.view"]'
+key Home
+#web shot end '[data-testid="scroll.view"]'
+pause 60
+key PageDown
+#web shot start '[data-testid="scroll.view"]'
+pause 60
+key End
+#web shot page '[data-testid="scroll.view"]'
+pause 60
+key Home
+#web shot end '[data-testid="scroll.view"]'
+pause 300
+#web shot start '[data-testid="scroll.view"]'
+# What the browser does with a key where the keyboard is comes before the scroll.
+click '#scroll.send'
+wait 'value="Sent 1"'
+key Space
+wait 'value="Sent 2"'
+wait 'value="Scrolled to the start"'

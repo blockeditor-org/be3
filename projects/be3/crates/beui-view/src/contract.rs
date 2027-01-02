@@ -98,8 +98,7 @@ pub(crate) trait Backend: ActionsHost {
     fn node_raise_overlay(node: NodeId);
     fn node_close_overlay(node: NodeId);
     fn node_is_overlay_open(node: NodeId) -> bool;
-    fn node_reveal(node: NodeId);
-    fn node_reveal_part(node: NodeId, part: crate::types::Rect);
+    fn node_reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove);
     fn node_first_offset_within(node: NodeId) -> Option<NodeId>;
     fn node_offset(node: NodeId) -> Option<f32>;
     fn node_scroll_position(node: NodeId) -> Option<ScrollPosition>;

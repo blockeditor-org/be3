@@ -60,7 +60,7 @@ pub use input::{
     PointerEvent, PointerPhase, ScrollDelta, TouchId, TouchPhase, TouchpadGesture,
 };
 pub use insets::InsetSides;
-pub use jump::{JUMP_LEAST, JUMP_SETTLES, Jump, JumpFrame, KeepsUp, OffsetMove};
+pub use jump::{JUMP_LEAST, Jump, JumpFrame, OffsetMove};
 pub use keys::{KeyAt, KeyEvent, KeyInput, KeyReveal, KeyTarget};
 pub use layer::{
     AboveEmbeds, AnchorAlign, AnchorSide, Dismiss, EscapedLayer, HostTransform, InertBelow,

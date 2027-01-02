@@ -325,6 +325,13 @@ impl PaintCache {
         Some((Rc::clone(&painted.display), painted.at))
     }
 
+    /// As `painting_of`, and whether it is whole rather than cut to what was in view.
+    pub(crate) fn picture_of(&self, id: NodeId) -> Option<(Rc<Display>, Vec2, bool)> {
+        let painted = self.entries.get(&id)?;
+        let whole = !painted.reads && !painted.below;
+        Some((Rc::clone(&painted.display), painted.at, whole))
+    }
+
     fn visit(&mut self, id: NodeId, placement: Placement, at: Vec2, rects: &Rects) -> Visit {
         let dirt = self.take_dirt(id);
         let Some(painted) = self.entries.get_mut(&id).filter(|painted| {

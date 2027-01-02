@@ -1,6 +1,6 @@
 use std::any::Any;
+use std::cell::Cell;
 use std::ops::ControlFlow;
-use std::time::Instant;
 
 use crate::painter::Painter;
 use beui_types::{Direction, Sticky};
@@ -11,7 +11,7 @@ use crate::base::list::ListNode;
 use crate::document::Document;
 use crate::node::{Element, NodeOf, Rects, ScrollAnchor, SpaceId};
 use beui_tree::callback::Callback;
-use beui_types::{JumpFrame, KeepsUp, NodeId, OffsetMove};
+use beui_types::{JumpFrame, NodeId, OffsetMove};
 
 use beui_types::ScrollPosition;
 
@@ -27,7 +27,14 @@ enum Kept {
     },
     /// The node revealed in the frame, which stays in view. A part of one does not: it is where
     /// the node's length put it as it was asked for, which a list's estimates of its rows change.
-    Revealed(NodeId),
+    Revealed(NodeId, OffsetMove),
+}
+
+/// What a scroll or a canvas is to bring into view.
+pub(crate) struct Reveal {
+    pub target: NodeId,
+    pub part: Option<Rect>,
+    pub how: OffsetMove,
 }
 
 struct OffsetAnchor {
@@ -58,8 +65,8 @@ pub struct OffsetNode {
     pub reported: Option<ScrollPosition>,
     /// Whether it shows how it went to a place someone asked to see.
     pub(crate) jumps: bool,
-    /// When it was first laid out with room to show anything.
-    pub(crate) shown: Option<Instant>,
+    /// How far the content was from the start when it was last drawn, but for a jump.
+    pub(crate) drawn: Cell<Vec2>,
     pub follows_end: bool,
     pinned: bool,
     to_end: bool,
@@ -85,7 +92,7 @@ impl OffsetNode {
             on_steer: Callback::empty(),
             reported: None,
             jumps: true,
-            shown: None,
+            drawn: Cell::new(Vec2::ZERO),
             follows_end: false,
             pinned: true,
             to_end: false,
@@ -294,10 +301,10 @@ impl OffsetNode {
     /// left what `Document` was told of to invalidate past the first `before`.
     fn revealed_moves(&self, doc: &Document, host: NodeId, before: usize) -> bool {
         let kept = match &self.kept {
-            Some((_, Kept::Revealed(target))) => Some(*target),
+            Some((_, Kept::Revealed(target, _))) => Some(*target),
             _ => None,
         };
-        let asked = doc.reveals.get(&host).map(|(target, _)| *target);
+        let asked = doc.reveals.get(&host).map(|reveal| reveal.target);
         let Some(target) = asked.or(kept) else {
             return false;
         };
@@ -307,7 +314,7 @@ impl OffsetNode {
             .any(|viewer| doc.invalidated[before..].contains(viewer))
     }
 
-    /// How far to go on from `offset` to show what is to be revealed. The rest of the frame's
+    /// How far to go on from `offset` to show what is to be revealed, and how. The rest of the frame's
     /// layouts keep that in view instead of keeping in place what was shown.
     fn revealed(
         &mut self,
@@ -317,16 +324,18 @@ impl OffsetNode {
         position: ScrollPosition,
         offset: f32,
         snapping: bool,
-    ) -> f32 {
+    ) -> Option<(f32, OffsetMove)> {
         let kept = match &self.kept {
-            Some((_, Kept::Revealed(target))) => Some((*target, None)),
+            Some((_, Kept::Revealed(target, how))) => Some(Reveal {
+                target: *target,
+                part: None,
+                how: *how,
+            }),
             _ => None,
         };
-        let Some((target, part)) = doc.take_reveal(host).or(kept) else {
-            return 0.0;
-        };
+        let Reveal { target, part, how } = doc.take_reveal(host).or(kept)?;
         let keeps = match part {
-            None => Kept::Revealed(target),
+            None => Kept::Revealed(target, how),
             Some(_) => Kept::Shown {
                 anchors: Vec::new(),
                 applied: 0.0,
@@ -335,23 +344,20 @@ impl OffsetNode {
         self.kept = Some((doc.layout_frame(), keeps));
         // Until it has a room to show anything in, nothing it could go to shows more.
         if position.viewport <= 0.0 {
-            return 0.0;
+            return None;
         }
         let mut shown = Some(target);
         for _ in 0..crate::node::ANCESTOR_LIMIT {
             match shown {
-                Some(node) if node == host => return 0.0,
+                Some(node) if node == host => return None,
                 Some(node) if out.contains_key(&node) => break,
                 Some(node) => shown = doc.arena.parent(node),
-                None => return 0.0,
+                None => return None,
             }
         }
-        let Some((node, start, rect)) = shown.and_then(|node| {
-            let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
-            Some((node, start, out.get(&node)?))
-        }) else {
-            return 0.0;
-        };
+        let node = shown?;
+        let start = self.content_start(out, host, node)? - self.drawn_off(doc, host, node);
+        let rect = out.get(&node)?;
         let extent = doc.outlined_extent(out, node).unwrap_or(rect);
         let scale = out.transform(Some(SpaceId::inside(host, 1))).scale;
         let (start, end) = match part.filter(|_| node == target) {
@@ -377,18 +383,17 @@ impl OffsetNode {
         // At the end it is snapped to, what is as near as counts as the end is shown, or the next
         // layout would snap it back.
         let near = if snapping { END_SLACK } else { 0.0 };
-        let Some(revealed) = shown.filter(|shown| (shown - offset).abs() > near) else {
-            return 0.0;
-        };
+        let revealed = shown.filter(|shown| (shown - offset).abs() > near)?;
         if !self.on_steer.is_empty() {
             let on_steer = self.on_steer;
             doc.report_after_layout(move || on_steer.call(()));
         }
-        revealed - offset
+        Some((revealed - offset, how))
     }
 
     /// What of `rect` each of the two pictures of a short jump is in: they show the same thing where
-    /// they meet, which drawn twice would be bolder.
+    /// they meet, which drawn twice would be bolder. Where the way is longer than `rect`, what the old
+    /// one holds past that is between them.
     fn clips(&self, rect: Rect, shows: JumpFrame) -> (Rect, Rect) {
         let new = rect.translate(self.direction.axes(shows.new, 0.0));
         let old = match (self.direction, shows.new >= 0.0) {
@@ -557,24 +562,22 @@ impl Element for OffsetNode {
             // Where it comes to is known once what it is in was laid out where it went.
             true => {
                 doc.invalidate_after_layout(host);
-                0.0
+                None
             }
             false => self.revealed(doc, out, host, position, self.offset + held, snapping),
         };
         doc.report_anchor_shift(outer);
         doc.jumps.push(host, held);
-        // What is revealed while someone types follows that, as a list does whose field is typed in.
-        let typed = doc.input.keeps_up == KeepsUp::Typing;
-        if self.jumps && revealed != 0.0 && !typed {
+        if self.jumps && revealed.is_some_and(|(_, how)| how.shows()) {
             doc.ask_jump(host, self.offset + held);
         }
-        let shift = held + revealed;
+        let shift = held + revealed.map_or(0.0, |(by, _)| by);
         if shift != 0.0 {
             self.offset += shift;
             self.anchored = false;
             doc.invalidate_after_layout(host);
         }
-        if snapping && revealed != 0.0 {
+        if snapping && revealed.is_some() {
             self.to_end = false;
             self.pinned = self.offset >= position.max_offset() - END_SLACK;
         }
@@ -582,9 +585,6 @@ impl Element for OffsetNode {
             self.reached_end = Some(frame);
         }
         self.position = Some(position);
-        if self.shown.is_none() && position.viewport > 0.0 {
-            self.shown = Some(doc.now());
-        }
         if shift == 0.0 && doc.has_rows_missing() {
             self.past_missing = None;
             self.past_missing = self.anchor(doc, out, host).1;
@@ -607,24 +607,33 @@ impl Element for OffsetNode {
         let Some(child) = self.child.filter(|child| rects.contains_key(child)) else {
             return;
         };
-        let content = |painter: &Painter, by: f32| {
-            let by = self.direction.axes(doc.pixel_grid().snap(by), 0.0);
-            let entered = painter.shifted(SpaceId::inside(host, 1), self.translation + by, rect);
+        let content = |painter: &Painter, by: f32, clip: Rect| {
+            let by = self.translation + self.direction.axes(by, 0.0);
+            let entered = painter.shifted(SpaceId::inside(host, 1), by, clip);
             crate::paint::paint(doc, &entered, rects, child);
         };
-        match doc.jumps.of(host) {
-            None => content(painter, 0.0),
-            Some((picture, shows, fades)) => {
-                let old = self.direction.axes(doc.pixel_grid().snap(shows.old), 0.0);
+        self.drawn.set(self.translation);
+        let offset = (self.position).map_or(self.offset, |position| position.clamped());
+        match doc.jumps.of(host, offset) {
+            None => content(painter, 0.0, rect),
+            Some(jump) => {
+                let grid = doc.pixel_grid();
+                let shows = JumpFrame {
+                    old: grid.snap(jump.frame.old),
+                    new: grid.snap(jump.frame.new),
+                    ..jump.frame
+                };
                 let clips = self.clips(rect, shows);
-                let (old_clip, new_clip) = if fades { (rect, rect) } else { clips };
-                let painted = |slot: u8, clip: Rect, opacity: f32| {
+                let (old_clip, new_clip) = if jump.fades { (rect, rect) } else { clips };
+                let faded = |slot: u8, opacity: f32| {
                     let space = SpaceId::inside(host, slot);
-                    let painter = painter.with_clip_rect(clip);
                     painter.faded(space, Rect::EVERYTHING, [0.0; 4], opacity)
                 };
-                painted(2, old_clip, shows.old_opacity).picture(picture, old);
-                content(&painted(3, new_clip, shows.new_opacity), shows.new);
+                let old = jump.at + self.direction.axes(shows.old, 0.0);
+                faded(2, shows.old_opacity)
+                    .with_clip_rect(old_clip)
+                    .picture(jump.picture, old);
+                content(&faded(3, shows.new_opacity), shows.new, new_clip);
             }
         }
         doc.paint_hung_handles(host, painter);
@@ -754,8 +763,6 @@ impl Document {
         }
         if how.shows() && node.jumps {
             self.ask_jump(offset.id(), from);
-        } else if how.holds() {
-            self.jumps.carry(offset.id(), value - from);
         }
         let node = self.arena.relayout_alone_mut_as::<OffsetNode>(offset);
         node.moved_to(value);
@@ -828,8 +835,9 @@ impl Document {
 }
 
 impl Document {
-    fn reveal_in(&mut self, host: NodeId, target: NodeId, part: Option<Rect>) {
-        self.reveals.insert(host, (target, part));
+    fn reveal_in(&mut self, host: NodeId, reveal: Reveal) {
+        let target = reveal.target;
+        self.reveals.insert(host, reveal);
         if !self.arena.taken(host) {
             self.arena.invalidate_node(host);
         }
@@ -839,7 +847,7 @@ impl Document {
         }
     }
 
-    pub(crate) fn take_reveal(&mut self, offset: NodeId) -> Option<(NodeId, Option<Rect>)> {
+    pub(crate) fn take_reveal(&mut self, offset: NodeId) -> Option<Reveal> {
         self.reveals.remove(&offset)
     }
 
@@ -930,39 +938,36 @@ impl Document {
     /// Leaves a request on each enclosing `Offset`, which resolves it inside its own layout.
     /// A `Canvas` cannot move its own view, so it answers through its `on_reveal` callback
     /// with the pan to make.
-    pub fn reveal_node(&mut self, node: NodeId) {
+    ///
+    /// Of `part` of `node`, in fractions of its size (a list's slot), an `Offset` brings that into
+    /// view; a `Canvas` the whole node. `how` says whether someone goes there or it is kept in view.
+    pub fn reveal(&mut self, node: NodeId, part: Option<Rect>, how: OffsetMove) {
         for viewer in self.enclosing_viewers(node) {
-            self.reveal_in(viewer, node, None);
-        }
-    }
-
-    /// As `reveal_node`, for the part of `node` that `part` takes, in fractions of its size
-    /// (a list's slot): an `Offset` brings that part into view; a `Canvas` the whole node.
-    pub fn reveal_part(&mut self, node: NodeId, part: Rect) {
-        for viewer in self.enclosing_viewers(node) {
-            self.reveal_in(viewer, node, Some(part));
+            self.reveal_in(viewer, Reveal { target: node, part, how });
         }
     }
 
     pub(crate) fn reveal_in_canvases(&mut self, node: NodeId) {
         for viewer in self.enclosing_viewers(node) {
             if self.arena.made_as::<CanvasNode>(viewer).is_some() {
-                self.reveal_in(viewer, node, None);
+                let (part, how) = (None, OffsetMove::Jumps);
+                self.reveal_in(viewer, Reveal { target: node, part, how });
             }
         }
     }
 
-    pub(crate) fn reveal_focus(&mut self) {
+    /// Brings what has the focus into view, as it went there or to keep it there, which `how` says.
+    pub(crate) fn reveal_focus(&mut self, how: OffsetMove) {
         let Some(focused) = self.input.focused else {
             return;
         };
         for viewer in self.enclosing_viewers(focused) {
             // What the focused node asked to show of what is in it, as it moved within that, is
             // what the person went to.
-            let asked = self.reveals.get(&viewer).map(|(target, _)| *target);
+            let asked = self.reveals.get(&viewer).map(|reveal| reveal.target);
             let within = asked.is_some_and(|asked| self.is_in(asked, focused));
             if !within {
-                self.reveal_in(viewer, focused, None);
+                self.reveal_in(viewer, Reveal { target: focused, part: None, how });
             }
         }
     }

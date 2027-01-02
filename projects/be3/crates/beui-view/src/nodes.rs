@@ -38,10 +38,16 @@ pub trait TreeNode {
     fn raise_overlay(&self);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
+    /// Brings this node, which someone goes to, into view in the scrolls around it, which show how
+    /// they went there.
     fn reveal(&self);
     /// Brings the part of this node that `part` takes (fractions of its size, a list's slot)
     /// into view in the scrolls around it; a canvas around it reveals the whole node.
     fn reveal_part(&self, part: crate::types::Rect);
+    /// Keeps this node in view as something else changes, such as the room there is or what is typed:
+    /// as `reveal`, but at once.
+    fn keep_in_view(&self);
+    fn keep_part_in_view(&self, part: crate::types::Rect);
     fn first_offset_within(&self) -> Option<NodeId>;
     fn offset(&self) -> Option<f32>;
     fn scroll_position(&self) -> Option<ScrollPosition>;
@@ -114,11 +120,19 @@ impl TreeNode for NodeId {
     }
 
     fn reveal(&self) {
-        Active::node_reveal(*self);
+        Active::node_reveal(*self, None, OffsetMove::Jumps);
     }
 
     fn reveal_part(&self, part: crate::types::Rect) {
-        Active::node_reveal_part(*self, part);
+        Active::node_reveal(*self, Some(part), OffsetMove::Jumps);
+    }
+
+    fn keep_in_view(&self) {
+        Active::node_reveal(*self, None, OffsetMove::Puts);
+    }
+
+    fn keep_part_in_view(&self, part: crate::types::Rect) {
+        Active::node_reveal(*self, Some(part), OffsetMove::Puts);
     }
 
     fn first_offset_within(&self) -> Option<NodeId> {

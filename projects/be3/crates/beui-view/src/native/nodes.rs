@@ -95,12 +95,8 @@ pub(crate) fn is_overlay_open(node: NodeId) -> bool {
     with_document(|document| document.is_overlay_open(node))
 }
 
-pub(crate) fn reveal(node: NodeId) {
-    with_document(|document| document.reveal_node(node));
-}
-
-pub(crate) fn reveal_part(node: NodeId, part: crate::types::Rect) {
-    with_document(|document| document.reveal_part(node, part));
+pub(crate) fn reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove) {
+    with_document(|document| document.reveal(node, part, how));
 }
 
 pub(crate) fn first_offset_within(node: NodeId) -> Option<NodeId> {

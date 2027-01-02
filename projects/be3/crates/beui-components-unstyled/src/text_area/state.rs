@@ -663,13 +663,16 @@ impl TextAreaState {
         snapshot.collapsed(line)
     }
 
+    /// Brings the caret, which someone moved somewhere, into view.
     pub fn reveal_cursor(&self) {
         let inner = self.0.value();
         inner.reveal.set(Some(Reveal::Caret));
         self.request_reveal();
     }
 
-    pub(super) fn keep_cursor(&self) {
+    /// Keeps the caret in view as the text is typed in, pressed, or given another room: as
+    /// `reveal_cursor`, but at once.
+    pub fn keep_cursor(&self) {
         let inner = self.0.value();
         inner.reveal.set(Some(Reveal::Kept));
         self.request_reveal();

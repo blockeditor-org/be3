@@ -155,7 +155,7 @@ pub struct Document {
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
     pub(crate) jumps: crate::jumps::Jumps,
-    pub(crate) reveals: HashMap<NodeId, (NodeId, Option<Rect>)>,
+    pub(crate) reveals: HashMap<NodeId, crate::base::offset::Reveal>,
     pub(crate) viewport: Option<(Context, Rect, f32)>,
     pub(crate) hidden: bool,
     pub(crate) embeds: Vec<std::rc::Weak<crate::base::embed::EmbedState>>,
@@ -1710,7 +1710,7 @@ impl Document {
         if !self.culling.walked_kept(pass) {
             let overlays = self.open_overlays();
             let overlays = overlays.iter().map(|overlay| overlay.id());
-            let revealed = self.reveals.values().map(|(target, _)| *target);
+            let revealed = self.reveals.values().map(|reveal| reveal.target);
             let kept = overlays.chain(revealed).collect();
             self.culling.walk_kept(&self.arena, pass, kept);
         }
@@ -1727,9 +1727,9 @@ impl Document {
 
     /// The child of `list` that a node to be revealed whole is or is in.
     pub(crate) fn revealed_in(&self, list: NodeId) -> Option<NodeId> {
-        let whole = self.reveals.values().filter(|(_, part)| part.is_none());
-        whole.into_iter().find_map(|(target, _)| {
-            let mut node = *target;
+        let whole = self.reveals.values().filter(|reveal| reveal.part.is_none());
+        whole.into_iter().find_map(|reveal| {
+            let mut node = reveal.target;
             for _ in 0..ANCESTOR_LIMIT {
                 match self.arena.parent(node)? {
                     above if above == list => return Some(node),

@@ -376,7 +376,7 @@ mod web {
                 let Some(node) = hidden(&target, &lines()) else {
                     return Ok(format!("{}\n", place(shown_at(&target, &lines())?)));
                 };
-                crate::scroll::reveal(node);
+                crate::scroll::reveal(node, None, beui_types::OffsetMove::Jumps);
                 settle(timeout).await?;
                 Ok(format!(
                     "{} revealed\n",

@@ -12,7 +12,8 @@ use beui_types::NodeId;
 use beui_types::geometry::Region;
 use beui_types::{Pos2, Rect, Vec2};
 
-type Key = (NodeId, u32);
+/// A node, whether it is drawn as it was before (`Part::Picture`), and which time of those it is.
+type Key = (NodeId, bool, u32);
 
 pub struct Seen {
     nodes: HashMap<Key, Node>,
@@ -37,6 +38,7 @@ impl Seen {
             },
             area,
             occurrences: HashMap::default(),
+            pictured: false,
             count: 0,
         };
         for (display, at) in painting {
@@ -56,7 +58,8 @@ impl Seen {
 struct Walk {
     seen: Seen,
     area: Option<Rect>,
-    occurrences: HashMap<NodeId, u32>,
+    occurrences: HashMap<(NodeId, bool), u32>,
+    pictured: bool,
     count: usize,
 }
 
@@ -96,8 +99,8 @@ impl Place {
 
 impl Walk {
     fn node(&mut self, display: &Display, at: Place, clip: Rect, fades: &[Masked]) -> Key {
-        let occurrence = self.occurrences.entry(display.node).or_insert(0);
-        let key = (display.node, *occurrence);
+        let occurrence = self.occurrences.entry((display.node, self.pictured)).or_insert(0);
+        let key = (display.node, self.pictured, *occurrence);
         *occurrence += 1;
         let mut node = Node {
             shapes: Vec::new(),
@@ -135,8 +138,14 @@ impl Walk {
                         node.shapes.push((index, placed));
                     }
                 }
-                Part::Child(_, translation, child) | Part::Picture(translation, child) => {
+                Part::Child(_, translation, child) => {
                     let key = self.node(child, at.within(*translation, 1.0), clip, fades);
+                    node.children.push(key);
+                }
+                Part::Picture(translation, picture) => {
+                    let around = std::mem::replace(&mut self.pictured, true);
+                    let key = self.node(picture, at.within(*translation, 1.0), clip, fades);
+                    self.pictured = around;
                     node.children.push(key);
                 }
                 Part::Group(group, inner) => match *group {

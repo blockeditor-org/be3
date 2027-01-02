@@ -643,7 +643,7 @@ impl Surface {
 
     fn reveal_caret(&self) {
         if self.single_line {
-            if let Some(Reveal::Caret) = self.state.take_reveal() {
+            if let Some(Reveal::Caret | Reveal::Kept) = self.state.take_reveal() {
                 self.reveal_across();
             }
             return;
@@ -696,8 +696,9 @@ impl Surface {
         };
         if let Some(scroller) = self.scroller.try_get() {
             match reveal {
-                Reveal::Kept => scroller.put_at(offset),
-                Reveal::Caret | Reveal::Middle(_) => scroller.scroll_to(offset),
+                Reveal::Caret | Reveal::Middle(_) if attempts == 0 => scroller.scroll_to(offset),
+                // Another try only corrects where the first went.
+                _ => scroller.put_at(offset),
             }
         }
         if !exact && attempts < REVEAL_ATTEMPTS {
@@ -871,7 +872,7 @@ impl Surface {
             .execute(EditorCommand::SetSelection { anchor, focus });
         self.state
             .execute(EditorCommand::InsertText(item.insert.as_bytes()));
-        self.state.reveal_cursor();
+        self.state.keep_cursor();
         self.state.focus();
     }
 
@@ -1193,7 +1194,7 @@ fn drag_handle(cx: &Context, pos: Pos2) {
     if let Grab::Selection { fixed, handle } = grab {
         keep_a_letter(cx, fixed, handle);
     }
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 /// Keeps a selection dragged by `handle` a letter long: a handle does not cross the other end.
@@ -1474,7 +1475,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
             select_syntax_node: syntax,
         });
         cx.state.set_selecting(true);
-        cx.state.reveal_cursor();
+        cx.state.keep_cursor();
         return;
     }
     let position = cx.state.with_core(|core| core.position(target));
@@ -1485,7 +1486,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
         select_syntax_node: syntax,
     });
     cx.state.set_selecting(true);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn extend(cx: &Context, press: PointerPress) {
@@ -1515,7 +1516,7 @@ fn extend(cx: &Context, press: PointerPress) {
     let position = cx.state.with_core(|core| core.position(target));
     cx.state.execute(EditorCommand::Drag(position));
     cx.step_beyond(beyond, MoveMode::Select);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn blur(cx: &Context) {
@@ -1649,7 +1650,7 @@ fn insert_text(cx: &Context, text: &str) {
 fn typed(cx: &Context) {
     copy_used();
     cx.state.set_caret_handle(false);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
@@ -1718,7 +1719,7 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
             before: 1..,
             after: 0,
         } if stops_deleting(cx, LRDirection::Left) => {
-            cx.state.reveal_cursor();
+            cx.state.keep_cursor();
             return;
         }
         ImeEvent::DeleteSurrounding { before, after } => ImeCommand::DeleteSurrounding {
@@ -1733,12 +1734,12 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
                     focus: *focus,
                 }));
             stop_at_block(cx, &open);
-            cx.state.reveal_cursor();
+            cx.state.keep_cursor();
             return;
         }
     };
     cx.state.execute(EditorCommand::Ime(command));
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn field_key(cx: &Context, press: KeyPress) -> bool {

@@ -47,7 +47,7 @@ pub(super) fn register(
         Action::new(id, label, move || {
             state.move_by_keys(EditorCommand::MoveLines(direction));
             state.set_caret_handle(false);
-            state.reveal_cursor();
+            state.keep_cursor();
         })
         .glyph(glyph)
         .shortcut(Chord::key(key).alt().shift())
@@ -103,5 +103,5 @@ fn register_find(state: TextAreaState, editable: Memo<bool>, focused: Signal<boo
 fn edit(state: TextAreaState, command: EditorCommand<'_>) {
     state.execute(command);
     state.set_caret_handle(false);
-    state.reveal_cursor();
+    state.keep_cursor();
 }

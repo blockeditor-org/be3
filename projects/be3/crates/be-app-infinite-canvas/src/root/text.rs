@@ -459,7 +459,7 @@ pub(crate) fn EntityText(
             if state.fit_edited_text(id, content)
                 && let Some(node) = field.try_get()
             {
-                node.reveal();
+                node.keep_in_view();
             }
         });
     });

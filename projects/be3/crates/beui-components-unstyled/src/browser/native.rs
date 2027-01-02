@@ -26,7 +26,7 @@ pub(crate) fn stands(_scroll: NodeId) {}
 
 pub(crate) fn jumped(_scroll: NodeId, _direction: Direction, _from: f32) {}
 
-pub(crate) fn typed_in() -> bool {
+pub(crate) fn taken(_press: beui_view::types::KeyPress) -> bool {
     false
 }
 

@@ -207,12 +207,8 @@ impl crate::contract::Backend for Native {
         nodes::is_overlay_open(node)
     }
 
-    fn node_reveal(node: NodeId) {
-        nodes::reveal(node)
-    }
-
-    fn node_reveal_part(node: NodeId, part: crate::types::Rect) {
-        nodes::reveal_part(node, part)
+    fn node_reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove) {
+        nodes::reveal(node, part, how)
     }
 
     fn node_first_offset_within(node: NodeId) -> Option<NodeId> {
