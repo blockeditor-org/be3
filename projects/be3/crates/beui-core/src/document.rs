@@ -152,9 +152,9 @@ pub struct Document {
     /// Whether the last frame asked for this one to make a row ready in.
     readies_row: bool,
     pinned_to_end: Option<beui_types::Direction>,
+    pub(crate) jumps: crate::jumps::Jumps,
     /// Each viewer's node to reveal, and the part of it (fractions of its size), if not the
     /// whole.
-    pub(crate) jumps: crate::jumps::Jumps,
     pub(crate) reveals: HashMap<NodeId, crate::base::offset::Reveal>,
     pub(crate) viewport: Option<(Context, Rect, f32)>,
     pub(crate) hidden: bool,
