@@ -7,7 +7,7 @@ use std::{
 use std::sync::Mutex;
 
 use be_block_client::Event;
-use be_block_client::{ClientError, Credentials, Peer, PeerConfig};
+use be_block_client::{ClientError, Peer, PeerConfig};
 use be_block_commit::CommitId;
 use be_block_content::{BlockMetadata, ChildChange, Misread, unopened};
 use be_block_graph::{Access, BlockParent};
@@ -1083,7 +1083,7 @@ fn peer_config(config: &Config, refs: be_block_client::RefsDb) -> PeerConfig {
     PeerConfig::new(
         config.socket_url(),
         be_block_keys::RecoverySecret::from_bytes(config.identity),
-        Credentials::Token(config.token.clone()),
+        crate::link::credentials(&config.token),
     )
     .organization(Some(config.organization))
     .refs(refs)
@@ -1329,7 +1329,7 @@ struct Session<'a> {
     unsealed: Vec<Unsealed>,
     /// Those opened, or that did not open yet, until they are sealed (`close_sealed`).
     sealing: Vec<Unsealed>,
-    /// Who waits for some of them (`take_settling`).
+    /// Who waits for some of them (`answer_settled`).
     settling: Vec<Settling>,
     version_failures: u32,
     /// When to ask again for what the server did not list (`Graph::ask_again`), backing off as
@@ -1984,6 +1984,7 @@ impl Session<'_> {
             self.close_sealed();
             self.take_settling();
             self.open_unsealed().await;
+            self.answer_settled();
             heard_late = sealing && !self.replicas.keeping() || self.replicas.has_kept();
             #[cfg(test)]
             self.count_unsealed();
@@ -2143,8 +2144,7 @@ impl Session<'_> {
                 && !(replicas.joined_blocks().contains(&block) && replicas.settled(block))
     }
 
-    /// Takes what is to be sealed for those who wait (`Tasks::settled`), and answers those for whom
-    /// it was, or whose blocks do not open, once nothing this device made waits to be sent.
+    /// Takes what is to be sealed for those who wait (`Tasks::settled`).
     fn take_settling(&mut self) {
         let asked = std::mem::take(&mut *self.tasks.0.settling.borrow_mut());
         for Settling { blocks, settled } in asked {
@@ -2156,6 +2156,12 @@ impl Session<'_> {
                 }));
             self.settling.push(Settling { blocks, settled });
         }
+    }
+
+    /// Answers those who wait whose blocks were sealed, or do not open, once nothing this device
+    /// made waits to be sent: after the last one was opened (`open_unsealed`), as nothing else may
+    /// wake the loop for one that did not.
+    fn answer_settled(&mut self) {
         if self.settling.is_empty() || !self.line.is_up() || self.tasks.0.syncing() {
             return;
         }
@@ -4593,20 +4599,18 @@ async fn apply(
                 )),
                 true => {
                     let named = named_block(peer, block);
-                    match replicas.replace(peer, block, content.bytes, false) {
-                        Ok(replaced) => tasks.spawn(async move {
-                            match replaced.await {
-                                Changed::Not | Changed::Locked(_) => {
-                                    refused(format!("{named} was not changed."));
-                                }
-                                Changed::Unsure => {
-                                    refused(format!("{named} may not have been changed."));
-                                }
-                                _ => {}
+                    let replaced = replicas.replace(block, content.bytes, false);
+                    tasks.spawn(async move {
+                        match replaced.await {
+                            Changed::Not | Changed::Locked(_) => {
+                                refused(format!("{named} was not changed."));
                             }
-                        }),
-                        Err(why) => refused(format!("{named} was not changed. {why}")),
-                    }
+                            Changed::Unsure => {
+                                refused(format!("{named} may not have been changed."));
+                            }
+                            _ => {}
+                        }
+                    });
                     Ok(())
                 }
                 false => match peer.find(block, content_type).await {

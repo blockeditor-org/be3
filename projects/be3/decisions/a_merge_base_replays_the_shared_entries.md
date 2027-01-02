@@ -15,7 +15,8 @@ the merge.
 - **Where one commit holds just that** (A and the entries), it is the base and nothing is
   replayed: as when a side is a seal the other holds all of. A seal the server let go of before
   the device could read it is made again: what it goes on from, with the entries it sealed
-  (`CommitStore::resealed`).
+  (`CommitStore::without_content`). Where that is gone too, or the commit never arrived, sealed no
+  entries or holds an unanswered edit, nothing tells what it held, and nothing is merged.
 - **Where the device lacks them,** they are of other formats, or they do not replay, nothing is
   merged, as A alone for the base could count an edit twice. The commits that wait in the outbox
   are set aside among the unsent edits with a reason of their own (`Aside::Uncombined`). Where
@@ -28,15 +29,25 @@ the merge.
   replica's origin), and what goes on from it does, until a seal of the run its merge started. A
   merge with a side that counts more of the order replays those of its further entries too
   (`SharedEntries::unanswered`): in the base, the edit counts once, and one the order does not hold
-  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does not know the field refuses the commit, as it would count
-  the edit twice in silence.
+  is the commit's own. Those A itself holds unanswered are not replayed on it. A build that does
+  not know the field refuses the commit, as it would count the edit twice in silence.
 - **Where a seal trimmed those entries**, the state that seal left with the server's journal says how
   far it holds the origin's edits (`BaseState::origins`), so the server is asked for the journal, for
   such a merge only (`Peer::server_journal`). The base is then the commit of the side that marks them
-  which holds A and just those the order took past it (`CommitStore::holding_unanswered`): a commit
-  that marks edits holds nothing else past its parent, and a session's merge what it merged. Where
-  no commit holds just that, or the state no longer names an origin, what waits is set aside
-  (`Aside::Uncombined`).
+  which holds A and just those the order took past it, or, where none does, such a commit with the
+  other edits merged into it, each told by the commit that adds it
+  (`CommitStore::unanswered_past`, `replicas::with_edits`): a commit that marks edits holds nothing
+  else past its parent, and a session's merge what it merged. Where they conflict, or the state no
+  longer names an origin, what waits is set aside (`Aside::Uncombined`).
+- **A replacement** (`Entry::Reload` naming what it replaced) may be made on a later head than the
+  order goes on from, so what the order holds past it holds that head too. A merge with a side that
+  holds the replacement neither by the order's count nor as an unanswered edit starts from what the
+  replacement's commit and that side share (`replicas::Order::replaced`), which is no older than the
+  head the replacement was made on, where the server had it. Each commit under it says what it
+  holds: the order by itself, then each of its maker's edits still on their way by itself, marked as
+  unanswered, then those not sent yet (`Replica::holding`).
+- **Where the server thinned away what links the two sides,** the base is the newest head the
+  waiting side went on from (`Peer::left_head`), whichever side waits here.
 - **Restoring what was set aside** sends the same commits again. Unless the entries came back, or
   the build that reads them did, they are set aside again, so the person is told that restoring
   may not help.

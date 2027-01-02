@@ -444,7 +444,10 @@ impl RootDock {
                         corner_radii: (document.round_clip_of(node).to_array())
                             .map(|radius| (radius - HOLE_LAP).max(0.0)),
                         anchor,
-                        insets: Insets::between(rect, body.covered.get_untracked().inside(rect)),
+                        insets: Insets {
+                            keyboard: display.map_or(0.0, |shown| shown.size.keyboard),
+                            ..Insets::between(rect, body.covered.get_untracked().inside(rect))
+                        },
                         ..shown.placement
                     },
                     opened: opened.with_untracked(|opened| opened.contains(&body.id)),

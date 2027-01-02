@@ -198,7 +198,11 @@ those the host refuses.
 
 `CanvasProfile` is Prototyping (default), Vector or Raster. The profile is the
 viewer's (`CanvasState::profile`); `Canvas::profile` only remembers the last
-one, read once on open (projects/be3/decisions/canvas_profile_belongs_to_the_viewer.md).
+one, read once on open (projects/be3/decisions/canvas_profile_belongs_to_the_viewer.md). The frame's menu
+switches it, and the Mode bar, which starts hidden. Each is what a template of the manifest makes: Mockup,
+Vector drawing and Raster drawing, which has a layer to paint on (`CanvasRoot::create_block`).
+An empty canvas opens with its profile's tool: the pen in Vector, the pencil in Raster. One last used in
+Raster opens with its raster layers fitted, past 100% too, as Fit all does there (`Opening` in `root/state.rs`).
 
 - Prototyping: a style popover in the selection bar, hand-drawn new shapes, no
   frame tool, no snapping (projects/be3/decisions/canvas_prototyping_has_no_snapping.md).
@@ -321,7 +325,8 @@ like any other, so peers preview it from their replicas, as they do a resize.
   a pen's barrel button) is only about what was clicked, and all in it is in the frame's menu
   too. That menu holds what no bar offers in every profile; the selection bar, the few used
   most of what is selected, each shown only where it can be done.
-- Pen: a canvas opens on Cursor with no tool chosen (`CanvasState::chosen`).
+- Pen: a canvas opens on Cursor with no tool chosen (`CanvasState::chosen`), but for an empty one in Vector
+  or Raster, which opens with the pen or the pencil chosen (Profiles).
   While none is, a pen draws, with the pencil in the raster profile, and a
   finger or a mouse has the cursor (`tool_for`); in a canvas that is only read, a pen
   has it too. A tool the person chose, Cursor too,

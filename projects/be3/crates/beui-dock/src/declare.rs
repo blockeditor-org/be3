@@ -232,6 +232,7 @@ pub(crate) enum NodeKind {
         display: Option<String>,
         like: Option<DockId>,
         title: Option<Memo<String>>,
+        starts_shown: bool,
         content: BuildFn<NodeId>,
     },
     Closed {
@@ -428,7 +429,7 @@ where
 ///
 /// `title` names one that shows all the time its tab does: the frame's menu turns it on and off
 /// (`Docking`), and so its grip's menu can hide it. One that shows only at times, as a selection's
-/// does, has none, and can't be hidden.
+/// does, has none, and can't be hidden. `starts_shown=false` is for one that the menu turns on first.
 ///
 /// One with no `parent` is on the first display the dock is on, or on `display`, by the name its
 /// host knows that by, until it is moved to another. `like`, a bar of the first display, is the one
@@ -442,6 +443,7 @@ pub fn DockBar<K>(
     display: Option<String>,
     like: Option<K>,
     title: Option<Prop<String>>,
+    #[prop(default = true)] starts_shown: bool,
     #[prop(children)] content: BuildFn<NodeId>,
 ) -> DockNode
 where
@@ -455,6 +457,7 @@ where
             display,
             like: like.as_ref().map(DockId::of),
             title: title.map(|title| title.memo()),
+            starts_shown,
             content,
         },
     }

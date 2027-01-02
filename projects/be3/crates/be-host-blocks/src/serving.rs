@@ -162,6 +162,8 @@ pub struct InstanceBlocks {
     version_sent: Option<u64>,
     /// What it was given of other blocks, for an editor that draws a picture.
     given: Option<be_host_stack::given::Counted>,
+    /// Whether nobody sees it, though it is an editor of its block (`Serving::unattended`).
+    unattended: bool,
     pub stale: bool,
 }
 
@@ -480,6 +482,7 @@ impl InstanceBlocks {
             searches_due: true,
             version_sent: None,
             given: None,
+            unattended: false,
             stale: true,
             content: match &role {
                 // A host component is attached to its block's replica as an editor is.

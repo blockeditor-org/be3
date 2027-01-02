@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Once, PoisonError};
 
-use be_sdk_manifest::BlockTypeManifest;
+use be_sdk_manifest::{BlockTypeManifest, CommandsManifest};
 use uuid::Uuid;
 
 static NAMES: Mutex<Option<HashMap<Uuid, &'static str>>> = Mutex::new(None);
@@ -56,4 +56,43 @@ pub fn adds_children(content_type: Uuid) -> bool {
         block_type.descriptor.children.add
     })
     .unwrap_or(false)
+}
+
+/// Whether a block of `content_type` is saved as a plain file (projects/be3/guides/adding_a_block.md).
+pub fn has_plain_file(content_type: Uuid) -> bool {
+    declared(content_type, |block_type| block_type.descriptor.plain_file).unwrap_or(false)
+}
+
+/// Whether an app hosts blocks of `content_type` (`be BLOCK host`).
+pub fn hosts(content_type: Uuid) -> bool {
+    let apps = found();
+    let mut hosts = (apps.manifests().iter()).flat_map(|manifest| &manifest.hosts);
+    hosts.any(|host| host.edits == content_type)
+}
+
+/// The commands of the app of `content_type`, if it has any (projects/be3/guides/adding_an_app.md,
+/// "Commands"), with that app's name.
+pub fn commands(content_type: Uuid) -> Option<Commands> {
+    let apps = found();
+    (apps.manifests().iter()).find_map(|manifest| {
+        let (commands, _) = manifest.commands_on(content_type)?;
+        Some(Commands {
+            app: manifest.identity.name.clone(),
+            help: commands.help.clone(),
+        })
+    })
+}
+
+/// An app's commands, as `be` names and describes them.
+pub struct Commands {
+    pub app: String,
+    pub help: String,
+}
+
+/// What each app with commands says of them.
+pub fn helps() -> Vec<String> {
+    let help = |commands: &CommandsManifest| commands.help.clone();
+    (found().manifests().iter())
+        .filter_map(|manifest| manifest.commands.as_ref().map(help))
+        .collect()
 }

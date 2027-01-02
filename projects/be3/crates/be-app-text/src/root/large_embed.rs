@@ -10,6 +10,11 @@ use super::state::State;
 const UNTOLD: Vec2 = Vec2::new(640.0, 480.0);
 /// How low a block may be shown: as a line of text is.
 const LEAST_HEIGHT: f32 = 24.0;
+/// What a tall one leaves of the page above it and below, where all of it is seen: as far as the
+/// page fades there.
+const AROUND: f32 = SCROLL_FADE;
+/// How low a page makes a tall one, however low it is: about five lines.
+const LEAST_TALL: f32 = 120.0;
 /// The room between it and the lines around it.
 const ROOM: Space = Space::Sm;
 const CORNERS: Radius = Radius::Group;
@@ -109,15 +114,24 @@ impl Lies {
 
 /// The block of one of the text's widgets that has a line of its own: its picture alone, as large as
 /// it says it is, and smaller, keeping its shape, in a room narrower than that, which goes past the
-/// text's sides ([`TextBlockRoom`]); one that would be lower than a line there is cut at its sides
-/// instead. What it shows of the
-/// block (its name, its type, whether it can be reached) may come after the embed does.
+/// text's sides ([`TextBlockRoom`]), or for all of it to be `seen` at once, where that is known; one
+/// that would be lower than a line there is cut at its sides instead. What it shows of the block
+/// (its name, its type, whether it can be reached) may come after the embed does.
 #[component]
-pub(crate) fn LargeEmbed(state: State, block: TextBlockHandle) -> NodeId {
+pub(crate) fn LargeEmbed(
+    state: State,
+    block: TextBlockHandle,
+    seen: Option<ReadSignal<f32>>,
+) -> NodeId {
     let TextBlockHandle { widget, room } = block;
     let embed = create_memo(move || state.embeds.with(|embeds| embeds.get(widget).cloned()));
     let shown = Shown { state, embed };
     let natural = shown.natural();
+    let largest = create_memo(move || {
+        let (size, seen) = (natural.get(), seen.map_or(f32::INFINITY, |seen| seen.get()));
+        let most = (seen - 2.0 * AROUND).max(LEAST_TALL);
+        size * (most / size.y).min(1.0)
+    });
     let form = shown.read(|embed| embed.form);
     let missing = create_memo(move || matches!(form.get(), Some(EmbedForm::Missing(_))));
     let reached = create_memo(move || !missing.get());
@@ -129,11 +143,11 @@ pub(crate) fn LargeEmbed(state: State, block: TextBlockHandle) -> NodeId {
     });
     let width = create_memo(move || match line.get() {
         true => Length::INTRINSIC,
-        false => Length::AtMost(Size::Custom(natural.get().x)),
+        false => Length::AtMost(Size::Custom(largest.get().x)),
     });
     let lies = create_memo(move || match line.get() {
         true => Lies::line(room.get()),
-        false => Lies::picture(room.get(), natural.get().x),
+        false => Lies::picture(room.get(), largest.get().x),
     });
     let sides = create_memo(move || {
         let Lies { before, after, .. } = lies.get();

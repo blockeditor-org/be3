@@ -32,7 +32,8 @@ async fn a_folder_syncs_with_a_directory() {
     let plan = tracker.resolve("plan.md").await.unwrap();
     assert_eq!(tracker.text(plan.id).await.unwrap(), "the plan\n");
 
-    run(&tracker, &format!("{} write changed", plan.short))
+    tracker
+        .write_text(plan.id, &Body::Replace("changed".to_owned()))
         .await
         .unwrap();
     let again = run(&tracker, &format!("sync {path}")).await.unwrap();

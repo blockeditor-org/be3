@@ -13,6 +13,8 @@ pub mod http;
 mod in_a_guest;
 pub mod keys;
 pub mod peer;
+#[cfg(not(target_arch = "wasm32"))]
+mod posts;
 pub mod refs;
 pub mod share_links;
 pub mod transfer;
@@ -35,6 +37,8 @@ pub use peer::{
     PendingRotation, Reconciled, Resolver, Restored, Saved, Sealed, SealsJournal, SentSince,
     UPDATE_ATTEMPTS, Write,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use posts::Posts;
 pub use refs::{
     Aside, ForkKind, HeadFrom, KeptCarried, KeptChange, KeptEdit, KeptLogHead, ListedBlock,
     ListedThrough, LogFork, OpenEdits, OpenEditsKept, PendingCounts, RefsDb, Scope, SetAside,

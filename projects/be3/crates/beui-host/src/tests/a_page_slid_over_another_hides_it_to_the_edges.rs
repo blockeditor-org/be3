@@ -27,6 +27,7 @@ fn a_page_slid_over_another_hides_it_to_the_edges() {
         top: 24.0,
         right: 0.0,
         bottom: 20.0,
+        keyboard: 0.0,
     };
     let covering = |output: &crate::native::FrameOutput| {
         let shapes = output.main().shapes();

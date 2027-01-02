@@ -126,6 +126,7 @@ mod a_replica_opens_again_when_a_seals_state_does_not_open;
 mod a_replica_reaches_no_part_of_a_block_it_was_not_handed;
 mod a_replica_that_cannot_combine_its_edits_says_so_and_leaves_them_to_another;
 mod a_replica_that_ended_uncounts_only_the_operations_it_never_took;
+mod a_replica_that_joins_on_an_older_head_is_behind_until_it_takes_the_newest;
 mod a_replica_whose_offline_seal_is_set_aside_as_it_rejoins_opens_on_the_servers_head;
 mod a_replica_whose_seal_is_taken_back_owes_another_until_it_sealed_again;
 mod a_seal_of_an_earlier_offline_order_holds_nothing_of_the_next;
@@ -162,6 +163,7 @@ mod an_edit_made_while_a_restarted_replica_rejoins_is_given_it_once;
 mod an_edit_made_while_a_restarted_replica_rejoins_reaches_it_once_the_device_goes_offline;
 mod an_edit_made_while_a_restarted_replica_rejoins_waits_on_through_a_second_restart;
 mod an_edit_made_while_its_replica_reopens_is_shown_to_its_editor_once;
+mod an_edit_never_answered_that_was_a_blocks_first_counts_once;
 mod an_edit_numbered_after_a_joins_journal_was_read_lands_once;
 mod an_edit_numbered_as_a_merge_landed_without_it_counts_once;
 mod an_edit_numbered_between_a_seal_and_its_restart_counts_once;
@@ -201,6 +203,7 @@ mod an_offline_merge_whose_journal_was_not_trimmed_in_a_crash_counts_each_edit_o
 mod another_accounts_file_stops_an_attach_and_a_shared_one_is_named;
 mod attaching_an_account_brings_all_its_files_and_mixes_none;
 mod each_edit_counts_once_in_the_runs_that_once_lost_or_doubled_one;
+mod each_edit_counts_once_in_the_runs_where_one_went_unanswered;
 mod each_edit_counts_once_where_a_device_crashes_before_it_wrote_what_it_sent;
 mod each_edit_counts_once_where_two_seals_of_one_run_meet;
 mod each_edit_counts_once_wherever_a_device_stops_in_a_merge;
@@ -254,6 +257,8 @@ struct Quiet {
     reported: Vec<String>,
     /// The blocks whose replicas were let go, in order.
     released: Vec<Uuid>,
+    /// The heads the replicas said they are on, in order, each with whether it was behind.
+    heads: Vec<(Option<CommitId>, bool)>,
     /// How many times the replicas were counted.
     counted: usize,
     /// The content each block was last said to hold.
@@ -358,6 +363,10 @@ impl Host for Quiet {
             true => held.locked.insert(block),
             false => held.locked.remove(&block),
         };
+    }
+
+    fn status(shared: &Arc<Mutex<Self>>, _: Uuid, status: &crate::Status, behind: bool) {
+        shared.lock().unwrap().heads.push((status.head, behind));
     }
 
     fn content(shared: &Arc<Mutex<Self>>, block: Uuid, _: Uuid, bytes: Vec<u8>) {
@@ -970,6 +979,7 @@ fn journal_by(
     let kept = be_sdk_type_guest::wire::Submitted {
         first: 1,
         through: 0,
+        unanswered: None,
         entry: be_sdk_type_guest::wire::Entry::Keep {
             commit: be_block_commit::CommitId::from_hash(be_lib_parts::Hash::of(b"kept")),
             dropped_by: 0,
@@ -1763,6 +1773,22 @@ async fn drain_all(
     );
 }
 
+/// Has `block`'s replica, which holds edits the server never answered as it reconnects, seal them,
+/// and join its session once they are sent.
+async fn joins_once_sent(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+    block: Uuid,
+) {
+    pump_until(peer, shared, replicas, "sealed its edits", |replicas| {
+        replicas.joins_once_sent(block)
+    })
+    .await;
+    drain_all(peer, shared, replicas, block).await;
+    replicas.created((peer, shared));
+}
+
 /// The text of the server's head of `block`.
 async fn text_on_the_server(peer: &Peer<MemoryStore>, block: Uuid) -> String {
     use be_type_text::{TextBlock, TextContent};
@@ -2067,6 +2093,18 @@ async fn join_failed(
 ) {
     assert!(replicas.joining(), "a join is on its way");
     pump_until(peer, shared, replicas, "failed to join", |replicas| {
+        !replicas.joining()
+    })
+    .await;
+}
+
+/// Waits until the join on its way is taken.
+async fn joined(
+    peer: &Arc<Peer<MemoryStore>>,
+    shared: &Arc<Mutex<Quiet>>,
+    replicas: &mut Replicas<Quiet>,
+) {
+    heard_until(peer, shared, replicas, "joined", |replicas| {
         !replicas.joining()
     })
     .await;

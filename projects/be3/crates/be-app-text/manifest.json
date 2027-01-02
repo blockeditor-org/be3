@@ -31,5 +31,10 @@
       "frozen": true
     }
   },
+  "commands": {
+    "module": "text_commands.wasm",
+    "on": ["text"],
+    "help": "A text block:\n  cat                                 Its text (what a bare text block does)\n  write TEXT                          Replace its text\n  append TEXT                         Add TEXT at its end, on a line of its own\n\nTEXT given as - is read from standard input."
+  },
   "entry_point": "text_block.wasm"
 }

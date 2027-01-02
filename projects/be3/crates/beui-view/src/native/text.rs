@@ -119,7 +119,7 @@ struct TextHost(NodeOf<TextNode>);
 impl SlotHost<TextChild> for TextHost {
     fn store(&self, child: TextChild) -> TextPart {
         match child {
-            TextChild::Span(span) => TextPart::Span(span.bind(self.0)),
+            TextChild::Span(span) => span.bind(self.0),
             TextChild::Item(item) => TextNode::item(item.node, item.data),
             TextChild::Gap(gap) => TextPart::Gap(gap.width),
             TextChild::Blank(blank) => TextPart::Blank(blank.width, blank.font),
@@ -183,8 +183,10 @@ impl Span {
         }
     }
 
-    fn bind(self, text: NodeOf<TextNode>) -> SpanHandle {
+    fn bind(self, text: NodeOf<TextNode>) -> TextPart {
         let handle = SpanHandle::new(self.get_untracked());
+        let words = self.text.clone();
+        let control = self.control.map(|control| control(words, None));
         bind(text, &handle, self.text, |content, value| {
             content.text = value;
         });
@@ -209,7 +211,7 @@ impl Span {
         bind(text, &handle, self.isolate, |content, value| {
             content.isolate = value;
         });
-        handle
+        TextPart::Span(handle, control)
     }
 }
 

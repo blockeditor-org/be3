@@ -620,6 +620,7 @@ struct DockBar
   10 vertical
   11 like
   12 retired lent
+  13 hidden
 
 struct DockBarEdge
   1 edge

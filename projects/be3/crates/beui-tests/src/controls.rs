@@ -481,3 +481,27 @@ pub fn TextMovedFixture() -> NodeId {
         </List>
     }
 }
+
+/// A link within a text that is selected by a drag, narrow enough that the link wraps.
+#[component]
+pub fn TextLinkFixture() -> NodeId {
+    let followed = create_signal(0_u32);
+    let report = create_memo(move || format!("Followed {}", followed.get()));
+    view! {
+        <List spacing=Space::Md>
+            <Button label="Before" @test_id="text_link.before" />
+            <Frame width=Size::Custom(160.0)>
+                <SelectableText>
+                    <Text @test_id="text_link.text">
+                        "See there "
+                        <Span on_press={move || followed.update(|followed| *followed += 1)}>
+                            "the chapter on tides and the moon"
+                        </Span>
+                        ", which says why."
+                    </Text>
+                </SelectableText>
+            </Frame>
+            <Text>{report}</Text>
+        </List>
+    }
+}

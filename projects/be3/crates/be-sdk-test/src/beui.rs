@@ -1005,10 +1005,20 @@ impl<A: BeuiRoot + AppEditor> BeuiTest<A> {
             top: over.top,
             right: over.right,
             bottom: over.bottom,
+            ..self.insets
         };
         self.place();
         self.run();
         self
+    }
+
+    /// Has the on-screen keyboard cover `height` more of the view's foot than `beneath` does, or 0 as
+    /// it goes, as on Android.
+    pub fn cover_with_keyboard(&mut self, height: f32) {
+        self.insets.bottom += height - self.insets.keyboard;
+        self.insets.keyboard = height;
+        self.place();
+        self.run();
     }
 
     pub fn docked(mut self) -> Self {

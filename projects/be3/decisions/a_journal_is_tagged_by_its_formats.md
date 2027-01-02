@@ -15,7 +15,8 @@ content, but not the one its author saw, so a change of meaning needs a change o
 (projects/be3/guides/type_modules.md, "Peers").
 
 What is still lost: the unsealed edits an update that changes one of those formats finds, and
-those on a commit gone for good or in a part that no longer reads. The person is told.
+those on a commit gone for good or in a part that no longer reads. The person is told. How much that
+is: projects/be3/guides/frozen_formats.md, "What is not frozen".
 
 ## Rejected
 

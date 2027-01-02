@@ -164,6 +164,7 @@ pub fn declaration_to_api(
                     key: bar.key.clone(),
                     owner: bar.owner.map(own),
                     placement: placement_to_api(bar.placement),
+                    hidden: bar.hidden,
                     size,
                     vertical: direction == beui::Direction::Vertical,
                     open,
@@ -187,7 +188,7 @@ pub(crate) fn declaration_from_api(
         bar: paths.tab(&bar.tab),
         owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
         placement: placement_from_api(&bar.placement),
-        hidden: false,
+        hidden: bar.hidden,
         home: bar.display.clone(),
         display: None,
     });
@@ -250,6 +251,7 @@ pub(crate) fn declaration_from_api(
             key: bar.key.clone(),
             owner: bar.owner.as_ref().map(|owner| paths.tab(owner)),
             placement: placement_from_api(&bar.placement),
+            hidden: bar.hidden,
             display: bar.display.clone(),
             like: bar.like.as_ref().map(|like| paths.tab(like)),
         })

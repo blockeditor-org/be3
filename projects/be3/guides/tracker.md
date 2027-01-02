@@ -62,11 +62,19 @@ be Issues add-column "Blocked by" relation --links Issues --multiple --inverse B
 be Issues import issues.csv             Linear's export, or any CSV
 be Issues download issues.block         a block and everything in it, as one file
 be upload issues.block --in a1f3        a copy, here or in another organization
+be a1f3 append "One more thing."        a text block: cat (bare too), write, append
+be a1f3 edit                            any block whose plain file is text, in $EDITOR
 be Code sync ~/code [--watch]           projects/be3/guides/sync.md
 be a1f3 terminal-host                   projects/be3/guides/terminal.md
 ```
 
-`--json` prints JSON. A target is a full id, the last eight hex digits `be ls` prints, or a
+What `be` has no verb for after a target is the command of the app of the target's type, such as
+the text block's `cat`: a program of that app, which `be` runs on the block with what was typed as
+it was typed, its standard input and its exit code (projects/be3/guides/adding_an_app.md, Commands;
+projects/be3/guides/apps/runtime.md, Headless). `be help` prints what every app's take, `be help TARGET`
+what one block does. `be`'s verbs and the databases' are built in, as is a row's `page`.
+
+`--json`, before the target or with a verb of `be`'s, prints JSON. A target is a full id, the last eight hex digits `be ls` prints, or a
 name, resolved by `Tracker::find`. Field values match option names, row titles or row ids,
 ignoring case. A relation of several rows takes `FIELD=A,B`, `FIELD+=A` and `FIELD-=A`, and so
 does its inverse column. `new-database` and `upload` without `--in` go into the one workspace the
@@ -115,7 +123,8 @@ rows.
   the sort will put the card (`ViewData::slot_in`). Schema fields reorder the same way.
 - **Writes.** `be` links the database app's types crate (`database_types`) and applies the same
   `Edit`s the editor does, publishing through `Tracker::edit`. Every other block type goes
-  through its type module as bytes (`ToFile`, `Apply` of `FromFile`, `Change::Child`).
+  through its type module as bytes (`ToFile`, `Apply` of `FromFile`, `Change::Child`). An app's
+  command writes as its editor does, through a block stack of its own.
 - **Agents.** Any member adds one from the host's Agents menu; only its creator (or an
   administrator, through the members list) lists or removes it, as a member (`Query::Members`,
   `Op::DeleteAgent`). The server makes a passwordless editor account and token (`CreateAgent`); the

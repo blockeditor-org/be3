@@ -11,6 +11,7 @@ fn replay_outside_a_session_refuses_a_journal_holding_a_restart() {
         let restart = crate::wire::Submitted {
             first: 1,
             through: 0,
+            unanswered: None,
             entry: crate::wire::Entry::Reload {
                 commit: CommitId::from_hash(Hash::of(b"the seal")),
                 replaced: None,

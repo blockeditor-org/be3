@@ -1522,6 +1522,7 @@ pub(super) fn start(
         recorder,
         device,
         arguments,
+        process: None,
         warm_apps,
         kept,
     };

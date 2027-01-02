@@ -89,7 +89,8 @@ impl Switches {
 
 pub fn covers(area: &Area, local: Pos2) -> bool {
     match area {
-        Area::Whole => true,
+        // A span's control is the span's own element, which the browser finds by its characters.
+        Area::Whole | Area::Span => true,
         Area::Within(region) => region.contains(local),
         Area::Nowhere | Area::CaretHandles | Area::Text => false,
     }
@@ -537,13 +538,7 @@ mod web {
 
         fn hits(&self, element: &web_sys::Element, event: &web_sys::MouseEvent) -> bool {
             let at = placed(element, event.client_x().into(), event.client_y().into());
-            match &*self.switches.hit_area.borrow() {
-                beui_types::region::Area::Whole => true,
-                beui_types::region::Area::Within(region) => region.contains(at.local),
-                beui_types::region::Area::Nowhere
-                | beui_types::region::Area::CaretHandles
-                | beui_types::region::Area::Text => false,
-            }
+            super::covers(&self.switches.hit_area.borrow(), at.local)
         }
 
         fn forward(&self, event: &web_sys::PointerEvent, stage: PointerStage) -> bool {

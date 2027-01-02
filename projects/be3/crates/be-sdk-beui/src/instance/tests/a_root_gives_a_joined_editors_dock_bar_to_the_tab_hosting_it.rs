@@ -16,6 +16,7 @@ fn declared() -> DockDeclaration {
                 edge: DockEdge::Bottom,
                 align: DockAlign::Center,
             }),
+            hidden: false,
             size: Vec2 { x: 100.0, y: 20.0 },
             vertical: false,
             open: false,

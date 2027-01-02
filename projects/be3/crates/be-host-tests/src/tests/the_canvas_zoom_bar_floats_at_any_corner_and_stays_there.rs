@@ -39,6 +39,14 @@ fn the_canvas_zoom_bar_floats_at_any_corner_and_stays_there() {
     );
     host.snapshot("the_canvas_zoom_bar_dragged_to_the_bottom_left_corner");
 
+    assert!(!host.shown("#infinite-canvas.mode"));
+    host.click("#dock.editors.menu");
+    host.click("#dock.editors.menu.dock.shown");
+    host.click("#dock.editors.menu.dock.show.mode");
+    host.wait(MODE_BAR);
+    host.key("Escape");
+    host.key("Escape");
+    host.run(&["settle"]);
     drag_bar(
         &mut host,
         "#infinite-canvas.dock.grip",
@@ -76,5 +84,6 @@ fn the_canvas_zoom_bar_floats_at_any_corner_and_stays_there() {
         (tools, zoom),
         "the canvas opened again keeps both bars where they were"
     );
+    assert_eq!(host.place(MODE_BAR), mode, "and the one turned on");
     host.close();
 }

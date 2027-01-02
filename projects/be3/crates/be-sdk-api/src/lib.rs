@@ -725,6 +725,9 @@ pub mod types {
         pub top: f32,
         pub right: f32,
         pub bottom: f32,
+        /// How much lower that, or the whole window the view is in, is for the on-screen keyboard:
+        /// 0 while none is up. A view that shares the window with others may be lower by less.
+        pub keyboard: f32,
     }
 
     /// An edge of an anchor space's bounds.
@@ -1596,7 +1599,8 @@ pub mod types {
     /// while it does, or, with no `owner`, to the declaring dock itself,
     /// showing whichever tab is shown and wrapping the whole dock (a docked
     /// dock's own bars, which the root gives the tab that hosts it), at
-    /// `placement` (in a declaration the one it starts at).
+    /// `placement` (in a declaration the one it starts at), and `hidden` if it
+    /// starts out so.
     /// Its body is the owner's view `tab`, which is no tab of the tree. `size`
     /// is how large its owner measured it along its placement's edge, down the
     /// side if `vertical`, which is the size the root gives the view; zero until
@@ -1616,6 +1620,7 @@ pub mod types {
         pub key: String,
         pub owner: Option<DockTabPath>,
         pub placement: DockBarPlacement,
+        pub hidden: bool,
         pub size: be_lib_geometry::Vec2,
         pub vertical: bool,
         pub open: bool,
@@ -6284,6 +6289,7 @@ impl Insets {
             top: inner.min.y - outer.min.y,
             right: outer.max.x - inner.max.x,
             bottom: outer.max.y - inner.max.y,
+            keyboard: 0.0,
         }
     }
 
@@ -6308,6 +6314,7 @@ impl Insets {
             top: kept(around.top, short.top),
             right: kept(around.right, short.right),
             bottom: kept(around.bottom, short.bottom),
+            keyboard: 0.0,
         }
     }
 }

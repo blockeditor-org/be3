@@ -66,6 +66,10 @@ pub mod sandbox {
         /// The directory of this name (a plain name: no separators, `.` or `..`) in this guest's
         /// own, made if need be and preopened to the instance as `/data`.
         Files(String),
+        /// The host's own process: its standard input, output and error, and the arguments the
+        /// host was started for, all through WASI, with the code the instance exits with. Only a
+        /// host that is a command line gives any (`be TARGET ARGS`).
+        Process,
         /// The platform's published interfaces of an extension (`be3:desktop`), answered by the
         /// host at the instance's end, on a host that offers something of it
         /// (projects/be3/decisions/a_grant_is_an_interface_a_spawner_hands_its_child.md).
@@ -85,6 +89,7 @@ pub mod sandbox {
         Audio,
         Display,
         Files,
+        Process,
         Sandbox,
         Extension(String),
         Sibling(String),
@@ -98,6 +103,7 @@ pub mod sandbox {
                 Self::Audio => GrantName::Audio,
                 Self::Display => GrantName::Display,
                 Self::Files(_) => GrantName::Files,
+                Self::Process => GrantName::Process,
                 Self::Sandbox(_) => GrantName::Sandbox,
                 Self::Extension(extension) => GrantName::Extension(extension.name.clone()),
                 Self::Sibling(sibling) => GrantName::Sibling(sibling.name.clone()),
@@ -210,14 +216,14 @@ pub mod sandbox {
         async fn taken_in(&self);
         /// Hands it `grant` while it runs, served at its own end as a grant at spawn is: answered
         /// once it holds it, or why not (a grant this spawner may not give, for the reasons a
-        /// spawn is refused for; timers, files and the display, which it is given as it starts).
+        /// spawn is refused for; timers, files, the process and the display, which it is given as it starts).
         /// Granting one of a kind it holds (and name, for an extension) replaces it, as a
         /// narrowing changed (`ExtensionGrant::shell`).
         async fn grant(&self, grant: Grant) -> Result<(), String>;
         /// Takes back the grant `grant` names: what it holds open of it ends — its pending and
         /// standing calls answer `Denied`, the resources it made of it (sockets, sound streams,
         /// instances it spawned) go — and its calls of it from then on are refused as not
-        /// granted. Answered once that is done, or why it cannot be: timers, files and the
+        /// granted. Answered once that is done, or why it cannot be: timers, files, the process and the
         /// display stay with it. Taking back one it does not hold does nothing.
         async fn revoke(&self, grant: GrantName) -> Result<(), String>;
     }

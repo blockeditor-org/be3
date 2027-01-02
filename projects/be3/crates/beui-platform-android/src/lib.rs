@@ -1320,6 +1320,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeInsets<'local>(
     top: jint,
     right: jint,
     bottom: jint,
+    keyboard: jint,
 ) {
     let window = WindowId::from_raw(window.cast_unsigned());
     let area = SafeArea {
@@ -1327,6 +1328,7 @@ pub extern "system" fn Java_com_be3_beui_BeuiView_nativeInsets<'local>(
         top: top as f32,
         right: right as f32,
         bottom: bottom as f32,
+        keyboard: keyboard as f32,
     };
     send(Message::In(window, Happened::Insets(area)));
 }

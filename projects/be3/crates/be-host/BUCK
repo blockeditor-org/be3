@@ -128,9 +128,11 @@ web_files = glob(["web/*.js"]) + [
     for shim in ["wasi.js", "files.js", "threads.js", "thread.js", "dylink.js", "env.js", "app.js", "worker.js"]
 ]
 
-# The web bundle with every app and be-root.
+# The web bundle with every app and be-root. It stages the apps' commands for the `be` that reads a
+# deployed release's apps from it: the page never fetches them.
 program(
     name = "web",
+    app_commands = ["//{}:commands".format(package) for package in app_packages()],
     app_types = ["//{}:types".format(package) for package in app_packages()],
     bindgen = [":web-module", "//projects/be3/crates/be-wasm-gpu-shim:module"],
     data = ["//{}:data".format(package) for package in app_packages()],

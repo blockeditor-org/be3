@@ -258,8 +258,8 @@ with a stage, each tab beside it with a title and no `on_close`, and each `DockB
 each ticked while it is on. They are the actions `dock.show.<id>`, so the palette has them too. A
 tab or bar that comes and goes by itself (a selection's bar, a find bar) gets an `on_close` or no
 `title`, and isn't listed. A pane that is off isn't declared to the dock's host, and a bar is hidden,
-so neither takes room. `starts_shown=false` has a pane start turned off; it has a close button, and
-closing it turns it off. `DockingLayout::show` and `open` turn a pane on, `turn_off` off. Which panes
+so neither takes room. `starts_shown=false` has a pane or a bar start turned off; such a pane has a close
+button, and closing it turns it off. `DockingLayout::show` and `open` turn a pane on, `turn_off` off. Which panes
 are off is the `Docking`'s own state (`DockTurned`) with the sizes their splits were dragged to, which
 be-sdk-beui keeps with the layout (`SavedDock`); a bar's is in the layout.
 

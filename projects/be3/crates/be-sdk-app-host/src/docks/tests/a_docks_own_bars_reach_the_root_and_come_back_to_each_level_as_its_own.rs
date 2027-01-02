@@ -12,6 +12,7 @@ fn own_bar(tab: u64, key: &str) -> DockBar {
             edge: DockEdge::Bottom,
             align: DockAlign::Center,
         }),
+        hidden: false,
         size: Vec2 { x: 160.0, y: 32.0 },
         vertical: false,
         open: false,

@@ -485,6 +485,8 @@ pub enum Reconciled {
         ours: CommitId,
         theirs: CommitId,
     },
+    /// What the base held cannot be told, and would count twice: nothing is merged.
+    Uncombined,
 }
 
 /// How a lowering this device made ended, once its write's answer was lost and a read settled
@@ -3130,6 +3132,17 @@ impl<S: ObjectStore> Peer<S> {
         self.refs.remote(block)
     }
 
+    /// Whether the server or this device last named `commit` as `block`'s head.
+    pub fn is_known_head(&self, block: Uuid, commit: CommitId) -> bool {
+        let summary = self.refs.summary(block).and_then(|summary| summary.head);
+        [
+            self.known_remote_head(block),
+            self.local_head(block),
+            summary,
+        ]
+        .contains(&Some(commit))
+    }
+
     /// Notes that the server's head of `block` moved to `head`, as its session told.
     pub fn heard_head(&self, block: Uuid, head: CommitId) -> Result<(), ClientError> {
         Ok(self.refs.set_remote(block, head, self.behind())?)
@@ -5681,7 +5694,8 @@ impl<S: ObjectStore> Peer<S> {
         Ok(Some(carried))
     }
 
-    /// Uploads the objects among `objects` the server lacks and has `block` hold them all.
+    /// Uploads the objects among `objects` the server lacks and has `block` hold them all: once it
+    /// has the block, where that waits to be made.
     pub async fn hold(
         &self,
         block: Uuid,
@@ -5691,7 +5705,7 @@ impl<S: ObjectStore> Peer<S> {
         if objects.is_empty() {
             return Ok(());
         }
-        if self.is_attached() {
+        if self.is_attached() && !self.refs.creating(block) {
             match self.send_hold(block, objects, hold).await {
                 Err(error) if offline::unreachable(&error) => {}
                 sent => return sent,

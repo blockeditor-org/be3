@@ -1548,10 +1548,13 @@ impl RootShell {
                 height: area.height(),
                 pixels_per_point: context.pixels_per_point(),
             },
-            safe_area: safe_area(beui::Sides {
-                top: (context.windows().safe_area().top - area.min.y).max(0.0),
-                ..context.windows().safe_area()
-            }),
+            safe_area: safe_area(
+                beui::Sides {
+                    top: (context.windows().safe_area().top - area.min.y).max(0.0),
+                    ..context.windows().safe_area()
+                },
+                context.windows().keyboard_takes(),
+            ),
         }]
     }
 
@@ -1607,6 +1610,7 @@ impl RootShell {
             if room != clear {
                 shown.size.height = room.bottom() - whole.top();
                 shown.safe_area.bottom = 0.0;
+                shown.safe_area.keyboard += clear.bottom() - room.bottom();
             }
         }
         windows
@@ -2061,7 +2065,7 @@ impl RootShell {
     }
 }
 
-fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
+fn safe_area(sides: beui::Sides, keyboard: f32) -> be_wasm_root_api::SafeArea {
     let beui::Sides {
         left,
         top,
@@ -2073,6 +2077,7 @@ fn safe_area(sides: beui::Sides) -> be_wasm_root_api::SafeArea {
         top,
         right,
         bottom,
+        keyboard,
     }
 }
 

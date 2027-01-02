@@ -37,6 +37,7 @@ fn a_stacked_docks_page_reaches_every_edge_of_its_window() {
         top: 24.0,
         right: 16.0,
         bottom: 20.0,
+        keyboard: 0.0,
     };
     harness.settle();
     assert_eq!(

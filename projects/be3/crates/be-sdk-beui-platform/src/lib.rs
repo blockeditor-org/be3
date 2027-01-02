@@ -256,6 +256,7 @@ impl ModuleRunner {
                         region.insets.right * ratio,
                         region.insets.bottom * ratio,
                     ),
+                    keyboard: region.insets.keyboard * ratio,
                     hidden: region.hidden,
                 })
                 .collect(),

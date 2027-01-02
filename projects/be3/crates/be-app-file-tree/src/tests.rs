@@ -932,7 +932,11 @@ pub(super) fn kinds() -> Catalog {
         ],
         templates: vec![
             made(TEXT, "Text", ICON_FILE_TEXT, 1),
-            made(CANVAS, "Canvas", ICON_PEN_TOOL, 2),
+            // The tile says what the type is.
+            be_sdk_beui::TemplateDescriptor {
+                category: be_sdk_beui::TemplateCategory::Beginning,
+                ..made(CANVAS, "Mockup", ICON_PEN_TOOL, 2)
+            },
             made(CHECKLIST, "Checklist", ICON_LIST, 3),
         ],
         editors: Vec::new(),

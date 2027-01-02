@@ -1164,6 +1164,9 @@ pub mod frames {
         pub top: f32,
         pub right: f32,
         pub bottom: f32,
+        /// How much higher the room between them, or the window itself, would be without the
+        /// on-screen keyboard: 0 while none is up.
+        pub keyboard: f32,
     }
 
     /// A window as a frame is drawn in it (`frame-request.windows`).

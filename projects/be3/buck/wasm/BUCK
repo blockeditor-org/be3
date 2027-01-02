@@ -7,3 +7,7 @@ package_fix()
 # The root of every type module's :wasm outside a release build (type_module
 # in defs.bzl): the type crate, named types, linked with its entry points.
 export_file(name = "type_module.rs")
+
+# The root of every app's commands' :wasm (commands_module): the commands' crate, named commands,
+# with its entry points.
+export_file(name = "commands.rs")

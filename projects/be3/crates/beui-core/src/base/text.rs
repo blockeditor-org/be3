@@ -101,7 +101,8 @@ impl SpanHandle {
 
 #[derive(Clone)]
 pub enum TextPart {
-    Span(SpanHandle),
+    /// A run, and the node over its characters that takes its input, if one does.
+    Span(SpanHandle, Option<NodeId>),
     Inline(NodeId),
     Anchored(NodeId),
     Gap(GapWidth),
@@ -113,7 +114,8 @@ pub enum TextPart {
 impl ChildItem for TextPart {
     fn node(&self) -> Option<NodeId> {
         match self {
-            TextPart::Span(_) | TextPart::Gap(_) | TextPart::Blank(..) | TextPart::Break => None,
+            TextPart::Gap(_) | TextPart::Blank(..) | TextPart::Break => None,
+            TextPart::Span(_, control) => *control,
             TextPart::Inline(node) | TextPart::Anchored(node) => Some(*node),
         }
     }
@@ -126,6 +128,8 @@ struct Placed {
     layout: Rc<RichLayout>,
     spans: Vec<Option<SpanHandle>>,
     ranges: Vec<Range<usize>>,
+    /// The node over each span that has one, with the span's bytes.
+    controls: Vec<(NodeId, Range<usize>)>,
 }
 
 #[derive(Clone)]
@@ -349,7 +353,7 @@ impl TextNode {
         let seen = |color: Color| !color.is_clear();
         let string = self.string.content();
         let spoken = |part: &TextPart| match part {
-            TextPart::Span(span) => {
+            TextPart::Span(span, _) => {
                 let content = span.content();
                 content.icon.is_none()
                     && !content.text.is_empty()
@@ -366,7 +370,7 @@ impl TextNode {
             return None;
         }
         let silent = |part: &TextPart| match part {
-            TextPart::Span(span) => span.content().icon.is_none() && !spoken(part),
+            TextPart::Span(span, _) => span.content().icon.is_none() && !spoken(part),
             TextPart::Inline(_) => true,
             TextPart::Blank(..) => true,
             TextPart::Anchored(_) | TextPart::Gap(_) | TextPart::Break => false,
@@ -383,7 +387,7 @@ impl TextNode {
         for part in self.parts.iter() {
             match part {
                 TextPart::Inline(_) => apart = true,
-                TextPart::Span(span) if spoken(part) => {
+                TextPart::Span(span, _) if spoken(part) => {
                     let content = span.content();
                     if apart
                         && !text.ends_with(char::is_whitespace)
@@ -395,7 +399,7 @@ impl TextNode {
                     apart = false;
                     text.push_str(&content.text);
                 }
-                TextPart::Span(_)
+                TextPart::Span(..)
                 | TextPart::Anchored(_)
                 | TextPart::Gap(_)
                 | TextPart::Blank(..)
@@ -409,8 +413,8 @@ impl TextNode {
         let mut content = self.string.content().text.clone();
         for part in self.parts.iter() {
             match part {
-                TextPart::Span(span) if span.content().icon.is_some() => {}
-                TextPart::Span(span) => content.push_str(&span.content().text),
+                TextPart::Span(span, _) if span.content().icon.is_some() => {}
+                TextPart::Span(span, _) => content.push_str(&span.content().text),
                 TextPart::Inline(_) => content.push_str(OBJECT),
                 TextPart::Blank(..) => content.push_str(BLANK),
                 TextPart::Anchored(_) | TextPart::Gap(_) | TextPart::Break => {}
@@ -452,7 +456,9 @@ impl TextNode {
         let mut entries = vec![Entry::Span(self.string.clone(), self.string.generation())];
         for part in self.parts.iter() {
             match part {
-                TextPart::Span(span) => entries.push(Entry::Span(span.clone(), span.generation())),
+                TextPart::Span(span, _) => {
+                    entries.push(Entry::Span(span.clone(), span.generation()))
+                }
                 TextPart::Inline(item) => entries.push(Entry::Inline(
                     crate::layout::measure(doc, painter, *item, Vec2::splat(f32::INFINITY)),
                     doc.arena
@@ -633,6 +639,20 @@ impl TextNode {
         layout
     }
 
+    /// The node over each span that has one, with the span's bytes, of the entries' `ranges`.
+    fn controls(&self, ranges: &[Range<usize>]) -> Vec<(NodeId, Range<usize>)> {
+        let parts = self.parts.iter();
+        let flowing = parts.filter(|part| !matches!(part, TextPart::Anchored(_)));
+        // The first entry is the text's own string.
+        flowing
+            .zip(ranges.iter().skip(1))
+            .filter_map(|(part, range)| match part {
+                TextPart::Span(_, Some(control)) => Some((*control, range.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
     fn report_truncated(&self, doc: &mut Document, layout: &RichLayout, width: f32) {
         let truncated = (self.overflow == Overflow::Ellipsis && layout.overflows(width))
             || self
@@ -740,6 +760,14 @@ impl TextNode {
                 at - len..at
             })
             .collect();
+        let controls = self.controls(&ranges);
+        for (control, range) in &controls {
+            let lines = layout.span_rects(range.clone());
+            if let Some(around) = lines.into_iter().reduce(|all, line| all.union(line)) {
+                let around = around.translate(origin.to_vec2());
+                crate::layout::layout(doc, painter, *control, around, out);
+            }
+        }
         let changed = previous.is_none_or(|previous| {
             previous.rect != rect
                 || previous.origin != origin
@@ -757,6 +785,7 @@ impl TextNode {
             layout,
             spans,
             ranges,
+            controls,
         });
         if changed && let Some(id) = doc.laying_out() {
             doc.arena.note_relaid(id);
@@ -902,6 +931,30 @@ impl TextNode {
     }
 }
 
+/// Where the characters of the span `control` is over show in the window, a rectangle for each line
+/// they are on.
+pub(crate) fn span_rects(doc: &Document, rects: &Rects, control: NodeId) -> Vec<Rect> {
+    let Some((id, text)) = doc
+        .arena
+        .parent(control)
+        .and_then(|id| Some((id, doc.arena.get_as::<TextNode>(doc.arena.kind_of(id)?))))
+    else {
+        return Vec::new();
+    };
+    let (Some(placed), Some(visible)) = (&*text.placed.borrow(), rects.visible(&control)) else {
+        return Vec::new();
+    };
+    let Some((_, range)) = placed.controls.iter().find(|(node, _)| *node == control) else {
+        return Vec::new();
+    };
+    let inset = placed.origin - placed.rect.min;
+    (placed.layout.span_rects(range.clone()).into_iter())
+        .filter_map(|line| rects.local_to_window(&id, line.translate(inset)))
+        .map(|line| line.intersect(visible))
+        .filter(Rect::is_positive)
+        .collect()
+}
+
 impl Element for TextNode {
     fn paints_from_layout(&self) -> bool {
         false
@@ -1008,12 +1061,12 @@ impl Element for TextNode {
         let spans = self
             .parts
             .iter()
-            .filter(|part| matches!(part, TextPart::Span(span) if span.content().icon.is_none()))
+            .filter(|part| matches!(part, TextPart::Span(span, _) if span.content().icon.is_none()))
             .count();
         let icons = self
             .parts
             .iter()
-            .filter(|part| matches!(part, TextPart::Span(span) if span.content().icon.is_some()))
+            .filter(|part| matches!(part, TextPart::Span(span, _) if span.content().icon.is_some()))
             .count();
         vec![
             ("content", self.content.clone()),
@@ -1156,7 +1209,7 @@ impl Document {
             .parts
             .iter()
             .filter_map(|part| match part {
-                TextPart::Span(span)
+                TextPart::Span(span, _)
                     if span.content().icon.is_some() && !span.content().text.is_empty() =>
                 {
                     crate::icons::Glyph::from_codepoint(&span.content().text)

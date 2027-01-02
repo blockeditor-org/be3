@@ -80,6 +80,7 @@ mod a_branch_is_made_and_combined_offline;
 mod a_branch_moved_elsewhere_while_offline_keeps_both_changes;
 mod a_branch_not_on_this_device_is_not_shown_offline_and_holds_up_nothing;
 mod a_branch_reads_as_it_was_left_whatever_was_done_on_the_others;
+mod a_branch_switched_away_from_as_the_connection_drops_holds_the_edit_made_before_it;
 mod a_branch_two_merges_resolved_differently_keeps_both_resolutions;
 mod a_catch_up_indexes_a_block_moved_elsewhere_where_it_is_now;
 mod a_catch_up_moves_its_watermark_only_past_blocks_that_were_put;
@@ -89,7 +90,8 @@ mod a_catch_up_writes_no_block_its_index_holds_already;
 mod a_change_cut_off_once_sent_may_have_been_done_and_one_behind_it_was_not;
 mod a_change_of_a_closing_block_waits_for_it_to_go_and_holds_up_no_other_command;
 mod a_change_on_no_branch_is_saved_once_it_has_one;
-mod a_change_saved_as_the_connection_drops_lacks_no_edit_made_before_it;
+mod a_change_saved_as_the_connection_drops_holds_the_edit_made_before_it;
+mod a_change_saved_offline_holds_the_edits_of_a_block_closed_since;
 mod a_change_saved_offline_moves_its_branch_once_the_device_reconnects;
 mod a_change_set_apart_is_listed_until_it_is_thrown_away;
 mod a_chat_first_read_while_the_servers_store_fails_is_read_again;
@@ -171,6 +173,7 @@ mod a_folder_moved_to_another_workspace_is_searched_there_with_what_was_never_li
 mod a_folder_says_that_something_in_it_does_not_read;
 mod a_folder_shared_again_after_it_was_taken_back_while_it_was_listed_is_found;
 mod a_folder_that_does_not_list_a_block_put_back_is_told_of_where_its_list_is_wrong;
+mod a_folder_versioned_as_the_connection_drops_holds_the_edit_made_before_it;
 mod a_folder_versioned_the_moment_it_is_made_waits_for_it_to_be_sent;
 mod a_folder_whose_share_is_taken_back_leaves_the_mirror_with_what_is_in_it;
 mod a_folders_order_is_read_from_its_content_online_and_offline;
@@ -211,7 +214,9 @@ mod a_move_taken_back_just_before_a_crash_stays_taken_back;
 mod a_move_that_fails_after_the_next_leaves_the_blocks_to_be_written_again;
 mod a_move_that_is_refused_indexes_nothing;
 mod a_name_the_server_refuses_is_taken_back_in_the_files;
+mod a_new_block_replaced_before_the_server_has_it_holds_the_replacement;
 mod a_new_branch_takes_the_change_along_and_undoing_it_loses_none;
+mod a_new_branch_undone_as_the_connection_drops_gives_back_the_edit_made_on_it;
 mod a_new_device_gets_the_identity_secret_by_typing_its_code_on_an_open_one;
 mod a_new_name_stays_shown_until_the_server_answers;
 mod a_note_in_a_folder_of_a_shared_checkout_stays_there_as_it_is_edited;
@@ -242,10 +247,11 @@ mod a_reconnected_session_hears_the_edits_of_what_it_versions;
 mod a_redactions_removal_outlasts_an_edit_the_clock_estimate_lags;
 mod a_rejoin_after_a_drain_that_failed_counts_each_edit_once;
 mod a_rename_of_a_block_this_account_may_only_view_says_why_it_is_not_made;
+mod a_replica_on_an_older_head_does_not_take_back_the_one_its_block_is_listed_at;
 mod a_reply_calls_back_once_what_its_command_did_can_be_read;
 mod a_reply_that_is_not_answered_calls_back_nothing;
 mod a_restore_on_a_peer_keeps_the_state_it_replaced;
-mod a_restore_sent_as_the_stack_stops_may_not_have_been_made;
+mod a_restore_sent_as_the_stack_stops_is_made_once_it_runs_again;
 mod a_restore_the_stack_stops_amid_is_told;
 mod a_restore_the_stack_stops_amid_keeping_what_it_replaces_is_finished;
 mod a_restore_waits_for_no_other_blocks_order;
@@ -332,6 +338,7 @@ mod an_edit_made_offline_survives_a_restart_and_reaches_the_server_on_reconnect;
 mod an_edit_made_offline_to_a_note_changed_elsewhere_is_held_once_the_merge_publishes;
 mod an_edit_made_online_after_edits_numbered_offline_on_a_server_with_no_journal_is_heard;
 mod an_edit_made_while_a_switch_writes_its_block_is_merged_in;
+mod an_edit_never_answered_is_undone_once_its_merge_lands;
 mod an_edit_numbered_offline_as_an_earlier_offline_seal_counts_is_not_taken_for_sealed;
 mod an_edit_of_the_checkout_a_version_command_writes_is_kept;
 mod an_edit_sealed_offline_by_a_fast_clock_is_stamped_again_and_counted_once;
@@ -1215,27 +1222,122 @@ fn holds_objects(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
 
 /// Whether a request sends an open block's edits to the server, to order.
 fn is_submission(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    submits(method, args, |_| true)
+}
+
+/// Whether a request sends the server a replacement of what an open block holds, to order.
+fn is_replacement(method: be_wasm_ops::MethodId, args: &[u8]) -> bool {
+    submits(method, args, |submission| submission.barrier)
+}
+
+fn submits(
+    method: be_wasm_ops::MethodId,
+    args: &[u8],
+    asked: impl Fn(&be_block_protocol::Submission) -> bool,
+) -> bool {
     method == be_block_protocol::server::__args::SERVER_SEND
         && be_wasm_ops::decode::<be_block_protocol::server::__args::ServerSendArgs>(args)
             .is_some_and(|sent| {
                 matches!(
                     sent.target,
                     be_block_protocol::Target::Session {
-                        kind: be_block_protocol::SessionSend::Ordered(_),
+                        kind: be_block_protocol::SessionSend::Ordered(submission),
                         ..
-                    }
+                    } if asked(&submission)
                 )
             })
 }
 
-/// Makes an edit of an open block (`edit`) that goes to a server that takes nothing in from here
-/// on (`Relay::stall`), and waits until it went.
-fn send_unanswered(harness: &Harness, edit: impl FnOnce()) {
-    let mut sent = harness.relay().count(is_submission);
-    harness.relay().stall();
-    edit();
-    let went = runtime().block_on(sent.wait_for(|sent| *sent > 0)).is_ok();
-    assert!(went, "the edit went to the server");
+/// What becomes of an edit whose answer never came.
+#[derive(Clone, Copy, Debug)]
+enum Unanswered {
+    /// The server never heard it.
+    Lost,
+    Taken,
+    /// The server hears it once the device is back.
+    Late,
+}
+
+impl Unanswered {
+    const EACH: [Self; 3] = [Self::Lost, Self::Taken, Self::Late];
+
+    /// Makes `edits` of open blocks, which go to the server, and loses the connection before it
+    /// answers.
+    fn cut_off(self, harness: &Harness, edits: impl FnOnce()) {
+        self.cut_off_at(harness, is_submission, edits);
+    }
+
+    /// `cut_off`, the server answering all of `edits` up to the first request `asked` matches.
+    fn cut_off_at(
+        self,
+        harness: &Harness,
+        asked: fn(be_wasm_ops::MethodId, &[u8]) -> bool,
+        edits: impl FnOnce(),
+    ) {
+        // An edit made before its block is in the session again goes as a seal.
+        wait_until("joined the sessions", |shared| {
+            shared.unsynced().is_empty()
+                && (shared.blocks.keys()).all(|block| shared.joined.contains(block))
+        });
+        let relay = harness.relay();
+        let mut sent = relay.count(asked);
+        // From the edit on: what the block still had to say before it goes and is answered.
+        relay.hold_requests_at(Arc::new(asked));
+        edits();
+        let went = async {
+            let sent = sent.wait_for(|sent| *sent > 0);
+            tokio::time::timeout(crate::WAIT_LIMIT, sent).await.is_ok()
+        };
+        assert!(
+            runtime().block_on(went),
+            "the edit never went to the server"
+        );
+        match self {
+            Self::Lost => relay.offline(true),
+            Self::Taken => {
+                let held = relay.held();
+                relay.hold_answers(true);
+                relay.hold_requests(false);
+                runtime().block_on(relay.held_beyond(held));
+                relay.offline(true);
+            }
+            // The server has yet to hear that it went.
+            Self::Late => harness.miss_a_ping(),
+        }
+        wait_until("noticed the server was gone", |shared| !shared.connected);
+    }
+
+    fn back(self, harness: &Harness) {
+        harness.relay().offline(false);
+        retry_now();
+        wait_until("reached the server again", |shared| shared.connected);
+        flush_and_send();
+        if let Self::Late = self {
+            harness.relay().hold_requests(false);
+            flush_and_send();
+        }
+    }
+}
+
+/// What the counter `block` holds on another device that opens it, which has the server's word
+/// alone.
+fn count_elsewhere(harness: &Harness, block: Uuid) -> Option<i64> {
+    let count = runtime().block_on(async {
+        let peer = harness.outside_peer().await;
+        peer.open::<CounterContent>(block).await
+    });
+    let count = count.expect("the counter opens from the server")?;
+    Some(count.root().value())
+}
+
+/// What `block` holds on another device that opens it, which has the server's word alone.
+fn text_elsewhere(harness: &Harness, block: Uuid) -> Option<String> {
+    let text = runtime().block_on(async {
+        let peer = harness.outside_peer().await;
+        peer.open::<be_type_text::TextContent>(block).await
+    });
+    let text = text.expect("the text opens from the server")?;
+    Some(be_type_text::TextBlock::text(&text))
 }
 
 /// Has the worker wait for a type module that hangs, asked for what `block` holds. It says nothing
@@ -1525,6 +1627,52 @@ fn start_versioning_in(place: be_block_graph::BlockParent, text: &str) -> Versio
         repository,
         checkout,
     }
+}
+
+/// Has version control do `command` with `block`, whose status is shown, and answers why it did
+/// not, if so.
+fn version_done(block: Uuid, command: be_sdk_api::VersionCommand) -> Option<String> {
+    version(block, command);
+    flush();
+    crate::wait_until("ended the version command", |shared| {
+        version_status(shared, block)
+            .filter(|status| !status.busy)
+            .map(|status| status.error.clone())
+    })
+}
+
+/// `start_versioning` of a note open here, its checkout on the branch `draft` made of the main one.
+fn start_on_a_branch(text: &str) -> Versioned {
+    let versioned = start_versioning(text);
+    show_version(
+        versioned.checkout,
+        be_block_repository::CheckoutContent::CONTENT_TYPE,
+    );
+    open(versioned.note, be_type_text::TextContent::CONTENT_TYPE);
+    wait_until("opened the note", |shared| {
+        text_of(shared, versioned.note).is_some() && settled(shared, versioned.checkout)
+    });
+    let name = "draft".to_owned();
+    let branched = be_sdk_api::VersionCommand::CreateBranch { name };
+    assert_eq!(version_done(versioned.checkout, branched), None);
+    flush_and_send();
+    versioned
+}
+
+/// Closes `block`, and waits until it is no longer shown.
+fn close_away(block: Uuid) {
+    close(block);
+    wait_until("closed it", |shared| !shared.blocks.contains_key(&block));
+}
+
+fn finish_as(description: &str) -> be_sdk_api::VersionCommand {
+    let description = description.to_owned();
+    be_sdk_api::VersionCommand::Finish { description }
+}
+
+fn switch_to(branch: &str) -> be_sdk_api::VersionCommand {
+    let branch = branch.to_owned();
+    be_sdk_api::VersionCommand::Switch { branch }
 }
 
 fn second_checkout(versioned: &Versioned) -> Uuid {

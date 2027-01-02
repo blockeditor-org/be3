@@ -483,6 +483,8 @@ pub struct Fields {
     pub(crate) answers: RefCell<HashMap<Option<Uuid>, Rc<dyn Fn() -> bool>>>,
     /// The view state written and not sent yet (`Editor::set_view_state`).
     pub(crate) held_view_state: RefCell<Option<HeldViewState>>,
+    /// What it sent of the changes it makes, until each is answered.
+    pub(crate) sending: Rc<crate::command::Sending>,
     pub(crate) resend_requests: RefCell<Vec<Option<Uuid>>>,
     pub(crate) watched_content: RefCell<std::collections::BTreeMap<Uuid, Uuid>>,
     pub(crate) replaced: RefCell<Vec<ReplacedContent>>,
@@ -1188,6 +1190,14 @@ impl Host {
 
     pub fn take_sent_to_peers(&self) -> Vec<SentToPeers> {
         std::mem::take(&mut *self.sent_to_peers.borrow_mut())
+    }
+
+    /// Whether a change it made is still to be sent.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn holds_changes(&self) -> bool {
+        !self.content_operations.borrow().is_empty()
+            || !self.replaced.borrow().is_empty()
+            || self.graph.holds_commands()
     }
 
     pub(crate) fn take_replaced_content(&self) -> Vec<ReplacedContent> {

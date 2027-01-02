@@ -30,7 +30,9 @@ pub(crate) struct Opener {
 pub(crate) struct Screens {
     sessions: HashMap<EditorInstanceId, EditorSession>,
     module: Module,
-    openers: Vec<(Uuid, Opener)>,
+    /// What opens each editor it has, by its id. One of no id opens any: an app's commands, whose
+    /// editors nothing shows (`command`).
+    openers: Vec<(Option<Uuid>, Opener)>,
     waker: Waker,
     requests: Vec<ScreenRequest>,
     opened: Vec<ScreenRequest>,
@@ -125,7 +127,7 @@ impl Dirty {
 }
 
 impl Screens {
-    pub(crate) fn new(openers: Vec<(Uuid, Opener)>, waker: Waker) -> Self {
+    pub(crate) fn new(openers: Vec<(Option<Uuid>, Opener)>, waker: Waker) -> Self {
         Self {
             sessions: HashMap::default(),
             module: Module::default(),
@@ -511,14 +513,17 @@ impl Screens {
         let openers = &self.openers;
         let module = &self.module;
         self.sessions.entry(instance).or_insert_with(|| {
-            let opener = openers
+            let (declared, opener) = openers
                 .iter()
-                .find(|(declared, _)| *declared == editor)
-                .map(|(_, opener)| *opener)
+                .find(|(declared, _)| declared.is_none_or(|declared| declared == editor))
+                .copied()
                 .unwrap_or_else(|| panic!("this app has no editor {editor}"));
             let host = crate::host::Host::new(waker);
             let (open, views) = (Box::new(opener.open), Box::new(opener.views));
             let mut session = EditorSession::new(instance, host, open, views);
+            if declared.is_none() {
+                session.show_nowhere();
+            }
             session.join(module);
             session
         })
@@ -927,6 +932,7 @@ fn catalog(catalog: &Catalog, debug: &[DebugTemplate]) -> BlockCatalog {
                     be_sdk_ui::TemplateCategory::Debug
                 }
                 TemplateCategory::Regular => be_sdk_ui::TemplateCategory::Regular,
+                TemplateCategory::Beginning => be_sdk_ui::TemplateCategory::Beginning,
                 TemplateCategory::Game => be_sdk_ui::TemplateCategory::Game,
                 TemplateCategory::Template => be_sdk_ui::TemplateCategory::Template,
             },

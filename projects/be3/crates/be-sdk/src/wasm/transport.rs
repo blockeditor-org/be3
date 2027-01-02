@@ -11,7 +11,7 @@ pub struct Editor {
 }
 
 pub(crate) struct Started {
-    pub(crate) openers: Vec<(uuid::Uuid, crate::screens::Opener)>,
+    pub(crate) openers: Vec<(Option<uuid::Uuid>, crate::screens::Opener)>,
     pub(crate) id: String,
     pub(crate) name: String,
     pub(crate) version: String,

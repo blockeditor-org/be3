@@ -47,6 +47,7 @@ const PHONE_BARS: SafeArea = SafeArea {
     top: 24.0,
     right: 0.0,
     bottom: 24.0,
+    keyboard: 0.0,
 };
 /// A phone's on its side, its camera's cutout at the left.
 const PHONE_ON_ITS_SIDE: WindowSize = WindowSize {
@@ -59,6 +60,7 @@ const CUTOUT_BARS: SafeArea = SafeArea {
     top: 0.0,
     right: 0.0,
     bottom: 24.0,
+    keyboard: 0.0,
 };
 /// How a phone is held.
 #[derive(Clone, Copy, PartialEq, Eq)]

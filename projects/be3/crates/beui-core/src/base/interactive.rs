@@ -141,7 +141,7 @@ impl InteractiveNode {
 
     /// Whether it is a control, which a finger a little beside it presses.
     pub fn is_touch_target(&self) -> bool {
-        self.touch_target == Area::Whole && self.takes_presses()
+        matches!(self.touch_target, Area::Whole | Area::Span) && self.takes_presses()
     }
 
     pub fn stops_middle(&self) -> bool {
@@ -563,6 +563,7 @@ impl Document {
         match area {
             Area::Nowhere | Area::CaretHandles | Area::Text => Vec::new(),
             Area::Whole => self.rects.visible(&id).into_iter().collect(),
+            Area::Span => crate::base::text::span_rects(self, &self.rects, id),
             Area::Within(region) => {
                 self.rects
                     .scaled(&id)

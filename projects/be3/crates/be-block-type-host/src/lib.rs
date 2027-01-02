@@ -28,7 +28,7 @@ pub use modules::{
 pub use outbox::Sent;
 pub use replicas::{
     Ctx, DroppedChunk, EARLY_OPEN, HOST_EDITOR, LOG_SEARCHED, LogChange, LogSearched, Merged,
-    NotSearched, Owing, Replicas, Searched, UNANSWERED,
+    NotSearched, Owing, Replicas, Searched,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -128,8 +128,10 @@ pub trait Host: Sized + 'static {
 
     fn released(shared: &Arc<Mutex<Self>>, block: Uuid);
 
-    /// Also when only `status.undo` changed.
-    fn status(_shared: &Arc<Mutex<Self>>, _block: Uuid, _status: &Status) {}
+    /// Also when only `status.undo` changed. A replica is `behind` while the server's head went on
+    /// past its own, as where it joined a session whose journal starts from an older one: it takes
+    /// that next, and until then its head is not the block's.
+    fn status(_shared: &Arc<Mutex<Self>>, _block: Uuid, _status: &Status, _behind: bool) {}
 
     /// The block's references and description as its content gives them: a host that shows
     /// them (names, the graph) or searches them keeps them from here.

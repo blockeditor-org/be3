@@ -78,9 +78,8 @@ the server are in projects/be3/guides/blocks/keys.md.
   hears the holder's seals by id, and fetches each as it hears it, while the
   server still has it (`Replicas::heard`, `Peer::try_hold`). Only one offline
   at the seal may lack it: a base must load (its commit and its manifest's
-  objects), and one that does not is no base, so the merge falls back to the
-  head the waiting commits left from, or to none. A reader that has a head but
-  not yet its objects can find them gone once a newer head replaces it in its
+  objects), and one that does not is made again from what it sealed, or nothing
+  is merged (`Peer::at_hand`). A reader that has a head but not yet its objects can find them gone once a newer head replaces it in its
   slot: it reads the server's head again (`be_host_stack::search::write`). The
   indexer gives a batch back after a few such heads in a row and holds it until
   the index's head moves on, which the mirror lists the index for, or until a delay

@@ -107,7 +107,8 @@ the root's.
 
 The frame's menu and the palette list every titled pane beside the stage and every `DockBar` with a
 `title`, and turn each on and off, which is kept with the layout: an editor writes only the names, and
-`starts_shown=false` on the tab of a pane that starts hidden, as the database's Fields does
+`starts_shown=false` on the tab of a pane or on a bar that starts hidden, as the database's Fields and the
+canvas's Mode do
 (projects/be3/guides/beui/docking.md, Menus and pinned actions). Don't name a bar that shows only at times.
 
 ## Phones
@@ -124,15 +125,15 @@ into one foldable pane below it (beside it when wider than tall), so an editor
 writes nothing for phones. `DockingLayout::show` brings a folded pane
 forward, as the canvas's selection bar does with the Inspector.
 
-Prefer one layout for both. The canvas keeps tools and zoom in `DockBar`s the
-user can move to any edge or window, and the text editor its format bar beside
-its bottom edge (`DockBarPlacement::Beside`): in a band of its own on a desktop,
-and on a phone floating over the text above the on-screen keyboard, told to the
-app as insets as the stacked bar is, so the text runs on beneath it and rests
-clear of it. A `Toolbar`
-outside a dock lies on what the app draws under it. `narrow_chrome()` tests the frame's width, which a desktop pane can be
-too; `phone_layout()` says the shell lays out as on a phone (`Editor::on_phone`, which
-every editor hears as the shell says it, `Shell::set_phone_layout`).
+Prefer one layout for both. The canvas keeps tools and zoom in `DockBar`s the user can move to any
+edge or window, and the text editor its format bar beside its bottom edge
+(`DockBarPlacement::Beside`): in a band of its own on a desktop, and on a phone floating over the
+text above the on-screen keyboard, told to the app as insets as the stacked bar is, so the text runs
+on beneath it and rests clear of it. A `Toolbar` outside a dock lies on what the app draws under it.
+What keeps the size it has without the on-screen keyboard, as a tall picture in a text does, goes by
+`EditorExt::keyboard_takes`. `narrow_chrome()` tests the frame's width, which a desktop pane can be
+too; `phone_layout()` says the shell lays out as on a phone (`Editor::on_phone`, which every editor
+hears as the shell says it, `Shell::set_phone_layout`).
 
 ## Pan and zoom
 

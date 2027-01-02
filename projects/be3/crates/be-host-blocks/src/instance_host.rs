@@ -346,7 +346,7 @@ impl ServingHost for InstanceHost {
 pub struct Headless(std::collections::BTreeMap<u64, HeadlessEditor>);
 
 /// A headless editor the instance wants the root to run: a host component the hosts started,
-/// or the exporter of an artifact an editor watches.
+/// the exporter of an artifact an editor watches, or the commands a task is to run.
 struct HeadlessEditor {
     app: Arc<AppManifest>,
     kind: Kind,
@@ -364,6 +364,7 @@ enum Kind {
         block: EditorBlock,
     },
     Exporter(Exporter),
+    Command(Command),
 }
 
 /// What makes a dynamic artifact: the editor of its app that exports `source` (its type's
@@ -377,12 +378,31 @@ pub struct Exporter {
     pub data: Vec<u8>,
 }
 
+/// An app's commands, opened as its `editor` of `block`.
+pub struct Command {
+    pub editor: Uuid,
+    pub block: EditorBlock,
+    /// Why the stack will not have them on it, which is what opening them answers: their root
+    /// hears of no block but by that.
+    pub refused: Option<String>,
+}
+
 impl Headless {
     /// Wants the exporter `exporter` of `app` run as the headless editor `key`, once.
     pub fn want_exporter(&mut self, key: u64, app: Arc<AppManifest>, exporter: Exporter) {
         self.0.entry(key).or_insert(HeadlessEditor {
             app,
             kind: Kind::Exporter(exporter),
+            opened_in: None,
+            failed: None,
+        });
+    }
+
+    /// Wants the commands of `app` run as the headless editor `key`, once.
+    pub fn want_command(&mut self, key: u64, app: Arc<AppManifest>, command: Command) {
+        self.0.entry(key).or_insert(HeadlessEditor {
+            app,
+            kind: Kind::Command(command),
             opened_in: None,
             failed: None,
         });
@@ -427,7 +447,10 @@ impl Headless {
             .map(|(key, headless)| be_wasm_stack_api::HeadlessEditor {
                 key: *key,
                 app: headless.app.identity.id.clone(),
-                module: headless.app.entry_point.clone(),
+                module: match (&headless.kind, &headless.app.commands) {
+                    (Kind::Command(_), Some(commands)) => commands.module.clone(),
+                    _ => headless.app.entry_point.clone(),
+                },
                 role: match &headless.kind {
                     Kind::Host { host, block } => be_wasm_stack_api::HeadlessRole::Host {
                         block: block.id,
@@ -435,6 +458,9 @@ impl Headless {
                     },
                     Kind::Exporter(exporter) => be_wasm_stack_api::HeadlessRole::Exporter {
                         block: exporter.block.id,
+                    },
+                    Kind::Command(command) => be_wasm_stack_api::HeadlessRole::Command {
+                        block: command.block.id,
                     },
                 },
             })
@@ -470,6 +496,17 @@ impl Headless {
             ));
         }
         match &headless.kind {
+            Kind::Command(command) => {
+                if let Some(why) = &command.refused {
+                    return Err(why.clone());
+                }
+                app.open(
+                    EditorInstanceId(key),
+                    InstanceRole::Editor(command.editor, command.block),
+                    device,
+                );
+                app.unattended(EditorInstanceId(key));
+            }
             Kind::Host { host, block } => app.open(
                 EditorInstanceId(key),
                 InstanceRole::Host(*host, *block),

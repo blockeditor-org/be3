@@ -20,10 +20,13 @@ use crate::presence::TextCursor;
 use crate::root::TextRoot;
 use crate::root::embeds::{image_embed_directive, parse_embeds};
 use crate::root::state::LineNumbers;
+use be_sdk_beui::ChildPreview;
 use be_sdk_beui::be_block_content::be_block_model::Sequence;
 use be_sdk_beui::be_block_content::{EditorView, EditorViewContent};
 use be_type_text::{TextBlock, TextContent};
+use beui::Sides;
 use beui::Vec2;
+use beui::styled::ScrollAnchor;
 use std::ops::Range;
 mod a_block_dragged_onto_a_text_is_linked_where_it_is_dropped;
 mod a_block_in_a_text_goes_to_the_edges_of_the_page_or_of_the_column;
@@ -64,6 +67,10 @@ mod a_selected_rule_is_filled_across_the_whole_rule;
 mod a_selection_across_a_table_pipe_fills_the_room_between_the_cells;
 mod a_short_table_row_closes_after_its_own_last_cell;
 mod a_table_rule_is_drawn_only_where_its_row_has_a_pipe;
+mod a_tall_picture_in_a_list_and_a_tall_canvas_are_seen_whole_too;
+mod a_tall_picture_in_a_preview_of_a_text_is_as_high_as_its_width_makes_it;
+mod a_tall_picture_in_a_text_is_low_enough_to_see_all_of_it_at_once;
+mod a_tall_picture_in_a_wide_window_is_as_high_as_it_shows;
 mod a_tap_near_the_bottom_places_the_caret_above_the_format_bar;
 mod a_task_is_a_checkbox_before_a_word_is_written_in_it;
 mod a_text_given_the_keyboard_shows_a_picture_it_starts_with_and_not_its_line;
@@ -534,4 +541,80 @@ fn by_mouse(editor: &mut BeuiTest<TextRoot>, shifts: &mut Shifts) {
         shifts.look(editor, &format!("three clicks on {line:?}"));
         editor.pause(std::time::Duration::from_secs(1));
     }
+}
+
+const TALL: Uuid = Uuid::from_u128(0x0a);
+const LISTED: Uuid = Uuid::from_u128(0x0b);
+const CANVAS: Uuid = Uuid::from_u128(0x0c);
+/// What a phone's bars cover of a page, above and below, the format bar's room apart.
+const BARS: Sides = Sides::new(0.0, 72.0, 0.0, 24.0);
+const KEYBOARD: f32 = 320.0;
+/// What a picture leaves of the page above and below it together.
+const AROUND: f32 = 48.0;
+/// A host with a text of a portrait photo, one in a list and a tall canvas.
+fn tall_ones() -> (Host, String) {
+    let host = Host::default();
+    host.set_editable(true);
+    host.set_organization_id(ORGANIZATION_ID);
+    let of = |id: Uuid, mut info: BlockInfo| {
+        info.id = id;
+        info
+    };
+    let blocks = vec![
+        of(TALL, picture([1500, 4000])),
+        of(LISTED, picture([1500, 4000])),
+        of(CANVAS, linked(Uuid::from_u128(7), "Canvas")),
+    ];
+    host.set_blocks(BlockQuery::References(BLOCK_ID), blocks);
+    let shown = |name: &str, id: Uuid| {
+        let url = block_url("https://example.com/", ORGANIZATION_ID, id);
+        format!("![{name}]({url})")
+    };
+    let lines = [
+        "A tall photo".to_owned(),
+        shown("tall.png", TALL),
+        "- and in a list".to_owned(),
+        format!("  {}", shown("listed.png", LISTED)),
+        String::new(),
+        "and a canvas".to_owned(),
+        shown("Canvas", CANVAS),
+        "below".to_owned(),
+    ];
+    (host, lines.join("\n"))
+}
+fn tell_canvas(editor: &mut BeuiTest<TextRoot>) {
+    for child in editor.every_child() {
+        if matches!(child.content, ChildContent::Block { block_id, .. } if block_id == CANVAS) {
+            editor.report_child(child.child, |status| {
+                status.state.intrinsic = Some(Vec2::new(900.0, 3000.0));
+                status.preview = ChildPreview::Label;
+            });
+        }
+    }
+    editor.run();
+}
+fn editor_in(size: Vec2, covers: Sides) -> BeuiTest<TextRoot> {
+    let (host, text) = tall_ones();
+    let editor = BeuiTest::<TextRoot>::new(open(&host, BLOCK_ID)).with_size(size);
+    let mut editor = match covers == Sides::ZERO {
+        true => editor,
+        false => editor.on_phone().beneath(covers),
+    };
+    editor.hold(None, TextBlock::of(&text));
+    editor.run();
+    editor
+}
+fn place(editor: &BeuiTest<TextRoot>, widget: usize) -> beui::Rect {
+    editor.rect_of(&format!("text.embed.{widget}"))
+}
+/// Scrolls the text so that as much shows above the first picture as below it.
+fn see_first(editor: &mut BeuiTest<TextRoot>) {
+    let (page, rect) = (editor.rect_of("text.surface"), place(editor, 0));
+    let past = rect.center().y - page.center().y;
+    editor.scroll("text.surface", Vec2::new(0.0, past));
+}
+
+/// How high what of the text shows clear of the bars is.
+fn page(editor: &BeuiTest<TextRoot>) -> f32 {
+    editor.rect_of("text.surface").height()
 }

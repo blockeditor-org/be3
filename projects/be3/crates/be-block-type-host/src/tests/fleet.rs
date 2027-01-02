@@ -132,8 +132,12 @@ pub(super) enum Told {
     /// definition is, and waits in its outbox. Online its editor adds it.
     Keep(i64),
     /// Offline, it seals an edit adding this that the server never answered by itself, beside
-    /// its replica, on the head it holds.
+    /// its replica, on the head it holds if any.
     KeepUnanswered(i64, Unanswered),
+    /// Its block is replaced with what its editor shows and this, as a restore or Replace does.
+    Replace(i64),
+    /// It reads the commit it holds (`Shown::sealed`), as a version command does once it sealed.
+    Read,
     /// A copy of the edit this names, adding this, reaches the server by its connection.
     SendLate(i64, Unanswered),
     Seal,
@@ -144,8 +148,9 @@ pub(super) enum Told {
     Drain,
     /// It writes what it keeps (`Peer::write_waiting`), as the worker does within a moment.
     Write,
-    /// From now on its journal loses the entries it holds, wherever it has them from.
-    Forget,
+    /// It loses the content of the commit it holds, which the server prunes as the next replaces
+    /// it.
+    Lose,
 }
 
 /// What a device shows the test.
@@ -154,13 +159,16 @@ pub(super) struct Shown {
     /// Its loop waits for something to do, having done all it was told.
     pub(super) idle: bool,
     pub(super) count: Option<i64>,
+    /// What the commit it held counted as it was last read (`Told::Read`).
+    sealed: Option<i64>,
     pub(super) clean: bool,
     /// Whether it is in the server's session.
     pub(super) joined: bool,
     pub(super) status: String,
+    /// Whether it says that its edits cannot be combined (`Status::uncombined`).
     pub(super) uncombined: bool,
-    /// Whether a seal of its waits in the outbox.
-    pub(super) seal_waits: bool,
+    /// How many commits of its wait in the outbox.
+    pub(super) waiting: usize,
     /// The commits set aside among the unsent edits, as they could not be combined.
     pub(super) set_aside: usize,
     pub(super) journal: Option<be_block_protocol::Journal>,
@@ -242,6 +250,11 @@ fn served() -> (Server, Rounds) {
 
 impl Fleet {
     pub(super) fn new(devices: usize) -> Self {
+        Self::of(devices, true)
+    }
+
+    /// Of a counter nobody wrote yet, unless it was `published`.
+    pub(super) fn of(devices: usize, published: bool) -> Self {
         let (server, rounds) = served();
         let account = server.account("Owner").id;
         let token = server.token(account);
@@ -265,9 +278,11 @@ impl Fleet {
                     .create::<Tally>(BlockParent::Root)
                     .await
                     .expect("the counter is made");
-                peer.save(block, &Tally::default(), None)
-                    .await
-                    .expect("the counter publishes");
+                if published {
+                    peer.save(block, &Tally::default(), None)
+                        .await
+                        .expect("the counter publishes");
+                }
                 (Arc::new(peer), block)
             })
             .expect(STARTED);
@@ -339,6 +354,7 @@ impl Fleet {
         let (tell, told) = mpsc::unbounded_channel();
         let local = tokio::task::LocalSet::new();
         local.spawn_local(async move {
+            let kept = store.clone();
             let peer = match first {
                 true => Peer::connect(config, store)
                     .await
@@ -350,6 +366,7 @@ impl Fleet {
                 shared: quiet,
                 replicas: Replicas::new(test_modules_of(clock, formats).await),
                 block,
+                store: kept,
                 shown,
                 dial: (url, dialed, token),
                 line: None,
@@ -362,7 +379,7 @@ impl Fleet {
                 mirror: EditorMirror::default(),
                 connecting: false,
                 up: first,
-                forgets: false,
+                sealed: None,
             }
             .run()
             .await;
@@ -393,6 +410,12 @@ impl Fleet {
     /// Whether `device`'s editor is shown the counter, so takes edits.
     pub(super) fn shows(&self, device: usize) -> bool {
         self.runs(device) && self.devices[device].shown.lock().unwrap().count.is_some()
+    }
+
+    /// What `device`'s editor shows.
+    fn shown(&self, device: usize) -> i64 {
+        let shown = self.devices[device].shown.lock().unwrap();
+        shown.count.unwrap_or_default()
     }
 
     pub(super) fn tell(&mut self, device: usize, told: Told) {
@@ -572,6 +595,7 @@ struct Process {
     shared: Arc<Mutex<Quiet>>,
     replicas: Replicas<Quiet>,
     block: Uuid,
+    store: MemoryStore,
     shown: Arc<Mutex<Shown>>,
     dial: (String, be_lib_net::Dial, String),
     line: Option<(
@@ -589,7 +613,7 @@ struct Process {
     mirror: EditorMirror<Tally>,
     connecting: bool,
     up: bool,
-    forgets: bool,
+    sealed: Option<i64>,
 }
 
 enum Woken {
@@ -633,9 +657,6 @@ impl Process {
                 EDITOR,
                 &mut self.mirror,
             );
-            if self.forgets {
-                self.forget();
-            }
             self.show();
             let woken = self.woken().await;
             self.shown.lock().unwrap().idle = false;
@@ -722,6 +743,23 @@ impl Process {
             Told::Keep(by) if self.line.is_some() => self.add(by),
             Told::Add(by) => self.add(by),
             Told::Grow => self.operate(TallyOp::Grow(GROWTH)),
+            Told::Replace(by) => {
+                let content = self.mirror.content();
+                let mut content = content.expect("the editor was shown the counter").clone();
+                be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
+                let replaced = self.replicas.replace(self.block, content.encode(), true);
+                let shared = Arc::clone(&self.shared);
+                tokio::task::spawn_local(async move {
+                    if replaced.await == be_sdk_type_api::Changed::Not {
+                        shared.lock().unwrap().reported.push(not_replaced(by));
+                    }
+                });
+            }
+            Told::Read => {
+                let head = self.peer.held_head(self.block);
+                let head = head.expect("the device holds the counter it shows");
+                self.sealed = Some(read(&self.peer, head).await.count);
+            }
             Told::Keep(by) => {
                 let head = self
                     .peer
@@ -738,8 +776,10 @@ impl Process {
             }
             Told::KeepUnanswered(by, edit) => {
                 let head = self.peer.held_head(self.block);
-                let head = head.expect("the device holds the counter it shows");
-                let mut content = read(&self.peer, head).await;
+                let mut content = match head {
+                    Some(head) => read(&self.peer, head).await,
+                    None => Tally::default(),
+                };
                 be_block_content::LiveEdit::apply(&mut content, &TallyOp::Add(by));
                 // An order of its own, as every device's offline one is.
                 let run = be_block_commit::Run {
@@ -751,7 +791,7 @@ impl Process {
                     sequence: edit.through,
                     offline: true,
                 };
-                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), Some(head))
+                let write = Write::encoded(Tally::CONTENT_TYPE, content.parts(), head)
                     .sealed_through(Some(sealed))
                     .unanswered(Some(edit));
                 match self.peer.write(self.block, write).await {
@@ -779,6 +819,7 @@ impl Process {
                     payload: be_wasm_schema::encode(&be_sdk_type_guest::wire::Submitted {
                         first: edit.through,
                         through: edit.through,
+                        unanswered: None,
                         entry: be_sdk_type_guest::wire::Entry::Operation(
                             be_block_session::Payload::Inline(operation),
                         ),
@@ -820,20 +861,15 @@ impl Process {
             Told::Connect => {}
             Told::Drain => self.drain(),
             Told::Write => self.peer.write_waiting().expect("the device writes"),
-            Told::Forget => self.forgets = true,
-        }
-    }
-
-    /// Its journal says it starts past the entries it held.
-    fn forget(&self) {
-        let journal = self.peer.sealed_journal(self.block);
-        if let Some(mut journal) = journal
-            && let Some(last) = std::mem::take(&mut journal.entries).last()
-        {
-            journal.base.sequence = last.sequence;
-            self.peer
-                .keep_journal(self.block, &journal)
-                .expect("the journal is kept");
+            Told::Lose => {
+                let head = self.peer.held_head(self.block);
+                let head = head.expect("the device holds the counter it shows");
+                let commit = self.peer.load_reached(head).await.expect("it is held");
+                let objects = self.peer.objects_of(&commit.manifest).await;
+                for object in objects.expect("its objects are named") {
+                    self.store.remove(object).expect("the store lets go of it");
+                }
+            }
         }
     }
 
@@ -920,11 +956,12 @@ impl Process {
         *shown = Shown {
             idle: true,
             count: self.mirror.content().map(|content| content.count),
+            sealed: self.sealed,
             clean: status.as_ref().is_some_and(|status| status.clean)
                 && self.peer.pending_commits(self.block).is_empty()
                 && self.replicas.settled(self.block),
-            joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
             uncombined: status.as_ref().is_some_and(|status| status.uncombined),
+            joined: self.line.is_some() && !self.replicas.joining() && !self.rejoin,
             status: format!(
                 "{} head {:?} pending {:?}",
                 status.map_or_else(
@@ -944,7 +981,7 @@ impl Process {
                 self.peer.local_head(self.block),
                 self.peer.pending_commits(self.block),
             ),
-            seal_waits: !self.peer.pending_commits(self.block).is_empty(),
+            waiting: self.peer.pending_commits(self.block).len(),
             journal: self.peer.local_journal(self.block).ok().flatten(),
             past_a_merge,
             before_a_restart,
@@ -962,6 +999,11 @@ impl Process {
                 .sum(),
         };
     }
+}
+
+/// What is reported where the replacement with what adds `by` did not apply.
+fn not_replaced(by: i64) -> String {
+    format!("nothing was replaced with what adds {by}")
 }
 
 /// A run's draws, from its seed (splitmix64).
@@ -995,6 +1037,12 @@ pub(super) enum Step {
     Add(usize),
     /// As `Add`, but a commit beside its replica if it is offline (`Told::Keep`).
     Keep(usize),
+    /// The device restores the content its editor shows with an edit more: nothing it shows is
+    /// gone for that, and what it does not show may be.
+    Replace(usize),
+    /// The device seals, as a version command has it do: offline the commit holds all it shows,
+    /// whether the server answered it or not.
+    Finish(usize),
     PublishElsewhere,
     Tell(usize, Told),
     /// Its server goes, or is there again and it connects.
@@ -1043,14 +1091,28 @@ pub(super) struct Edits {
     /// Those the server is not known to hold, with the device that made each and has not written
     /// it for sure.
     waiting: Vec<(u32, usize)>,
-    /// Those a crash may have taken: each counts once everywhere, or nowhere.
+    /// Those a crash may have taken, or a replacement made without them: each counts once
+    /// everywhere, or nowhere.
     pub(super) may_be_gone: Vec<u32>,
+    /// The replacements, each an edit too, with the device that made it.
+    replaced: Vec<(u32, usize)>,
+    /// What a sealed commit lacked (`Step::Finish`).
+    lacked: Vec<String>,
 }
 
 impl Edits {
     /// Brings every device back, and answers how the edits count unless each does once everywhere.
     pub(super) fn end(&self, fleet: &mut Fleet) -> Result<(), String> {
         let edits = self.made;
+        if let Some(lacked) = self.lacked.first() {
+            return Err(lacked.clone());
+        }
+        let refused = |fleet: &Fleet, edit: u32| {
+            self.replaced.iter().any(|(replaced, device)| {
+                let held = fleet.devices[*device].held.lock().unwrap();
+                *replaced == edit && held.reported.contains(&not_replaced(16_i64.pow(edit)))
+            })
+        };
         bring_back(fleet);
         let mut ended = String::new();
         for _ in 0..12 {
@@ -1058,29 +1120,65 @@ impl Edits {
             let counts = fleet.counts(edits);
             let server = times(fleet.on_the_server(), edits);
             let once = (0..).zip(&server).all(|(edit, times)| match times {
-                0 => self.may_be_gone.contains(&edit),
+                0 => self.may_be_gone.contains(&edit) || refused(fleet, edit),
                 times => *times == 1,
             });
             if once && counts.iter().all(|count| count.as_ref() == Some(&server)) {
                 return Ok(());
             }
             ended = format!(
-                "devices {counts:?}\nserver {server:?}\n{}",
+                "devices {counts:?}\nserver {server:?}\nset aside {}\n{}",
+                fleet.set_aside(),
                 fleet.statuses()
             );
         }
         Err(ended)
     }
 
-    /// Nothing is ready: the server holds what each device in its session made, if its network
-    /// carries everything.
+    /// Nothing is ready: the server holds what each device in its session made and shows, if its
+    /// network carries everything. A replacement is shown once the order has it.
     fn held(&mut self, fleet: &Fleet) {
-        self.waiting.retain(|(_, device)| {
+        self.waiting.retain(|(edit, device)| {
+            let shows = fleet.shown(*device) >> (4 * edit) & 15 != 0;
             let device = &fleet.devices[*device];
             let wire = &device.wire;
             let carries = [&wire.up, &wire.down].map(|carries| *carries.borrow());
-            !(device.shown.lock().unwrap().joined && carries == [Carries::Everything; 2])
+            let joined = device.shown.lock().unwrap().joined;
+            !(joined && shows && carries == [Carries::Everything; 2])
         });
+    }
+
+    /// The commit `device` holds once it sealed what it showed, `shown`, holds all of it but what
+    /// the server's head does, with the server away: that may be another's seal it has not fetched.
+    /// In the server's session another device may be the one that seals.
+    fn finished(&mut self, fleet: &mut Fleet, device: usize, shown: i64) {
+        if !fleet.devices[device].wire.away.load(Ordering::SeqCst) {
+            return;
+        }
+        let server = times(fleet.on_the_server(), self.made);
+        let now = fleet.devices[device].shown.lock().unwrap();
+        let sealed = now.sealed.unwrap_or_default();
+        let (sealed, shown) = (times(sealed, self.made), times(shown, self.made));
+        let held = sealed
+            .iter()
+            .zip(&server)
+            .map(|(ours, theirs)| ours.max(theirs));
+        if held.zip(&shown).any(|(held, shown)| held < shown) {
+            self.lacked.push(format!(
+                "device {device}, offline, showed {shown:?} and its commit holds {sealed:?}\n{}",
+                now.status
+            ));
+        }
+    }
+
+    /// Counts an edit made where `shown` is, which may be gone if a replacement that is not in
+    /// that lands after it.
+    fn makes(&mut self, shown: i64) {
+        let lands = |(replaced, _): &(u32, usize)| shown >> (4 * replaced) & 15 == 0;
+        if self.replaced.iter().any(lands) {
+            self.may_be_gone.push(self.made);
+        }
+        self.made += 1;
     }
 
     /// Takes `steps` in `fleet`.
@@ -1091,19 +1189,51 @@ impl Edits {
                 Step::Add(device) if self.made < EDITS && fleet.shows(device) => {
                     fleet.tell(device, Told::Add(next));
                     self.waiting.push((self.made, device));
-                    self.made += 1;
+                    self.makes(fleet.shown(device));
                 }
                 Step::Keep(device) if self.made < EDITS && fleet.shows(device) => {
                     fleet.tell(device, Told::Keep(next));
                     self.waiting.push((self.made, device));
-                    self.made += 1;
+                    self.makes(fleet.shown(device));
+                }
+                Step::Replace(device) if self.made < EDITS && fleet.shows(device) => {
+                    fleet.settle();
+                    self.held(fleet);
+                    let shown = fleet.shown(device);
+                    let unseen = (0..).zip(times(shown, self.made));
+                    let unseen = unseen.filter(|(_, times)| *times == 0);
+                    self.may_be_gone.extend(unseen.map(|(edit, _)| edit));
+                    fleet.tell(device, Told::Replace(next));
+                    self.waiting.push((self.made, device));
+                    let replaced = (self.made, device);
+                    self.makes(shown);
+                    self.replaced.push(replaced);
+                }
+                Step::Finish(device) if fleet.shows(device) => {
+                    fleet.settle();
+                    let shown = fleet.shown(device);
+                    fleet.tell(device, Told::Seal);
+                    fleet.settle();
+                    fleet.tell(device, Told::Read);
+                    fleet.settle();
+                    self.held(fleet);
+                    self.finished(fleet, device, shown);
                 }
                 Step::PublishElsewhere if self.made < EDITS => {
+                    let on = match self.replaced.is_empty() {
+                        true => 0,
+                        false => fleet.on_the_server(),
+                    };
                     if fleet.publish_elsewhere(next) {
-                        self.made += 1;
+                        self.makes(on);
                     }
                 }
-                Step::Add(_) | Step::Keep(_) | Step::PublishElsewhere => {}
+                Step::Add(_)
+                | Step::Keep(_)
+                | Step::Replace(_)
+                | Step::Finish(_)
+                | Step::PublishElsewhere => {}
+                Step::Tell(device, Told::Grow) if !fleet.shows(device) => {}
                 Step::Tell(device, told) => fleet.tell(device, told),
                 Step::Away(device, away) => {
                     fleet.offline(device, away);

@@ -713,6 +713,7 @@ impl Runner {
             safe_area.right / scale,
             safe_area.bottom / scale,
         ));
+        (self.context.windows()).set_keyboard_takes(safe_area.keyboard / scale);
         let program = &mut self.program;
         let mut output = self.context.run_with(events, view.now, |context| {
             program.update(context, Rect::from_min_size(Pos2::ZERO, screen));

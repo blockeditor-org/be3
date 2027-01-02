@@ -123,6 +123,7 @@ struct HostPublishArgs
   9 journal
   10 numbered
   11 counts
+  12 unanswered
 
 struct HostReadLogArgs
   1 from
@@ -149,6 +150,7 @@ struct HostResumeSessionArgs
   4 retired restarts
   5 run
   6 remote
+  7 replaced
 
 struct HostSendArgs
   1 to
@@ -165,6 +167,7 @@ struct HostStashArgs
   5 run
   6 retired named
   7 before_restoring
+  8 unanswered
 
 struct HostSubmitArgs
   1 epoch
@@ -236,7 +239,7 @@ struct Opening
   6 tag
   7 origin
   8 retired taken_before
-  9 doubtful_through
+  9 retired doubtful_through
   10 retired kept_restart
   11 retired kept_through
   12 kept_submitted
@@ -257,6 +260,7 @@ struct Opening
   27 numbering
   28 carried
   29 kept_on
+  30 unanswered
 
 enum Plain
   1 None
@@ -282,6 +286,12 @@ enum PublishOutcome
 enum Recipients
   1 One
   2 Peers
+
+struct Replaced
+  1 by
+  2 sequence
+  3 origin
+  4 edit
 
 struct ReplicasApplyArgs
   1 content_type
@@ -420,6 +430,15 @@ struct ReplicasUnreadArgs
   4 log
   5 account
 
+struct ReplicasWithEditsArgs
+  1 content_type
+  2 content
+  3 edits
+
+struct SealedEdit
+  1 before
+  2 after
+
 struct SealedHead
   1 commit
   2 through
@@ -487,7 +506,7 @@ struct Unjournaled
   1 loaded
   2 pending
   3 unsent
-  4 doubtful
+  4 retired doubtful
   5 putting
   6 put_retry_at
   7 merge_retry_at
@@ -562,3 +581,4 @@ interface replicas
   31 of_stored_file
   32 replica.close
   33 replica.all_resent
+  34 with_edits

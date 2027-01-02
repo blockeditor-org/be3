@@ -522,7 +522,9 @@ joins the safe area, following each frame of the keyboard's slide
 phone locked) is shown again when it regains it; on the web the viewport asks for
 `interactive-widget=resizes-content`. When that room shrinks while
 the focus takes text, the document scrolls the focused field into what is
-left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md.
+left. beui's own on-screen keyboard is projects/be3/guides/beui/space.md. How much of the room any of them
+takes is told apart from the rest (`SafeArea::keyboard`, `Windows::keyboard_takes`), for what should be
+as large as without one.
 
 **Headless.** `be_lib_window_dummy::Dummy` runs an `App` on one offscreen window, paced as a
 60 Hz display would be, which beui-host-window draws with `OffscreenSurface` or, without

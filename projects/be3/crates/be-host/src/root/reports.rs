@@ -766,7 +766,7 @@ impl RootShell {
         let origin = self.time_origin.unwrap_or_else(|| context.clock().now());
         let safe_area = context.windows().safe_area();
         // The whole window but the room the on-screen keyboard takes, or the strip.
-        let mut keeps_clear = super::safe_area(safe_area);
+        let mut keeps_clear = super::safe_area(safe_area, 0.0);
         let bottom = match reports.reporting.open {
             true => {
                 let clear = safe_area.inside(rect);

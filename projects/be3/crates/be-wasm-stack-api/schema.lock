@@ -166,7 +166,7 @@ enum CoreCommand
   47 retired ConfirmDiscard
   48 retired CancelDiscard
   49 OpenLink
-  50 HostBlock
+  50 retired HostBlock
   51 TryAgain
   52 StartOver
   53 AuthorizeGateway
@@ -181,6 +181,7 @@ enum CoreCommand
   62 Detach
   63 DetachAgain
   64 CancelDetach
+  65 Do
 
 struct CoreCommand#DiscardUnsent
   1 block
@@ -229,6 +230,10 @@ struct DeviceSettings
   1 generation
   2 display
   3 input
+
+enum Does
+  1 Host
+  2 Command
 
 struct DrawnThumbnail
   1 app
@@ -298,6 +303,10 @@ struct HeadlessEditors
 enum HeadlessRole
   1 Host
   2 Exporter
+  3 Command
+
+struct HeadlessRole#Command
+  1 block
 
 struct HeadlessRole#Exporter
   1 block
@@ -305,16 +314,6 @@ struct HeadlessRole#Exporter
 struct HeadlessRole#Host
   1 block
   2 host
-
-struct HostTask
-  1 server
-  2 gateway
-  3 token
-  4 account
-  5 organization
-  6 identity
-  7 block
-  8 block_type
 
 struct HostedBlock
   1 block
@@ -947,6 +946,17 @@ enum SyncState
   4 Offline
   5 Failed
   6 OtherBuild
+
+struct Task
+  1 server
+  2 gateway
+  3 token
+  4 account
+  5 organization
+  6 identity
+  7 block
+  8 block_type
+  9 does
 
 enum There
   1 In

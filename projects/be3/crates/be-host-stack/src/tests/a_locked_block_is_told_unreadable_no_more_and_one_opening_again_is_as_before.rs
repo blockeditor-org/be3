@@ -10,7 +10,7 @@ use super::*;
 fn a_locked_block_is_told_unreadable_no_more_and_one_opening_again_is_as_before() {
     let block = Uuid::from_u128(1);
     let shared = std::sync::Arc::new(std::sync::Mutex::new(Shared::default()));
-    let says = |status| Shared::status(&shared, block, &status);
+    let says = |status| Shared::status(&shared, block, &status, false);
     let told = || {
         let held = shared.lock().unwrap();
         (

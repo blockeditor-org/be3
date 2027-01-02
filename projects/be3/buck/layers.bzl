@@ -7,6 +7,7 @@
 FAMILIES = [
     "be-app",
     "be-block",
+    "be-command",
     "be-host",
     "be-lib",
     "be-root",
@@ -32,6 +33,8 @@ LAYERS = {
     "be-app": ["be-sdk", "be-type", "be-worker", "be-block", "beui", "be-lib", "be-wasm", "tabletop"],
     # be-sdk-type-*: the type-module protocol the block stack runs types through.
     "be-block": ["be-block", "be-lib", "be-wasm", "be-sdk-type"],
+    # An app's commands show nothing, and may use other apps' (be-command-*).
+    "be-command": ["be-command", "be-sdk", "be-type", "be-block", "be-lib", "be-wasm"],
     "be-host": [
         "be-host",
         "be-root",

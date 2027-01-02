@@ -166,17 +166,14 @@ Notes on particular calls:
   commits gone (`ListedRevisions`, held per instance and block, at most 8
   blocks); any other `since` is answered whole, so two history panels of one
   block in one instance get whole pages.
-  Restoring keeps the state it replaced (`Change::Replace`): the
-  replica stashes what it shows as a commit named "Before restoring", unordered edits with it, which
-  the restore names as what it `replaced`
-  (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes that stash
-  as its second
-  parent and is pinned, so the server prunes neither; a listing shows the stash as a version of its
-  own where it has a name or holds what no version beside it does. What was typed since, or numbered
-  by another device, goes as the restore lands, and whichever replica holds the lease then keeps that as
-  a stash of its own (`Entry::Keep`). An edit the server was sent and had not
-  answered as the connection dropped may be in its order, unknown to this device, so a restore
-  is refused until the server is back (`Replicas::replace`, `Replicas::in_doubt`).
+  Restoring keeps the state it replaced (`Change::Replace`): the replica stashes what it shows as a
+  commit named "Before restoring", unordered edits with it, which the restore names as what it
+  `replaced` (`Entry::Reload`) and the order takes as a barrier. The next seal, made at once, takes
+  that stash as its second parent and is pinned, so the server prunes neither; a listing shows the
+  stash as a version of its own where it has a name or holds what no version beside it does. What
+  was typed since, or numbered by another device, goes as the restore lands, and whichever replica
+  holds the lease then keeps that as a stash of its own (`Entry::Keep`). A restore is made on this
+  device whether or not the server answers, over edits it never answered too.
 - Notifications to a block's members who have no connection open
   (projects/be3/guides/blocks/server.md, "Notifications") go with a signed log's entry:
   an append names what it tells them (`Along::announcement`: chat's sends tell
@@ -352,8 +349,8 @@ answer and what the pick is for (`PickPurpose`), which decides the panel it open
   (`be-app-workspace/src/picker/places.rs`). It answers the place, and whoever asked moves them.
 
 New is a name, the common kinds as tiles (the manifest's `common`), a file to import, and More kinds: every
-kind, each before the workspace's templates of it, the games and the kinds to test with under headings of their
-own, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
+kind, each before the workspace's templates of it, then under headings of their own the ways a block of one type
+begins (a mockup, a vector and a raster drawing are canvases), the games and the kinds to test with, and a field to find one. A kind an update loses has a mark (`LOST`), and no heading. Search
 is one field and one list. With nothing typed it lists what was shown lately, or the newest of the types
 taken, or of the one picked in the row of kinds; typed, the names and the
 names of the folders over them (the `blocks.search` watch, projects/be3/guides/blocks/host.md, Search), then

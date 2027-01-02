@@ -6,6 +6,7 @@ HOST_EXCLUDES = [
     # Every app with no examples. An editor with examples is built for the host as well, where
     # they run (editor() in projects/be3/buck/wasm/defs.bzl).
     {"prefix": "be-app-", "without_examples": True},
+    {"prefix": "be-command-"},
     "be-sdk",
     "be-sdk-beui",
     "be-wasm-gpu-shim",
@@ -67,7 +68,7 @@ PLANS = [
         triple = "wasm32-wasip1-threads",
         wasm_linker = _LINKER,
     ),
-    # Every guest (projects/be3/guides/app_libraries.md): the apps, the libraries apps are linked
+    # Every guest (projects/be3/guides/app_libraries.md): the apps, their commands, the libraries apps are linked
     # against (wasm_library in projects/be3/buck/wasm/defs.bzl), the echo guest, pure and staged
     # as an app, the guests that drive the gpu (one through wasi:webgpu's bindings, one awaiting
     # it across its steps), the guest that asks its spawner, and its worker, the guests that test
@@ -95,6 +96,7 @@ PLANS = [
         packages = {
             "only": [
                 {"prefix": "be-app-"},
+                {"prefix": "be-command-"},
                 {"prefix": "be-sdk-library-"},
                 "be-wasm-guest-echo",
                 "be-wasm-guest-asking",

@@ -2,7 +2,7 @@ use be_lib_picture_size::picture_size;
 use be_lib_window_system::clip::Clip;
 use be_sdk_beui::be_block_content::BlockContent;
 use be_sdk_beui::beui::CanvasView;
-use be_sdk_beui::beui::canvas::Camera;
+use be_sdk_beui::beui::canvas::{Camera, MAX_SCALE};
 use be_sdk_beui::beui::icons::Glyph;
 use be_type_database::DatabaseSchemaContent;
 use be_type_image::BlobFile as _;
@@ -754,8 +754,8 @@ pub(crate) struct CanvasState {
     pub(crate) view: Memo<Option<CanvasView>>,
     /// The part of the canvas shown where another editor places it, which asks for that size.
     pub(crate) region: Memo<WorldRect>,
-    /// The tool the person chose, None until they do and once one is put down that was chosen
-    /// with nothing before it.
+    /// The tool the person chose, or the one an empty canvas opens with (`Opening`). None until
+    /// then, and once one is put down that was chosen with nothing before it.
     chosen: Signal<Option<Tool>>,
     /// Whether what last hovered over the canvas or pressed it is a pen.
     pub(crate) pen_near: Signal<bool>,
@@ -792,6 +792,50 @@ pub(crate) struct CanvasState {
     pixels_per_point: Memo<f32>,
 }
 
+/// What a canvas opens with.
+struct Opening {
+    /// The one last used.
+    profile: CanvasProfile,
+    /// What one that is still empty is drawn on with.
+    tool: Option<Tool>,
+    /// Where it looks, as large as fits: the raster layers, of which one is a few points wide at
+    /// 100%. None is the canvas's origin.
+    on: Option<Rect>,
+}
+
+impl Opening {
+    /// A `preview` has no tool, and looks where its holder says.
+    fn of(content: &CanvasContent, preview: bool) -> Self {
+        let profile = content.field(ObjectId::ROOT, Canvas::PROFILE);
+        let (tool, on) = match profile {
+            _ if preview => (None, None),
+            CanvasProfile::Prototyping => (None, None),
+            CanvasProfile::Vector => {
+                let empty = Canvas::ids(content).is_empty();
+                (empty.then_some(Tool::Pen), None)
+            }
+            CanvasProfile::Raster => {
+                let blank = |entity: &CanvasEntity| {
+                    Canvas::raster(content, entity.id).is_some_and(|raster| raster.is_blank())
+                };
+                let entities = Canvas::entities(content);
+                let layers = (entities.iter())
+                    .filter(|it| it.shape == CanvasShape::Raster && !it.is_hidden());
+                let on = layers.map(entity_bounds).reduce(WorldRect::union);
+                let empty = entities.iter().all(blank);
+                let pencil = Tool::Pixel(PixelTool::Pencil);
+                (empty.then_some(pencil), on.map(around_raster))
+            }
+        };
+        Self { profile, tool, on }
+    }
+}
+
+/// What shows of the canvas where all of a raster drawing, `on`, does: a tenth of it on each side.
+fn around_raster(on: WorldRect) -> Rect {
+    on.rect().expand2(on.rect().size() * 0.1)
+}
+
 impl CanvasState {
     pub(crate) fn new(editor: Editor, preview: bool) -> Self {
         let content = editor.content_signal::<CanvasContent>(editor.block_id());
@@ -801,18 +845,22 @@ impl CanvasState {
             embedded_region(frame.as_ref().map(entity_bounds), entities.extent())
         });
         let profile = create_signal(CanvasProfile::default());
-        let read_profile = create_signal(false);
+        let chosen = create_signal(None::<Tool>);
+        let opens_on = create_signal(None::<Rect>);
+        let opened = create_signal(false);
         create_effect(move || {
-            if read_profile.get_untracked() {
+            if opened.get_untracked() {
                 return;
             }
-            if let Ok(stored) = content.read(|canvas| canvas.field(ObjectId::ROOT, Canvas::PROFILE))
-            {
-                read_profile.set(true);
-                profile.set(stored);
+            if let Ok(opening) = content.read(|canvas| Opening::of(canvas, preview)) {
+                opened.set(true);
+                profile.set(opening.profile);
+                opens_on.set(opening.on);
+                if untrack(|| editor.editable().current()) {
+                    chosen.set(opening.tool);
+                }
             }
         });
-        let chosen = create_signal(None::<Tool>);
         let tool = create_memo(move || chosen.get().unwrap_or(Tool::Cursor));
         let styles = create_signal(HashMap::new());
         let snap_choices = create_signal(HashMap::new());
@@ -908,8 +956,10 @@ impl CanvasState {
         let pointer = create_signal(None);
         let caret = create_signal(None);
         let stage = create_signal(Rect::ZERO);
-        // It opens on the canvas's origin.
-        let camera = (!preview).then(|| editor.camera(Camera::new(None)));
+        let camera = (!preview).then(|| {
+            let camera = Camera::new(move || opens_on.get());
+            editor.camera(camera.fits_to(MAX_SCALE))
+        });
         let view = match camera {
             Some(camera) => camera.view(),
             None => create_memo(move || {
@@ -2082,7 +2132,13 @@ impl CanvasState {
             .filter(|entity| !entity.is_hidden())
             .map(entity_bounds)
             .reduce(WorldRect::union);
+        let raster = self.profile.get_untracked() == CanvasProfile::Raster;
         match extents {
+            Some(extents) if raster => {
+                if let Some(camera) = self.camera {
+                    camera.show(around_raster(extents), 0.0, f32::INFINITY);
+                }
+            }
             Some(extents) => self.fit_into_view_within(extents, 1.0),
             None => self.fit_into_view_within(WorldRect::of(Rect::ZERO), 1.0),
         }

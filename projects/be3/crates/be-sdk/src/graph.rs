@@ -423,6 +423,11 @@ impl GraphState {
         }
     }
 
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn holds_commands(&self) -> bool {
+        !self.commands.borrow().is_empty()
+    }
+
     pub(crate) fn take_commands(&self) -> Vec<GraphCommand> {
         std::mem::take(&mut self.commands.borrow_mut())
     }
