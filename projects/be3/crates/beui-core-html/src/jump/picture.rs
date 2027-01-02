@@ -42,7 +42,11 @@ impl Picture {
         }
         let shows = scroll.get_bounding_client_rect();
         let wide = f64::from(element_width(scroll));
-        let scale = if wide > 0.0 { shows.width() / wide } else { 1.0 };
+        let scale = if wide > 0.0 {
+            shows.width() / wide
+        } else {
+            1.0
+        };
         let beyond = f64::from(BEYOND) * scale;
         let mut camera = Camera {
             sight: [
@@ -53,7 +57,11 @@ impl Picture {
             ],
             scale,
             left: MOST,
-            scrolled: vec![(element.clone().into(), scroll.scroll_left(), scroll.scroll_top())],
+            scrolled: vec![(
+                element.clone().into(),
+                scroll.scroll_left(),
+                scroll.scroll_top(),
+            )],
         };
         let copied = camera.copy(live)?;
         let _ = copied.remove_attribute("data-beui-lent");
@@ -130,7 +138,11 @@ impl Camera {
             return self.copy(source).map(Into::into);
         }
         if source.child_element_count() > 0 {
-            self.spend(source.query_selector_all("*").map_or(0, |held| held.length()))?;
+            self.spend(
+                source
+                    .query_selector_all("*")
+                    .map_or(0, |held| held.length()),
+            )?;
         }
         let copied = source.clone_node_with_deep(true).ok()?;
         draw(source, &copied);
@@ -158,7 +170,9 @@ fn whole(source: &Element) -> bool {
     let mut child = source.first_child();
     while let Some(held) = child {
         if held.node_type() == Node::TEXT_NODE
-            && held.node_value().is_some_and(|text| !text.trim().is_empty())
+            && held
+                .node_value()
+                .is_some_and(|text| !text.trim().is_empty())
         {
             return true;
         }

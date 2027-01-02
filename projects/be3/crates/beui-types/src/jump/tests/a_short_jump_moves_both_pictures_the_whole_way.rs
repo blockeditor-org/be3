@@ -15,5 +15,8 @@ fn a_short_jump_moves_both_pictures_the_whole_way() {
         last = frame.new;
     }
     assert_eq!(jump.at(Duration::from_millis(180)), None);
-    assert!(Jump::new(480.0, 400.0, 79.0).fades(), "what lies between them would be blank");
+    assert!(
+        Jump::new(480.0, 400.0, 79.0).fades(),
+        "what lies between them would be blank"
+    );
 }

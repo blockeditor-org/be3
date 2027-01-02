@@ -70,11 +70,7 @@ pub fn ScrollFixture() -> NodeId {
     let sent = create_signal(0);
     view! {
         <List spacing=Space::Md>
-            <Frame
-                width=Size::Custom(200.0)
-                height=Size::Custom(120.0)
-                @test_id="scroll.view"
-            >
+            <Frame width=Size::Custom(200.0) height=Size::Custom(120.0) @test_id="scroll.view">
                 <Scroll
                     on_change={move |at: ScrollPosition| {
                         position.set(match at.offset >= at.max_offset() - 0.5 {
@@ -149,11 +145,7 @@ fn NestedScrolls() -> NodeId {
                     on_click={move || inner.get().put_at(0.0)}
                 />
             </List>
-            <Frame
-                width=Size::Custom(200.0)
-                height=Size::Custom(120.0)
-                @test_id="nested.outer"
-            >
+            <Frame width=Size::Custom(200.0) height=Size::Custom(120.0) @test_id="nested.outer">
                 <Scroll api={outer} on_change={tell(around)}>
                     <List spacing=Space::None>
                         <Frame height=Size::Custom(60.0)>

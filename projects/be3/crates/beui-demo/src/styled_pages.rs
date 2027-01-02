@@ -3844,7 +3844,8 @@ fn JumpingScroll() -> NodeId {
     let position = create_signal(ScrollPosition::default());
     let further = move || {
         let position = position.get_untracked();
-        api.get().scroll_to(position.offset + position.viewport * JUMP_FURTHER);
+        api.get()
+            .scroll_to(position.offset + position.viewport * JUMP_FURTHER);
     };
     view! {
         <List spacing=SECTION_SPACING>
@@ -3854,9 +3855,17 @@ fn JumpingScroll() -> NodeId {
                  finger goes on from there meanwhile."
             </Text>
             <List direction=Direction::Horizontal align=Align::Center spacing=ROW_SPACING wrap=true>
-                <Button label="To the start" @test_id="demo.jump.start" on_click={move || api.get().scroll_to(0.0)} />
+                <Button
+                    label="To the start"
+                    @test_id="demo.jump.start"
+                    on_click={move || api.get().scroll_to(0.0)}
+                />
                 <Button label="Further" @test_id="demo.jump.further" on_click=further />
-                <Button label="To the end" @test_id="demo.jump.end" on_click={move || api.get().scroll_to_end()} />
+                <Button
+                    label="To the end"
+                    @test_id="demo.jump.end"
+                    on_click={move || api.get().scroll_to_end()}
+                />
             </List>
             <Frame
                 height=JUMP_HEIGHT
@@ -3871,7 +3880,9 @@ fn JumpingScroll() -> NodeId {
                             @test_id={format!("demo.jump.{index}")}
                         >
                             <List spacing=ROW_SPACING>
-                                <Text style=TextStyle::HEADING>{format!("Section {}", index + 1)}</Text>
+                                <Text style=TextStyle::HEADING>
+                                    {format!("Section {}", index + 1)}
+                                </Text>
                                 <Text>{log_line(index)}</Text>
                             </List>
                         </Frame>

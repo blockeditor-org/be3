@@ -168,7 +168,11 @@ pub struct Display {
 }
 
 pub enum Part {
-    Shapes { start: u32, end: u32, bounds: Rect },
+    Shapes {
+        start: u32,
+        end: u32,
+        bounds: Rect,
+    },
     Child(NodeId, Vec2, Rc<Display>),
     /// What a node drew before, as it was: it stands for no node, and nothing changes it.
     Picture(Vec2, Rc<Display>),
@@ -179,7 +183,9 @@ impl Part {
     pub fn bounds(&self) -> Rect {
         match self {
             Self::Shapes { bounds, .. } => *bounds,
-            Self::Child(_, at, display) | Self::Picture(at, display) => display.bounds.translate(*at),
+            Self::Child(_, at, display) | Self::Picture(at, display) => {
+                display.bounds.translate(*at)
+            }
             Self::Group(group, parts) => group.place(bounds_of(parts)),
         }
     }

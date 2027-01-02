@@ -56,7 +56,9 @@ fn a_sticky_foot_stays_at_the_bottom_of_its_scroll_until_it_is_reached() {
     assert_eq!(top(&harness, foot), 120.0, "where it goes on with them");
 
     scroll_to(&mut harness, 0.0);
-    harness.document_mut().reveal(fifth.get(), None, beui::OffsetMove::Jumps);
+    harness
+        .document_mut()
+        .reveal(fifth.get(), None, beui::OffsetMove::Jumps);
     harness.frame(Vec::new());
     assert_eq!(
         top(&harness, fifth),

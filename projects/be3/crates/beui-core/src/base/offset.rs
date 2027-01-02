@@ -397,10 +397,22 @@ impl OffsetNode {
     fn clips(&self, rect: Rect, shows: JumpFrame) -> (Rect, Rect) {
         let new = rect.translate(self.direction.axes(shows.new, 0.0));
         let old = match (self.direction, shows.new >= 0.0) {
-            (Direction::Vertical, true) => Rect { max: pos2(rect.max.x, new.min.y), ..rect },
-            (Direction::Vertical, false) => Rect { min: pos2(rect.min.x, new.max.y), ..rect },
-            (Direction::Horizontal, true) => Rect { max: pos2(new.min.x, rect.max.y), ..rect },
-            (Direction::Horizontal, false) => Rect { min: pos2(new.max.x, rect.min.y), ..rect },
+            (Direction::Vertical, true) => Rect {
+                max: pos2(rect.max.x, new.min.y),
+                ..rect
+            },
+            (Direction::Vertical, false) => Rect {
+                min: pos2(rect.min.x, new.max.y),
+                ..rect
+            },
+            (Direction::Horizontal, true) => Rect {
+                max: pos2(new.min.x, rect.max.y),
+                ..rect
+            },
+            (Direction::Horizontal, false) => Rect {
+                min: pos2(new.max.x, rect.min.y),
+                ..rect
+            },
         };
         (old, new.intersect(rect))
     }
@@ -948,7 +960,14 @@ impl Document {
     /// view; a `Canvas` the whole node. `how` says whether someone goes there or it is kept in view.
     pub fn reveal(&mut self, node: NodeId, part: Option<Rect>, how: OffsetMove) {
         for viewer in self.enclosing_viewers(node) {
-            self.reveal_in(viewer, Reveal { target: node, part, how });
+            self.reveal_in(
+                viewer,
+                Reveal {
+                    target: node,
+                    part,
+                    how,
+                },
+            );
         }
     }
 
@@ -956,7 +975,14 @@ impl Document {
         for viewer in self.enclosing_viewers(node) {
             if self.arena.made_as::<CanvasNode>(viewer).is_some() {
                 let (part, how) = (None, OffsetMove::Jumps);
-                self.reveal_in(viewer, Reveal { target: node, part, how });
+                self.reveal_in(
+                    viewer,
+                    Reveal {
+                        target: node,
+                        part,
+                        how,
+                    },
+                );
             }
         }
     }
@@ -972,7 +998,14 @@ impl Document {
             let asked = self.reveals.get(&viewer).map(|reveal| reveal.target);
             let within = asked.is_some_and(|asked| self.is_in(asked, focused));
             if !within {
-                self.reveal_in(viewer, Reveal { target: focused, part: None, how });
+                self.reveal_in(
+                    viewer,
+                    Reveal {
+                        target: focused,
+                        part: None,
+                        how,
+                    },
+                );
             }
         }
     }

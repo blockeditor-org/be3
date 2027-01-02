@@ -349,8 +349,20 @@ impl Running {
             false => format!("translate(0, {by}px)"),
         };
         for (picture, by, opacity, clip, first) in [
-            (&self.old, old, moved.old_opacity, clip.as_str(), apart >= 0.0),
-            (&shown.new, moved.new, moved.new_opacity, "none", apart < 0.0),
+            (
+                &self.old,
+                old,
+                moved.old_opacity,
+                clip.as_str(),
+                apart >= 0.0,
+            ),
+            (
+                &shown.new,
+                moved.new,
+                moved.new_opacity,
+                "none",
+                apart < 0.0,
+            ),
         ] {
             for (property, value) in &reaches(first) {
                 style(&picture.element, &[(property, value)]);

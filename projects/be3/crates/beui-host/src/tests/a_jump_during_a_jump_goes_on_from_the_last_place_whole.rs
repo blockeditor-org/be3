@@ -73,7 +73,9 @@ fn a_jump_during_a_jump_goes_on_from_the_last_place_whole() {
             assert_eq!(harness.document().performance().latest().work.placed, 0);
             let shown = rows(&output, view);
             let tops = shown.iter().map(|(_, top)| *top);
-            let edges = std::iter::once(view.top()).chain(tops).chain([view.bottom()]);
+            let edges = std::iter::once(view.top())
+                .chain(tops)
+                .chain([view.bottom()]);
             let edges: Vec<f32> = edges.collect();
             for pair in edges.windows(2) {
                 assert!(

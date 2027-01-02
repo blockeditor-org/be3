@@ -117,7 +117,8 @@ fn lists(document: &Document) -> Vec<(NodeId, NodeId)> {
 /// the list shows all its rows.
 fn use_rows(test: &mut DocumentTest, at: usize) -> bool {
     let (list, scroll) = lists(test.document())[at];
-    test.document_mut().reveal(scroll, None, beui::OffsetMove::Jumps);
+    test.document_mut()
+        .reveal(scroll, None, beui::OffsetMove::Jumps);
     test.settle();
     let rows = test.document().children(list);
     let told = test.document().node_properties(list);

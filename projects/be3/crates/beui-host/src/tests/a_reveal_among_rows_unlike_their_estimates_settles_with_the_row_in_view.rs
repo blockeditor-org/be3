@@ -54,7 +54,9 @@ fn a_reveal_among_rows_unlike_their_estimates_settles_with_the_row_in_view() {
         harness.document_mut().set_scroll_offset(scroll, 0.0);
         harness.frame(Vec::new());
 
-        harness.document_mut().reveal(focused, None, beui::OffsetMove::Jumps);
+        harness
+            .document_mut()
+            .reveal(focused, None, beui::OffsetMove::Jumps);
         harness.frame(Vec::new());
         let passes = harness.document().performance().latest().layout_passes;
         assert!(passes <= 5, "row {target} took {passes} layouts");
@@ -66,7 +68,9 @@ fn a_reveal_among_rows_unlike_their_estimates_settles_with_the_row_in_view() {
 
         let at = (ROWS - target) as f32 / ROWS as f32;
         let part = Rect::from_min_max(pos2(0.0, at), pos2(1.0, at + 1.0 / ROWS as f32));
-        harness.document_mut().reveal(list, Some(part), beui::OffsetMove::Jumps);
+        harness
+            .document_mut()
+            .reveal(list, Some(part), beui::OffsetMove::Jumps);
         harness.frame(Vec::new());
         let passes = harness.document().performance().latest().layout_passes;
         assert!(passes <= 5, "the part at {at} took {passes} layouts");

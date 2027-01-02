@@ -122,7 +122,8 @@ impl Document {
         let painted = self.paint_cache.borrow().picture_of(child);
         // What opens goes to its place, never drawn before. Drawn only as far as it showed on its way
         // there, it would be cut off at its place: the second of two so close is there at once.
-        let Some((picture, at, whole)) = painted.filter(|(_, _, whole)| *whole || !interrupts) else {
+        let Some((picture, at, whole)) = painted.filter(|(_, _, whole)| *whole || !interrupts)
+        else {
             return;
         };
         let beyond = if whole { CULLING_MARGIN } else { 0.0 };

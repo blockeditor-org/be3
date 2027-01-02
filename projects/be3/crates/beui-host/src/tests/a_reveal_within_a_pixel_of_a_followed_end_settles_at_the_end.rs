@@ -31,7 +31,9 @@ fn a_reveal_within_a_pixel_of_a_followed_end_settles_at_the_end() {
     harness.frame(Vec::new());
     assert_eq!(harness.document().scroll_offset(offset), 101.0);
 
-    harness.document_mut().reveal(row, None, beui::OffsetMove::Jumps);
+    harness
+        .document_mut()
+        .reveal(row, None, beui::OffsetMove::Jumps);
     harness.frame(Vec::new());
     assert!(harness.document().performance().latest().layout_passes <= 2);
     assert_eq!(harness.document().scroll_offset(offset), 101.0);
@@ -40,7 +42,9 @@ fn a_reveal_within_a_pixel_of_a_followed_end_settles_at_the_end() {
     harness.frame(Vec::new());
     assert_eq!(harness.document().scroll_offset(offset), 130.0);
 
-    harness.document_mut().reveal(row, None, beui::OffsetMove::Jumps);
+    harness
+        .document_mut()
+        .reveal(row, None, beui::OffsetMove::Jumps);
     harness.frame(Vec::new());
     assert!(harness.document().performance().latest().layout_passes <= 3);
     assert_eq!(harness.document().scroll_offset(offset), 100.0);

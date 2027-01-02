@@ -49,6 +49,8 @@ fn a_scroll_keeps_up_with_a_hand_and_opens_where_it_is_put() {
         },
     );
     harness.frame(Vec::new());
-    with_reactive_scope(harness.document_mut(), || api.get().scroll_to(10.0 * GLIDE_ROW));
+    with_reactive_scope(harness.document_mut(), || {
+        api.get().scroll_to(10.0 * GLIDE_ROW)
+    });
     assert_eq!(shown(&mut harness), 0, "without motion nothing moves");
 }

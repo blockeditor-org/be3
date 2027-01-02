@@ -233,8 +233,7 @@ pub fn Scrollbar(#[prop(children)] face: Render<ScrollbarHandle, NodeId>) -> Nod
     let held = create_signal(false);
     let engaged = create_memo(move || over_bar.get() || held.get());
     let visibility = reveal(root, from, position, engaged);
-    let scroll_to =
-        move |offset: f32, how| root.scroll_to(offset + from.get_untracked(), how);
+    let scroll_to = move |offset: f32, how| root.scroll_to(offset + from.get_untracked(), how);
     provide_context(ScrollbarRoot {
         position,
         direction,

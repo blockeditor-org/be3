@@ -10,9 +10,9 @@ use beui_tree::reactive::{Binding, Callback, Get, Memo, ReadSignal, Trigger, cre
 use beui_types::CaretHandle;
 use beui_types::Color;
 use beui_types::NodeId;
-use beui_types::{OffsetMove, ScrollPosition};
 use beui_types::WindowId;
 use beui_types::{MainPointer, PreferenceLayer, Preferences, TextScale};
+use beui_types::{OffsetMove, ScrollPosition};
 use beui_types::{Pos2, Rect};
 use beui_types::{PreferenceLayers, PreferenceSource};
 

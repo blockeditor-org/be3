@@ -99,7 +99,10 @@ impl Place {
 
 impl Walk {
     fn node(&mut self, display: &Display, at: Place, clip: Rect, fades: &[Masked]) -> Key {
-        let occurrence = self.occurrences.entry((display.node, self.pictured)).or_insert(0);
+        let occurrence = self
+            .occurrences
+            .entry((display.node, self.pictured))
+            .or_insert(0);
         let key = (display.node, self.pictured, *occurrence);
         *occurrence += 1;
         let mut node = Node {
