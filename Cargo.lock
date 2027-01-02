@@ -1544,6 +1544,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "be-command-database"
+version = "0.1.0"
+dependencies = [
+ "be-sdk",
+ "be-type-database",
+ "uuid",
+]
+
+[[package]]
 name = "be-command-example-counter"
 version = "0.1.0"
 dependencies = [
@@ -1960,6 +1969,7 @@ dependencies = [
  "be-block-protocol",
  "be-block-repository",
  "be-block-search-index",
+ "be-block-session",
  "be-block-store",
  "be-block-type-host",
  "be-block-vcs",
@@ -2089,6 +2099,7 @@ dependencies = [
  "be-lib-net",
  "be-lib-parts",
  "be-lib-sqlite-schema",
+ "be-lib-ui-types",
  "be-lib-window-system",
  "be-sdk-api",
  "be-sdk-type-api",
@@ -2531,6 +2542,7 @@ version = "0.1.0"
 dependencies = [
  "be-lib-geometry",
  "be-lib-ui-types",
+ "be-lib-window-services",
  "be-lib-window-system",
  "libc",
  "raw-window-handle",
@@ -2551,9 +2563,11 @@ dependencies = [
 name = "be-lib-window-services"
 version = "0.1.0"
 dependencies = [
+ "be-lib-ui-types",
  "be-lib-window-system",
  "libc",
  "tokio",
+ "uuid",
  "windows-sys 0.61.2",
 ]
 

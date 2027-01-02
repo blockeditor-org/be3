@@ -7,7 +7,7 @@ use crate::Simulation;
 /// The window contract's cases that are the system's, which a program with no window hears too, but
 /// for a link, which its window only keeps.
 #[test]
-fn a_program_hears_where_it_is_and_that_the_system_stops_it() {
+fn a_program_hears_where_it_is_what_opens_it_and_that_the_system_stops_it() {
     in_a_process_of_its_own(|| {
         let system = System::new();
         let record = Record::default();
@@ -41,7 +41,7 @@ fn a_program_hears_where_it_is_and_that_the_system_stops_it() {
                 window.opened.drain(..).for_each(|url| record.opened(url));
                 record.check(case).expect("the contract holds");
             }
-            if let [step @ (Step::TimeZone { .. } | Step::Stop)] = case.steps {
+            if let [step @ (Step::TimeZone { .. } | Step::Open | Step::Stop)] = case.steps {
                 system.put(&record, *step);
                 record.check(case).expect("the contract holds");
             }

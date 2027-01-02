@@ -13,13 +13,11 @@ mod host_platform;
 #[cfg(target_arch = "wasm32")]
 mod host_worker;
 mod input;
-#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-mod instance;
+mod links;
 #[cfg(target_os = "linux")]
 mod login_session;
 #[cfg(target_os = "linux")]
 mod memory;
-#[cfg(any(target_os = "android", target_arch = "wasm32", test))]
 mod notification_opens;
 mod report;
 mod root;
@@ -29,8 +27,6 @@ mod root_turns;
 mod sessions;
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 pub mod testing;
-#[cfg(target_arch = "wasm32")]
-mod web_links;
 #[cfg(target_arch = "wasm32")]
 mod web_push;
 
@@ -43,6 +39,8 @@ use std::error::Error;
 use std::path::PathBuf;
 
 use be_host_base::panic_guard;
+#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
+use beui_host_window::instance;
 
 #[cfg(not(target_arch = "wasm32"))]
 fn program_id() -> &'static str {
@@ -105,7 +103,10 @@ async fn run(root_secret: Option<String>) -> Result<(), Box<dyn Error>> {
     if let Ok(path) = std::env::var(sessions::SESSIONS) {
         return sessions::serve(&path).await;
     }
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<String> = std::env::args_os()
+        .skip(1)
+        .map(|argument| argument.to_string_lossy().into_owned())
+        .collect();
     let platform = std::env::var(beui_host::native::environment::PLATFORM).ok();
     let arguments = arguments::parse(&arguments, platform.as_deref(), arguments::LINUX)?;
     #[cfg(target_os = "linux")]
@@ -148,14 +149,13 @@ async fn run_host(
     let instance = match claim {
         true => match instance::claim(&data_dir)? {
             instance::Claim::First(instance) => Some(instance),
-            instance::Claim::Running(running) => return hand_over(&running, &arguments),
+            instance::Claim::Running(running) => {
+                return hand_over(&running, &data_dir, &arguments);
+            }
         },
         false => None,
     };
     let mut core = host_platform::Platform::open(data_dir).map_err(|error| error.to_string())?;
-    if let Some(instance) = instance {
-        core.hear_handoffs(instance);
-    }
     core.login_session_mode = arguments.drm;
     #[cfg(target_os = "linux")]
     if arguments.drm {
@@ -166,11 +166,16 @@ async fn run_host(
     if arguments.desktop {
         core.run_as_desktop();
     }
+    let options = beui_host_window::RunOptions {
+        opened: arguments.opened,
+        instance,
+        ..native_options()
+    };
     let arguments = be_host_root::Arguments {
         given: arguments.unknown,
         secret: root_secret,
     };
-    root::run(core, arguments, native_options()).await
+    root::run(core, arguments, options).await
 }
 
 /// How be-host opens its window natively: on the displays themselves too (`BEUI_PLATFORM=drm`),
@@ -252,16 +257,17 @@ impl beui_platform_drm::OpensDevice for DisplayDevice {
 #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
 fn hand_over(
     running: &instance::Running,
+    data_dir: &std::path::Path,
     arguments: &arguments::Arguments,
 ) -> Result<(), Box<dyn Error>> {
-    let data = running.data_dir().display();
+    let data = data_dir.display();
     if arguments.desktop || arguments.drm {
         return Err(format!(
             "another be-host is already running on {data}, and a second desktop cannot share its data; quit that one first"
         )
         .into());
     }
-    running.hand_over().map_err(|error| {
+    running.hand_over(&arguments.opened).map_err(|error| {
         format!("another be-host is already running on {data}, but {error}; quit that one first")
     })?;
     eprintln!("be-host: already running on {data}; showed its window");
@@ -314,7 +320,7 @@ async fn run_web() -> Result<(), Box<dyn Error>> {
         .map_err(|error| beui_host_window::web::NamedError::new("BeSavedData", error))?;
     let options = run_options();
     web_push::install();
-    let _ = web_links::read_build();
+    let _ = links::read_build();
     let location = web_sys::window()
         .map(|window| window.location())
         .ok_or("no browser window is available")?;

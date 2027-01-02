@@ -28,6 +28,7 @@ use be_lib_window_system::event::FileDrag;
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::Openings;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, Surface};
 use be_lib_window_system::window::{Appearance, Readiness, WindowReports, WindowState};
 
@@ -433,6 +434,7 @@ fn run_frame() {
 
 struct Runner {
     app: Box<dyn App>,
+    openings: Openings,
     platform: WebPlatform,
     size: (u32, u32),
     ratio: f32,
@@ -694,6 +696,9 @@ impl Runner {
             reports.scaled(ratio);
         }
         reports.utc_offset(beui_web_input::time_zone::utc_offset());
+        for opened in self.openings.take() {
+            self.app.event(Event::Opened(opened));
+        }
         for input in INPUT.with(|pending| pending.inputs.take()) {
             self.app.event(input);
         }
@@ -913,8 +918,10 @@ async fn run(element_id: &str, mut app: Box<dyn App>) -> Result<(), Box<dyn Erro
     app.resumed(&mut platform)?;
     let reports = app.windows()[0].reports.clone();
     let (ended, end) = futures_channel::oneshot::channel();
+    beui_web_input::opened::watch();
     let runner = Runner {
         app,
+        openings: Openings::listen(platform.waker.clone()),
         platform,
         size: (0, 0),
         ratio: 0.0,

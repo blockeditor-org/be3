@@ -112,11 +112,63 @@ export default async function (test) {
     await ada.drive("click", "#host.contacts.offered.cancel");
     await ada.drive("key", "Escape");
     await ada.drive("wait", "not", 'Dialog "Contacts"');
-    const opened = await ada.page.evaluate(async (link) => {
-        const { link_opened } = await import(new URL("be_host.js", document.baseURI).href);
-        return Promise.all([link, "https://example.com/#contact/ABC"].map((link) => link_opened(link)));
-    }, `${server}/${new URL(link).hash}`);
-    expect("whether it opens its server's link, and another's", opened, [true, false]);
+
+    // The system hands the installed app's page the links it opens: its server's, and another's.
+    await ada.page.addInitScript(() => {
+        const launchQueue = { setConsumer: (launch) => (globalThis.launch = launch) };
+        Object.defineProperty(globalThis, "launchQueue", { value: launchQueue });
+        // The second in which the page's own launch may come ends as the test says.
+        const { setTimeout } = globalThis;
+        const waiting = [];
+        globalThis.setTimeout = (run, delay, ...rest) => {
+            if (delay !== 1000) return setTimeout(run, delay, ...rest);
+            waiting.push(run);
+            return 0;
+        };
+        globalThis.passSecond = () => waiting.splice(0).forEach((run) => run());
+    });
+    await ada.page.reload();
+    const launch = (targetURL) => ada.page.evaluate((targetURL) => globalThis.launch({ targetURL }), targetURL);
+    await test.until(() => ada.page.evaluate("Boolean(globalThis.launch)"), "the page to take launches");
+    await ada.drive("wait", "#file-tree.host-menu");
+    await launch("https://example.com/#contact/ABC");
+    await ada.drive("settle");
+    await ada.drive("wait", "not", "AlertDialog");
+    await launch(`${server}/${new URL(link).hash}`);
+    await ada.drive("wait", 'AlertDialog "Connect?"');
+    await ada.drive("click", "#host.contacts.offered.cancel");
+    await ada.drive("wait", "not", "AlertDialog");
+
+    // A page loaded at a link opens it once, though the launch that loaded it names it too.
+    const { hash } = new URL(link);
+    const loadAtLink = async () => {
+        const address = await ada.page.evaluate((hash) => {
+            history.replaceState(null, "", hash);
+            return location.href;
+        }, hash);
+        await ada.page.reload();
+        await ada.drive("wait", 'AlertDialog "Connect?"');
+        await ada.drive("click", "#host.contacts.offered.cancel");
+        await ada.drive("key", "Escape");
+        await ada.drive("wait", "not", 'Dialog "Contacts"');
+        return address;
+    };
+    await launch(await loadAtLink());
+    await ada.drive("settle");
+    // A link that is none opens Contacts, whose button waits for what was asked of the server: had
+    // the link been opened again, "Connect?" would be there by the time the button can be pressed.
+    await launch(`${server}/#contact/none`);
+    await ada.drive("wait", "That is not a contact link.");
+    await ada.drive("wait", "#host.contacts.new-link");
+    await ada.drive("wait", "not", "disabled #host.contacts.new-link");
+    await ada.drive("wait", "not", "AlertDialog");
+    await ada.drive("key", "Escape");
+    await ada.drive("wait", "not", 'Dialog "Contacts"');
+
+    // A later launch is the person opening the link again.
+    const address = await loadAtLink();
+    await ada.page.evaluate(() => globalThis.passSecond());
+    await launch(address);
     await ada.drive("wait", 'AlertDialog "Connect?"');
 
     // A page that can't tell its server opens no link, which stays in the address for a reload.
@@ -125,7 +177,6 @@ export default async function (test) {
         globalThis.fetch = (asked, ...rest) =>
             String(asked).endsWith("build-info.json") ? Promise.reject(new TypeError("offline")) : fetch(asked, ...rest);
     });
-    const { hash } = new URL(link);
     await ada.page.evaluate((hash) => history.replaceState(null, "", hash), hash);
     await ada.page.reload();
     await ada.drive("wait", 'Label value="Reload to open the link."');

@@ -1,0 +1,4 @@
+# A line's bytes leave out the newline it ends at, in a text laid out and in one measured.
+clock stop
+wait 'value="Laid 0..4 4..7 8..8 9..14 15..15"'
+wait 'value="Measured 0..4 4..7 8..8 9..14 15..15"'

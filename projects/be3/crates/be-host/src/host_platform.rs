@@ -14,8 +14,6 @@ use be_host_services::{battery, media, notifications, screenshot, tray, wifi};
 use be_wasm_host_types::{DisplayChange, Lifecycle};
 use host_state::HostStateStore;
 
-#[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-use crate::instance;
 use crate::{display, input};
 #[cfg(target_os = "linux")]
 use crate::{login_session, memory};
@@ -46,8 +44,6 @@ pub(crate) struct Platform {
     /// yet: whatever else ends it has it save first (`RootShell::exiting`).
     pub(crate) root_closes: bool,
     pub(crate) data_dir: PathBuf,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) _handoffs: Option<host::Mailbox>,
     /// Whether the system stops be-host (`RootShell::stopped`), which closes it whatever the person or the
     /// login session's power would say.
     #[cfg(not(target_arch = "wasm32"))]
@@ -101,8 +97,6 @@ impl Platform {
             deletes_data: false,
             root_closes: false,
             data_dir: PathBuf::new(),
-            #[cfg(not(target_arch = "wasm32"))]
-            _handoffs: None,
             #[cfg(not(target_arch = "wasm32"))]
             stopping: false,
             #[cfg(target_arch = "wasm32")]
@@ -331,19 +325,6 @@ impl Platform {
                 unkept.what, unkept.error
             ));
         })
-    }
-
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    pub(crate) fn hear_handoffs(&mut self, instance: instance::Instance) {
-        let (mailbox, post) = desk().mailbox(Self::handed_over);
-        self._handoffs = Some(mailbox);
-        instance.serve(move || post.send(()));
-    }
-
-    #[cfg(all(not(target_os = "android"), not(target_arch = "wasm32")))]
-    fn handed_over(&mut self, (): ()) {
-        host::raise_window();
-        host::request_repaint();
     }
 
     /// The system stops be-host.
@@ -642,7 +623,6 @@ impl Platform {
         };
         fresh.desktop = self.desktop;
         fresh.login_session_mode = self.login_session_mode;
-        fresh._handoffs = self._handoffs.take();
         fresh.stopping = self.stopping;
         #[cfg(target_os = "linux")]
         {

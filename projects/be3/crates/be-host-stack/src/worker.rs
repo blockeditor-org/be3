@@ -2158,20 +2158,25 @@ impl Session<'_> {
         }
     }
 
-    /// Answers those who wait whose blocks were sealed, or do not open, once nothing this device
-    /// made waits to be sent: after the last one was opened (`open_unsealed`), as nothing else may
-    /// wake the loop for one that did not.
+    /// Answers those who wait whose blocks were sealed, do not open or have edits that are kept back
+    /// (`Shared::kept_back`), once nothing else this device made waits to be sent: after the last
+    /// one was opened (`open_unsealed`), as nothing else may wake the loop for one that did not.
     fn answer_settled(&mut self) {
         if self.settling.is_empty() || !self.line.is_up() || self.tasks.0.syncing() {
             return;
         }
+        let kept_back: HashSet<Uuid> = {
+            let held = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            held.kept_back.keys().map(|(block, _)| *block).collect()
+        };
         // What does not read is never sent.
-        let waiting = self.peer.outbox_front(usize::MAX);
-        if waiting.iter().any(|(kind, _)| *kind != "unread") {
+        let goes = |(kind, block): &(&str, Uuid)| *kind != "unread" && !kept_back.contains(block);
+        if self.peer.outbox_front(usize::MAX).iter().any(goes) {
             return;
         }
         let opened = (self.sealing.iter())
-            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block));
+            .filter(|it| self.replicas.is_open(it.block) || self.replicas.is_opening(it.block))
+            .filter(|it| !kept_back.contains(&it.block));
         let sealing: HashSet<Uuid> = (self.unsealed.iter().chain(opened))
             .map(|unsealed| unsealed.block)
             .collect();
@@ -5459,8 +5464,8 @@ impl Tasks {
 
     /// Waits until nothing this device made waits to be sent, and the edits of `blocks`, each with
     /// its type, are in a commit, whoever made them: each that holds any is opened for it, and one
-    /// that does not open is not waited for. It waits
-    /// for a connection too. Whether they are: not where the stack stops first.
+    /// that does not open, or whose edits are kept back (`Shared::kept_back`), is not waited for.
+    /// It waits for a connection too. Whether they are: not where the stack stops first.
     pub(crate) async fn settled(&self, blocks: Vec<(Uuid, Uuid)>) -> bool {
         let (settled, answer) = tokio::sync::oneshot::channel();
         self.settling
@@ -6161,6 +6166,13 @@ pub(super) fn node_of(peer: &Peer<Store>, summary: &BlockSummary) -> Node {
         entry: summary.entry,
         unread: 0,
     }
+}
+
+/// Another account of this device, signed in beside the one open for as long as it is asked
+/// something.
+pub(super) async fn beside(config: &Config) -> Result<Peer<Store>, ClientError> {
+    let connected = connect(config, objects(config)?, super::refs(config)?);
+    Ok(connected.await?.0)
 }
 
 async fn connect(

@@ -1,0 +1,7 @@
+load("@root//projects/be3/buck/wasm:defs.bzl", "commands_module")
+load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
+
+cargo_package()
+
+# The Database app's commands (projects/be3/guides/adding_an_app.md, Commands).
+commands_module(module = "database_commands")

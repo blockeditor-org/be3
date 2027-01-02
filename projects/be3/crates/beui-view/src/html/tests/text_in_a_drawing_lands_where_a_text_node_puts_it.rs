@@ -7,12 +7,19 @@ fn text_in_a_drawing_lands_where_a_text_node_puts_it() {
         let font = FontId::proportional(16.0);
         let fill = Color32::from_rgb(225, 228, 236);
         let draw: Draw = Rc::new(move |painter: &Painter, rect: Rect| {
-            let label = painter.lay_out_text("Placed at its corner", font, TextLayout::DEFAULT);
+            let label = painter.lay_out_text(
+                &[TextRun::new("Placed at its corner", font)],
+                TextLayout::DEFAULT,
+            );
             painter.rect_filled(Rect::from_min_size(rect.min, label.size()), 0.0, fill);
             painter.draw_text(rect.min, &label, INK);
             let wrapped = painter.lay_out_text(
-                "Measured, wrapped and centred as it is drawn",
-                font,
+                &[
+                    TextRun::new("Measured, ", font),
+                    TextRun::new("wrapped and ", font.weight(Weight::Bold)),
+                    TextRun::new("centred ", FontId::monospace(20.0)),
+                    TextRun::new("as it is drawn", font),
+                ],
                 TextLayout {
                     align: TextAlign::Center,
                     ..TextLayout::wrapped(140.0)

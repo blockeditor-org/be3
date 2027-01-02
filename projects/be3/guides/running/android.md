@@ -227,11 +227,9 @@ the Java is `projects/be3/crates/be-host/android/java/com/be3/host/`, the Rust `
   (`MESSAGE_ACK`): the distributor may send one never acknowledged again. One the instance could
   not deal with (its state did not open, it stopped) is not acknowledged either.
 - *Pressing* starts `MainActivity` (or brings it back, `onNewIntent`) through the activity-alias
-  `com.be3.host.OpenNotification`, with what the notification opens (the root's
-  `ShownNotification.opens`, in hex), which `nativePressed` hands the root
-  (`PushAskKind::Pressed`), as on the web. The alias is not exported and `MainActivity` takes
-  it only from an intent through the alias, since `MainActivity` itself is exported for the
-  launcher and any app could send it extras.
+  `com.be3.beui.OpenNotification`, with what the notification opens (the root's
+  `ShownNotification.opens`, in hex), which beui hands be-host (projects/be3/guides/beui/platforms.md, What a
+  program is opened with) and that the root (`PushAskKind::Pressed`), as on the web.
 - *Backups.* `allowBackup="false"`, and `res/xml/data_extraction_rules.xml` excludes every
   domain from cloud backup and device transfer (Android 12+, where `allowBackup` no longer
   covers transfers): `accounts.sqlite3` holds identity secrets and push keys, and the refs

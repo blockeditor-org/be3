@@ -269,6 +269,17 @@ fn AttachCard(
     attaching: ReadSignal<be_wasm_stack_api::Attaching>,
     want: Callback<Asking>,
 ) -> NodeId {
+    let beside = create_memo(move || {
+        core.with(|view| {
+            let accounts = &view.stack.accounts;
+            let server = accounts.iter().find(|account| account.current);
+            let server = server.map(|account| &account.server);
+            (accounts.iter())
+                .filter(|account| !account.current && server == Some(&account.server))
+                .map(accounts::account_row)
+                .collect::<Vec<_>>()
+        })
+    });
     view! {
         <be_root_accounts_ui::AttachPage
             to={signed_in_as(core)}
@@ -277,6 +288,8 @@ fn AttachCard(
             on_refused={move || want.call(Asking::Unsent)}
             on_add={|| ask_core(CoreCommand::AddAttached)}
             on_again={|| ask_core(CoreCommand::CompareAgain)}
+            beside={beside}
+            on_move={|key: String| ask_core(CoreCommand::MoveFromAccount(key))}
             on_switch={|| ask_core(CoreCommand::SwitchAccount)}
             on_cancel={|| ask_core(CoreCommand::CancelAttach)}
         />

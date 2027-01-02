@@ -7,16 +7,8 @@ async fn a_row_blocked_by_another_shows_as_blocking_there() {
     run(&tracker, "new-database Issues --prefix be")
         .await
         .unwrap();
-    let schema = run(
-        &tracker,
-        "Issues add-column Blocked_by relation --links Issues --multiple --inverse Blocking",
-    )
-    .await
-    .unwrap();
-    assert!(schema.contains("Blocked by\trows of Issues"), "{schema}");
-    assert!(schema.contains("Blocking\trows of Issues"), "{schema}");
-
     let database = tracker.find_database("Issues").await.unwrap();
+    add_blocked_by(&tracker, database).await;
     let login = tracker
         .create(database, "Fix the login", &[], Body::Keep)
         .await

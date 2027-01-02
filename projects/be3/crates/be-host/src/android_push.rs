@@ -367,25 +367,6 @@ fn tell_opened(
     Ok(())
 }
 
-/// A notification was pressed (`MainActivity`): hands the activity's root what it opens, in hex,
-/// as `nativeMessage` gave it.
-// unsafe(ffi)
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_be3_host_MainActivity_nativePressed<'local>(
-    mut env: EnvUnowned<'local>,
-    _: JClass<'local>,
-    opens: JString<'local>,
-) {
-    env.with_env(|env| -> Result<(), JniError> {
-        let opens = opens.try_to_string(env)?;
-        if let Some(opens) = crate::notification_opens::unhex(&opens) {
-            ask_root(PushAskKind::Pressed(opens), |_| {});
-        }
-        Ok(())
-    })
-    .resolve::<LogErrorAndDefault>();
-}
-
 /// The permission to notify was answered, or the distributor was asked to register or
 /// unregister: the host reads the state again.
 // unsafe(ffi)

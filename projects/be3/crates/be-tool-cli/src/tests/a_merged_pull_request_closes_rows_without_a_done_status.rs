@@ -1,3 +1,4 @@
+use be_type_database::database_schema::EnumOption;
 use serde_json::json;
 
 use super::*;
@@ -8,15 +9,14 @@ async fn a_merged_pull_request_closes_rows_without_a_done_status() {
     let harness = Harness::start().await;
     let tracker = Tracker::new(harness.owner().await, sources());
     let board = board(&tracker).await;
-    run(&tracker, "Issues option Status Shipped closed=yes --new")
-        .await
-        .unwrap();
-    run(&tracker, "Issues option Status Shipped first=yes")
-        .await
-        .unwrap();
-    run(&tracker, "Issues option Status Canceled closed=yes --new")
-        .await
-        .unwrap();
+    let (shipped, mut edit) = SchemaField::add_option(board.status, "Shipped");
+    edit.0.extend(EnumOption::set_closed(shipped, true).0);
+    edit.0
+        .extend(SchemaField::move_option(board.status, shipped, None).0);
+    let (canceled, add) = SchemaField::add_option(board.status, "Canceled");
+    edit.0.extend(add.0);
+    edit.0.extend(EnumOption::set_closed(canceled, true).0);
+    edit_table(&tracker, board.database, &edit).await;
     let made = tracker
         .create(
             board.database,

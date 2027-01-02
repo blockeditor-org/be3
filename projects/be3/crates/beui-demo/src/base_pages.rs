@@ -24,7 +24,7 @@ use beui::{
 };
 use beui::{Color, Pos2, vec2};
 use beui::{FillRule, LineCap, LineJoin, Path, Stroke};
-use beui::{Overflow, TextLayout, WrapAt};
+use beui::{Overflow, TextLayout, TextRun, WrapAt};
 use beui::{WindowPlacement, WindowRole};
 
 const SWATCH: f32 = 72.0;
@@ -422,12 +422,19 @@ fn TextInADrawing() -> NodeId {
     let draw = Prop::dynamic(move || -> Draw {
         let (fill, ink, accent) = (theme.control.get(), theme.text.get(), theme.accent.get());
         Rc::new(move |painter: &Painter, rect: Rect| {
-            let label = painter.lay_out_text("Placed at its corner", font, TextLayout::DEFAULT);
+            let label = painter.lay_out_text(
+                &[TextRun::new("Placed at its corner", font)],
+                TextLayout::DEFAULT,
+            );
             painter.rect_filled(Rect::from_min_size(rect.min, label.size()), 0.0, fill);
             painter.draw_text(rect.min, &label, ink);
             let wrapped = painter.lay_out_text(
-                "Measured, wrapped and centred as it is drawn",
-                font,
+                &[
+                    TextRun::new("Measured, ", font),
+                    TextRun::new("wrapped and ", font.weight(Weight::Bold)),
+                    TextRun::new("centred ", FontId::monospace(20.0)),
+                    TextRun::new("as it is drawn", font),
+                ],
                 TextLayout {
                     align: TextAlign::Center,
                     ..TextLayout::wrapped(140.0)
@@ -456,7 +463,7 @@ fn TextInADrawing() -> NodeId {
             <Frame fill={theme.control}>
                 <Text color={theme.text} font>"Placed at its corner"</Text>
             </Frame>
-            <Drawing draw size={Some(vec2(200.0, 100.0))} />
+            <Drawing draw size={Some(vec2(200.0, 112.0))} />
         </List>
     }
 }

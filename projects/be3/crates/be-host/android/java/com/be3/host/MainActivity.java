@@ -1,42 +1,12 @@
 package com.be3.host;
 
 import android.app.AlertDialog;
-import android.content.ComponentName;
-import android.content.Intent;
 import android.os.Build;
-import android.os.Bundle;
 import com.be3.beui.BeuiActivity;
 import java.util.List;
 
 public final class MainActivity extends BeuiActivity {
-    static native void nativePressed(String opens);
-
     static native void nativePushChanged();
-
-    @Override
-    protected void onCreate(Bundle state) {
-        super.onCreate(state);
-        openPressed(getIntent());
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-        openPressed(intent);
-    }
-
-    /**
-     * A pressed notification hands the root what it opens (`android_push`'s `nativePressed`). Only
-     * an intent through the alias, which no other app may start, is a pressed notification.
-     */
-    private void openPressed(Intent intent) {
-        if (intent == null) return;
-        ComponentName component = intent.getComponent();
-        if (component == null || !Push.OPEN_ALIAS.equals(component.getClassName())) return;
-        String opens = intent.getStringExtra(Push.EXTRA_OPENS);
-        if (opens != null) nativePressed(opens);
-    }
 
     /** Whether pushes show here, as `Push.state` answers; called by be-host on its thread. */
     int pushState() {

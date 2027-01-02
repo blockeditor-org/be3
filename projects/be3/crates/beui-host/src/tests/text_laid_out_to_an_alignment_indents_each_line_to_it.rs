@@ -1,6 +1,6 @@
 use super::*;
 use beui::TextAlign;
-use beui::text::{FontId, TextLayout};
+use beui::text::{FontId, TextLayout, TextRun};
 
 #[test]
 fn text_laid_out_to_an_alignment_indents_each_line_to_it() {
@@ -9,9 +9,8 @@ fn text_laid_out_to_an_alignment_indents_each_line_to_it() {
     let output = context.run(|context| {
         let painter = context.painter();
         for align in [TextAlign::Start, TextAlign::Center, TextAlign::End] {
-            let galley = painter.layout_text(
-                "wide line\ni",
-                font,
+            let galley = painter.layout_runs(
+                &[TextRun::new("wide line\ni", font)],
                 TextLayout {
                     align,
                     ..TextLayout::DEFAULT
@@ -19,9 +18,8 @@ fn text_laid_out_to_an_alignment_indents_each_line_to_it() {
             );
             painter.galley(Pos2::ZERO, galley, Color32::WHITE);
         }
-        let spaced = painter.layout_text(
-            "one\ntwo",
-            font,
+        let spaced = painter.layout_runs(
+            &[TextRun::new("one\ntwo", font)],
             TextLayout {
                 line_spacing: 2.0,
                 ..TextLayout::DEFAULT

@@ -3,6 +3,8 @@ package com.be3.beui;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ClipData;
+import android.content.ComponentName;
+import android.content.ContentResolver;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -44,6 +46,13 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class BeuiActivity extends Activity {
     private static final String LIBRARY_NAME = "android.app.lib_name";
+    /**
+     * The activity-alias a notification of the program's own starts it through, which its manifest
+     * names for its activity and does not export: no other app can start it, as it can the activity.
+     */
+    public static final String OPEN_NOTIFICATION = "com.be3.beui.OpenNotification";
+    /** What a notification opens, text of the program's own. */
+    public static final String EXTRA_OPENS = "com.be3.beui.OPENS";
     static final int BACK_STARTED = 0;
     static final int BACK_PROGRESSED = 1;
     static final int BACK_CANCELLED = 2;
@@ -142,16 +151,51 @@ public class BeuiActivity extends Activity {
         view.requestFocus();
         BeuiView.nativeCreate(window, this, view, getAssets(), getFilesDir().getAbsolutePath());
         watchNetwork();
+        // An activity made again, and one brought back from Recents, still has what opened it then.
+        boolean again = (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0;
+        if (state == null && !again) opened(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        opened(intent);
+    }
+
+    /** Hands the program the link, the file or the notification of its own it is opened with. */
+    private void opened(Intent intent) {
+        ComponentName through = intent.getComponent();
+        if (through != null && OPEN_NOTIFICATION.equals(through.getClassName())) {
+            String opens = intent.getStringExtra(EXTRA_OPENS);
+            if (opens != null) BeuiView.nativeOpened(true, opens, -1);
+            return;
+        }
+        Uri uri = Intent.ACTION_VIEW.equals(intent.getAction()) ? intent.getData() : null;
+        if (uri == null) return;
+        if (ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+            new Thread(() -> {
+                try {
+                    int file = openFile(uri);
+                    BeuiView.nativeOpened(false, fileName(uri), file);
+                } catch (Throwable error) {
+                    runOnUiThread(() -> notice("Could not read the file: " + error));
+                }
+            }, "beui-file-opener").start();
+        } else if (!ContentResolver.SCHEME_FILE.equals(uri.getScheme())) {
+            // Not a path: any app may name one, of a file that this one alone may read.
+            BeuiView.nativeOpened(false, uri.toString(), -1);
+        }
     }
 
     /**
-     * The window `intent` shows, which its data names: the system finds the task that shows a
-     * document by it.
+     * The window `intent` shows, which the data of one to a `BeuiWindow` names: the system finds
+     * the task that shows a document by it. Any app may open the main one with data of its own.
      */
     private static long windowOf(Intent intent) {
-        Uri data = intent == null ? null : intent.getData();
-        if (data == null || !WINDOW_SCHEME.equals(data.getScheme())) return MAIN_WINDOW;
-        return Long.parseLong(data.getSchemeSpecificPart());
+        ComponentName shows = intent == null ? null : intent.getComponent();
+        boolean beside = shows != null && BeuiWindow.class.getName().equals(shows.getClassName());
+        return beside ? Long.parseLong(intent.getData().getSchemeSpecificPart()) : MAIN_WINDOW;
     }
 
     private Intent mainIntent() {
@@ -533,16 +577,23 @@ public class BeuiActivity extends Activity {
         }
         new Thread(() -> {
             try {
-                // Handed over open, which the program reads a range at a time, so a large file is
-                // never held whole.
-                ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
-                if (file == null) throw new IllegalStateException("it could not be opened");
-                if (file.getStatSize() < 0) file = copied(file);
-                BeuiView.nativeFilePicked(id, fileName(uri), file.detachFd(), null);
+                int file = openFile(uri);
+                BeuiView.nativeFilePicked(id, fileName(uri), file, null);
             } catch (Throwable error) {
                 BeuiView.nativeFilePicked(id, null, -1, "Could not read the chosen file: " + error);
             }
         }, "beui-file-picker").start();
+    }
+
+    /**
+     * Opens `uri` for the program, which reads it a range at a time, so a large file is never held
+     * whole.
+     */
+    private int openFile(Uri uri) throws IOException {
+        ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r");
+        if (file == null) throw new IllegalStateException("it could not be opened");
+        if (file.getStatSize() < 0) file = copied(file);
+        return file.detachFd();
     }
 
     /**

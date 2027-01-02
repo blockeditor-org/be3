@@ -149,6 +149,6 @@ fn seen_on(dummy: Dummy, opens: fn(&Setup) -> (WindowPlacement, Vec2)) -> Vec<Se
 }
 
 #[cfg(unix)]
-mod a_program_hears_where_it_is_and_that_the_system_stops_it;
+mod a_program_hears_where_it_is_what_opens_it_and_that_the_system_stops_it;
 mod a_top_level_window_opens_at_the_size_of_the_main_one;
 mod a_window_placed_on_the_second_display_opens_there_at_its_size;

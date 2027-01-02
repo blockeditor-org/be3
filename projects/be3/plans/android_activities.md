@@ -18,7 +18,7 @@ runs on Android: only whether the platform opens windows of its own.
   (projects/be3/plans/deferred/desktop_multiple_windows.md) will be the same answer from winit: nothing above beui may
   be Android's alone.
 - **After the process ended**, a card pressed in Recents starts the program with the window's name, and the program
-  shows that one: what it was opened with, projects/be3/plans/beui_platform_services.md, step 2. Until then such a
+  shows that one: what it was opened with names the window (`be_lib_window_system::opened::Opened`). Until then such a
   card starts the program and goes.
 
 ## Steps
@@ -29,8 +29,7 @@ runs on Android: only whether the platform opens windows of its own.
    closed in the app closes its card, and a card swiped away closes its tab, which Recent then lists. A dock
    wide enough to show its tabs side by side keeps them in one window, and a tab can be moved out into a window of its own and back.
    Saved sessions don't change: which tabs there are is the dock's, which of them have an activity is not saved.
-2. **Opened again after the process ended.** Depends on: step 1 and projects/be3/plans/beui_platform_services.md
-   step 2. A card in Recents shows its own tab, and a link or a pressed notification goes to the tab that has the
+2. **Opened again after the process ended.** Depends on: step 1. A card in Recents shows its own tab, and a link or a pressed notification goes to the tab that has the
    block, or opens one.
 
 Android's code is compile-checked, reviewed, and started on CI's emulator.

@@ -597,6 +597,8 @@ public final class BeuiView extends SurfaceView implements SurfaceHolder.Callbac
 
     static native void nativeIme(long window, int kind, long first, long second, String text, long serial);
 
+    static native void nativeOpened(boolean notification, String text, int file);
+
     static native void nativeFilePicked(long id, String name, int file, String error);
 
     /** An image the keyboard gave `window`. */

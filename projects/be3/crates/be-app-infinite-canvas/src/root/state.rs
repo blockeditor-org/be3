@@ -25,8 +25,8 @@ use be_sdk_beui::beui::native::with_document;
 use be_sdk_beui::beui::reactive::*;
 use be_sdk_beui::beui::styled::{Size, TextSize, ValueDrag, use_text_room};
 use be_sdk_beui::beui::{
-    Color32, FontId, PointerId, PointerPress, Pos2, Rect, TextLayout, TextScale, Thumbhash, Vec2,
-    pos2,
+    Color32, FontId, PointerId, PointerPress, Pos2, Rect, TextLayout, TextRun, TextScale,
+    Thumbhash, Vec2, pos2,
 };
 use be_sdk_beui::{
     Arrival, BlockFilter, ChildPreview, ChildState, Editor, EditorExt, LiveExt, OpenRequest, Person,
@@ -2424,7 +2424,7 @@ impl CanvasState {
         let width = |frame: &CanvasEntity| {
             let name = frame.text.to_str_lossy();
             let font = FontId::proportional(text_size);
-            lay_out_text(&name, font, TextLayout::DEFAULT, pixels)
+            lay_out_text(&[TextRun::new(&name, font)], TextLayout::DEFAULT, pixels)
                 .map_or(0.0, |name| name.size().x / scale)
         };
         self.entities.frames().with_untracked(|frames| {

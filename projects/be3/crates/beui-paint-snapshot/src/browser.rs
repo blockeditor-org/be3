@@ -2,6 +2,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+mod used;
+
 const MAGIC: &str = "BE3BROWSER 1\n";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,11 +24,15 @@ pub struct BrowserFile {
 }
 
 impl BrowserSnapshot {
+    /// The page `document`, with the rules of its `<style>`s that it uses (`used::only_used`).
     pub fn new(size: [u32; 2], document: &str) -> Self {
         Self {
             size,
             touch: false,
-            document: document.split_inclusive('>').map(str::to_owned).collect(),
+            document: used::only_used(document)
+                .split_inclusive(['>', '\n'])
+                .map(str::to_owned)
+                .collect(),
             files: BTreeMap::new(),
         }
     }

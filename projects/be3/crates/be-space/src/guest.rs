@@ -295,7 +295,10 @@ impl Root {
                     }
                     self.0.reports.borrow_mut().push(report);
                 }
-                Incoming::Layer { .. } | Incoming::FileDrag { .. } | Incoming::Controller(_) => {}
+                Incoming::Layer { .. }
+                | Incoming::FileDrag { .. }
+                | Incoming::Controller(_)
+                | Incoming::Opened(_) => {}
             }
         }
         delivered

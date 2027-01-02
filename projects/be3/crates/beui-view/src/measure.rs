@@ -1,7 +1,7 @@
 use crate::contract::{Active, Backend};
 use crate::painter::TextBlock;
 use crate::reactive::{NodeId, ReadSignal, Set, Signal, create_effect};
-use crate::types::{FontId, Pos2, Rect, TextLayout, Vec2};
+use crate::types::{Pos2, Rect, TextLayout, TextRun, Vec2};
 use beui_tree::reactive::Get;
 
 pub use beui_types::text::LineBox;
@@ -122,6 +122,10 @@ pub fn measure_text(node: NodeId) -> TextGeometrySignal {
 /// HTML core from the browser's font metrics); `None` before the document has
 /// fonts. `scale` is the `pixels_per_point()` of the window it is for, read in the memo that
 /// calls this, which tracks `use_font_changes()` too, so it measures again when either changes.
-pub fn lay_out_text(text: &str, font: FontId, layout: TextLayout, scale: f32) -> Option<TextBlock> {
-    crate::core::painter::lay_out_text(text, font, layout, scale).map(TextBlock)
+///
+/// The first of `runs` is a `Text`'s own string, which may be empty, in the `Text`'s font, and the
+/// others are its `Span`s: natively that `Text` has the lines measured here, and so has one of
+/// what is left from the start of any of them, if it holds no tab.
+pub fn lay_out_text(runs: &[TextRun], layout: TextLayout, scale: f32) -> Option<TextBlock> {
+    crate::core::painter::lay_out_text(runs, layout, scale).map(TextBlock)
 }

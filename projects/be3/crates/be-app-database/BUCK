@@ -4,6 +4,7 @@ load("@root//projects/monorepo/buck/rust:defs.bzl", "cargo_package")
 cargo_package()
 
 app(
+    commands = "//projects/be3/crates/be-command-database:module",
     module = "database",
     types = "//projects/be3/crates/be-type-database:module",
 )

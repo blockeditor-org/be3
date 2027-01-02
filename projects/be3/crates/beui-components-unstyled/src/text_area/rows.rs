@@ -10,7 +10,7 @@ use beui_view::types::Color;
 use beui_view::types::SpanStyle;
 use beui_view::types::Vec2;
 use beui_view::types::text::BLANK;
-use beui_view::types::{FontId, TextAlign, TextLayout, Weight};
+use beui_view::types::{FontId, TextAlign, TextLayout, TextRun, Weight};
 use beui_view::types::{GapWidth, Piece};
 
 use super::geometry::DocumentGeometry;
@@ -172,7 +172,11 @@ impl RowOptions {
     }
 
     fn lay_out(&self, text: &str, font: FontId) -> Option<TextBlock> {
-        lay_out_text(text, font, TextLayout::DEFAULT, self.pixels_per_point)
+        lay_out_text(
+            &[TextRun::new(text, font)],
+            TextLayout::DEFAULT,
+            self.pixels_per_point,
+        )
     }
 
     fn weight(&self) -> Weight {
@@ -1090,10 +1094,10 @@ fn finish(mut builder: Builder, body: Lettering) -> Row {
     let padding = options.padding();
     let mut height = options
         .lay_out("", body.font)
-        .map_or(0.0, |line| line.line_height());
+        .map_or(0.0, |line| line.size().y);
     for font in &builder.fonts {
         if let Some(line) = options.lay_out("", *font) {
-            height = height.max(line.line_height());
+            height = height.max(line.size().y);
         }
     }
     builder.row.line_height = height + padding.0 + padding.1;

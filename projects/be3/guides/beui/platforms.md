@@ -22,7 +22,8 @@ platform. How a program uses them is in projects/be3/guides/beui/programs.md.
   (Conformance below), and beui-platform-web-conformance, the page that runs them on the web.
 - projects/be3/crates/be-lib-window-services: what the desktops' platforms ask the system for
   alike, whichever event loop they run: a link opened (`links`), the local time zone
-  (`time_zone`) and being stopped (`stopping`).
+  (`time_zone`), being stopped (`stopping`), what the command line opens (`opened`) and running
+  once (`instance`).
 - projects/be3/crates/be-lib-window-system: the contract's types, which know nothing of beui:
   the clipboard (`clip`, `clipboard`), file picking and saving, `window` (`WindowState`,
   `Appearance` with its `Rgba` clear colour, `CursorPixels`, `WindowReports`, `Resize`), `app`
@@ -399,6 +400,34 @@ where the browser kept a tab from it, which a click of the person's own opens, o
 `Unopened::Failed` with why. The headless
 `Simulation` keeps what was opened in `opened`, and answers what a test sets in `unopened`.
 
+## What a program is opened with
+
+`Event::Opened` (`be_lib_window_system::opened::Opened`) says that the program was opened with links,
+files or a pressed notification of its own, as it starts or while it runs, and which window that came
+to; a second start, which has none, may bring nothing. A program hears it in `Program::opened`, and what it
+doesn't take its document hears (`reactive::on_opened`), from before it was listened for on too. An app of a
+host hears none: its host does. Whatever hears it from the system (a thread, a page's listener, Java)
+sends it with `opened::send`, and the platform that runs takes it from `Openings`:
+
+- **Desktops**: the links and the files that exist among the arguments (`RunOptions::opened_by_arguments`, or
+  `named` for a program that reads its own), and a second start's (One instance).
+- **The web** (beui-web-input's `opened.rs`, for both web cores): the page's address where it has a fragment, as it
+  starts and as it changes, and what the system asks the installed app to open (`launchQueue`). The
+  address stays as it is. No files, which need `file_handlers` in the page's manifest.
+- **Android** (`BeuiActivity.opened`): a `VIEW` intent's link, or its file, if it is a `content:` one: never a path, which
+  another app could name of a file that only this one may read. A notification starts the activity-alias
+  `com.be3.beui.OpenNotification` with `EXTRA_OPENS`: the program's manifest names the alias for its
+  activity and doesn't export it, since any app can start the activity itself with extras of its own. An
+  activity made again, or brought back from Recents, isn't opened again.
+
+## One instance
+
+A native program runs once for a directory if it asks to: `instance::claim(directory)` answers `Claim::First`, whose
+`Instance` goes in `RunOptions`, or `Claim::Running`, whose `hand_over` gives the first what this start was
+opened with, after which the program ends. The first raises its window and hears `Opened`. The claim is an
+advisory lock on `instance.lock` there, which the OS drops when the program exits or crashes; the first listens on
+localhost, and writes its port and a token to `instance`. Android and a browser have no second start.
+
 ## Files
 
 A picked or dropped file (`FileSource`) lies where the platform left it: at a path, open, kept by the
@@ -539,7 +568,7 @@ with a renderer that draws nothing.
 Every platform is held to one list of what comes out of the contract for the same input at its
 OS side (`projects/be3/crates/be-lib-window-conformance`). `CASES` are a few cases, each of
 `Step`s (a key, a pointer move, a press and release, a wheel notch, a link opened, another time zone,
-a resize, and a stop and a close from outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
+a resize, the program opened with a link, and a stop and a close from outside) and the `Seen`s expected of them. A platform's test runs a `Recorder` (an `App` that
 draws nothing) on the platform, puts each case's steps in at its OS side, and checks what the
 `Record` saw. A difference between platforms is fixed in the platform, never by a case
 expecting it: winit hands a key's text only as it goes down and never a control character, as
@@ -555,7 +584,7 @@ logical pixels, once it differs from the size it was made at.
 - **winit under X11** (`the_window_contract_holds_under_x11` in beui-platform-winit) starts an
   Xvfb of its own (`xvfb.rs`, shared with the clipboard's tests), puts the steps in through
   XTEST, and resizes and closes the window as a window manager would. It runs in a process of its
-  own, whose browser, time zone and signals are the test's (`unix.rs`). All the cases run in one
+  own, whose browser, time zone, second starts and signals are the test's (`unix.rs`). All the cases run in one
   window, the close last, as it ends the loop. Xvfb is not on the build server's workers, so
   there the test says it skipped; run it where Xvfb is installed (`apt install xvfb`, as on an
   agent's VM): `./scripts/buck build //projects/be3/crates/beui-platform-winit:test-harness
@@ -568,8 +597,8 @@ logical pixels, once it differs from the size it was made at.
   (the module's `steps` answers none for it: no page can close its tab) is skipped, and named
   as such.
 - **The dummy platform** has no OS side for input: that comes from layers above the contract
-  (drive). Its loop is held to the rest: links, the time zone and being stopped
-  (`a_program_hears_where_it_is_and_that_the_system_stops_it`).
+  (drive). Its loop is held to the rest: links, the time zone, being opened and being stopped
+  (`a_program_hears_where_it_is_what_opens_it_and_that_the_system_stops_it`).
 
 A new case goes in `CASES`; a new kind of `Step` needs each platform's test to put it in.
 Wayland in a nested compositor, and the cases not written yet, are in

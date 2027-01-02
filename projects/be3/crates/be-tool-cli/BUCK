@@ -36,19 +36,27 @@ program(
     modules = ["//projects/be3/crates/be-app-{}:module".format(app) if app in HOST_APPS else None for app in app_names],
 )
 
-# What a deploy publishes of a release that `be` reads and hosts with, with two apps: the text
-# app, whose type module it reads a block through, and the counter, whose host component it runs,
-# and the commands of both.
+# What a deploy publishes of a release that `be` reads and hosts with, with three apps: the text
+# app, whose type module it reads a block through, the counter, whose host component it runs, and
+# the database, and the commands of each.
 # :test-release-hashes lists their files' hashes.
 program(
     name = "test-release",
-    app_commands = ["//projects/be3/crates/be-app-example-counter:commands", "//projects/be3/crates/be-app-text:commands"],
-    app_types = ["//projects/be3/crates/be-app-example-counter:types", "//projects/be3/crates/be-app-text:types"],
-    data = ["//projects/be3/crates/be-app-example-counter:data", None],
+    app_commands = [
+        "//projects/be3/crates/be-app-database:commands",
+        "//projects/be3/crates/be-app-example-counter:commands",
+        "//projects/be3/crates/be-app-text:commands",
+    ],
+    app_types = ["//projects/be3/crates/be-app-database:types", "//projects/be3/crates/be-app-example-counter:types", "//projects/be3/crates/be-app-text:types"],
+    data = [None, "//projects/be3/crates/be-app-example-counter:data", None],
     index = True,
     linked = ROOTS,
-    manifests = ["//projects/be3/crates/be-app-example-counter:manifest", "//projects/be3/crates/be-app-text:manifest"],
-    modules = ["//projects/be3/crates/be-app-example-counter:module", None],
+    manifests = [
+        "//projects/be3/crates/be-app-database:manifest",
+        "//projects/be3/crates/be-app-example-counter:manifest",
+        "//projects/be3/crates/be-app-text:manifest",
+    ],
+    modules = [None, "//projects/be3/crates/be-app-example-counter:module", None],
 )
 
 bundle_hashes(

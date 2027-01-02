@@ -189,11 +189,11 @@ impl SkrifaFonts {
             text,
             font,
             vec2(pen.ceil() / scale, line_height / scale),
-            line_height / scale,
-            baseline / scale,
             placed,
             vec![GalleyLine {
                 top: 0.0,
+                height: line_height / scale,
+                baseline: baseline / scale,
                 range: 0..text.len(),
                 cursors,
             }],

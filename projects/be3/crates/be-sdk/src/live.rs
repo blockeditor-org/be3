@@ -146,6 +146,26 @@ impl<T: 'static> Live<Ready<T>> {
             ..Self::new(told, subject, read)
         }
     }
+
+    /// Waits until it arrives, or fails with why it will not.
+    pub async fn load(&self) -> Result<T, String> {
+        let waiting = Rc::new(Cell::new(None::<std::task::Waker>));
+        let waits = Rc::clone(&waiting);
+        let _heard = self.on_change(move || {
+            if let Some(waker) = waits.take() {
+                waker.wake();
+            }
+        });
+        std::future::poll_fn(|context| match self.current() {
+            Ok(value) => std::task::Poll::Ready(Ok(value)),
+            Err(Pending::Failed(why)) => std::task::Poll::Ready(Err(why)),
+            Err(Pending::Loading) => {
+                waiting.set(Some(context.waker().clone()));
+                std::task::Poll::Pending
+            }
+        })
+        .await
+    }
 }
 
 /// Who hears of what the host told an editor, and what of it they have yet to hear.

@@ -135,6 +135,8 @@ const ATTACHING: &str = "attaching";
 const DETACHING: &str = "detaching";
 /// The local accounts whose files were added to one on a server (`Attached`).
 const ATTACHED: &str = "attached";
+/// What accounts take over from others of this device (`Taking`).
+const TAKING: &str = "taking";
 
 /// A local account whose files were added to one on a server, until all of them are there.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -144,6 +146,21 @@ pub struct Attached {
     pub to: (String, Uuid),
     /// Some of its files were not taken: it stays an account of this device.
     pub stays: bool,
+}
+
+/// Files that one account of a server offered another of this device, until that one has them.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Taking {
+    /// The account that takes them, by its server's key and its id.
+    pub to: (String, Uuid),
+    pub from: Uuid,
+    pub blocks: Vec<Uuid>,
+}
+
+impl Taking {
+    pub fn is_to(&self, account: &SavedAccount) -> bool {
+        self.to.0 == account.server.key() && self.to.1 == account.id
+    }
 }
 
 /// An account on a server whose files are being had here for a local one to take its place, which
@@ -517,6 +534,24 @@ impl AccountStore {
             .map(|Attached { local, to, stays }| (local, to, stays))
             .collect();
         self.set_setting(ATTACHED, &kept)
+    }
+
+    /// What is being taken over. What does not read is none: each file is still an account's own.
+    pub fn taking(&self) -> Vec<Taking> {
+        let kept = self.setting::<Vec<((String, Uuid), Uuid, Vec<Uuid>)>>(TAKING);
+        let kept = kept.ok().flatten().unwrap_or_default().into_iter();
+        kept.map(|(to, from, blocks)| Taking { to, from, blocks })
+            .collect()
+    }
+
+    pub fn set_taking(&self, taking: &[Taking]) -> Result<(), HostStateError> {
+        if taking == self.taking() {
+            return Ok(());
+        }
+        let kept: Vec<_> = (taking.iter().cloned())
+            .map(|Taking { to, from, blocks }| (to, from, blocks))
+            .collect();
+        self.set_setting(TAKING, &kept)
     }
 
     /// Keeps `pending` as the sign-in in flight, or that there is none.

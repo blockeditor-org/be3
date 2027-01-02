@@ -1,0 +1,13 @@
+[package]
+name = "be-command-database"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+be-sdk = { path = "../be-sdk" }
+be-type-database = { path = "../be-type-database" }
+uuid = { workspace = true, features = ["default"] }
+
+[lints]
+workspace = true

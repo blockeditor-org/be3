@@ -1,5 +1,5 @@
 use be_sdk_ui::bytes_label;
-use be_wasm_stack_api::{Detaching, Fetched, LackingRow, Leaves, SharedBy};
+use be_wasm_stack_api::{Detaching, Fetched, LackingRow, Leaves, NotCarried, SharedBy};
 use beui::NodeId;
 use beui::reactive::*;
 use beui::styled::*;
@@ -46,6 +46,30 @@ pub fn DetachPage(
             _ => None,
         })
     });
+    // Nothing brings that back.
+    let lost = create_memo(move || {
+        detaching.with(|detaching| match detaching {
+            Detaching::Lacking(rows) => rows.iter().all(|row| row.why == NotCarried::Lost),
+            _ => false,
+        })
+    });
+    let says = create_memo(move || {
+        let says = match lost.get() {
+            true => {
+                "The server has lost some of what is in these files, and nobody can have it any \
+                 more. Everything else can still be kept here."
+            }
+            false => "Some files can’t be had whole, so nothing was detached.",
+        };
+        says.to_owned()
+    });
+    let again = create_memo(move || {
+        let again = match lost.get() {
+            true => "Go on without it",
+            false => "Try again",
+        };
+        again.to_owned()
+    });
     let is = move |stands: Detaching| {
         create_memo(move || detaching.with(|detaching| *detaching == stands))
     };
@@ -72,7 +96,7 @@ pub fn DetachPage(
                 </Show>
                 <Show value={stopped}>
                     <Button
-                        label="Try again"
+                        label={again}
                         role=ButtonRole::Primary
                         wide=true
                         @test_id="detach.again"
@@ -110,9 +134,7 @@ pub fn DetachPage(
             </Show>
             <Show value={lacking}>|lacking: ReadSignal<Group>|
                 <List spacing=Space::Lg @test_id="detach.lacking">
-                    <Text color=TextColor::Danger>
-                        "Some files can’t be had whole, so nothing was detached."
-                    </Text>
+                    <Text color=TextColor::Danger>{says}</Text>
                     <GroupOfFiles group={lacking} />
                 </List>
             </Show>

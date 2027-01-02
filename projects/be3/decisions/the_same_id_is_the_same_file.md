@@ -1,7 +1,7 @@
 # The same id is the same file
 
 Decided: a block keeps its id wherever it goes: to an account on a server, off it again, and from one account to another.
-Attaching an online account to an offline one (projects/be3/plans/attaching_an_account.md) sends what is there under its
+Attaching an online account to an offline one (projects/be3/guides/blocks/client.md, "Attaching a local account") sends what is there under its
 own ids. Files the server has under another account are handed over by that account, or the attach stops.
 
 Why: new ids mean rewriting content, the text a person wrote included, and everything elsewhere that names the old ones

@@ -42,20 +42,6 @@ fn arguments_parse_into_commands() {
     let made = parse(&["new-database", "Issues", "--prefix", "BE", "--in", "a1f3"]).unwrap();
     assert_eq!(made.options.prefix.as_deref(), Some("BE"));
     assert_eq!(made.options.within.as_deref(), Some("a1f3"));
-    let column = parse(&[
-        "Issues",
-        "add-column",
-        "Blocked by",
-        "relation",
-        "--links",
-        "Issues",
-        "--multiple",
-        "--inverse",
-        "Blocking",
-    ])
-    .unwrap();
-    assert!(column.options.column.multiple);
-    assert_eq!(column.options.column.inverse, "Blocking");
     assert!(parse(&["Issues", "rows", "--frobnicate"]).is_err());
 
     let typed = ["say", "--json", "-", "--", "--in", "x"];

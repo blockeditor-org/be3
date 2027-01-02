@@ -75,6 +75,7 @@ use be_lib_window_system::event::{Event, FileDrag};
 use be_lib_window_system::file_picker::{FilePickAnswer, FilePickRequest};
 use be_lib_window_system::file_saver::{FileSaveAnswer, FileSaveRequest};
 use be_lib_window_system::links::Unopened;
+use be_lib_window_system::opened::Openings;
 use be_lib_window_system::platform::NativeWindow;
 use be_lib_window_system::platform::{Platform, PlatformHandle, Running, WindowHandle};
 use be_lib_window_system::window::{Readiness, WindowState};
@@ -130,7 +131,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
     let program_id = app.app_id();
     let outcome = Outcome::default();
     let proxy = event_loop.create_proxy();
-    let waker = proxy.clone();
+    let wakes = proxy.clone();
+    let waker = Waker::new(move || wakes.wake_up());
     let runner = Runner {
         app,
         size,
@@ -151,7 +153,8 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
         clipboard: Clipboard::new(),
         preferences: SystemPreferences::default(),
         proxy,
-        stopping: Stopping::listen(Waker::new(move || waker.wake_up())),
+        openings: Openings::listen(waker.clone()),
+        stopping: Stopping::listen(waker),
         outcome: outcome.clone(),
         #[cfg(all(
             unix,
@@ -162,6 +165,11 @@ fn run_on(mut builder: EventLoopBuilder, app: Box<dyn App>) -> Result<(), Box<dy
     event_loop.run_app(runner)?;
     let finished = outcome.borrow_mut().take();
     Ok(finished.unwrap_or(Ok(()))?)
+}
+
+fn raise(window: &dyn Window) {
+    window.set_minimized(false);
+    window.focus_window();
 }
 
 struct Surface {
@@ -199,6 +207,7 @@ struct Runner {
     preferences: SystemPreferences,
     proxy: EventLoopProxy,
     stopping: Stopping,
+    openings: Openings,
     outcome: Outcome,
     #[cfg(all(
         unix,
@@ -308,8 +317,7 @@ impl PlatformHandle for WinitPlatform<'_> {
     }
 
     fn raise_window(&mut self, _window: be_lib_ui_types::WindowId) {
-        self.surface.window.set_minimized(false);
-        self.surface.window.focus_window();
+        raise(&*self.surface.window);
     }
 
     fn publish_accessibility(
@@ -838,6 +846,13 @@ impl ApplicationHandler for Runner {
             if self.app.exited() {
                 return event_loop.exit();
             }
+        }
+        for opened in self.openings.take() {
+            // The system raises no window for a program started again.
+            if let (None, Some(surface)) = (opened.window, &self.surface) {
+                raise(&*surface.window);
+            }
+            self.app.event(Event::Opened(opened));
         }
         self.app.windows()[0]
             .reports

@@ -291,6 +291,27 @@ impl<S: ObjectStore> Peer<S> {
         Ok(())
     }
 
+    /// Has the block `there` tells of move to `to` as the rest of `batch` is kept.
+    pub(super) fn move_in(&self, batch: &mut Batch<'_>, there: &BlockSummary, to: BlockParent) {
+        let unplaced = self.unplaced_over_head_of(to);
+        batch.push(vec![Op::Move(Moving {
+            block: there.id,
+            parent: to,
+            from: there.parent,
+            unplaced,
+        })]);
+        let moved = BlockSummary {
+            parent: Some(to),
+            unplaced,
+            ..there.clone()
+        };
+        let listing = match to {
+            BlockParent::Detached => Listing::Deleted,
+            to => Listing::Children(to),
+        };
+        batch.add_to_listing(listing, &moved);
+    }
+
     /// Keeps a hold of `objects` for `block` in the outbox, which uploads and holds them once it
     /// is sent (`drain_hold`): kept on this device meanwhile.
     pub(super) fn hold_later(
@@ -570,13 +591,13 @@ impl<S: ObjectStore> Peer<S> {
         let mut batch = self.refs.batch();
         let summary = self.record_creation(&mut batch, &creation);
         batch.push(vec![Op::Create(creation.clone())]);
+        self.keep_made_log(&mut batch, &creation);
+        made.hold();
         if let Err(error) = batch.write() {
-            made.hold();
             // The batch's own error says why, whether or not the disk takes this.
             let _ = self.forget_made(&creation);
             return Err(error.into());
         }
-        made.kept()?;
         self.settle_locally()?;
         Ok(summary)
     }
@@ -586,9 +607,19 @@ impl<S: ObjectStore> Peer<S> {
         let Some(root) = crate::peer::made_root(creation) else {
             return;
         };
-        if let Some(kept) = self.keys.kept_log(creation.block)
+        if let Some(mut kept) = self.keys.kept_log(creation.block)
             && kept.head == root
         {
+            if self.local
+                && let Ok(root) = be_block_keys::Entry::decode(&creation.root)
+                && let Ok(placed) = be_block_keys::Entry::decode(&creation.placement)
+            {
+                // No server has where it was made (`lay_in`).
+                kept.head = placed.hash();
+                kept.place = 1;
+                kept.current.push(kept.head);
+                kept.steps = vec![root.into(), placed.into()];
+            }
             batch.keep_new_log(creation.block, kept);
         }
     }
