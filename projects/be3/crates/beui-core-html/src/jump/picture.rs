@@ -8,13 +8,17 @@ use web_sys::{Element, Node};
 pub(super) const BEYOND: f32 = 256.0;
 /// The most elements looked at and copied for one picture. Where it takes more, a jump shows nothing:
 /// what was asked for must not come later for it.
-const MOST: u32 = 1500;
+const MOST: u32 = 600;
 /// What names an element, which a copy is not; radio buttons of one name let go of one another.
 const NAMES: [&str; 3] = ["id", "data-testid", "name"];
+
+const NAMED: &str = "[id], [data-testid], [name]";
 
 struct Camera {
     /// What of the window is copied: left, top, right and bottom.
     sight: [f64; 4],
+    /// How large a pixel of the scroll's is on the screen.
+    scale: f64,
     left: u32,
     /// The copies to be scrolled once they are in the page, as what they are of is.
     scrolled: Vec<(Element, i32, i32)>,
@@ -33,11 +37,13 @@ impl Picture {
     pub(super) fn of(scroll: &Element, live: &Element) -> Option<Self> {
         let element = scroll.clone_node_with_deep(false).ok()?;
         let element: web_sys::HtmlElement = element.dyn_into().ok()?;
-        for name in NAMES.into_iter().chain(["tabindex", "role"]) {
+        for name in ["tabindex", "role"] {
             let _ = element.remove_attribute(name);
         }
         let shows = scroll.get_bounding_client_rect();
-        let beyond = f64::from(BEYOND);
+        let wide = f64::from(element_width(scroll));
+        let scale = if wide > 0.0 { shows.width() / wide } else { 1.0 };
+        let beyond = f64::from(BEYOND) * scale;
         let mut camera = Camera {
             sight: [
                 shows.left() - beyond,
@@ -45,12 +51,21 @@ impl Picture {
                 shows.right() + beyond,
                 shows.bottom() + beyond,
             ],
+            scale,
             left: MOST,
             scrolled: vec![(element.clone().into(), scroll.scroll_left(), scroll.scroll_top())],
         };
         let copied = camera.copy(live)?;
         let _ = copied.remove_attribute("data-beui-lent");
         let _ = element.append_child(&copied);
+        unname(&element);
+        if let Ok(named) = element.query_selector_all(NAMED) {
+            for at in 0..named.length() {
+                if let Some(named) = named.item(at).and_then(|named| named.dyn_into().ok()) {
+                    unname(&named);
+                }
+            }
+        }
         Some(Self {
             element,
             scrolled: camera.scrolled,
@@ -81,16 +96,15 @@ impl Camera {
 
     /// `source`, with a copy of each of its children in sight.
     fn copy(&mut self, source: &Element) -> Option<Element> {
+        // One that holds too many is not looked through to find that out.
+        self.left.checked_sub(source.child_element_count())?;
         let copied: Element = source.clone_node_with_deep(false).ok()?.dyn_into().ok()?;
-        unnamed(&copied);
         let (left, top) = (source.scroll_left(), source.scroll_top());
         if left != 0 || top != 0 {
             self.scrolled.push((copied.clone(), left, top));
         }
-        draw(source, &copied);
         let mut child = source.first_element_child();
         while let Some(held) = child {
-            self.spend(1)?;
             let _ = copied.append_child(&self.child(&held)?);
             child = held.next_element_sibling();
         }
@@ -98,40 +112,37 @@ impl Camera {
     }
 
     fn child(&mut self, source: &Element) -> Option<Node> {
+        self.spend(1)?;
         let rect = source.get_bounding_client_rect();
+        let (wide, high) = (rect.width(), rect.height());
         let [left, top, right, bottom] = self.sight;
         // One without a box of its own holds others that have one.
-        let boxless = rect.width() == 0.0 && rect.height() == 0.0;
-        let seen = rect.left() < right
-            && rect.right() > left
-            && rect.top() < bottom
-            && rect.bottom() > top;
-        if !boxless && !seen {
-            if let Some(shell) = shell(source) {
-                return Some(shell.into());
-            }
-        } else if !whole(source) {
+        let seen = wide == 0.0 && high == 0.0
+            || rect.left() < right
+                && rect.right() > left
+                && rect.top() < bottom
+                && rect.bottom() > top;
+        // The place of one in a line of text is its text's.
+        if !seen && source.tag_name() != "SPAN" {
+            return shell(source, wide / self.scale, high / self.scale);
+        }
+        if seen && !whole(source) {
             return self.copy(source).map(Into::into);
         }
-        let within = source.query_selector_all("*").map_or(0, |held| held.length());
-        self.spend(within)?;
-        let copied = source.clone_node_with_deep(true).ok()?;
-        let root: &Element = copied.dyn_ref()?;
-        unnamed(root);
-        if within > 0
-            && let Ok(named) = root.query_selector_all("[id], [data-testid], [name]")
-        {
-            for at in 0..named.length() {
-                if let Some(named) = named.item(at).and_then(|named| named.dyn_into().ok()) {
-                    unnamed(&named);
-                }
-            }
+        if source.child_element_count() > 0 {
+            self.spend(source.query_selector_all("*").map_or(0, |held| held.length()))?;
         }
+        let copied = source.clone_node_with_deep(true).ok()?;
+        draw(source, &copied);
         Some(copied)
     }
 }
 
-fn unnamed(copied: &Element) {
+fn element_width(element: &Element) -> i32 {
+    (element.dyn_ref::<web_sys::HtmlElement>()).map_or(0, |element| element.offset_width())
+}
+
+fn unname(copied: &Element) {
     for name in NAMES {
         let _ = copied.remove_attribute(name);
     }
@@ -139,7 +150,9 @@ fn unnamed(copied: &Element) {
 
 /// Whether `source` is laid out by all it holds: text, a table, a drawing.
 fn whole(source: &Element) -> bool {
-    if matches!(source.tag_name().as_str(), "TABLE" | "svg" | "SELECT" | "TEXTAREA") {
+    if source.child_element_count() == 0
+        || matches!(source.tag_name().as_str(), "TABLE" | "svg" | "SELECT")
+    {
         return true;
     }
     let mut child = source.first_child();
@@ -154,30 +167,20 @@ fn whole(source: &Element) -> bool {
     false
 }
 
-/// An empty box as large as `source`, in its place; `None` for one in a line of text, whose place is
-/// its text's.
-fn shell(source: &Element) -> Option<Element> {
-    let style = crate::dom::window()?.get_computed_style(source).ok()??;
-    let value = |name: &str| style.get_property_value(name).unwrap_or_default();
-    if value("display").starts_with("inline") {
-        return None;
-    }
-    let copied: Element = source.clone_node_with_deep(false).ok()?.dyn_into().ok()?;
-    unnamed(&copied);
-    let own = copied.get_attribute("style").unwrap_or_default();
-    // Its size as it is laid out, whatever it is turned or scaled by.
-    let (width, height) = (value("width"), value("height"));
-    let sizing = value("box-sizing");
+/// An empty box in the place of `source`, as large as it.
+fn shell(source: &Element, wide: f64, high: f64) -> Option<Node> {
+    let shell = crate::dom::document()?.create_element("div").ok()?;
+    let own = source.get_attribute("style").unwrap_or_default();
     let sized = format!(
-        "{own}; box-sizing: {sizing}; flex: none; width: {width}; height: {height}; \
+        "{own}; box-sizing: border-box; flex: none; width: {wide}px; height: {high}px; \
          min-width: 0; min-height: 0; max-width: none; max-height: none; visibility: hidden;"
     );
-    let _ = copied.set_attribute("style", &sized);
-    Some(copied)
+    let _ = shell.set_attribute("style", &sized);
+    Some(shell.into())
 }
 
 /// Draws what is drawn in a canvas in its copy.
-fn draw(source: &Element, copied: &Element) {
+fn draw(source: &Element, copied: &Node) {
     if let (Some(source), Some(copied)) = (
         source.dyn_ref::<web_sys::HtmlCanvasElement>(),
         copied.dyn_ref::<web_sys::HtmlCanvasElement>(),

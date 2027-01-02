@@ -9,10 +9,11 @@ use super::picture::{BEYOND, Picture};
 use crate::dom::{Listener, listen};
 
 /// Of a box that lies over another and takes nothing of its room.
-const OVER: [(&str, &str); 7] = [
+const OVER: [(&str, &str); 8] = [
     ("position", "absolute"),
     ("inset", "0"),
     ("width", "100%"),
+    ("height", "100%"),
     ("margin", "0"),
     ("overflow", "hidden"),
     ("max-width", "none"),
@@ -187,6 +188,18 @@ fn style(element: &web_sys::HtmlElement, properties: &[(&str, &str)]) {
     }
 }
 
+/// Makes `over` as large as what a scroll shows, without taking room from what that holds.
+fn size_over(over: &web_sys::HtmlElement, (wide, high): (i32, i32)) {
+    for (property, length) in [
+        ("width", wide),
+        ("height", high),
+        ("margin-right", -wide),
+        ("margin-bottom", -high),
+    ] {
+        style(over, &[(property, &format!("{length}px"))]);
+    }
+}
+
 impl Shown {
     fn start(scroll: &web_sys::Element, live: &web_sys::Element, old: &Picture) -> Option<Self> {
         let new = Picture::of(scroll, live)?;
@@ -211,6 +224,7 @@ impl Shown {
                 ("pointer-events", "none"),
             ],
         );
+        size_over(&over, (scroll.client_width(), scroll.client_height()));
         for picture in [old, &new] {
             style(&picture.element, &OVER);
             let _ = over.append_child(&picture.element);
@@ -296,26 +310,17 @@ impl Running {
                 shown
             }
         };
-        let (wide, high) = (self.scroll.client_width(), self.scroll.client_height());
+        let size = (self.scroll.client_width(), self.scroll.client_height());
         let view = view(&self.scroll, self.horizontal);
         let old = moved.old - (at - self.to);
-        let written = format!("{wide} {high} {at} {old} {moved:?}");
+        let written = format!("{size:?} {at} {old} {moved:?}");
         // A page whose clock stands still is to come to rest: nothing is written twice.
         if shown.written == written {
             return Some(());
         }
         shown.written = written;
         set_offset(&shown.new.element, self.horizontal, at);
-        let pixels = |length: f32| format!("{length}px");
-        for (property, value) in [
-            ("width", pixels(wide as f32)),
-            ("height", pixels(high as f32)),
-            // It takes no room from what the scroll holds.
-            ("margin-right", pixels(-wide as f32)),
-            ("margin-bottom", pixels(-high as f32)),
-        ] {
-            style(&shown.over, &[(property, &value)]);
-        }
+        size_over(&shown.over, size);
         // What the new picture shows too, the old one doesn't: drawn twice it would be bolder. What
         // lies between them, the one before shows at its end.
         let apart = moved.new - old;

@@ -12,9 +12,9 @@ wait 'value="Scrolled to the middle"'
 #web elements '[data-beui-lent]' 1
 pause 300
 #web elements '[data-beui-lent]' 0
-wheel '#scroll.item5' 30
+wheel '#scroll.item5' 60
 wait 'value="Scrolled to the end"'
-wheel '#scroll.item30' -30
+wheel '#scroll.item30' -60
 wait 'value="Scrolled to the start"'
 #web elements '[data-beui-lent]' 0
 key End
@@ -25,31 +25,45 @@ wait 'value="Scrolled to the start"'
 #web elements '[data-beui-lent]' 1
 pause 300
 #web elements '[data-beui-lent]' 0
-# A jump during another starts from the place that one went to, as that is, whatever showed of it.
+# A jump during another starts from the place that one went to, as that is, whatever showed of it
+# (but for the edges, which fade where there is more past them).
 pause 300
-#web shot start '[data-testid="scroll.view"]'
+#web shot start '[data-testid="scroll.view"]' 25
 key PageDown
 pause 300
-#web shot page '[data-testid="scroll.view"]'
+#web shot page '[data-testid="scroll.view"]' 25
 key End
 pause 300
-#web shot end '[data-testid="scroll.view"]'
+#web shot end '[data-testid="scroll.view"]' 25
 key Home
-#web shot end '[data-testid="scroll.view"]'
+#web shot end '[data-testid="scroll.view"]' 25
 pause 60
 key PageDown
-#web shot start '[data-testid="scroll.view"]'
+#web shot start '[data-testid="scroll.view"]' 25
 pause 60
 key End
-#web shot page '[data-testid="scroll.view"]'
+#web shot page '[data-testid="scroll.view"]' 25
 pause 60
 key Home
-#web shot end '[data-testid="scroll.view"]'
+#web shot end '[data-testid="scroll.view"]' 25
 pause 300
-#web shot start '[data-testid="scroll.view"]'
+#web shot start '[data-testid="scroll.view"]' 25
+# The picture shows where the keyboard is, as what it is of does.
+click '#scroll.send'
+key Tab
+#web shot focused '[data-testid="scroll.view"]' 25
+key PageDown
+#web shot focused '[data-testid="scroll.view"]' 25
+pause 300
+key Home
+pause 300
 # What the browser does with a key where the keyboard is comes before the scroll.
 click '#scroll.send'
-wait 'value="Sent 1"'
-key Space
 wait 'value="Sent 2"'
+key Space
+wait 'value="Sent 3"'
 wait 'value="Scrolled to the start"'
+# Nor does the scroll take what carries the browser's selection on.
+#web key Shift+ArrowDown
+#web wait 'value="Scrolled to the start"'
+#web elements '[data-beui-lent]' 0

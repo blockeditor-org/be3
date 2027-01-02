@@ -75,16 +75,16 @@ pub fn ScrollFixture() -> NodeId {
                 height=Size::Custom(120.0)
                 @test_id="scroll.view"
             >
-                <beui::styled::Form on_submit={move || sent.update(|sent| *sent += 1)}>
-                    <Scroll
-                        on_change={move |at: ScrollPosition| {
-                            position.set(match at.offset >= at.max_offset() - 0.5 {
-                                true => "end".to_owned(),
-                                false if at.offset <= 0.5 => "start".to_owned(),
-                                false => "middle".to_owned(),
-                            })
-                        }}
-                    >
+                <Scroll
+                    on_change={move |at: ScrollPosition| {
+                        position.set(match at.offset >= at.max_offset() - 0.5 {
+                            true => "end".to_owned(),
+                            false if at.offset <= 0.5 => "start".to_owned(),
+                            false => "middle".to_owned(),
+                        })
+                    }}
+                >
+                    <beui::styled::Form on_submit={move || sent.update(|sent| *sent += 1)}>
                         <Button label="Send" submit=true @test_id="scroll.send" />
                         <ForEach value={(1..=30).collect::<Vec<u32>>()}>|row: u32|
                             <Button
@@ -92,8 +92,8 @@ pub fn ScrollFixture() -> NodeId {
                                 @test_id={format!("scroll.item{row}")}
                             />
                         </ForEach>
-                    </Scroll>
-                </beui::styled::Form>
+                    </beui::styled::Form>
+                </Scroll>
             </Frame>
             <Text>{create_memo(move || format!("Scrolled to the {}", position.get()))}</Text>
             <Text>{create_memo(move || format!("Sent {}", sent.get()))}</Text>
