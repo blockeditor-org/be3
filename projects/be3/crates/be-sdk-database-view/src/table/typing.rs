@@ -23,6 +23,9 @@ use crate::table::{Line, TableView};
 
 type Typing = GridTyping<Line, Uuid>;
 
+/// How many places the cells of one reference are outlined in, which a sorted view may scatter.
+const MAX_APART: usize = 64;
+
 pub(crate) fn formulas(data: TableView) -> GridFormulas<Line, Uuid> {
     GridFormulas {
         held: Func::new(move |(line, field): (Option<Line>, Uuid)| {
@@ -108,14 +111,23 @@ impl TableView {
         let read = self
             .sheets
             .with(|book, own| (book.read(own, text), book.read(own, &closed(text)).formula));
-        let (Typed { formula, spans, .. }, whole) = read.unwrap_or_default();
+        let (typed, whole) = read.unwrap_or_default();
+        let Typed {
+            formula,
+            spans,
+            needs,
+            ..
+        } = typed;
         let value = match text.trim().is_empty() {
             true => Value::Error(Error::Incomplete),
             false => self.tried(typing, &whole),
         };
         let (note, wrong) = match &value {
-            // What is not typed to its end names nothing yet.
-            Value::Error(Error::Name(_)) if !suggestions.is_empty() => (String::new(), true),
+            // What is not typed to its end names nothing yet, nor does a cell of a row that is made
+            // as the formula is kept.
+            Value::Error(Error::Name(_)) if !suggestions.is_empty() || !needs.is_empty() => {
+                (String::new(), true)
+            }
             Value::Error(error) => (hint(error), true),
             Value::Blank => ("= blank".to_owned(), false),
             value => {
@@ -278,7 +290,7 @@ impl TableView {
     }
 
     /// Where the view has these lines, which are in the table's order, those beside each other at
-    /// once.
+    /// once, and the first [`MAX_APART`] of those that are not.
     fn shown_at(&self, lines: &[Line]) -> Vec<Range<usize>> {
         let Some(first) = lines.first() else {
             return Vec::new();
@@ -295,8 +307,10 @@ impl TableView {
                 if !asked.contains(line) {
                     continue;
                 }
+                let places = found.len();
                 match found.last_mut().filter(|last| last.end == at) {
                     Some(last) => last.end += 1,
+                    None if places == MAX_APART => break,
                     None => found.push(at..at + 1),
                 }
             }
