@@ -169,7 +169,7 @@ pub(crate) fn reveal_focused(node: NodeId) {
     crate::jump::focused(&target);
     let around = around(node);
     if around.is_empty() && web::stuck_in_page(&target) != (0.0, 0.0) {
-        reveal_in_page(node, OffsetMove::Jumps, &mut Vec::new());
+        reveal_in_page(node, OffsetMove::Jumps);
     }
     for viewer in around {
         if let Some(scroller) = find(viewer)
@@ -186,11 +186,9 @@ pub(crate) fn reveal_focused(node: NodeId) {
 pub(crate) fn tell_wanted() -> bool {
     #[cfg_attr(not(target_arch = "wasm32"), expect(unused_mut))]
     let mut wanted = WANTED.with(RefCell::take);
-    // Where someone goes in a scroll wins over what is only kept in view there.
+    // The last one to ask a scroll has it: where someone goes wins over what is only kept in view.
     #[cfg(target_arch = "wasm32")]
-    let mut gone = Vec::new();
-    #[cfg(target_arch = "wasm32")]
-    wanted.sort_by_key(|(_, _, how)| !how.shows());
+    wanted.sort_by_key(|(_, _, how)| how.shows());
     #[cfg(target_arch = "wasm32")]
     for (node, part, how) in &wanted {
         let mut held = false;
@@ -199,36 +197,24 @@ pub(crate) fn tell_wanted() -> bool {
                 continue;
             }
             if let Some(scroller) = find(viewer) {
-                held = true;
-                let element = crate::dom::element(viewer);
-                if how.shows() {
-                    gone.extend(element);
-                } else if element.is_some_and(|element| gone.contains(&element)) {
-                    continue;
-                }
                 scroller.reveal.set(Some((*node, *part)));
+                held = true;
             }
             crate::canvas::reveal_in(viewer, *node);
         }
         if !held {
-            reveal_in_page(*node, *how, &mut gone);
+            reveal_in_page(*node, *how);
         }
     }
     !wanted.is_empty()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn reveal_in_page(node: NodeId, how: OffsetMove, gone: &mut Vec<web_sys::Element>) {
+fn reveal_in_page(node: NodeId, how: OffsetMove) {
     use wasm_bindgen::JsCast;
     let Some(element) = crate::document::boxed(node).and_then(crate::dom::element) else {
         return;
     };
-    let mut scrolls = crate::jump::Around::scrolls(&element);
-    if how.shows() {
-        gone.extend(scrolls);
-    } else if scrolls.next().is_some_and(|scroll| gone.contains(&scroll)) {
-        return;
-    }
     let options = js_sys::Object::new();
     for key in ["block", "inline"] {
         let _ = js_sys::Reflect::set(&options, &key.into(), &"nearest".into());
@@ -237,7 +223,7 @@ fn reveal_in_page(node: NodeId, how: OffsetMove, gone: &mut Vec<web_sys::Element
     if let Ok(scroll) = js_sys::Reflect::get(&element, &"scrollIntoView".into())
         && let Some(scroll) = scroll.dyn_ref::<js_sys::Function>()
     {
-        let around = crate::jump::Around::of(&element);
+        let around = crate::jump::Around::before(&element);
         let _ = scroll.call1(&element, &options);
         if how.shows() {
             around.show();
