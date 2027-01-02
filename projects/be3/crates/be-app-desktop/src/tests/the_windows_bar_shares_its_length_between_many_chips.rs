@@ -110,6 +110,7 @@ fn the_windows_bar_shares_its_length_between_many_chips() {
         bar.contains_rect(grip) && grip.top() - bar.top() < grip.height(),
         "only the chips scroll: the grip stays at the top of the bar: {grip:?} in {bar:?}"
     );
+    fixture.test.settle();
     fixture
         .test
         .snapshot("the_windows_bar_down_the_left_with_many_windows");

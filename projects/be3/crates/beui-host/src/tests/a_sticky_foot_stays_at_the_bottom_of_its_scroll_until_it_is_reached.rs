@@ -45,7 +45,7 @@ fn a_sticky_foot_stays_at_the_bottom_of_its_scroll_until_it_is_reached() {
         let node = document
             .first_offset_within(scroll)
             .expect("a scroll lays its content out in an offset");
-        document.drive_offset(node, offset, false);
+        document.drive_offset(node, offset, OffsetMove::Puts);
         harness.frame(Vec::new());
     };
     scroll_to(&mut harness, 100.0);

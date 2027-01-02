@@ -2465,7 +2465,7 @@ impl Harness {
             .and_then(|tools| tools.inspector.as_deref_mut())
             .expect("the inspector is closed")
             .document
-            .reveal(node, None, beui::OffsetMove::Jumps);
+            .reveal(node, None, beui::OffsetMove::Puts);
         self.frame(Vec::new());
         self.click(self.node_center(node));
     }

@@ -205,8 +205,8 @@ pub trait Gui {
         found
     }
 
-    /// Scrolls the node into view, as a person would before clicking it, when a scroll hides
-    /// or cuts it.
+    /// Scrolls the node into view, as a person would by hand before clicking it, when a scroll
+    /// hides or cuts it.
     fn reveal(&mut self, test_id: &str) {
         let cut = scroll_cuts(&self.document(), test_id);
         let shown = self.test_ids().rect(test_id);
@@ -216,7 +216,7 @@ pub trait Gui {
         {
             let mut document = self.document_mut();
             let node = found(&document, test_id);
-            document.reveal(node, None, beui_types::OffsetMove::Jumps);
+            document.reveal(node, None, beui_types::OffsetMove::Puts);
         }
         self.run();
     }
