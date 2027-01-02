@@ -414,20 +414,13 @@ pub(crate) fn focused(element: &web_sys::Element) {
 pub(crate) struct Around(Vec<(web_sys::Element, f32, f32)>);
 
 impl Around {
-    pub(crate) fn scrolls(element: &web_sys::Element) -> impl Iterator<Item = web_sys::Element> + use<> {
+    fn scrolls(element: &web_sys::Element) -> impl Iterator<Item = web_sys::Element> + use<> {
         let above = std::iter::successors(element.parent_element(), |at| at.parent_element());
         above.filter(|above| STANDS.with(|stands| stands.has(above)))
     }
 
-    pub(crate) fn of(element: &web_sys::Element) -> Self {
-        let at = |scroll: web_sys::Element| {
-            let (across, down) = (scroll.scroll_left() as f32, scroll.scroll_top() as f32);
-            (scroll, across, down)
-        };
-        Self(Self::scrolls(element).map(at).collect())
-    }
-
-    /// As each last said it was, for an element that the browser brought into view already.
+    /// As each last said it was, which is as it was last drawn: one of them may have moved since, as
+    /// the browser brought the element into view already or something else was kept in view.
     pub(crate) fn before(element: &web_sys::Element) -> Self {
         let said = |scroll: web_sys::Element| {
             let at = SCROLLED.with(|scrolled| scrolled.get(&scroll));

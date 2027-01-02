@@ -67,3 +67,25 @@ wait 'value="Scrolled to the start"'
 #web key Shift+ArrowDown
 #web wait 'value="Scrolled to the start"'
 #web elements '[data-beui-lent]' 0
+# Where someone goes wins over what is kept in view in the same update, in each scroll for itself and
+# whichever was asked first, and the picture is of what was last drawn.
+wait 'value="Inner at the start, outer at the start"'
+#web shot nested '[data-testid="nested.outer"]' 25
+click '#nested.keep_go'
+wait 'outer at the end"'
+#web elements '[data-beui-lent]' 1
+#web shot nested '[data-testid="nested.outer"]' 25
+pause 300
+click '#nested.back'
+wait 'value="Inner at the end, outer at the start"'
+click '#nested.inner_back'
+wait 'value="Inner at the start, outer at the start"'
+click '#nested.go_keep'
+wait 'outer at the end"'
+#web elements '[data-beui-lent]' 1
+#web shot nested '[data-testid="nested.outer"]' 25
+pause 300
+click '#nested.back'
+wait 'value="Inner at the end, outer at the start"'
+click '#nested.inner_back'
+wait 'value="Inner at the start, outer at the start"'

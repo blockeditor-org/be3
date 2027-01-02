@@ -97,6 +97,94 @@ pub fn ScrollFixture() -> NodeId {
             </Frame>
             <Text>{create_memo(move || format!("Scrolled to the {}", position.get()))}</Text>
             <Text>{create_memo(move || format!("Sent {}", sent.get()))}</Text>
+            <NestedScrolls />
+        </List>
+    }
+}
+
+/// A scroll in a scroll: its last row is kept in view while the last of the outer one is gone to.
+#[component]
+fn NestedScrolls() -> NodeId {
+    let [kept, gone] = [(); 2].map(|()| NodeRef::new());
+    let [inner, outer] = [(); 2].map(|()| ComponentRef::<unstyled::ScrollApi>::new());
+    let [within, around] = [(); 2].map(|()| create_signal("unknown"));
+    let tell = |to: Signal<&'static str>| {
+        move |at: ScrollPosition| {
+            to.set(match at.offset {
+                offset if offset >= at.max_offset() - 0.5 => "end",
+                offset if offset <= 0.5 => "start",
+                _ => "middle",
+            })
+        }
+    };
+    let keep = move || kept.get().keep_in_view();
+    let go = move || gone.get().reveal();
+    view! {
+        <List spacing=Space::Md>
+            <List direction=Direction::Horizontal spacing=Space::Md>
+                <Button
+                    label="Keep, go"
+                    @test_id="nested.keep_go"
+                    on_click={move || {
+                        keep();
+                        go();
+                    }}
+                />
+                <Button
+                    label="Go, keep"
+                    @test_id="nested.go_keep"
+                    on_click={move || {
+                        go();
+                        keep();
+                    }}
+                />
+                <Button
+                    label="Back"
+                    @test_id="nested.back"
+                    on_click={move || outer.get().put_at(0.0)}
+                />
+                <Button
+                    label="Inner back"
+                    @test_id="nested.inner_back"
+                    on_click={move || inner.get().put_at(0.0)}
+                />
+            </List>
+            <Frame
+                width=Size::Custom(200.0)
+                height=Size::Custom(120.0)
+                @test_id="nested.outer"
+            >
+                <Scroll api={outer} on_change={tell(around)}>
+                    <List spacing=Space::None>
+                        <Frame height=Size::Custom(60.0)>
+                            <List spacing=Space::None>
+                                <Text>"One"</Text>
+                                <Text>"Two"</Text>
+                                <Text>"Three"</Text>
+                            </List>
+                        </Frame>
+                        <Frame height=Size::Custom(100.0)>
+                            <Scroll api={inner} on_change={tell(within)}>
+                                <List spacing=Space::None>
+                                    <Frame height=Size::Custom(300.0) />
+                                    <Frame @node_ref=&kept height=Size::Custom(20.0)>
+                                        <Text>"Kept"</Text>
+                                    </Frame>
+                                </List>
+                            </Scroll>
+                        </Frame>
+                        <Frame height=Size::Custom(600.0) />
+                        <Frame @node_ref=&gone height=Size::Custom(20.0)>
+                            <Text>"Gone to"</Text>
+                        </Frame>
+                    </List>
+                </Scroll>
+            </Frame>
+            <Text>
+                {create_memo(move || {
+                    format!("Inner at the {}, outer at the {}", within.get(), around.get())
+                })}
+            </Text>
         </List>
     }
 }
