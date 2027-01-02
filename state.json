@@ -409,7 +409,56 @@
       "review": null,
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798848534,
+        "shown": [
+          {
+            "says": "The Cell bar shows the picked cell's formula in the colours of the cells it names, which are outlined in the table, and gives it to the whole column",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/c2e0471d386300d2c65f7e81cc95ce055a59c3f7816a873ffcf0587c862dcf83.webp",
+              "width": 800,
+              "height": 600
+            }
+          },
+          {
+            "says": "The same on a phone",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/0603985f61ff6b4da60abc9188694ad3b975246c4d923e7d223bb82b070fb0ef.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "Typing a formula on a phone: columns and functions are suggested below the cell",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f0188363f9e104f074c9a246dea5df8ff6c0cdf01f58ba2c70555555c011cd6c.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "The formula of a whole column is typed over its head, with what it comes to in the first row",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/fd162374c19c1d14bad68dfd8b5dfab2eab3b08ae77ca4f08a09a5e8d6d64b28.webp",
+              "width": 800,
+              "height": 600
+            }
+          },
+          {
+            "says": "Totals below the columns, and the menu a press on one opens",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/90e853e899c517ad66f49b94faa49d464407d373d4308bb48e6430f469deb6b3.webp",
+              "width": 800,
+              "height": 600
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
