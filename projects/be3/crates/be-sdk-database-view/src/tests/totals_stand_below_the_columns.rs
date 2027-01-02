@@ -32,6 +32,8 @@ fn totals_stand_below_the_columns() {
 
     enter(&mut harness, 2, fields[1], "=1/0");
     assert_eq!(totals(&harness), ["3", "#DIV/0"]);
+    let wrong = harness.accessible_description(&format!("database-view.total-menu.{}", fields[1]));
+    assert_eq!(wrong.as_deref(), Some("It divides by zero."));
     harness.click(format!("database-view.column-menu.{}", fields[0]));
     harness.run();
     harness.click("database-view.column.totals");

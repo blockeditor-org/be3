@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::cell::LazyCell;
+use std::collections::{BTreeMap, HashSet};
 
 use be_block_model::{
     Anchor, BlockRef, Change, Document, Edit, FieldRef, List, Map, Misread, Model, ObjectId,
@@ -768,22 +769,22 @@ impl Database {
         edit
     }
 
-    /// Whether a formula of the table names `row`.
-    fn is_in_a_formula(content: &DatabaseContent, row: Uuid) -> bool {
-        let names = |formula: &Formula| formula.own_rows().any(|named| named == row);
-        let fields = content.fields_in(ObjectId::ROOT, Self::FIELDS);
-        let mut fields = fields.filter(|(_, held)| held.mention(row));
-        let rows = content.fields_in(ObjectId::ROOT, Self::ROWS);
-        let mut rows = rows.filter(|(_, held)| held.mention(row));
-        fields.any(|(id, _)| {
-            let formula = content.field(id, SchemaField::FORMULA);
-            formula.is_some_and(|formula| names(&formula))
-        }) || rows.any(|(id, _)| {
-            let values = content.field(id, DatabaseRow::VALUES);
-            values
-                .values()
-                .any(|value| matches!(value, DatabaseValue::Formula(formula) if names(formula)))
-        })
+    /// The rows that the table's own formulas name.
+    fn rows_in_formulas(content: &DatabaseContent) -> HashSet<Uuid> {
+        let mut named = HashSet::new();
+        for id in content.ids(ObjectId::ROOT, Self::FIELDS) {
+            if let Some(formula) = content.field(id, SchemaField::FORMULA) {
+                named.extend(formula.own_rows());
+            }
+        }
+        for id in content.ids(ObjectId::ROOT, Self::ROWS) {
+            for value in content.field(id, DatabaseRow::VALUES).values() {
+                if let DatabaseValue::Formula(formula) = value {
+                    named.extend(formula.own_rows());
+                }
+            }
+        }
+        named
     }
 
     /// The edit that sets `field` of the row at `row` (`set_cells`), of a table no other names.
@@ -821,6 +822,8 @@ impl Database {
             && set
                 .values()
                 .any(|cells| cells.values().any(Option::is_none));
+        // Only looked for once a row is blank.
+        let named = LazyCell::new(|| Self::rows_in_formulas(content));
         let trailing = rows.iter().enumerate().rev().filter(|_| empties);
         let trailing = trailing.take_while(|(at, id)| {
             let cells = set.get(at);
@@ -831,7 +834,7 @@ impl Database {
             let links = links.chain(row.links.unread().map(|(link, _)| &link.field));
             row.values.keys().chain(unread).chain(links).all(emptied)
                 && cells.is_none_or(|cells| cells.values().all(Option::is_none))
-                && !Self::is_in_a_formula(content, id.as_uuid())
+                && !named.contains(&id.as_uuid())
         });
         let trailing: Vec<ObjectId> = trailing.map(|(_, id)| *id).collect();
 

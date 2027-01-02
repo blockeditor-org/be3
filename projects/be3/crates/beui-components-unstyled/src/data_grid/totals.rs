@@ -41,7 +41,6 @@ pub struct GridTotalHandle {
     pub test_id: String,
     pub total: Memo<Option<GridTotal>>,
     pub width: Memo<f32>,
-    pub height: Memo<f32>,
 }
 
 /// The totals, a row at the foot of what shows of the grid. A press on one asks for its menu.
@@ -91,14 +90,15 @@ where
     view! {
         <HeadButton
             @node_ref=&button
+            @test_id={sheet.part(format_args!("total-menu.{column}"))}
             label
+            description={move || total.with(|total| total.as_ref()?.wrong.clone())}
             on_click={move || sheet.total_menu.set(Some(column))}
         >
             {sheet.face.total.call(GridTotalHandle {
                 test_id: sheet.part(format_args!("total.{column}")),
                 total,
                 width,
-                height: sheet.cell_height(),
             })}
         </HeadButton>
     }
