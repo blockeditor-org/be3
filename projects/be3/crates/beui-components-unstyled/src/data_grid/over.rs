@@ -335,7 +335,7 @@ where
             row,
             column,
             text,
-            caret,
+            caret: Some(caret),
         }));
     });
     on_cleanup(move || {

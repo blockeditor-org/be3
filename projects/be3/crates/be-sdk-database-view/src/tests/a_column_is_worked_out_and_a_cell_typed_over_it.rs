@@ -26,6 +26,8 @@ fn a_column_is_worked_out_and_a_cell_typed_over_it() {
         "1|2\n2|50\n3|6",
         "a formula typed is the column's"
     );
+    enter(&mut harness, 2, fields[1], "=");
+    assert_eq!(shown(&mut harness, &fields, 3), "1|2\n2|50\n3|6");
     harness.click(cell(1, fields[1]));
     harness.key(Key::Delete, Modifiers::NONE);
     harness.run();

@@ -74,10 +74,18 @@ where
 
 /// A button that leaves the keyboard with the cells: by keys, the cells have what it does.
 #[component]
-pub(super) fn HeadButton(label: Prop<String>, on_click: Callback<()>, children: NodeId) -> NodeId {
+pub(super) fn HeadButton(
+    label: Prop<String>,
+    #[prop(default = None)] description: Prop<Option<String>>,
+    on_click: Callback<()>,
+    children: NodeId,
+) -> NodeId {
     component_accessibility(create_memo(move || {
         let mut node = Node::new(Role::Button);
         node.set_label(label.get());
+        if let Some(description) = description.get() {
+            node.set_description(description);
+        }
         node
     }));
     let press = Press::new().on_click(move || on_click.call(()));
