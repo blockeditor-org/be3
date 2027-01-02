@@ -475,6 +475,14 @@ enum WindowReport
   5 Closed
   6 Focused
   7 Scaled
+  8 Covered
+
+struct WindowReport#Covered
+  1 window
+  2 left
+  3 top
+  4 right
+  5 bottom
 
 struct WindowReport#Focused
   1 window
