@@ -540,6 +540,11 @@ fn pointer_event(doc: &mut Document, frame: &Frame, event: PointerEvent) -> Opti
         doc.pointers.route(None);
         return None;
     }
+    doc.input.held = match event.phase {
+        PointerPhase::Down(_) | PointerPhase::Up(_) => false,
+        PointerPhase::Move if !event.rested && !doc.pointers.sessions.is_empty() => true,
+        _ => doc.input.held,
+    };
     match event.phase {
         PointerPhase::Down(button) => {
             if event.pointer == PointerId::Pen {

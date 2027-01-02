@@ -110,12 +110,20 @@ impl PaintRecorder {
     }
 
     pub(crate) fn paint_child(&self, scope: &Option<Rc<Scope>>, id: NodeId, at: Vec2) {
+        self.record(scope, Recording::Child(id, at));
+    }
+
+    pub(crate) fn paint_picture(&self, scope: &Option<Rc<Scope>>, display: &Rc<Display>, at: Vec2) {
+        self.record(scope, Recording::Picture(Rc::clone(display), at));
+    }
+
+    fn record(&self, scope: &Option<Rc<Scope>>, recording: Recording) {
         if let Some(frame) = self.stack.borrow_mut().last_mut()
             && frame.id.is_some()
         {
             frame.items.push(Item {
                 scope: scope.clone(),
-                recording: Recording::Child(id, at),
+                recording,
             });
         }
     }
@@ -329,7 +337,7 @@ impl Others {
                         self.painted(damage::bounds(shape).translate(at).intersect(clip), area);
                     }
                 }
-                Part::Child(_, translation, child) => {
+                Part::Child(_, translation, child) | Part::Picture(translation, child) => {
                     self.display(child, at + *translation, clip, area);
                 }
                 Part::Group(Group::Clip(rect), inner) => {

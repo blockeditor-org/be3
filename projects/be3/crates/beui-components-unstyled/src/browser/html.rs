@@ -1,5 +1,6 @@
 use beui_view::escape::beui_html::{Event, Node, attr, elements as html, flag, on};
 use beui_view::escape::{Escape, html_escape};
+pub(crate) use beui_view::escape::jump::{show as jumped, stands, taken};
 use beui_view::reactive::NodeId;
 use beui_view::reactive::*;
 use beui_view::types::insets::{CLEAR_LEFT, CLEAR_TOP};
@@ -312,14 +313,15 @@ fn scroll_padding(insets: Sides) -> Option<String> {
 
 /// A browser scroll's content box, as long as what it holds along the scroll and at least
 /// as long as the scroll, clips what is painted past it: a lifted or gliding item's
-/// translation would otherwise add to what the browser lets the scroll reach.
+/// translation would otherwise add to what the browser lets the scroll reach. Its place is given, for
+/// the pictures of a jump to lie over it (`beui_core_html::jump`).
 fn content_clip(direction: Direction) -> String {
     let (length, least) = match direction {
         Direction::Vertical => ("height", "min-height"),
         Direction::Horizontal => ("width", "min-width"),
     };
     format!(
-        "display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); \
+        "grid-area: 1 / 1; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); \
          {length}: max-content; {least}: 100%; overflow: clip"
     )
 }

@@ -87,6 +87,7 @@ fn the_windows_bar_shares_its_length_between_many_chips() {
         shown_within(&fixture, 2, bar),
         "focusing a window scrolled away brings its chip back onto the bar"
     );
+    fixture.test.settle();
     fixture
         .test
         .snapshot("the_windows_bar_scrolling_to_the_focused_chip");

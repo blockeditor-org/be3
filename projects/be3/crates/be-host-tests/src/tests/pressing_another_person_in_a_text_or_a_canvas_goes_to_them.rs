@@ -33,6 +33,7 @@ fn pressing_another_person_in_a_text_or_a_canvas_goes_to_them() {
     other.wait("Label value=\"Line 80\"");
     other.gone("Label value=\"Line 2\"");
     other.run(&["settle"]);
+    other.pause(600);
     other.snapshot("pressing_another_person_on_a_phone_goes_to_them_in_a_text");
     other.click("#dock.back");
     other.wait("#file-tree.search");

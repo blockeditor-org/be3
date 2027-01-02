@@ -566,11 +566,20 @@ impl<K: Clone + Eq + Hash + 'static> Arrangement<K> {
     }
 
     fn reveal(&self, key: &K) {
+        self.bring(key, TreeNode::reveal, TreeNode::reveal_part);
+    }
+
+    fn keep_in_view(&self, key: &K) {
+        self.bring(key, TreeNode::keep_in_view, TreeNode::keep_part_in_view);
+    }
+
+    /// Brings the entry of `key` into view, or about where one not built yet is.
+    fn bring(&self, key: &K, whole: fn(&NodeId), part: fn(&NodeId, Rect)) {
         match untrack(|| self.entry(key)) {
-            Some(entry) => entry.reveal(),
+            Some(entry) => whole(&entry),
             None => {
-                if let Some((list, part)) = untrack(|| self.part(key)) {
-                    list.reveal_part(part);
+                if let Some((list, slot)) = untrack(|| self.part(key)) {
+                    part(&list, slot);
                 }
             }
         }
@@ -773,6 +782,14 @@ impl<K: Clone + Eq + Hash + 'static> CollectionApi<K> {
     pub fn reveal(&self, key: &K) {
         if let Some(arranged) = self.0.arranged.get_untracked() {
             arranged.reveal(key);
+        }
+    }
+
+    /// Keeps the entry of `key` in view as something else changes, such as the room there is: as
+    /// `reveal`, but at once.
+    pub fn keep_in_view(&self, key: &K) {
+        if let Some(arranged) = self.0.arranged.get_untracked() {
+            arranged.keep_in_view(key);
         }
     }
 

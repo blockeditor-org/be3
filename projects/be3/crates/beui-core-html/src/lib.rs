@@ -15,6 +15,7 @@ pub mod frame;
 pub mod ime;
 pub mod insets;
 pub mod interactive;
+pub mod jump;
 pub mod keys;
 pub mod measure;
 pub mod node;

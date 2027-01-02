@@ -9,7 +9,7 @@ use crate::types::{Color, FontId};
 use beui_core_html::css;
 use beui_core_html::document::{adopt, element, set_style};
 
-pub use beui_core_html::beui_html;
+pub use beui_core_html::{beui_html, jump};
 
 #[derive(Default)]
 pub struct Escape {

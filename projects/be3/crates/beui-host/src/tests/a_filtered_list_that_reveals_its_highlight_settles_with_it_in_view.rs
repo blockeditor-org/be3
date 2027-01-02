@@ -50,7 +50,7 @@ fn a_filtered_list_that_reveals_its_highlight_settles_with_it_in_view() {
             false => (0..ROWS).collect(),
         });
         let node = nodes.borrow()[highlight].expect("the highlighted row is built");
-        harness.document_mut().reveal_node(node);
+        harness.document_mut().reveal(node, None, beui::OffsetMove::Jumps);
         harness.frame(Vec::new());
         let rect = harness.rect(node);
         assert!(

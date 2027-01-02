@@ -352,7 +352,7 @@ fn PlaceTree(
         {
             after_input(move || {
                 if let Some(tree) = tree.try_get() {
-                    tree.reveal(&here);
+                    tree.keep_in_view(&here);
                     tree.focus(here);
                 }
             });

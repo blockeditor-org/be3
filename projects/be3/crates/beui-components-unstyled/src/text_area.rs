@@ -29,7 +29,7 @@ use beui_text_editor_core::{
     UDDirection, VerticalMoveMode, VisualRows,
 };
 
-use crate::scroll::{Scroll, ScrollHandle, ScrollViewport};
+use crate::scroll::{Scroll, ScrollApi, ScrollHandle, ScrollViewport};
 use crate::secrets::Copies;
 use beui_view::drag::Carry;
 use beui_view::primitives::*;
@@ -223,7 +223,8 @@ struct Surface {
     code_padding: ReadSignal<f32>,
     padding: ReadSignal<Sides>,
     scroll: ReadSignal<ScrollPosition>,
-    offset: Signal<f32>,
+    /// What its text moves in, once built.
+    scroller: ComponentRef<ScrollApi>,
     shift: Signal<f32>,
     view_width: Memo<f32>,
     view_height: Memo<f32>,
@@ -642,7 +643,7 @@ impl Surface {
 
     fn reveal_caret(&self) {
         if self.single_line {
-            if let Some(Reveal::Caret) = self.state.take_reveal() {
+            if let Some(Reveal::Caret | Reveal::Kept) = self.state.take_reveal() {
                 self.reveal_across();
             }
             return;
@@ -666,7 +667,7 @@ impl Surface {
                 let byte = self.state.shown_at(position);
                 byte.and_then(|byte| self.in_content(byte))
             }
-            Reveal::Caret => {
+            Reveal::Caret | Reveal::Kept => {
                 let room = position.clear() - 2.0 * REVEAL_MARGIN.y;
                 let block = self.selected_block_in_content(room);
                 block
@@ -682,7 +683,7 @@ impl Surface {
                 let middle = rect.center().y - position.clear() / 2.0;
                 middle.clamp(0.0, position.max_offset().max(0.0))
             }
-            Reveal::Caret => {
+            Reveal::Caret | Reveal::Kept => {
                 let mut offset = position.clamped();
                 if rect.min.y - REVEAL_MARGIN.y < offset {
                     offset = rect.min.y - REVEAL_MARGIN.y;
@@ -693,12 +694,19 @@ impl Surface {
                 offset.clamp(0.0, position.max_offset().max(offset))
             }
         };
-        self.offset.set_unconditionally(offset);
+        if let Some(scroller) = self.scroller.try_get() {
+            match reveal {
+                Reveal::Caret | Reveal::Middle(_) if attempts == 0 => scroller.scroll_to(offset),
+                // Another try only corrects where the first went.
+                _ => scroller.put_at(offset),
+            }
+        }
         if !exact && attempts < REVEAL_ATTEMPTS {
             self.held.value().reveal_attempts.set(attempts + 1);
             match reveal {
                 Reveal::Middle(position) => self.state.reveal(position),
                 Reveal::Caret => self.state.reveal_cursor(),
+                Reveal::Kept => self.state.keep_cursor(),
             }
         }
     }
@@ -724,8 +732,8 @@ impl Surface {
         let most = position.max_offset().max(0.0);
         let offset = target.min(most);
         let there = (offset - position.clamped()).abs() <= 0.5;
-        if !there {
-            self.offset.set_unconditionally(offset);
+        if !there && let Some(scroller) = self.scroller.try_get() {
+            scroller.put_at(offset);
         }
         if (exact.is_some() && there) || target >= most {
             self.state.take_scroll_to();
@@ -808,7 +816,7 @@ impl Surface {
         // view, so it can only have moved up) over the old view's height.
         let top = position.clamped();
         if rect.max.y >= top && rect.min.y <= top + was {
-            self.state.reveal_cursor();
+            self.state.keep_cursor();
         }
     }
 
@@ -864,7 +872,7 @@ impl Surface {
             .execute(EditorCommand::SetSelection { anchor, focus });
         self.state
             .execute(EditorCommand::InsertText(item.insert.as_bytes()));
-        self.state.reveal_cursor();
+        self.state.keep_cursor();
         self.state.focus();
     }
 
@@ -1186,7 +1194,7 @@ fn drag_handle(cx: &Context, pos: Pos2) {
     if let Grab::Selection { fixed, handle } = grab {
         keep_a_letter(cx, fixed, handle);
     }
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 /// Keeps a selection dragged by `handle` a letter long: a handle does not cross the other end.
@@ -1467,7 +1475,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
             select_syntax_node: syntax,
         });
         cx.state.set_selecting(true);
-        cx.state.reveal_cursor();
+        cx.state.keep_cursor();
         return;
     }
     let position = cx.state.with_core(|core| core.position(target));
@@ -1478,7 +1486,7 @@ fn select_at(cx: &Context, pos: Pos2, clicks: u32, extend: bool, syntax: bool) {
         select_syntax_node: syntax,
     });
     cx.state.set_selecting(true);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn extend(cx: &Context, press: PointerPress) {
@@ -1508,7 +1516,7 @@ fn extend(cx: &Context, press: PointerPress) {
     let position = cx.state.with_core(|core| core.position(target));
     cx.state.execute(EditorCommand::Drag(position));
     cx.step_beyond(beyond, MoveMode::Select);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn blur(cx: &Context) {
@@ -1642,7 +1650,7 @@ fn insert_text(cx: &Context, text: &str) {
 fn typed(cx: &Context) {
     copy_used();
     cx.state.set_caret_handle(false);
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
@@ -1711,7 +1719,7 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
             before: 1..,
             after: 0,
         } if stops_deleting(cx, LRDirection::Left) => {
-            cx.state.reveal_cursor();
+            cx.state.keep_cursor();
             return;
         }
         ImeEvent::DeleteSurrounding { before, after } => ImeCommand::DeleteSurrounding {
@@ -1726,12 +1734,12 @@ fn ime(cx: &Context, event: ImeEvent, key: impl Fn(KeyPress) -> bool) {
                     focus: *focus,
                 }));
             stop_at_block(cx, &open);
-            cx.state.reveal_cursor();
+            cx.state.keep_cursor();
             return;
         }
     };
     cx.state.execute(EditorCommand::Ime(command));
-    cx.state.reveal_cursor();
+    cx.state.keep_cursor();
 }
 
 fn field_key(cx: &Context, press: KeyPress) -> bool {
@@ -1777,12 +1785,12 @@ struct Field {
     on_image_paste: Callback<PickedFile>,
 }
 
-/// What a [`TextArea`]'s `scroll` builds: a `Scroll` at `offset` around `content`, telling
-/// `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
+/// What a [`TextArea`]'s `scroll` builds: a `Scroll` around `content` that fills `api`, which
+/// the text moves it by, and tells `on_change` where it is. Nothing that scrolls shows where the `gutter` ends, so its edge is
 /// drawn here.
 pub struct TextAreaScrollHandle {
     pub gutter: ReadSignal<f32>,
-    pub offset: ReadSignal<f32>,
+    pub api: ComponentRef<ScrollApi>,
     pub on_change: Callback<ScrollPosition>,
     pub content: NodeId,
 }
@@ -1885,7 +1893,7 @@ pub fn TextArea(
     let scale = pixels_per_point();
     let fonts = use_font_changes();
     let scrolled = create_signal(ScrollPosition::ZERO);
-    let offset = create_signal(0.0_f32);
+    let scroller = ComponentRef::new();
     let shift = create_signal(0.0_f32);
     let focused = create_signal(false);
     let autoscroll = create_signal(false);
@@ -2097,7 +2105,7 @@ pub fn TextArea(
         code_padding: code_padding.read_only(),
         padding: create_linked_signal(move || padding.get()).read_only(),
         scroll: scrolled.read_only(),
-        offset,
+        scroller,
         shift,
         view_width,
         view_height: create_memo(move || (size.get().y - covers.get().amount().y).max(0.0)),
@@ -2316,7 +2324,7 @@ pub fn TextArea(
                                     <Frame padding={covers}>
                                         {scroll.call(TextAreaScrollHandle {
                                             gutter,
-                                            offset: offset.read_only(),
+                                            api: scroller,
                                             on_change: Callback::new(move |at: ScrollPosition| scrolled.set(at)),
                                             content: view! {
                                                 <Editing field={field} />
@@ -2362,13 +2370,13 @@ pub fn TextArea(
 #[component]
 fn PlainScroll(scroll: TextAreaScrollHandle) -> NodeId {
     let TextAreaScrollHandle {
-        offset,
+        api,
         on_change,
         content,
         ..
     } = scroll;
     view! {
-        <Scroll offset on_change>|_: ScrollHandle|
+        <Scroll api on_change>|_: ScrollHandle|
             <ScrollViewport>{content}</ScrollViewport>
         </Scroll>
     }

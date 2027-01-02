@@ -1994,7 +1994,7 @@ pub(super) fn DockRowAfter(
                 create_effect(move || {
                     entries.with(|_| ());
                     if selected.get() {
-                        tab.get().reveal();
+                        tab.get().keep_in_view();
                     }
                 });
                 row

@@ -200,7 +200,7 @@ const NUMBER_ALPHA: f32 = 0.6;
 pub fn DocumentScroll(scroll: TextAreaScrollHandle) -> NodeId {
     let TextAreaScrollHandle {
         gutter,
-        offset,
+        api,
         on_change,
         content,
     } = scroll;
@@ -214,7 +214,7 @@ pub fn DocumentScroll(scroll: TextAreaScrollHandle) -> NodeId {
                     <Frame width={Size::Custom(RULE_WIDTH)} fill=ColorRole::Border />
                 </Frame>
             </Show>
-            <Scroll offset on_change>{content}</Scroll>
+            <Scroll api on_change>{content}</Scroll>
         </Layers>
     }
 }

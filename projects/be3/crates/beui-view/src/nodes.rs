@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use crate::contract::{Active, Backend};
 use crate::reactive::NodeId;
-use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
+use crate::types::{CaretHandle, Color, OffsetMove, Rect, ScrollPosition};
 
 /// Sorts `nodes` into document order, the order focus and a screen reader go through them:
 /// each before what it holds, and siblings in the order their parent places them, wherever
@@ -38,10 +38,16 @@ pub trait TreeNode {
     fn raise_overlay(&self);
     fn close_overlay(&self);
     fn is_overlay_open(&self) -> bool;
+    /// Brings this node, which someone goes to, into view in the scrolls around it, which show how
+    /// they went there.
     fn reveal(&self);
     /// Brings the part of this node that `part` takes (fractions of its size, a list's slot)
     /// into view in the scrolls around it; a canvas around it reveals the whole node.
     fn reveal_part(&self, part: crate::types::Rect);
+    /// Keeps this node in view as something else changes, such as the room there is or what is typed:
+    /// as `reveal`, but at once.
+    fn keep_in_view(&self);
+    fn keep_part_in_view(&self, part: crate::types::Rect);
     fn first_offset_within(&self) -> Option<NodeId>;
     fn offset(&self) -> Option<f32>;
     fn scroll_position(&self) -> Option<ScrollPosition>;
@@ -52,8 +58,10 @@ pub trait TreeNode {
     /// The `Offset`s around this node, not counting the node itself, innermost first: up to the
     /// overlay it is in, which does not scroll with what is around it, or a browser's own scroll.
     fn offsets_around(&self) -> Vec<NodeId>;
-    fn drive_offset(&self, value: f32, holds: bool);
-    fn offset_to_end(&self);
+    /// Moves this `Offset` to `value`, as `how` says.
+    fn drive_offset(&self, value: f32, how: OffsetMove);
+    /// Moves this `Offset` to its end, as `how` says.
+    fn offset_to_end(&self, how: OffsetMove);
     fn on_steer(&self, handler: impl FnMut(()) + 'static);
     fn row_offset<K: Clone + Hash + Eq + 'static>(&self, key: &K) -> Option<f32>;
     fn texts_within(&self) -> Vec<NodeId>;
@@ -112,11 +120,19 @@ impl TreeNode for NodeId {
     }
 
     fn reveal(&self) {
-        Active::node_reveal(*self);
+        Active::node_reveal(*self, None, OffsetMove::Jumps);
     }
 
     fn reveal_part(&self, part: crate::types::Rect) {
-        Active::node_reveal_part(*self, part);
+        Active::node_reveal(*self, Some(part), OffsetMove::Jumps);
+    }
+
+    fn keep_in_view(&self) {
+        Active::node_reveal(*self, None, OffsetMove::Puts);
+    }
+
+    fn keep_part_in_view(&self, part: crate::types::Rect) {
+        Active::node_reveal(*self, Some(part), OffsetMove::Puts);
     }
 
     fn first_offset_within(&self) -> Option<NodeId> {
@@ -139,12 +155,12 @@ impl TreeNode for NodeId {
         Active::node_offsets_around(*self)
     }
 
-    fn drive_offset(&self, value: f32, holds: bool) {
-        Active::node_drive_offset(*self, value, holds);
+    fn drive_offset(&self, value: f32, how: OffsetMove) {
+        Active::node_drive_offset(*self, value, how);
     }
 
-    fn offset_to_end(&self) {
-        Active::node_offset_to_end(*self);
+    fn offset_to_end(&self, how: OffsetMove) {
+        Active::node_offset_to_end(*self, how);
     }
 
     fn on_steer(&self, handler: impl FnMut(()) + 'static) {

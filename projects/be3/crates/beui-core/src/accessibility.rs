@@ -1803,7 +1803,7 @@ impl Document {
             return true;
         }
         if request.action == Action::ScrollIntoView {
-            self.reveal_node(target);
+            self.reveal(target, None, beui_types::OffsetMove::Jumps);
             return true;
         }
         if self

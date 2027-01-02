@@ -4,7 +4,7 @@ use std::ops::Range;
 use beui_core_html::{overlay, scroll};
 
 use crate::reactive::NodeId;
-use crate::types::{CaretHandle, Color, ScrollPosition, TextCaret, TextMark};
+use crate::types::{CaretHandle, Color, OffsetMove, ScrollPosition, TextCaret, TextMark};
 
 pub(crate) fn exists(node: NodeId) -> bool {
     beui_core_html::document::contains(node)
@@ -57,12 +57,8 @@ pub(crate) fn is_overlay_open(node: NodeId) -> bool {
     overlay::find(node).is_some_and(|layer| layer.is_open())
 }
 
-pub(crate) fn reveal(node: NodeId) {
-    scroll::reveal(node);
-}
-
-pub(crate) fn reveal_part(node: NodeId, part: crate::types::Rect) {
-    scroll::reveal_part(node, Some(part));
+pub(crate) fn reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove) {
+    scroll::reveal(node, part, how);
 }
 
 pub(crate) fn first_offset_within(node: NodeId) -> Option<NodeId> {
@@ -85,13 +81,13 @@ pub(crate) fn offsets_around(node: NodeId) -> Vec<NodeId> {
     scroll::around(node)
 }
 
-pub(crate) fn drive_offset(node: NodeId, value: f32, holds: bool) {
+pub(crate) fn drive_offset(node: NodeId, value: f32, how: OffsetMove) {
     if let Some(scroller) = scroll::find(node) {
-        scroller.drive(value, holds);
+        scroller.drive(value, how.holds());
     }
 }
 
-pub(crate) fn offset_to_end(node: NodeId) {
+pub(crate) fn offset_to_end(node: NodeId, _how: OffsetMove) {
     if let Some(scroller) = scroll::find(node) {
         scroller.to_end();
     }

@@ -17,6 +17,7 @@ fn one_collection_shows_as_a_tree_a_list_or_icons() {
     test.settle();
     test.click("demo.disk.4");
     press_key(&mut test, beui::Key::ArrowDown);
+    test.settle();
     test.snapshot("a_collection_as_a_list");
     test.click("demo.disk.groups");
     test.settle();

@@ -107,10 +107,10 @@ impl<K: Clone + Eq + Hash + 'static> SearchListRoot<K> {
     /// them.
     fn reveal_start(&self) {
         if let Some(options) = self.options.try_get() {
-            options.reveal_part(Rect::from_min_size(Pos2::ZERO, vec2(1.0, 0.0)));
+            options.keep_part_in_view(Rect::from_min_size(Pos2::ZERO, vec2(1.0, 0.0)));
         }
         if let Some(search) = self.search.try_get() {
-            search.reveal();
+            search.keep_in_view();
         }
     }
 

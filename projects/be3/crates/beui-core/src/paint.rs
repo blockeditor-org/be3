@@ -21,6 +21,8 @@ pub struct Item {
 pub enum Recording {
     Shape(Shape),
     Child(NodeId, Vec2),
+    /// What a node drew before, as it was.
+    Picture(Rc<Display>, Vec2),
 }
 
 #[derive(Clone, Copy)]
@@ -321,6 +323,13 @@ impl PaintCache {
     pub fn painting_of(&self, root: NodeId) -> Option<(Rc<Display>, Vec2)> {
         let painted = self.entries.get(&root)?;
         Some((Rc::clone(&painted.display), painted.at))
+    }
+
+    /// As `painting_of`, and whether it is whole rather than cut to what was in view.
+    pub(crate) fn picture_of(&self, id: NodeId) -> Option<(Rc<Display>, Vec2, bool)> {
+        let painted = self.entries.get(&id)?;
+        let whole = !painted.reads && !painted.below;
+        Some((Rc::clone(&painted.display), painted.at, whole))
     }
 
     fn visit(&mut self, id: NodeId, placement: Placement, at: Vec2, rects: &Rects) -> Visit {
@@ -634,7 +643,7 @@ impl PaintCache {
 fn given(parts: &[Part], state: PainterState, into: &mut Vec<(NodeId, PainterState)>) {
     for part in parts {
         match part {
-            Part::Shapes { .. } => {}
+            Part::Shapes { .. } | Part::Picture(..) => {}
             Part::Child(id, ..) => into.push((*id, state)),
             Part::Group(group, inner) => given(inner, state.within(group), into),
         }
@@ -647,6 +656,8 @@ struct Elements<'a> {
     paths: Vec<Vec<Group>>,
     shapes: Vec<(usize, u32, u32, Rect)>,
     children: Vec<Placed>,
+    /// Where what was drawn before is drawn as it was, each with the scroll it is in.
+    pictures: Vec<(Rect, Option<SpaceId>)>,
     scrolls: Vec<Scrolled>,
     masks: Vec<Masked>,
 }
@@ -703,6 +714,7 @@ impl<'a> Elements<'a> {
             paths: vec![Vec::new()],
             shapes: Vec::new(),
             children: Vec::new(),
+            pictures: Vec::new(),
             scrolls: Vec::new(),
             masks: Vec::new(),
         };
@@ -716,6 +728,10 @@ impl<'a> Elements<'a> {
                 Part::Shapes { start, end, bounds } => {
                     let placed = self.place(path, *bounds);
                     self.shapes.push((path, *start, *end, placed));
+                }
+                Part::Picture(at, picture) => {
+                    let placed = self.place(path, picture.bounds.translate(*at));
+                    self.pictures.push((placed, scroll));
                 }
                 Part::Child(id, at, child) => {
                     let placed = self.place(path, child.bounds.translate(*at));
@@ -810,7 +826,7 @@ impl<'a> Elements<'a> {
     }
 
     fn own(&self) -> (Vec<(Rect, Option<SpaceId>)>, Vec<Drawn<'a>>) {
-        let mut runs = Vec::new();
+        let mut runs = self.pictures.clone();
         let mut drawn = Vec::new();
         for (path, start, end, placed) in &self.shapes {
             let shapes = &self.display.shapes[*start as usize..*end as usize];
@@ -926,6 +942,7 @@ fn build(
                     }),
                 }
             }
+            Recording::Picture(display, at) => parts.push(Part::Picture(at, display)),
             Recording::Child(id, at) => {
                 if let Some(display) = child(id) {
                     parts.push(Part::Child(id, at, display));
@@ -1069,7 +1086,9 @@ impl Fixed {
                         self.shape(&placed_shape(shape, at, clip));
                     }
                 }
-                Part::Child(_, translation, child) => self.display(child, at + *translation, clip),
+                Part::Child(_, translation, child) | Part::Picture(translation, child) => {
+                    self.display(child, at + *translation, clip)
+                }
                 Part::Group(group, inner) => match *group {
                     Group::Scroll { space, .. } if space == self.scroll => {}
                     Group::Scroll {

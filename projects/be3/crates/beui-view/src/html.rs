@@ -76,7 +76,7 @@ fn bind<T: Clone + 'static>(prop: Prop<T>, apply: impl Fn(T) + 'static) {
 mod tests;
 
 use crate::reactive::{NodeId, ReadSignal};
-use crate::types::{CaretHandle, Color, Rect, ScrollPosition};
+use crate::types::{CaretHandle, Color, OffsetMove, Rect, ScrollPosition};
 use std::hash::Hash;
 use std::ops::Range;
 
@@ -250,12 +250,8 @@ impl crate::contract::Backend for Html {
         nodes::is_overlay_open(node)
     }
 
-    fn node_reveal(node: NodeId) {
-        nodes::reveal(node)
-    }
-
-    fn node_reveal_part(node: NodeId, part: crate::types::Rect) {
-        nodes::reveal_part(node, part)
+    fn node_reveal(node: NodeId, part: Option<crate::types::Rect>, how: OffsetMove) {
+        nodes::reveal(node, part, how)
     }
 
     fn node_first_offset_within(node: NodeId) -> Option<NodeId> {
@@ -278,12 +274,12 @@ impl crate::contract::Backend for Html {
         nodes::offsets_around(node)
     }
 
-    fn node_drive_offset(node: NodeId, value: f32, holds: bool) {
-        nodes::drive_offset(node, value, holds)
+    fn node_drive_offset(node: NodeId, value: f32, how: OffsetMove) {
+        nodes::drive_offset(node, value, how)
     }
 
-    fn node_offset_to_end(node: NodeId) {
-        nodes::offset_to_end(node)
+    fn node_offset_to_end(node: NodeId, how: OffsetMove) {
+        nodes::offset_to_end(node, how)
     }
 
     fn node_on_steer(node: NodeId, handler: impl FnMut(()) + 'static) {

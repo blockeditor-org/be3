@@ -13,9 +13,12 @@ pub(crate) fn offset(props: OffsetProps) -> NodeId {
         fit,
         follow_end,
         insets,
+        jumps,
         on_change,
         children,
     } = props;
+    // A scroll that shows how it goes is the browser's own here (`beui_core_html::jump`).
+    let _ = jumps;
     let node = create("Offset", "div");
     for (property, value) in [
         ("display", "flex"),

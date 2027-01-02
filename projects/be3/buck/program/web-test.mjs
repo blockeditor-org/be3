@@ -22,6 +22,8 @@
 // `selection none` and `selection some` (browser only) fail unless the page's
 // text selection is empty, or holds some text.
 // `elements CSS COUNT` (browser only) waits until exactly COUNT elements match CSS.
+// `shot NAME CSS [INSET]` (browser only) keeps what the element matching CSS looks like, but for INSET
+// pixels at each edge, as NAME the first time, and from then on fails unless it looks just the same.
 // `share-sheet` (browser only) gives the page a `navigator.share` that keeps what each share hands
 // it, and reloads; `shared TEXT` waits until a share handed it TEXT.
 // `css TEXT` (browser only) adds TEXT to the page as a stylesheet, to stand in for a browser
@@ -384,6 +386,21 @@ async function step(page, words) {
             } catch {
                 const found = await page.evaluate((selector) => document.querySelectorAll(selector).length, selector);
                 throw new Failure(`${found} elements match ${selector}, not ${wanted}`);
+            }
+            return "";
+        }
+        case "shot": {
+            const [name, selector, inset = "0"] = args;
+            const box = selector && await page.locator(selector).boundingBox({ timeout: timeout * 1000 });
+            if (!box) throw new Failure("shot takes a NAME, a CSS selector of what shows and an INSET");
+            const left = Number(inset);
+            const clip = { x: box.x + left, y: box.y + left, width: box.width - 2 * left, height: box.height - 2 * left };
+            const shot = await page.screenshot({ clip });
+            page.beuiShots ??= new Map();
+            const kept = page.beuiShots.get(name);
+            if (!kept) page.beuiShots.set(name, shot);
+            else if (!kept.equals(shot)) {
+                throw new Failure(`${selector} looks unlike ${name}: ${shot.toString("base64")} not ${kept.toString("base64")}`);
             }
             return "";
         }

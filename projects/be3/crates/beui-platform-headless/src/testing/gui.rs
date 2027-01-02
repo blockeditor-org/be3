@@ -216,7 +216,7 @@ pub trait Gui {
         {
             let mut document = self.document_mut();
             let node = found(&document, test_id);
-            document.reveal_node(node);
+            document.reveal(node, None, beui_types::OffsetMove::Jumps);
         }
         self.run();
     }

@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use beui_tree::reactive::Callback;
 use beui_types::insets::{CLEAR_BOTTOM, CLEAR_LEFT, CLEAR_RIGHT, CLEAR_TOP};
-use beui_types::{Direction, Rect, ScrollPosition, Sides};
+use beui_types::{Direction, OffsetMove, Rect, ScrollPosition, Sides};
 
 use crate::node::NodeId;
 
@@ -14,8 +14,8 @@ pub(crate) const ROWS_MISSING: &str = "--beui-rows-missing";
 
 thread_local! {
     static SCROLLERS: RefCell<HashMap<NodeId, Weak<Scroller>>> = RefCell::default();
-    /// The nodes to reveal since the last layout, and the part of each.
-    static WANTED: RefCell<Vec<(NodeId, Option<Rect>)>> = RefCell::default();
+    /// The nodes to reveal since the last layout, the part of each, and how.
+    static WANTED: RefCell<Vec<(NodeId, Option<Rect>, OffsetMove)>> = RefCell::default();
 }
 
 pub struct Scroller {
@@ -104,10 +104,6 @@ pub fn first_within(node: NodeId) -> Option<NodeId> {
         .map(|(node, _)| node)
 }
 
-pub fn reveal(node: NodeId) {
-    reveal_part(node, None);
-}
-
 /// The position of the nearest vertical scroll around `node`, not counting `node` itself.
 pub fn enclosing(node: NodeId) -> Option<ScrollPosition> {
     #[cfg(target_arch = "wasm32")]
@@ -156,9 +152,10 @@ pub fn around(node: NodeId) -> Vec<NodeId> {
 
 /// Brings the part of `node` that `part` takes (fractions of its size) into view in the
 /// scrolls around it, or the whole node where `part` is `None`; a canvas reveals the node. The next
-/// layout does it, by when a node revealed as it is built is in the page.
-pub fn reveal_part(node: NodeId, part: Option<Rect>) {
-    WANTED.with(|wanted| wanted.borrow_mut().push((node, part)));
+/// layout does it, by when a node revealed as it is built is in the page. `how` says whether someone
+/// goes there or it is kept in view.
+pub fn reveal(node: NodeId, part: Option<Rect>, how: OffsetMove) {
+    WANTED.with(|wanted| wanted.borrow_mut().push((node, part, how)));
     crate::frame::request_frame();
 }
 
@@ -169,9 +166,10 @@ pub(crate) fn reveal_focused(node: NodeId) {
     let Some(target) = crate::dom::element(node) else {
         return;
     };
+    crate::jump::focused(&target);
     let around = around(node);
     if around.is_empty() && web::stuck_in_page(&target) != (0.0, 0.0) {
-        reveal_in_page(node);
+        reveal_in_page(node, OffsetMove::Jumps);
     }
     for viewer in around {
         if let Some(scroller) = find(viewer)
@@ -188,7 +186,7 @@ pub(crate) fn reveal_focused(node: NodeId) {
 pub(crate) fn tell_wanted() -> bool {
     let wanted = WANTED.with(RefCell::take);
     #[cfg(target_arch = "wasm32")]
-    for (node, part) in &wanted {
+    for (node, part, how) in &wanted {
         let mut held = false;
         for viewer in crate::dom::nodes_above(crate::dom::dom(*node)) {
             if viewer == *node {
@@ -201,14 +199,14 @@ pub(crate) fn tell_wanted() -> bool {
             crate::canvas::reveal_in(viewer, *node);
         }
         if !held {
-            reveal_in_page(*node);
+            reveal_in_page(*node, *how);
         }
     }
     !wanted.is_empty()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn reveal_in_page(node: NodeId) {
+fn reveal_in_page(node: NodeId, how: OffsetMove) {
     use wasm_bindgen::JsCast;
     let Some(element) = crate::document::boxed(node).and_then(crate::dom::element) else {
         return;
@@ -221,7 +219,11 @@ fn reveal_in_page(node: NodeId) {
     if let Ok(scroll) = js_sys::Reflect::get(&element, &"scrollIntoView".into())
         && let Some(scroll) = scroll.dyn_ref::<js_sys::Function>()
     {
+        let around = crate::jump::Around::of(&element);
         let _ = scroll.call1(&element, &options);
+        if how.shows() {
+            around.show();
+        }
     }
 }
 

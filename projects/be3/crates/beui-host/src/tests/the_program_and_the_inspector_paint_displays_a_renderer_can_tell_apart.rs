@@ -44,7 +44,7 @@ fn collect_parts(parts: &[Part], seen: &mut Vec<(u64, NodeId)>) {
     for part in parts {
         match part {
             Part::Shapes { .. } => {}
-            Part::Child(_, _, child) => collect(child, seen),
+            Part::Child(_, _, child) | Part::Picture(_, child) => collect(child, seen),
             Part::Group(_, inner) => collect_parts(inner, seen),
         }
     }
