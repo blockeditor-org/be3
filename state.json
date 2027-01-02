@@ -149,70 +149,6 @@
       "returned": null
     },
     {
-      "id": 47,
-      "title": "Android: beui opens windows as activities",
-      "body": "projects/be3/plans/android_activities.md, step 1. Read The shape, and projects/be3/plans/deferred/desktop_multiple_windows.md: the contract must serve both. Start with what the runner and the contract already do for several windows (WindowHosting, App::windows, the dummy platform's displays) and use it rather than a second way. Everything above the Java is tested on Linux with the dummy platform; the emulator job in ci.yml opens two windows of the demo or of be-host and its picture shows it. A surface attached or detached while another draws is where the risk lies: the crash in Surface::configure fixed just before this is of that kind.",
-      "plan": "android_activities",
-      "branch": "b/47-android-beui-opens-windows-as-8",
-      "builder": "files",
-      "after": [
-        44
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798852366,
-      "review": {
-        "commit": "f479627677598759438a85ea763512e91311b4d9",
-        "passed": true,
-        "notes": "Reviewed f479627677 on 1266a1bc3b: the two commits since 00e140a603. Nothing to fix.\n\n- The icon (c047d3fc94): main's d791efbdf5 replaced Context::layout_at with layout_runs, and draw_icon now calls it with one run. For one run Fonts::layout_runs is the same layout as before, so the icon is unchanged. My last review missed this: it said the rest of the branch was right, while the branch did not compile. I have now searched the lines the branch adds for the other text-layout functions main removed or changed (layout_text, lay_out, lay_out_text, line_height, baseline): none is used. That is by reading, not by compiling.\n- The paintings (f479627677): code_selected, code_toolbar and docking_code, decoded, now differ from main's in their textures by exactly what the branch's earlier version differed from the old main's: the Windows row's four glyphs added, two gone. Main's own change to them is kept.\n- It merges cleanly with origin/main (1266a1bc3b).\n\nBefore landing: the compile and the tests must have passed at this commit (beui-core, beui-demo and the Android libraries at least), as my reading did not catch the last break. Both emulator checks still have to run on this branch, and window.png, main.png, side-by-side.png and recents.png be looked at. I ran no builds, no tests and nothing on Android."
-      },
-      "commit": "f479627677598759438a85ea763512e91311b4d9",
-      "report": "Step 1 of android_activities.md: beui opens windows as activities, now on b/47-android-beui-opens-windows-as-8, rebased on main at 1266a1bc3b (with tasks 46, 88 and 104).\n\nNEW SINCE -7: the conflicts with what a program is opened with (46) are joined; a window's icon uses main's new layout_runs, as main took layout_at away; and an intent names a window only when it is to BeuiWindow, which no other app can start, so a link another app opens the program with can't name one of its windows or crash it. The three code paintings of the demo are remade on main's.\n\nWHY THE EMULATOR FAILED: the check waited for the wrong line; the page did come back. Android made a second activity (task #9, displayed at 20:55:14.545) before the old one's window went (14.590), so the app never went to the background, and be-host said \"the root shows\" again only on coming back from there. Main passes because it sends background and foreground for each activity; in this order that tells the app it is in the background while it is shown, which this branch no longer does.\n\nTHE FIX: beui's Android platform logs \"beui: window 0 shows on a new surface\" once for each surface a whole frame is on, and scripts/android-emulator waits for that after Back. It no longer checks that be-host's root says again that it shows: the page was open already, and the frame on the new surface is what has to come. There was no fault of the app to reproduce on the dummy platform, but what it relies on had no test of its own and has one now: a window given another surface at once, nothing else changed, is drawn on it.\n\nFound by the review of this round and fixed: an activity that ends late closed a window another activity already showed (Back then Show at once, or a window closed and opened again under the same id). That is in the Java, compile-checked only.\n\nPLEASE RUN BOTH EMULATOR CHECKS before landing: be-host's, and the demo's two windows, which have never run. Look at window.png, main.png, side-by-side.png and recents.png: the job fails on a window that is missing, blank or doubled, but does not check that the two stood side by side.\n\nTests on this branch, all passing:\nbe-lib-window-dummy 4, beui-runner 21, beui-platform-winit 25, beui-host 1794, be-sdk-beui-platform 39, beui-demo 214, be-host-tests window 48, keyboard 21 and opened 19. The Android libraries and Java of be-host, beui-demo and be-tool-launcher build. :fix of the crates this round changed is clean.\nReviewed at f479627677: pass.\nOn earlier versions of the branch only: be-root 34, beui-components-unstyled 39, beui-core 49, beui-platform-drm 90, beui-layer-space 113, beui-dock-host 10, be-sdk-beui-root 9, be-sdk-beui 53, be-tool-launcher 24, be-sim-host 17, be-app-workspace 153, be-host-tests on_a_phone 67, display 9, replays 6.\nNot run: the rest of be-host-tests, the web tests.\n\nBacklog notes (none blocking):\n- A second window's card left by a process that ended starts the program and goes; that is step 2 of the plan.\n- The broad check's clippy has some 340 complaints of main's, so it can't pass for anybody now.\n- A window beside the main one doesn't say how much its soft keyboard takes (Windows::keyboard_takes is the main window's). Nothing reads it there until the dock's tabs are activities, which is the next step of the plan: it belongs to task 48.",
-      "pictures": {
-        "at": 1798839038,
-        "shown": [
-          {
-            "says": "the demo's new Windows page on a phone",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/ea51c7e52462afb5898d70a8368073450581b58bc58d3205c3475fe4f43541d1.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "the page while two top-level windows are open, each named in its list",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/6bdce97fcd63a650a7a883b8128351b12743e84906c01d3ab7283b680c5588f1.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "what one of those windows shows",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/b6c18cc83db1a4dc1dc9b805e787f6b9b07dbc29ecba795d2a92f8b90a2b0353.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "the same where the platform opens no windows, so it floats in the page",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/92159e034debfd8de7a83f65516b2ec09a3deb92de3cb7f37bd3b698f47ca932.webp",
-              "width": 1100,
-              "height": 800
-            }
-          }
-        ]
-      },
-      "returned": null
-    },
-    {
       "id": 48,
       "title": "Android: each outermost tab is an activity",
       "body": "projects/be3/plans/android_activities.md, steps 2 and 3. Decided by the user: swiping a card away in the system's Recents closes that tab, so its documents are listed only under the app's own Recent and no longer among the open tabs. The files' tab can't be closed: swiping its card away ends only its activity, and the tab stays.",
@@ -851,19 +787,7 @@
       "returned": null
     }
   ],
-  "batch": {
-    "number": 78,
-    "pull": 1128,
-    "branch": "factory/batch/78",
-    "base": "8df3ff40dd20d8dd545892d87083943685c0a863",
-    "built": "7fadd6ac8298db71d430e3bf2824f8f1871ade43",
-    "tasks": [
-      47
-    ],
-    "approved": "e90f484a3c05816f8835f022a2520839708b90fd",
-    "since": 1798853159,
-    "looked": 1798855552
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1762,6 +1686,54 @@
               "url": "https://be-previews.b-cdn.net/3342746d243cc7474bfc0b39df2aeb566df2de5b41326458ce93345f8200319f.webp",
               "width": 800,
               "height": 600
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 47,
+      "title": "Android: beui opens windows as activities",
+      "batch": 78,
+      "commit": "e90f484a3c05816f8835f022a2520839708b90fd",
+      "at": 1798855587,
+      "pictures": {
+        "at": 1798839038,
+        "shown": [
+          {
+            "says": "the demo's new Windows page on a phone",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/ea51c7e52462afb5898d70a8368073450581b58bc58d3205c3475fe4f43541d1.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "the page while two top-level windows are open, each named in its list",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/6bdce97fcd63a650a7a883b8128351b12743e84906c01d3ab7283b680c5588f1.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "what one of those windows shows",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/b6c18cc83db1a4dc1dc9b805e787f6b9b07dbc29ecba795d2a92f8b90a2b0353.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "the same where the platform opens no windows, so it floats in the page",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/92159e034debfd8de7a83f65516b2ec09a3deb92de3cb7f37bd3b698f47ca932.webp",
+              "width": 1100,
+              "height": 800
             }
           }
         ]
