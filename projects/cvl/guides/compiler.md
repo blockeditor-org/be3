@@ -146,8 +146,8 @@ cvl on its own instructions, and are compiled like the program's. Three things n
   mistake" means that nothing reported the mistake itself, and the random edits fail on it.
 - `test/unfinished.ts` has small builds that read compiled text, and which calls each should run.
 - `test/examples.ts` goes through the commands, with builds interrupted before and during their writes.
-- `test/cards.ts` builds every card game, plays each with random choices at every number of players, and checks the
-  rulebooks. `test/table.ts` does so for Tic-Tac-Toe. Both play with `test/player.ts`, which also lets copies of a game go on.
+- `test/games.ts` builds every game, plays each with random choices at every number of players, and checks the
+  rulebooks. It plays with `test/player.ts`, which also lets copies of a game go on.
 - `test/format.ts` checks that formatting is stable and changes no meaning.
 
 Nothing checks the TypeScript's types: Node drops them.

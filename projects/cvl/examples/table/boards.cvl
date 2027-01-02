@@ -1,0 +1,160 @@
+// Boards, and the tokens that are put on them, as words for a game (game.cvl). Anything that is moved by hand and isn't a card is a
+// token: a mark, a disc, a runner.
+
+(Bool, Integer, List, Option, Text, emit, exit, fail, for, match, range, struct, type) := #import("std")
+(Chunk, Node) := #import("std/target")
+(owner) := #import("std/wasm")
+wasm := #import("std/wasm")
+(Group, Kind, Shown, add, everywhere, groupOf, itemsOf, move, moveWord, newPieces, newPile, pieces, placeId) := #import("./game")
+(any, flat, where) := #import("./lists")
+
+(Place, Scope, Word, phrase) := #import("./words")
+rulebook := #import("./rulebook")
+std := #import("std")
+
+// ---------------------------------------------------------------- tokens
+
+// It starts with what every `Piece` has. `from` is the supply that it belongs to.
+Token := type(
+  struct(id: Integer, picture: Text, words: Text, from: Integer)
+  moveTo: (token: Token, place: Tokens) () :: emit(moveWord, (token, place)) { move(pieces((token)), itemsOf(place)) }
+)
+
+// What tokens look like, and what one is called.
+TokenKind := struct(picture: Text, name: Text, many: Text)
+
+// A letter or a sign.
+mark := (sign: Text) TokenKind :: TokenKind(sign, sign, sign)
+
+disc := (color: Text) TokenKind :: TokenKind("disc/\(color)", "\(color) disc", "\(color) discs")
+
+tokenKind := Kind("token", .false, .piece)
+
+// A pile of them, a player's supply, or a square.
+Tokens := Group(Token, tokenKind.pile())
+
+// That many tokens of a player, which go by the name of this place: "your marks". Each player's look different. There is a kind
+// for each player.
+supply := (name: Text, count: Integer, kinds: List(TokenKind)) Tokens :: emit(supplyWord(name, count, kinds), ()) {
+  it := newPile(name, .faceUp, .stack)
+  who := owner().integer() - 1
+  std.if(who < 0) { fail("only a player can have a supply of tokens") }
+  std.if(who >= kinds.length()) { fail("there are no tokens for player \(who + 1)") }
+  kind := kinds.get(who)
+  wasm.as(-1) {
+    first := newPieces(count)
+    it.items = range(0, count).map((i) Token(first + i, kind.picture, kind.name, placeId(itemsOf(it))))
+  }
+  it
+}
+
+supplyWord := (name: Text, count: Integer, kinds: List(TokenKind)) Word :: Word("supply", .place(Place(name, .own(count), ": \(kinds.numbered((kind, i) "\(kind.many) for the \(ordinal(i)) player").join(", "))", rulebook.singular(name), "back with", "one of")))
+
+ordinal := (i: Integer) Text :: {
+  words: List(Text) = ("first", "second", "third", "fourth", "fifth", "sixth")
+  words.get(i)
+}
+
+// An empty place for tokens, such as where they are safe. `noun` is what one of them is called there.
+tokens := (name: Text, noun: Text) Tokens :: emit(Word("tokens", .place(Place(name, .pile, "", noun, "into"))), ()) { newPile(name, .faceUp, .row) }
+
+// Those of a supply that are on a board: "your runners on the road".
+onBoard := (supply: Tokens, board: Board) Group(Token, tokenKind) :: emit(Word("onBoard", .group((xs, which, many, scope) "\(rulebook.group(xs.get(0), which, many, scope)) on \(rulebook.place(xs.get(1), scope).text)")), (supply, board)) { groupOf(from(supply, flat(board.items.*.map((square) square.items.*)))) }
+
+from := (supply: Tokens, tokens: List(Token)) List(Token) :: where(tokens, (token) token.from == placeId(itemsOf(supply)))
+
+// Each goes back to the player it belongs to.
+giveBack := (tokens: Tokens) () :: emit(Word("giveBack", .step((xs, scope) rulebook.line("give any token on \(rulebook.place(xs.get(0), scope).text) back to the player it belongs to, even if that is you"))), (tokens)) {
+  for(tokens.items.*, (token) for(everywhere(), (it) match(it
+    (.pile(_, _, _, items, _)) std.if(placeId(items) == token.from) { move(pieces((token)), items) }
+    (_) ()
+  )))
+}
+
+// ---------------------------------------------------------------- boards
+
+// A square holds tokens.
+squareKind := Kind("square", .false, .pile)
+
+Board := Group(Tokens, squareKind)
+
+board := (name: Text, rows: Integer, columns: Integer) Board :: emit(boardWord(name, ", \(columns) squares wide and \(rows) high"), ()) { newBoard(name, rows * columns, columns, .false) }
+
+// Squares in a row, which are numbered from 1. The screen has `columns` of them beside each other.
+road := (name: Text, count: Integer, columns: Integer = 10) Board :: emit(boardWord(name, ", a row of \(count) squares, numbered from 1"), ()) { newBoard(name, count, columns, .true) }
+
+boardWord := (name: Text, about: Text) Word :: Word("board", .place(Place(name, .board, about, "square")))
+
+newBoard := (name: Text, count: Integer, columns: Integer, numbered: Bool) Board :: {
+  it := Board(std.mut(range(0, count).map((_) Tokens :: groupOf(()))))
+  add(Shown.board(name, columns, numbered, it.items.*.map((square) itemsOf(square))))
+  it
+}
+
+emptySquares := (board: Board) Group(Tokens, squareKind) :: emit(Word("emptySquares", .group((xs, which, many, scope) "\(rulebook.some(which, "empty square", many)) on \(rulebook.place(xs.get(0), scope).text)")), (board)) { groupOf(where(board.items.*, (square) square.items.*.length() == 0)) }
+
+// Of these squares, those that have none of the others below them, where a disc falls to.
+lowest := (squares: Group(Tokens, squareKind)) Group(Tokens, squareKind) :: emit(Word("lowest", .group((xs, which, many, scope) "\(rulebook.group(xs.get(0), which, many, scope)), with no other such square below it")), (squares)) {
+  all := squares.items.*
+  groupOf(where(all, (square) {
+    here := spot(square)
+    !any(all, (other) {
+      there := spot(other).index
+      there > here.index && there % here.columns == here.index % here.columns
+    })
+  }))
+}
+
+// The square of a road with that number.
+square := (road: Board, number: Integer) Tokens :: emit(Word("square", .value((xs, scope) match(xs.get(1)
+  (.integer(n)) phrase("square \(n) of \(rulebook.place(xs.get(0), scope).text)")
+  (_) phrase("the square of \(rulebook.place(xs.get(0), scope).text) with \(rulebook.value(xs.get(1), scope)) on it")
+))), (road, number)) { road.items.*.get(number - 1) }
+
+// The square that is that many steps after a token, or .none if the road ends before.
+squareAfter := (road: Board, token: Token, steps: Integer) Option(Tokens) :: emit(squareAfterWord, (road, token, steps)) {
+  squares := road.items.*
+  match(where(range(0, squares.length()), (i) any(squares.get(i).items.*, (each) each.id == token.id))
+    (found) {
+      std.if(found.length() == 0) { fail("this token isn't on the board") }
+      at := found.get(0) + steps
+      std.if(at < squares.length()) { Option(Tokens) :: .some(squares.get(at)) } else { .none }
+    }
+  )
+}
+
+squareAfterWord := Word("squareAfter", .value((xs, scope) phrase(ahead(xs, scope)))
+  given: .some((xs, local, then, scope) rulebook.lead("count \(ahead(xs, scope)). If you are still on \(rulebook.place(xs.get(0), scope).text), that is \(rulebook.calledIt(local)). Then", then, ""))
+)
+
+// "3 squares on from the runner"
+ahead := (xs: List(Node(Word)), scope: Scope) Chunk :: "as many squares on from \(rulebook.value(xs.get(1), scope)) as \(rulebook.value(xs.get(2), scope))"
+
+// Are that many tokens of a supply next to each other in a line?
+inLine := (supply: Tokens, board: Board, count: Integer) Bool :: emit(Word("inLine", .test((xs, scope, yes) "\(rulebook.value(xs.get(2), scope)) of \(rulebook.place(xs.get(0), scope).text) are\(std.if(yes) { "" } else { " not" }) in a line on \(rulebook.place(xs.get(1), scope).text), across, down or diagonally")), (supply, board, count)) {
+  squares := board.items.*
+  columns := spot(squares.get(0)).columns
+  rows := squares.length() / columns
+  mine := squares.map((square) from(supply, square.items.*).length() > 0)
+  // How far a line goes to the side and down from one square to the next.
+  steps: List((Integer, Integer)) = ((1, 0), (0, 1), (1, 1), (-1, 1))
+  any(range(0, squares.length()), (i) any(steps, (step) {
+    (across, down) := step
+    (x, y) := (i % columns, i / columns)
+    (endX, endY) := (x + across * (count - 1), y + down * (count - 1))
+    endX >= 0 && endX < columns && endY < rows && !any(range(0, count), (n) !mine.get(i + n * (across + down * columns)))
+  }))
+}
+
+// ---------------------------------------------------------------- what is below the words
+
+// Where a square is.
+Spot := struct(columns: Integer, index: Integer)
+
+spot := (square: Tokens) Spot :: exit((found) {
+  for(everywhere(), (it) match(it
+    (.board(_, columns, _, squares)) for(range(0, squares.length()), (i) std.if(placeId(squares.get(i)) == placeId(itemsOf(square))) { found(Spot(columns, i)) })
+    (_) ()
+  ))
+  fail("this isn't a square of a board")
+})

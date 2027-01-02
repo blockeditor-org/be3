@@ -1,7 +1,8 @@
 (Integer, Mut, context, exit, if, struct, with) := #import("std")
-(Card, CardGame, Pile, Seat, Seats, deal, gather, min, number, numbers, option, pile, seats, shuffle, standardDeck, times, until) := #import("../cards")
+(Card, Pile, deal, fill, gather, pile, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seat, Seats, min, number, numbers, option, optionAt, seats, times, until) := #import("../table/game")
 
-blackjack := CardGame(
+blackjack := Game(
   title: "Blackjack"
   goal: "Get closer to 21 than the dealer, without going over, and finish with the most chips."
   notes: (
@@ -28,7 +29,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 1, most: .some(4), best: 2) { Player() }) { with(table, Table()) {
-    table.*.shoe.fill(standardDeck * 2)
+    fill(table.*.shoe, standardDeck * 2)
     times(8) {
       if(!stillIn().isEmpty()) {
         playRound()
@@ -49,10 +50,10 @@ playRound "play a round" := () {
     you.state.bet = you.pick(numbers(1, min(you.state.chips.*, 10)), "choose your bet")
   })
   deal(shoe, contenders.piles((p) p.state.hand), 2)
-  shoe.card().moveTo(dealerHand)
+  shoe.topOne().moveTo(dealerHand)
   contenders.each((you) { takeTurn(you) })
   until({ total(dealerHand) >= 17 }) {
-    shoe.card().moveTo(dealerHand)
+    shoe.topOne().moveTo(dealerHand)
   }
   contenders.each((you) { settle(you) })
 }
@@ -61,7 +62,7 @@ takeTurn "take a turn" := (you: Seat(Player)) {
   exit((stand "stand": _) {
     until({ total(you.state.hand) >= 21 }) {
       you.choose((
-        option("hit", at: table.*.shoe) { table.*.shoe.card().moveTo(you.state.hand) }
+        optionAt("hit", table.*.shoe) { table.*.shoe.topOne().moveTo(you.state.hand) }
         option("stand") { stand() }
       ))
     }

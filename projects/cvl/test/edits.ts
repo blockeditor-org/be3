@@ -15,12 +15,12 @@ import type { Compiler } from '../src/facts.ts'
 let seed = Number(process.argv[2] ?? 1) * 7919 + 1
 const random = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
 const pick = <T>(xs: T[]): T => xs[random(xs.length)]
-const which = process.argv[4] ?? 'pig', both = ['programs', 'waiting'], builds = ['pig', 'cards', ...both], plays = ['pig', ...both], from = path.join(import.meta.dirname, both.includes(which) ? '.' : '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'cards' ? ['hoyle.cvl', ...(fs.readdirSync(path.join(from, 'cards'), { recursive: true }) as string[]).filter(f => /^(games.)?\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort()].map(f => path.join('cards', f)).concat(fs.readdirSync(path.join(from, 'table')).filter(f => /^\w[\w-]*\.(cvl|js|css)$/.test(f)).sort().map(f => path.join('table', f))) : [which + '.cvl']
+const which = process.argv[4] ?? 'pig', both = ['programs', 'waiting'], builds = ['pig', 'games', ...both], plays = ['pig', ...both], from = path.join(import.meta.dirname, both.includes(which) ? '.' : '../examples'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cvl-')), files = which === 'pig' ? ['pig.cvl', 'dice.cvl', 'dice-js.cvl', 'dice-rules.cvl', 'page.cvl', 'squeeze.cvl', 'runtime.js'] : which === 'games' ? ['games/hoyle.cvl', ...['games', 'table'].flatMap(d => fs.readdirSync(path.join(from, d)).filter(f => /^\w[\w-]*\.(cvl|js|css)$/.test(f) && f !== 'hoyle.cvl').sort().map(f => path.join(d, f)))] : [which + '.cvl']
 for (const f of files) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.copyFileSync(path.join(from, f), path.join(dir, f)) }
 const read = (f: string) => fs.readFileSync(path.join(dir, f), 'utf8'), main = path.join(dir, files[0]), root = path.dirname(main)
-// A few of the card games are enough here, and test/cards.ts plays them all.
-const games = which === 'cards' ? ['hearts', 'last-card', 'rummy'] : []
-if (games.length) { const f = path.join(dir, files[0]), s = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, s.replace(/(games: List\(CardGame\) = )\(.*\)/, `$1(${games.map(g => g.replace(/-./g, x => x[1].toUpperCase())).join(', ')})`)) }
+// A few of the games are enough here, and test/games.ts plays them all.
+const games = which === 'games' ? ['hearts', 'homeward', 'rummy'] : []
+if (games.length) { const f = path.join(dir, files[0]), s = fs.readFileSync(f, 'utf8'); fs.writeFileSync(f, s.replace(/(games: List\(Game\) = )\(.*\)/, `$1(${games.map(g => g.replace(/-./g, x => x[1].toUpperCase())).join(', ')})`)) }
 /** How a game went, or why it stopped. It is null if it took too long. */
 const how = (bytes: Uint8Array): string | null => {
   const module = new WebAssembly.Module(new Uint8Array(bytes));
@@ -71,7 +71,7 @@ for (let e = 0; e < total; e++) {
   // What the JavaScript printed, if it ended. Then the other targets do too.
   let said: string | null = null
   if (built && !built.errs.length) built.outs.forEach((o, i) => {
-    if (which === 'cards' && o.path.endsWith('.wasm') && path.dirname(o.path).endsWith(games[e % games.length])) { // one of the games, patched and from nothing
+    if (which === 'games' && o.path.endsWith('.wasm') && path.dirname(o.path).endsWith(games[e % games.length])) { // one of the games, patched and from nothing
       const [x, y] = [fs.readFileSync(path.join(root, o.path)), clean().outs[i].bytes()].map(how)
       if (x === null || y === null) silent = true; else if (x !== y) { bad.push(`${o.path} plays differently`); if (process.env.SHOW) console.log(`--- patched\n${x.slice(-600)}\n--- fresh\n${y.slice(-600)}`) } else played++
     }

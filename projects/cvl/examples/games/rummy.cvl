@@ -1,7 +1,8 @@
 (Bool, Integer, Mut, context, exit, if, match, struct, with) := #import("std")
-(Card, CardGame, Cards, Pile, Piles, Seat, Seats, acesLow, deal, gather, number, option, pile, piles, player, repeat, seats, shuffle, standardDeck, times, using, usingSome) := #import("../cards")
+(Card, Cards, Pile, Piles, acesLow, deal, fill, gather, inOrder, pile, piles, sameRank, sameSuit, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seat, Seats, number, option, optionAt, player, repeat, seats, times, using, usingSome) := #import("../table/game")
 
-rummy := CardGame(
+rummy := Game(
   title: "Rummy"
   goal: "Get rid of your cards by laying down sets and runs, and finish with the highest score."
   play: play
@@ -26,7 +27,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(4), best: 3) { Player() }) { with(table, Table()) {
-    table.*.stock.fill(standardDeck)
+    fill(table.*.stock, standardDeck)
     table.*.starter = players.*.random()
     times(6) {
       playRound()
@@ -41,12 +42,12 @@ playRound "play a round" := () {
   gather(stock)
   shuffle(stock)
   deal(stock, players.*.piles((p) p.state.hand), if(players.*.count() == 2) { 10 } else { 7 })
-  stock.card().moveTo(table.*.discardPile)
+  stock.topOne().moveTo(table.*.discardPile)
   exit((endRound "end the round": _) {
     players.*.from(table.*.starter.*).around((you) {
       takeTurn(you)
       if(you.state.hand.isEmpty()) {
-        you.state.score += players.*.piles((p) p.state.hand).cards().sum(points)
+        you.state.score += players.*.piles((p) p.state.hand).pieces().sum(points)
         endRound()
       }
       if(stock.isEmpty()) {
@@ -59,8 +60,8 @@ playRound "play a round" := () {
 takeTurn "take a turn" := (you: Seat(Player)) {
   (hand, stock, discardPile, melds) := (you.state.hand, table.*.stock, table.*.discardPile, table.*.melds)
   you.choose((
-    option("draw from the stock", at: stock, when: !stock.isEmpty()) { stock.card().moveTo(hand) }
-    option("take from the discard pile", at: discardPile, when: !discardPile.isEmpty()) { discardPile.card().moveTo(hand) }
+    optionAt("draw from the stock", stock, when: !stock.isEmpty()) { stock.topOne().moveTo(hand) }
+    optionAt("take from the discard pile", discardPile, when: !discardPile.isEmpty()) { discardPile.topOne().moveTo(hand) }
   ))
   exit((stop "stop laying down cards": _) {
     repeat {
@@ -79,9 +80,9 @@ takeTurn "take a turn" := (you: Seat(Player)) {
 
 isMeld "[cards] is a meld" := (cards: Cards) Bool :: isSet(cards) || isRun(cards)
 
-isSet "[cards] is a set" := (cards: Cards) Bool :: cards.count() >= 3 && cards.sameRank()
+isSet "[cards] is a set" := (cards: Cards) Bool :: cards.count() >= 3 && sameRank(cards)
 
-isRun "[cards] is a run" := (cards: Cards) Bool :: cards.count() >= 3 && cards.sameSuit() && cards.inOrder(acesLow)
+isRun "[cards] is a run" := (cards: Cards) Bool :: cards.count() >= 3 && sameSuit(cards) && inOrder(cards, acesLow)
 
 fits "[card] fits [meld]" := (card: Card, meld: Pile) Bool :: isMeld(meld.with(card))
 

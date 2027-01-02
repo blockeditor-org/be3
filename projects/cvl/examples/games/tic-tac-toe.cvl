@@ -1,0 +1,37 @@
+// The smallest game with a board.
+(context, if, struct, with) := #import("std")
+(Board, Tokens, board, emptySquares, inLine, mark, supply) := #import("../table/boards")
+(Game, Seat, Seats, nobodyWins, seats) := #import("../table/game")
+
+ticTacToe := Game(
+  title: "Tic-Tac-Toe"
+  goal: "Get three of your marks in a line."
+  play: play
+)
+
+Player := struct(marks: Tokens = supply("marks", 5, (mark("x"), mark("o"))))
+
+Table := struct(grid: Board = board("grid", rows: 3, columns: 3))
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 2, most: .some(2), best: 2) { Player() }) { with(table, Table()) {
+    players.*.around((you) {
+      takeTurn(you)
+    })
+  } }
+}
+
+takeTurn "take your turn" := (you: Seat(Player)) {
+  grid := table.*.grid
+  you.state.marks.topOne().moveTo(you.pick(emptySquares(grid)))
+  if(inLine(you.state.marks, grid, 3)) {
+    you.win()
+  }
+  if(emptySquares(grid).isEmpty()) {
+    nobodyWins()
+  }
+}

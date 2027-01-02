@@ -1,0 +1,69 @@
+// A game with cards, a board and tokens: the cards say how far the tokens go.
+(context, if, match, struct, with) := #import("std")
+(Board, Token, Tokens, disc, giveBack, onBoard, road, square, squareAfter, supply, tokens) := #import("../table/boards")
+(Card, Pile, deal, fill, pile, shuffle, standardDeck) := #import("../table/cards")
+(Game, Seat, Seats, option, seats, using) := #import("../table/game")
+
+homeward := Game(
+  title: "Homeward"
+  goal: "Be the first to bring all three of your runners home."
+  play: play
+)
+
+Player := struct(
+  hand: Pile = pile("hand", .private)
+  runners: Tokens = supply("runners", 3, (disc("red"), disc("blue"), disc("green"), disc("yellow")))
+  home: Tokens = tokens("home", "runner")
+)
+
+Table := struct(
+  road: Board = road("road", 30)
+  drawPile: Pile = pile("draw pile", .faceDown)
+  discardPile: Pile = pile("discard pile", .faceUp)
+)
+
+players := context(Seats(Player))
+
+table := context(Table)
+
+play "play the game" := () {
+  with(players, seats(least: 2, most: .some(4), best: 3) { Player() }) { with(table, Table()) {
+    fill(table.*.drawPile, standardDeck)
+    shuffle(table.*.drawPile)
+    deal(table.*.drawPile, players.*.piles((p) p.state.hand), 4)
+    players.*.from(players.*.random()).around((you) {
+      takeTurn(you)
+    })
+  } }
+}
+
+takeTurn "take your turn" := (you: Seat(Player)) {
+  card := you.pick(you.state.hand)
+  card.moveTo(table.*.discardPile)
+  you.choose((
+    option("bring on a runner", when: !you.state.runners.isEmpty()) {
+      land(you.state.runners.topOne(), square(table.*.road, card.rank().asNumber()))
+    }
+    using("move a runner", onBoard(you.state.runners, table.*.road)) { (runner) moveOn(you, runner, card) }
+  ))
+  if(you.state.home.count() == 3) {
+    you.win()
+  }
+  if(table.*.drawPile.isEmpty()) {
+    table.*.discardPile.moveTo(table.*.drawPile)
+    shuffle(table.*.drawPile)
+  }
+  table.*.drawPile.topOne().moveTo(you.state.hand)
+}
+
+moveOn "move [runner] by [card]" := (you: Seat(Player), runner: Token, card: Card) {
+  match(squareAfter(table.*.road, runner, card.rank().asNumber())
+    (.some(target)) land(runner, target)
+    (.none) runner.moveTo(you.state.home)
+  )
+}
+
+land "put [runner] on [target]" := (runner: Token, target: Tokens) {
+  giveBack(target)
+  runner.moveTo(target)
+}

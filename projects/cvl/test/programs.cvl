@@ -265,7 +265,18 @@ area := (shape: Shape) Integer :: match(shape
 shapes := () {
   s := Shape.both(.circle(noisy(2)), .both(.square(3), .square(4)))
   say("area", area(s))
+  // What a type has of its own goes by a dot too, where the type is expected.
+  side: Side = .unit
+  say("own", side.length + long(.twice(4)) + long(.unit))
 }
+
+Side := type(
+  struct(length: Integer)
+  unit: Side = Side(1)
+  twice: (length: Integer) Side :: Side(length * 2)
+)
+
+long := (side: Side) Integer :: side.length * 10
 
 // The same program for each target.
 build := (_: List(Text)) Folder :: Folder((File("programs.js", javascript.compile(main)), File("programs.wasm", wasm.compile(main))))

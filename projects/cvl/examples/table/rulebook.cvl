@@ -1,0 +1,682 @@
+// Compiles a game to a rulebook in English. Every function of the game becomes a section, which others refer to by its number.
+// How a word of the game reads is written where the word is (words.cvl). Here is what holds for all of them: names, tests, steps,
+// places on the table, and the rulebook around them.
+
+(Bool, Integer, List, Option, Text, if, match, struct) := #import("std")
+(Case, Chunk, Function, Layout, Local, Node, Part, Reference, Test, children, compiled, error, ref) := #import("std/target")
+(any, flat, where) := #import("./lists")
+(Game) := #import("./table")
+(behind, body, caseFor, equality, fork, found, isValue, logic, meaning, ownerOf, parts, placeOf) := #import("./trees")
+(Item, Known, Most, Place, Said, Scope, Word, phrase, thing) := #import("./words")
+
+you := Said("you", .some("your"), "your", many: .true)
+
+// For the second half of a test, after "whose bid is".
+again := (scope: Scope) Scope :: Scope(scope.known.map((known) if(isWho(known.said)) { Known(known.id, Said("them", .some(known.said.their), known.said.their, known.said.many)) } else { known }), scope.stop)
+
+isWho := (said: Said) Bool :: match(said.own
+  (.some(own)) own.parts == Chunk.text("whose").parts
+  (.none) .false
+)
+
+nowhere := Scope((), "")
+
+find := (scope: Scope, local: Local) Said :: scope.known.fold(named(local), (said, known) if(known.id == local.id) { known.said } else { said })
+
+// A name that ends in an s is for more than one thing.
+isMany := (name: Text) Bool :: name.characters().fold("", (_, last) last) == "s"
+
+named := (local: Local) Said :: if(local.name == "you") { you } else {
+  title := spoken(local)
+  if(title.split(" ").length() > 3) { phrase(Chunk.text(title), isMany(local.name)) } else { thing(Chunk.text(title), isMany(local.name)) }
+}
+
+spoken := (local: Local) Text :: if(local.title == "") { "the \(local.name.words())" } else { local.title }
+
+titled := (it: Reference) Text :: if(it.title == "") { it.name.words() } else { it.title }
+
+// Verbs
+
+is := (said: Said, yes: Bool, what: Chunk) Chunk :: "\(said.text) \(if(said.many) { "are" } else { "is" })\(if(yes) { "" } else { " not" }) \(what)"
+
+has := (said: Said, yes: Bool = .true) Chunk :: "\(said.text) \(if(yes) { if(said.many) { "have" } else { "has" } } else { if(said.many) { "do not have" } else { "does not have" } })"
+
+matches := (said: Said, yes: Bool, what: Chunk) Chunk :: "\(said.text) \(if(yes) { if(said.many) { "match" } else { "matches" } } else { if(said.many) { "do not match" } else { "does not match" } }) \(what)"
+
+plural := (word: Text, many: Bool) Text :: if(many) { "\(word)s" } else { word }
+
+// "8" -> "an 8"
+a := (word: Text) Text :: if(word == "8" || any(("a", "e", "i", "o", "u"), (vowel) vowel == word.characters().get(0))) { "an \(word)" } else { "a \(word)" }
+
+// Titles: "[card] is playable" has a place for a parameter.
+
+filled := (title: Text, find: (Text) Said, yes: Bool = .true) Chunk :: Chunk.joined(title.split("[").numbered((piece, i) Chunk :: if(i == 0) { Chunk.text(agree(piece, .false, yes)) } else {
+  name := piece.split("]").get(0)
+  "\(find(name).text)\(agree(piece.split("]").get(1), find(name).many, yes))"
+}))
+
+agree := (words: Text, many: Bool, yes: Bool) Text :: {
+  counted := if(many) { words.replace(" is ", " are ").replace(" has ", " have ").replace(" fits ", " fit ") } else { words }
+  if(yes) { counted } else { counted.replace(" is ", " is not ").replace(" are ", " are not ").replace(" has ", " has not ").replace(" have ", " have not ") }
+}
+
+// For a heading there is nothing in particular to put there.
+unfilled := (title: Text) Chunk :: filled(title, (name) if(isMany(name)) { thing(Chunk.text(name.words()), .true) } else { Said.text(a(name.words())) })
+
+position := (names: List(Text), name: Text) Integer :: names.numbered((each, i) if(each == name) { i } else { 0 }).fold(0, (all, i) all + i)
+
+// What the title doesn't mention is said after it: "make the next player draw cards (see 9), where the number of cards is 2".
+call := (function: Reference, arguments: List(Node(Word)), scope: Scope, yes: Bool = .true, title: Text = titled(function)) Chunk :: {
+  find := (name: Text) Said :: say(carrier(arguments.get(position(function.parameters, name))), scope)
+  left := where(function.parameters, (name) name != "you" && titled(function).split("[\(name)]").length() == 1 && find(name).text.parts != Chunk.text("the \(name.words())").parts)
+  more := left.map((name) Chunk :: "the \(name.words()) is \(find(name).text)")
+  "\(filled(title, find, yes)) (see \(ref(function)))\(if(left.length() == 0) { Chunk.text("") } else { ", where \(Chunk.between(more, " and "))" })"
+}
+
+// Values
+
+value := (node: Node(Word), scope: Scope) Chunk :: say(node, scope).text
+
+say := (node: Node(Word), scope: Scope) Said :: match(node
+  (.local(local)) if(placeOf(node) != .none) { place(node, scope) } else { if(local.name == "") { say(behind(node), scope) } else { find(scope, local) } }
+  (.integer(n)) thing("\(n)", n != 1)
+  (.data(_, _, _) | .use(_)) data(node, scope)
+  (.within(_, body)) say(body, scope)
+  (.context(_)) phrase(group(node, "the", .true, scope), .true)
+  (.call(function, arguments)) phrase(call(function, arguments, scope), titled(function).split("players").length() > 1)
+  (.match(_, _)) phrase(either(node, scope))
+  // What a `match` has found goes by the name it got there, or else by what it is.
+  (.field(it, _, name, title)) if(placeOf(node) != .none) { place(node, scope) } else {
+    match((behind(it), title)
+      (.emit(word, _), "") if(word.repeated) { say(it, scope) } else { named(Local(name, title, 0)) }
+      (_, _) named(Local(name, title, 0))
+    )
+  }
+  (.primitive("read", xs)) say(xs.get(0), scope)
+  (.primitive("add", xs)) phrase("\(value(xs.get(0), scope)) plus \(value(xs.get(1), scope))")
+  (.primitive("subtract", xs)) phrase("\(value(xs.get(0), scope)) minus \(value(xs.get(1), scope))")
+  (.primitive("divide", xs)) phrase("\(value(xs.get(0), scope)) divided by \(value(xs.get(1), scope)), rounded down")
+  (.emit(word, xs)) match(word.says
+    (.value(say)) say(xs, scope)
+    (.group(_)) phrase(group(node, "the", .true, scope), .true)
+    (.cases) phrase(either(node, scope))
+    (_) error(node, "`\(word.name)` isn't a value")
+  )
+  (_) error(node, "I don't know how to say this as a value")
+)
+
+// Where the order of something is written down.
+by := (order: Node(Word)) Chunk :: match(order
+  (.use(it)) " (see \(ref(it)))"
+  (_) error(order, "give this order a name at the top of the file, so that the rulebook has a place for it")
+)
+
+// "7 if there are 2 players, or 5 otherwise"
+either := (node: Node(Word), scope: Scope) Chunk :: Chunk.between(ways(node, scope).map((way) Chunk :: match(way.when
+  (.some(when)) "\(value(way.body, scope)) if \(when)"
+  (.none) "\(value(way.body, scope)) otherwise"
+)), ", or ")
+
+data := (node: Node(Word), scope: Scope) Said :: match(node
+  (.use(function)) Said.text(titled(function))
+  (_) if(wordFor(node) == "") { error(node, "I don't know how to say this as a value") } else { Said.text(wordFor(node)) }
+)
+
+// What a program calls a value, or else the name that it has: that of its case, or the one it was given.
+wordFor := (node: Node(Word)) Text :: match(node
+  (.data(_, _, parts)) if(parts.length() > 0) { plain(parts.get(0)) } else { caseOf(node) }
+  (.use(function)) titled(function)
+  (_) ""
+)
+
+caseOf := (node: Node(Word)) Text :: match(node
+  (.data(_, name, _)) name
+  (_) ""
+)
+
+plain := (node: Node(Word)) Text :: match(node
+  (.integer(n)) n.text()
+  (.text(text)) text
+  (_) error(node, "this has to be known while compiling")
+)
+
+each := (node: Node(Word), scope: Scope) Chunk :: group(node, "each", .false, scope)
+
+// Places: "the draw pile", "your hand", "the starter's score"
+
+placeName := (node: Node(Word)) Text :: match(placeOf(node), (.some(place)) place.name, (.none) "")
+
+nounOf := (node: Node(Word)) Text :: match(placeOf(node), (.some(place)) place.noun, (.none) "")
+
+holdsOf := (node: Node(Word)) Text :: match(placeOf(node)
+  (.some(place)) match(place.holds, (.pile) "pile", (.slot) "slot", (.piles(_)) "piles", (.own(_)) "own", (.board) "board", (.value) "value", (.flag) "flag")
+  (.none) ""
+)
+
+place := (node: Node(Word), scope: Scope) Said :: if(placeOf(node) == .none) { say(node, scope) } else {
+  match(ownerOf(node)
+    (.some(seat)) thing(say(seat, scope).of(placeName(node)), isMany(placeName(node)))
+    (.none) thing("the \(placeName(node))", isMany(placeName(node)))
+  )
+}
+
+// "into your hand", "onto the discard pile", "as your played card"
+onto := (node: Node(Word), scope: Scope) Chunk :: {
+  into := match(placeOf(node), (.some(place)) place.into, (.none) "onto")
+  "\(into) \(place(node, scope).text)"
+}
+
+// "the top card of the discard pile", "the played card", "one of your discs"
+topOf := (node: Node(Word), noun: Text, scope: Scope) Said :: if(holdsOf(node) == "slot") { place(node, scope) } else {
+  top := match(placeOf(node), (.some(place)) place.top, (.none) "the top \(noun) of")
+  phrase("\(top) \(place(node, scope).text)")
+}
+
+// Groups: "the cards in your hand", "any card in your hand", "each player"
+// `which` is a word such as "the", "any", "each", "a" or "at least 3".
+
+group := (node: Node(Word), which: Text, many: Bool, scope: Scope) Chunk :: match(node
+  (.context(_)) some(which, "player", many)
+  (.emit(word, xs)) match(word.says
+    (.group(say)) say(xs, which, many, scope)
+    (_) known(node, which, many, scope)
+  )
+  (.field(_, _, _, _) | .local(_)) if(placeOf(node) == .none) { known(node, which, many, scope) } else { inPlace(node, which, many, scope) }
+  (_) known(node, which, many, scope)
+)
+
+some := (which: Text, word: Text, many: Bool) Chunk :: Chunk.text(match((which, many)
+  ("", _) plural(word, many)
+  ("a", .false) a(word)
+  (_, _) "\(which) \(plural(word, many))"
+))
+
+inPlace := (node: Node(Word), which: Text, many: Bool, scope: Scope) Chunk :: match(holdsOf(node)
+  ("piles") if(many) { place(node, scope).text } else { match(ownerOf(node)
+    (.some(_)) "\(which) of \(place(node, scope).text)"
+    (.none) some(which, singular(placeName(node)), .false)
+  ) }
+  ("own") match(which
+    ("the") place(node, scope).text
+    ("a") "one of \(place(node, scope).text)"
+    (_) "\(which) of \(place(node, scope).text)"
+  )
+  ("board") "\(some(which, nounOf(node), many)) of \(place(node, scope).text)"
+  (_) "\(some(which, nounOf(node), many)) in \(place(node, scope).text)"
+)
+
+singular := (word: Text) Text :: {
+  letters := word.characters()
+  if(isMany(word)) { letters.numbered((letter, i) if(i == letters.length() - 1) { "" } else { letter }).join("") } else { word }
+}
+
+// Something with a name of its own: from "the players still in" come "any player still in" and "3 players still in".
+known := (node: Node(Word), which: Text, many: Bool, scope: Scope) Chunk :: match(node
+  (.call(function, _)) "\(renamed(titled(function), which, many)) (see \(ref(function)))"
+  (.local(local)) if(find(scope, local).many) { renamed(spoken(local), which, many) } else { value(node, scope) }
+  (_) value(node, scope)
+)
+
+renamed := (title: Text, which: Text, many: Bool) Chunk :: if(which == "the" || which == "all the") { Chunk.text(title) } else {
+  words := title.split(" ")
+  rest := words.numbered((word, i) if(i < 2) { "" } else { " \(word)" }).join("")
+  "\(some(which, singular(words.get(1)), many))\(rest)"
+}
+
+// " that is playable", " who has no cards in their hand", " other than you"
+clause := (node: Node(Word), people: Bool, many: Bool, scope: Scope) Chunk :: {
+  subject := Said(if(people) { "who" } else { "that" }, .some("whose"), "their", many)
+  match(body(node)
+    (.match(_, _)) match(logic(body(node))
+      (.not(same)) match(equality(same)
+        (.some((.local(one), other))) if(isSubject(node, .local(one)) && people) { " other than \(value(other, scope))" } else { " \(about(node, subject, scope))" }
+        (_) " \(about(node, subject, scope))"
+      )
+      (_) " \(about(node, subject, scope))"
+    )
+    (.call(function, arguments)) {
+      name := where(function.parameters, (name) isSubject(node, arguments.get(position(function.parameters, name)))).join("")
+      // "a meld that the card fits"
+      if(equality(body(node)) == .none && titled(function).split(" [\(name)]").length() > 1) { " that \(call(function, arguments, scope, title: titled(function).replace(" [\(name)]", "")))" } else { " \(about(node, subject, scope))" }
+    }
+    (_) " \(about(node, subject, scope))"
+  )
+}
+
+isSubject := (test: Node(Word), node: Node(Word)) Bool :: match((test, node)
+  (.block(parameters, _), .local(local)) parameters.get(0).id == local.id
+  (_, _) .false
+)
+
+// Says a test about something.
+about := (node: Node(Word), subject: Said, scope: Scope, yes: Bool = .true) Chunk :: match(node
+  (.use(function)) "\(filled(titled(function), (_) subject, yes)) (see \(ref(function)))"
+  (.block(parameters, body)) if(parameters.length() == 0) { test(body, scope, yes) } else { test(body, scope.with(parameters.get(0), subject), yes) }
+  (_) error(node, "I don't know how to say this test")
+)
+
+// What decides who is best: "highest score", "most cards in their hand"
+most := (node: Node(Word), words: Most, scope: Scope) Chunk :: match(node
+  (.block(parameters, body)) match(body
+    (.primitive("read", xs)) "\(Chunk.text(if(isMany(placeName(body))) { words.count } else { words.highest })) \(placeName(body))"
+    (.emit(word, xs)) match(word.most
+      (.some(say)) say(xs, words, scope)
+      (.none) if(word.belongs) { "\(words.highest) \(carrierPlace(body))" } else { error(body, "I don't know how to say that this is the highest") }
+    )
+    (.call(function, xs)) "\(words.highest) \(if(isCarried(xs.get(0))) { Chunk.text(carrierPlace(xs.get(0))) } else { Chunk.text(titled(function)) }) (see \(ref(function)))"
+    (_) error(body, "I don't know how to say that this is the highest")
+  )
+  (.use(function)) "\(words.highest) \(titled(function)) (see \(ref(function)))"
+  (_) error(node, "I don't know how to say that this is the highest")
+)
+
+// The card itself, where its rank is meant.
+carrier := (node: Node(Word)) Node(Word) :: match(node
+  (.emit(word, xs)) if(word.belongs) { xs.get(0) } else { node }
+  (_) node
+)
+
+isCarried := (node: Node(Word)) Bool :: match(node
+  (.emit(word, _)) word.belongs
+  (_) .false
+)
+
+// The rank or the number of a card goes by the card's place.
+carrierPlace := (node: Node(Word)) Text :: match(carrier(node)
+  (.emit(_, xs)) if(placeOf(xs.get(0)) == .none) { error(node, "I only know how to say this for what is in a place") } else { placeName(xs.get(0)) }
+  (_) error(node, "I only know how to say this for what is in a place")
+)
+
+// Tests
+
+test := (node: Node(Word), scope: Scope, yes: Bool = .true) Chunk :: match(logic(node)
+  (.always) if(yes) { "always" } else { "never" }
+  (.never) if(yes) { "never" } else { "always" }
+  (.not(it)) test(it, scope, !yes)
+  (.and(a, b)) "\(within(a, .true, scope, yes)) \(if(yes) { "and" } else { "or" }) \(within(b, .true, scope, yes))"
+  (.or(a, b)) "\(within(a, .false, scope, yes)) \(if(yes) { "or" } else { "and" }) \(within(b, .false, scope, yes))"
+  (.if(_)) error(node, "I don't know how to say this inside a test. Give it a function of its own")
+  (.other(it)) match(equality(it)
+    (.some((a, b))) equal(a, b, scope, yes)
+    (.none) simple(it, scope, yes)
+  )
+)
+
+simple := (node: Node(Word), scope: Scope, yes: Bool) Chunk :: match(node
+  (.call(function, arguments)) call(function, arguments, scope, yes)
+  (.primitive("less", xs)) less(xs.get(0), xs.get(1), scope, yes)
+  (.primitive("read", xs)) flag(xs.get(0), scope, yes)
+  (.steps(_)) error(node, "I don't know how to say steps as a test")
+  (.emit(word, xs)) match(word.says
+    (.test(say)) say(xs, scope, yes)
+    (_) error(node, "`\(word.name)` isn't a test")
+  )
+  (_) error(node, "I don't know how to say this test")
+)
+
+// "A and either B or C". `all` is for what is said around it: if both have to be true.
+within := (node: Node(Word), all: Bool, scope: Scope, yes: Bool) Chunk :: match(logic(node)
+  (.or(_, _)) if(all) { "\(if(yes) { "either" } else { "both" }) \(test(node, scope, yes))" } else { test(node, scope, yes) }
+  (.and(_, _)) if(all) { test(node, scope, yes) } else { "\(if(yes) { "both" } else { "either" }) \(test(node, scope, yes))" }
+  (_) test(node, scope, yes)
+)
+
+equal := (left: Node(Word), right: Node(Word), scope: Scope, yes: Bool) Chunk :: match(left
+  (.emit(word, xs)) match(word.equal
+    (.some(say)) say(xs, right, scope, yes)
+    (.none) same(left, right, scope, yes)
+  )
+  (_) same(left, right, scope, yes)
+)
+
+same := (left: Node(Word), right: Node(Word), scope: Scope, yes: Bool) Chunk :: is(say(left, scope), yes, value(right, again(scope)))
+
+// Both `a < b` and `a >= b`. What is counted comes first, so `20 < n` is "n is more than 20".
+less := (left: Node(Word), right: Node(Word), scope: Scope, yes: Bool) Chunk :: match(left
+  (.integer(_)) compare(right, left, if(yes) { "more than" } else { "at most" }, scope)
+  (_) compare(left, right, if(yes) { "less than" } else { "at least" }, scope)
+)
+
+compare := (it: Node(Word), than: Node(Word), how: Text, scope: Scope) Chunk :: match(it
+  (.emit(word, xs)) match(word.compared
+    (.some(say)) say(xs, than, how, scope)
+    (.none) is(say(it, scope), .true, "\(how) \(value(than, again(scope)))")
+  )
+  (_) is(say(it, scope), .true, "\(how) \(value(than, again(scope)))")
+)
+
+// That there are some: "you have no cards in your hand", "there is a card in the draw pile"
+holds := (node: Node(Word), noun: Text, which: Text, many: Bool, scope: Scope, more: Chunk = "") Chunk :: {
+  // What is in a place may have a name of its own there.
+  noun := if(nounOf(node) == "") { noun } else { nounOf(node) }
+  there := Chunk :: "there \(if(many) { "are" } else { "is" }) \(group(node, which, many, scope))\(more)"
+  match(node
+    (.emit(word, xs)) match(word.holds
+      (.some(say)) say(xs, which, many, scope, more)
+      (.none) there
+    )
+    (.local(local)) if(placeOf(node) != .none) { there } else { if(find(scope, local).many) { "there are \(known(node, which, many, scope))" } else { "\(has(find(scope, local))) \(some(which, noun, many))\(more)" } }
+    (_) match(ownerOf(node)
+      (.some(seat)) "\(has(say(seat, scope))) \(some(which, noun, many)) \(if(holdsOf(node) == "own") { Chunk.text("left") } else { "in \(say(seat, scope).their) \(placeName(node))" })\(more)"
+      (.none) there
+    )
+  )
+}
+
+// Steps
+
+line := (text: Chunk) List(Item) :: (.item(text, ()))
+
+// A single step goes on the same line, and more of them in a list below it.
+lead := (text: Chunk, items: List(Item), then: Text = ",") List(Item) :: if(items.length() != 1) { (.item("\(text):", items)) } else {
+  match(items.get(0)
+    (.item(only, below)) (.item("\(text)\(then) \(only)", below))
+  )
+}
+
+before := (text: Chunk, items: List(Item)) List(Item) :: items.numbered((each, i) match(each
+  (.item(more, below)) if(i == 0) { Item.item("\(text) \(more)", below) } else { each }
+))
+
+steps := (node: Node(Word), scope: Scope) List(Item) :: match(node
+  (.steps(list)) flat(list.map((each) step(each, scope)))
+  (.block(_, body)) steps(body, scope)
+  (.provide(_, _, _, body)) steps(body, scope)
+  (.within(_, body)) steps(body, scope)
+  (.unit) ()
+  (.use(_)) steps(meaning(node), scope)
+  (_) step(node, scope)
+)
+
+step := (node: Node(Word), scope: Scope) List(Item) :: match(node
+  (.let(local, it)) if(local.name == "" || local.name == "you" || placeOf(it) != .none) { () } else { naming(local, it, scope) }
+  (.call(function, arguments)) line("\(who(function, arguments, scope))\(call(function, arguments, scope))")
+  (.exit(label, body)) steps(body, scope.until(titled(Reference(label.name, label.title, "", ()))))
+  (.leave(label, _)) line(Chunk.text(titled(Reference(label.name, label.title, "", ()))))
+  // What the function gives.
+  (.local(_)) ()
+  (.match(it, cases)) match(fork(node)
+    (.some(_)) branches(node, "if", scope)
+    (.none) given(behind(it), cases, scope)
+  )
+  (.provide(_, _, _, _) | .steps(_)) steps(node, scope)
+  (.primitive("assign", xs)) onCases(xs.get(1), scope, (new) line(assign(xs.get(0), new, scope)))
+  (.emit(word, xs)) match(word.says
+    (.step(say)) say(xs, scope)
+    (.cases) branches(node, "if", scope)
+    (_) error(node, "`\(word.name)` isn't a step")
+  )
+  (_) error(node, "I don't know how to say this as a step")
+)
+
+isYou := (node: Node(Word)) Bool :: match(node
+  (.local(local)) local.name == "you"
+  (_) .false
+)
+
+who := (function: Reference, arguments: List(Node(Word)), scope: Scope) Chunk :: if(any(function.parameters, (name) name == "you")) {
+  player := arguments.get(position(function.parameters, "you"))
+  if(isYou(player)) { Chunk.text("") } else { "\(value(player, scope)) does this: " }
+} else { "" }
+
+stop := (scope: Scope) Text :: if(scope.stop == "") { "" } else { " until told to \(scope.stop)" }
+
+everyTurn := (text: Chunk, do: Node(Word), scope: Scope) List(Item) :: lead(text, steps(do, scope.until("")), ":")
+
+// "If ...", and "otherwise ..."
+branches := (node: Node(Word), word: Text, scope: Scope) List(Item) :: flat(ways(node, scope).numbered((way, i) match(way.when
+  (.some(when)) lead("\(Chunk.text(if(i == 0) { word } else { "otherwise, if" })) \(when)", steps(way.body, scope))
+  (.none) instead("otherwise", steps(way.body, scope))
+)))
+
+// What applies in which case. The last has no condition.
+Way := struct(when: Option(Chunk), body: Node(Word))
+
+ways := (node: Node(Word), scope: Scope) List(Way) :: match(node
+  (.within(_, body)) ways(body, scope)
+  (.match(_, _) | .emit(_, _)) match(logic(node)
+    (.if(fork)) (List(Way) :: (Way(.some(test(fork.test, scope)), fork.yes))) + ways(fork.no, scope)
+    (.other(.match(it, cases))) cases.numbered((case, i) Way(if(i == cases.length() - 1) { .none } else { .some("\(value(it, scope)) is \(listed(case.tests.map(testWord), "or"))") }, case.body))
+    (_) (Way(.none, node))
+  )
+  (_) (Way(.none, node))
+)
+
+// "a jack", "a number"
+testWord := (test: Test) Text :: match(test
+  (.case(name, _)) a(name)
+  (.integer(n)) n.text()
+  (.text(text)) text
+  (.any) "anything else"
+)
+
+instead := (text: Chunk, items: List(Item)) List(Item) :: if(items.length() == 0) { items } else { lead(text, items) }
+
+// "Deal 7 cards if ..., or 5 otherwise" is easier to follow as two steps.
+onCases := (it: Node(Word), scope: Scope, do: (Node(Word)) List(Item)) List(Item) :: {
+  all := ways(it, scope)
+  flat(all.numbered((way, i) match(way.when
+    (.some(when)) lead("\(Chunk.text(if(i == 0) { "if" } else { "otherwise, if" })) \(when)", do(way.body))
+    (.none) if(all.length() == 1) { do(way.body) } else { lead("otherwise", do(way.body)) }
+  )))
+}
+
+// Names
+
+naming := (local: Local, it: Node(Word), scope: Scope) List(Item) :: match(choosing(it, scope)
+  (.some(choosing)) line("\(choosing)\(if(local.title == "") { "" } else { " to be \(local.title)" })")
+  (.none) match(it
+    (.call(function, arguments)) if(titled(function).split("the ").get(0) == "") { line(is(find(scope, local), .true, value(it, scope))) } else { line("\(call(function, arguments, scope)), which gives \(find(scope, local).text)") }
+    (_) line(is(find(scope, local), .true, value(it, scope)))
+  )
+)
+
+// "choose a card in your hand"
+choosing := (node: Node(Word), scope: Scope) Option(Chunk) :: match(node
+  (.emit(word, xs)) match(word.choosing, (.some(say)) Option(Chunk) :: .some(say(xs, scope)), (.none) .none)
+  (_) .none
+)
+
+// What to do with something that may not be there.
+given := (maybe: Node(Word), cases: List(Case(Word)), scope: Scope) List(Item) :: {
+  there := caseFor(cases, "some")
+  // What the program calls it, if it calls it anything.
+  local := there.parameters.fold(Local("", "", 0), (_, each) each)
+  then := steps(there.body, scope)
+  first := match(maybe
+    (.emit(word, xs)) match(word.given
+      (.some(say)) say(xs, local, then, scope)
+      (.none) error(maybe, "I don't know how to say that this may not be there")
+    )
+    (_) error(maybe, "I don't know how to say that this may not be there")
+  )
+  first + instead("otherwise", steps(caseFor(cases, "none").body, scope))
+}
+
+// What something that was found goes by.
+calledIt := (local: Local) Chunk :: if(local.name == "") { "it" } else { named(local).text }
+
+option := (node: Node(Word), scope: Scope) List(Item) :: match(node
+  (.emit(word, xs)) match(word.says
+    (.option(say)) say(xs, scope)
+    (_) error(node, "`\(word.name)` isn't something to choose")
+  )
+  (_) error(node, "an option is made with a word for it, such as `option`")
+)
+
+labelled := (label: Text, when: Chunk, items: List(Item)) List(Item) :: {
+  name := Chunk :: "**\(label.capitalize())**\(when)"
+  if(items.length() == 0 || isJust(items.get(0), label)) { line(name) } else { lead(name, items, ":") }
+}
+
+// Does a step only repeat what its label says?
+isJust := (item: Item, label: Text) Bool :: match(item
+  (.item(text, below)) text.parts == Chunk.text(label).parts && below.length() == 0
+)
+
+isGroup := (node: Node(Word)) Bool :: match(node
+  (.emit(word, _)) match(word.says, (.group(_)) Bool.true, (_) Bool.false)
+  (.field(_, _, _, _) | .local(_)) placeOf(node) != .none
+  (_) .true
+)
+
+assign := (to: Node(Word), new: Node(Word), scope: Scope) Chunk :: if(holdsOf(to) == "flag") { raise(to, new, scope) } else {
+  it := place(to, scope)
+  match(new
+    (.primitive("add", xs)) if(isReading(xs.get(0), to, scope)) { "add \(value(xs.get(1), scope)) to \(it.text)" } else { becomes(it, new, scope) }
+    (.primitive("subtract", xs)) if(isReading(xs.get(0), to, scope)) { "take \(value(xs.get(1), scope)) away from \(it.text)" } else { becomes(it, new, scope) }
+    (.emit(word, xs)) match(word.becomes
+      (.some(say)) say(xs, it, scope)
+      (.none) becomes(it, new, scope)
+    )
+    (_) becomes(it, new, scope)
+  )
+}
+
+becomes := (it: Said, new: Node(Word), scope: Scope) Chunk :: "\(it.text) \(if(it.many) { "become" } else { "becomes" }) \(value(new, scope))"
+
+isReading := (node: Node(Word), it: Node(Word), scope: Scope) Bool :: match(node
+  (.primitive("read", xs)) value(xs.get(0), scope).parts == value(it, scope).parts
+  (_) .false
+)
+
+// Flags: "play is clockwise", "you are folded"
+
+flag := (node: Node(Word), scope: Scope, yes: Bool) Chunk :: match(ownerOf(node)
+  (.some(seat)) is(say(seat, scope), yes, Chunk.text(placeName(node)))
+  (.none) Chunk.text(agree(placeName(node), .false, yes))
+)
+
+raise := (to: Node(Word), new: Node(Word), scope: Scope) Chunk :: match(logic(new)
+  (.always) "from now on, \(flag(to, scope, .true))"
+  (.never) "from now on, \(flag(to, scope, .false))"
+  (.not(was)) if(isReading(was, to, scope)) { "change whether \(flag(to, scope, .true))" } else { decides(to, new, scope) }
+  (_) decides(to, new, scope)
+)
+
+decides := (to: Node(Word), new: Node(Word), scope: Scope) Chunk :: "from now on, \(flag(to, scope, .true)) if \(test(new, scope)), and otherwise not"
+
+// Functions that only work something out
+
+answers := (node: Node(Word), scope: Scope) List(Item) :: match(node
+  (.steps(list)) flat(list.numbered((each, i) if(i == list.length() - 1) { answers(each, scope) } else { step(each, scope) }))
+  (_) if(isWays(node)) { flat(where(ways(node, scope), (way) !isFailure(way.body)).numbered((way, i) line("\(ifSo(way, i)): \(value(way.body, scope))"))) } else { line(value(node, scope)) }
+)
+
+isWays := (node: Node(Word)) Bool :: match(node
+  (.match(_, _)) .true
+  (_) fork(node) != .none
+)
+
+// Nobody has to be told about what never happens.
+isFailure := (node: Node(Word)) Bool :: match(node
+  (.primitive("fail", _)) .true
+  (_) .false
+)
+
+ifSo := (way: Way, i: Integer) Chunk :: match(way.when
+  (.some(when)) "\(if(i == 0) { "if" } else { "otherwise, if" }) \(when)"
+  (.none) "otherwise"
+)
+
+conditions := (node: Node(Word), scope: Scope, word: Text) List(Item) :: match(logic(node)
+  (.if(_)) flat(ways(node, scope).numbered((way, i) before("\(ifSo(way, i)):", conditions(way.body, scope, "only if"))))
+  (.or(_, _)) (.item("\(word) at least one of these is true:", sides(node, .false, scope)))
+  (.and(_, _)) (.item("\(word) all of these are true:", sides(node, .true, scope)))
+  (_) line("\(word) \(test(node, scope))")
+)
+
+sides := (node: Node(Word), all: Bool, scope: Scope) List(Item) :: match(logic(node)
+  (.or(a, b)) if(all) { line(test(node, scope)) } else { sides(a, all, scope) + sides(b, all, scope) }
+  (.and(a, b)) if(all) { sides(a, all, scope) + sides(b, all, scope) } else { line(test(node, scope)) }
+  (_) line(test(node, scope))
+)
+
+// The text
+
+capitalized := (chunk: Chunk) Chunk :: Chunk(chunk.parts.numbered((part, i) match(part
+  (.text(text)) if(i == first(chunk.parts)) { Part.text(text.capitalize()) } else { part }
+  (_) part
+)))
+
+// Where the first text that isn't empty is.
+first := (parts: List(Part)) Integer :: parts.numbered((part, i) match(part
+  (.text("")) 1000
+  (_) i
+)).fold(1000, (least, i) if(i < least) { i } else { least })
+
+written := (items: List(Item), number: Chunk, indent: Text) Chunk :: Chunk.joined(items.numbered((each, i) match(each
+  (.item(text, below)) {
+    own := Chunk :: "\(number).\(i + 1)"
+    "\(indent)- \(own) \(capitalized(text))\(if(below.length() == 0) { "." } else { "" })\n\(written(below, own, "\(indent)  "))"
+  }
+)))
+
+unit := (f: Function(Word)) Chunk :: {
+  title := unfilled(titled(f.self))
+  (heading, items) := match(f.returns
+    (.cases("Bool", _, _)) (Chunk :: "When \(title)", conditions(f.body, nowhere, "if"))
+    (.unit | .never) (Chunk :: "How to \(title)", steps(f.body, nowhere))
+    (_) if(isValue(f.body)) { (capitalized(title), answers(f.body, nowhere)) } else { (Chunk :: "How to \(title)", steps(f.body, nowhere)) }
+  )
+  "\(found(f.body, (node) needs(node, f.body)).join(""))## \(ref(f.self)). \(heading)\n\n\(written(items, ref(f.self), ""))\n"
+}
+
+// What you need. It goes before the function that calls `seats`, which says most of it.
+
+needs := (node: Node(Word), all: Node(Word)) List(Text) :: match(node
+  (.emit(word, xs)) match(word.says, (.seats) table(xs, all), (_) ())
+  (_) ()
+)
+
+table := (xs: List(Node(Word)), all: Node(Word)) List(Text) :: {
+  counts: List(Text) = (players(xs.get(0), xs.get(1), xs.get(2)))
+  decks := found(all, (node) match(node
+    (.emit(word, xs)) word.needs(xs)
+    (_) ()
+  ))
+  each := bullets(places(xs.get(3)).map((it) placeText(it, .true)))
+  shared := bullets(places(all).map((it) placeText(it, .false)))
+  tables := "\(if(each == "") { "" } else { "Each player has their own:\n\n\(each)\n" })\(if(shared == "") { "" } else { "Everyone shares these:\n\n\(shared)\n" })"
+  ("## What you need\n\n\(bullets(counts + decks))\n## The table\n\n\(tables)“See 2” means: do what section 2 says, then go on where you were. Keep track of scores and the like on paper.\n\n")
+}
+
+// The places that are made in it, apart from those of the players.
+places := (node: Node(Word)) List(Place) :: match(node
+  (.emit(word, _)) match(word.says
+    (.place(place)) (place)
+    (.seats) ()
+    (_) flat(children(node).map(places))
+  )
+  (_) flat(children(node).map(places))
+)
+
+players := (least: Node(Word), most: Node(Word), best: Node(Word)) Text :: match(most
+  (.data(_, "some", most)) if(plain(most.get(0)) == plain(least)) { "\(plain(least)) \(plural("player", plain(least) != "1"))" } else { "\(plain(least)) to \(plain(most.get(0))) players, best with \(plain(best))" }
+  (_) "\(plain(least)) or more players, best with \(plain(best))"
+)
+
+listed := (words: List(Text), last: Text) Text :: words.numbered((word, i) "\(if(i == 0) { "" } else { if(i == words.length() - 1) { " \(last) " } else { ", " } })\(word)").join("")
+
+placeText := (place: Place, each: Bool) Text :: match(place.holds
+  (.piles(n)) "\(n) \(place.name)\(place.about)"
+  (.own(n)) "\(if(n == 0) { article(place.name, each) } else { "\(n) \(place.name)" })\(place.about)"
+  (.flag) "whether \(if(each) { "they are \(place.name)" } else { place.name })\(place.about)"
+  (_) "\(article(place.name, each))\(place.about)"
+)
+
+article := (name: Text, each: Bool) Text :: if(!each) { "the \(name)" } else { if(isMany(name)) { name } else { a(name) } }
+
+bullets := (lines: List(Text)) Text :: lines.map((line) "- \(line.capitalize()).\n").join("")
+
+introduction := (game: Game) Text :: "# \(game.title)\n\n\(game.goal)\n\n\(if(game.notes.length() == 0) { "" } else { "\(game.notes.join(" "))\n\n" })"
+
+compile := (game: Game, layout: Layout = .patched) Text :: compiled(
+  game.play
+  unit: unit
+  padding: "\n"
+  order: .fixed
+  layout: layout
+  primitives: ("add", "subtract", "multiply", "divide", "remainder", "less", "equal", "read", "assign", "mut", "fail")
+  first: Chunk.text(introduction(game))
+)

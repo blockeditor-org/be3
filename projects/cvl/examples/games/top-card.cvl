@@ -1,8 +1,9 @@
 // A small game to learn from.
 (Integer, Mut, context, match, struct, with) := #import("std")
-(CardGame, Pile, Seat, Seats, acesHigh, deal, number, pile, seats, shuffle, slot, standardDeck, times) := #import("../cards")
+(Pile, acesHigh, deal, fill, pile, shuffle, slot, standardDeck) := #import("../table/cards")
+(Game, Seats, number, seats, times) := #import("../table/game")
 
-topCard := CardGame(
+topCard := Game(
   title: "Top Card"
   goal: "Play the highest card in the most rounds."
   play: play
@@ -24,7 +25,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(5), best: 3) { Player() }) { with(table, Table()) {
-    table.*.usedCards.fill(standardDeck)
+    fill(table.*.usedCards, standardDeck)
     shuffle(table.*.usedCards)
     deal(table.*.usedCards, players.*.piles((p) p.state.hand), 5)
     times(5) {
@@ -38,11 +39,11 @@ playRound "play a round" := () {
   players.*.atOnce((you) {
     you.pick(you.state.hand).moveTo(you.state.playedCard)
   })
-  match(players.*.highest((p) p.state.playedCard.card().rank(), by: acesHigh).onlyOrNone()
+  match(players.*.highest((p) p.state.playedCard.topOne().rank(), by: acesHigh).onlyOrNone()
     (.some(roundWinner)) {
       roundWinner.state.score += 1
     }
     (.none) ()
   )
-  players.*.piles((p) p.state.playedCard).cards().moveTo(table.*.usedCards)
+  players.*.piles((p) p.state.playedCard).pieces().moveTo(table.*.usedCards)
 }

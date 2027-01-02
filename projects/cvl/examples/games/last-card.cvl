@@ -1,7 +1,8 @@
 (Bool, Integer, List, Mut, context, if, match, struct, with) := #import("std")
-(Card, CardGame, Deck, Pile, Rank, Seat, Seats, Suit, case, cases, deal, flag, option, pile, player, repeat, seats, shuffle, suit, suits, times, until, using) := #import("../cards")
+(Card, Deck, Pile, Rank, Suit, deal, fill, pile, shuffle, suit, suits) := #import("../table/cards")
+(Game, Seat, Seats, case, cases, flag, option, optionAt, player, repeat, seats, times, until, using) := #import("../table/game")
 
-lastCard := CardGame(
+lastCard := Game(
   title: "Last Card"
   goal: "Be the first to get rid of all your cards."
   play: play
@@ -23,31 +24,31 @@ players := context(Seats(Player))
 
 table := context(Table)
 
-colors: List(Suit) = (.named("red"), .named("yellow"), .named("green"), .named("blue"))
+colors: List(Suit) = (Suit("red"), Suit("yellow"), Suit("green"), Suit("blue"))
 
-skip := Rank.named("skip")
+skip := Rank("skip")
 
-reverse := Rank.named("reverse")
+reverse := Rank("reverse")
 
-drawTwo := Rank.named("draw two")
+drawTwo := Rank("draw two")
 
-wild := Rank.named("wild")
+wild := Rank("wild")
 
-wildDrawFour := Rank.named("wild draw four")
+wildDrawFour := Rank("wild draw four")
 
 cards := Deck.suited((0), colors) + Deck.suited((1, 2, 3, 4, 5, 6, 7, 8, 9, skip, reverse, drawTwo), colors) * 2 + Deck.plain((wild, wildDrawFour)) * 4
 
 play "play the game" := () {
   with(players, seats(least: 2, most: .some(6), best: 4) { Player() }) { with(table, Table()) {
     (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
-    drawPile.fill(cards)
+    fill(drawPile, cards)
     shuffle(drawPile)
     deal(drawPile, players.*.piles((p) p.state.hand), 7)
-    drawPile.card().moveTo(discardPile)
-    until({ !isWild(discardPile.card()) }) {
-      drawPile.card().moveTo(discardPile)
+    drawPile.topOne().moveTo(discardPile)
+    until({ !isWild(discardPile.topOne()) }) {
+      drawPile.topOne().moveTo(discardPile)
     }
-    table.*.currentColor = discardPile.card().suit()
+    table.*.currentColor = discardPile.topOne().suit()
     table.*.currentPlayer = players.*.random()
     repeat {
       takeTurn(table.*.currentPlayer.*)
@@ -61,9 +62,9 @@ nextPlayer "the next player" := () Seat(Player) :: if(table.*.clockwise.*) { pla
 takeTurn "take a turn" := (you: Seat(Player)) {
   you.choose((
     using("play a card", you.state.hand.where(playable), (card) { playCard(you, card) })
-    option("draw a card", at: table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
+    optionAt("draw a card", table.*.drawPile, when: !table.*.drawPile.isEmpty() || table.*.discardPile.count() > 1) {
       refill()
-      drawn "the card you drew" := table.*.drawPile.card()
+      drawn "the card you drew" := table.*.drawPile.topOne()
       drawn.moveTo(you.state.hand)
       if(playable(drawn)) {
         you.choose((
@@ -124,11 +125,11 @@ punishNext "make the next player draw cards" := (numberOfCards: Integer) {
 refill "refill the draw pile if it is empty" := () {
   (drawPile, discardPile) := (table.*.drawPile, table.*.discardPile)
   if(drawPile.isEmpty()) {
-    discardPile.except(discardPile.card()).moveTo(drawPile)
+    discardPile.except(discardPile.topOne()).moveTo(drawPile)
     shuffle(drawPile)
   }
 }
 
 isWild "[card] is wild" := (card: Card) Bool :: card.rank() == wild || card.rank() == wildDrawFour
 
-playable "[card] is playable" := (card: Card) Bool :: isWild(card) || card.suit() == table.*.currentColor.* || card.rank() == table.*.discardPile.card().rank()
+playable "[card] is playable" := (card: Card) Bool :: isWild(card) || card.suit() == table.*.currentColor.* || card.rank() == table.*.discardPile.topOne().rank()

@@ -1,0 +1,770 @@
+// The words that any game can use: players, places, groups, steps and choices. Each says how it reads in the rulebook, and what it
+// means on the words of a table (table.cvl). The pieces of a game, such as cards, are in a file of their own, which adds its words
+// to these: cards.cvl and boards.cvl. A game can use several of them.
+//
+// Cards, squares, players and numbers all come in groups, which work the same way whatever is in them.
+
+(Bool, Integer, List, Mut, Never, Option, Text, Type, emit, enum, exit, fail, for, match, mut, range, struct, type) := #import("std")
+(Chunk, Node) := #import("std/target")
+(I32, address, at, forgetting, i32, owner, together) := #import("std/wasm")
+(any, best, last, lastOf, position, where) := #import("./lists")
+(Game, Look, Offer, Target, area, ask, picture, random, record, refuse, shown, value, waitForPlayers) := #import("./table")
+(body, logic, meaning, ownerOf, parts, placeOf) := #import("./trees")
+(Item, Most, Place, Said, Scope, Word, phrase, thing) := #import("./words")
+rulebook := #import("./rulebook")
+std := #import("std")
+table := #import("./table")
+wasm := #import("std/wasm")
+
+// ---------------------------------------------------------------- pieces
+
+// What a card or a token starts with, so that one can be handled as a piece whatever it is. The `picture` is what the page draws,
+// and `words` what it is called in the list of what happened.
+Piece := struct(id: Integer, picture: Text, words: Text)
+
+piece := (T: Type = _, it: T) Piece :: at(Piece, address(it))
+
+pieces := (T: Type = _, list: List(T)) List(Piece) :: at(List(Piece), address(list))
+
+Items := Mut(List(Piece))
+
+// The place of a group of pieces.
+itemsOf := (T: Type = _, K: Kind = _, group: Group(T, K)) Items :: at(Items, address(group.items))
+
+// Numbers for that many new pieces: the first of them.
+newPieces := (count: Integer) Integer :: {
+  first := piecesMade.* + 1
+  piecesMade += count
+  first
+}
+
+piecesMade: Mut(Integer) = mut(0)
+
+// ---------------------------------------------------------------- orders
+
+// Which comes before which, from low to high. Nothing is higher than something else unless an order says so. It needs a name at the
+// top of a file, and the rulebook gives it a section.
+Order := (T: Type) Type :: type(
+  struct(items: List(T))
+  compare: (order: Order(T), a: T, b: T) Comparison :: emit(compareWord, (order, a, b)) {
+    (x, y) := (order.position(a), order.position(b))
+    std.if(x < y) { Comparison.less } else { std.if(x == y) { Comparison.equal } else { Comparison.greater } }
+  }
+  atLeast: (order: Order(T), a: T, b: T) Bool :: emit(atLeastWord, (order, a, b)) { order.position(a) >= order.position(b) }
+  // Are they next to each other?
+  adjacent: (order: Order(T), a: T, b: T) Bool :: emit(adjacentWord, (order, a, b)) {
+    by := order.position(a) - order.position(b)
+    by == 1 || by == -1
+  }
+  position: (order: Order(T), item: T) Integer :: {
+    at := placeIn(order.items, item)
+    std.if(at < 0) { fail("this isn't in the order that it is compared with") } else { at }
+  }
+)
+
+placeIn := (T: Type = _, list: List(T), item: T) Integer :: position(list, item)
+
+Comparison := enum(.less, .equal, .greater)
+
+order := (T: Type = _, items: List(T)) Order(T) :: emit(Word("order", .value((xs, scope) phrase("from low to high: \(Chunk.joined(parts(xs.get(0)).numbered((item, i) Chunk :: "\(std.if(i == 0) { "" } else { ", " })\(rulebook.value(item, scope))")))"))), (items)) { Order(T)(items) }
+
+compareWord := Word("compare", .value((xs, _) rulebook.error(xs.get(0), "compare this with `==` and .less, .equal or .greater")), equal: .some((xs, right, scope, yes) rulebook.is(rulebook.say(rulebook.carrier(xs.get(1)), scope), yes, "\(match(right
+  (.data(_, "less", _)) "lower than"
+  (.data(_, "greater", _)) "higher than"
+  (.data(_, "equal", _)) "as high as"
+  (_) rulebook.error(right, "I don't know how to say this comparison")
+)) \(rulebook.value(rulebook.carrier(xs.get(2)), scope))\(rulebook.by(xs.get(0)))")))
+
+atLeastWord := Word("atLeast", .test((xs, scope, yes) rulebook.is(rulebook.say(rulebook.carrier(xs.get(1)), scope), yes, "at least as high as \(rulebook.value(rulebook.carrier(xs.get(2)), scope))\(rulebook.by(xs.get(0)))")))
+
+// "just above or below the top card of the waste pile in rank"
+adjacentWord := Word("adjacent", .test((xs, scope, yes) rulebook.is(rulebook.say(rulebook.carrier(xs.get(1)), scope), yes, "just above or below \(rulebook.value(rulebook.carrier(xs.get(2)), scope))\(match(xs.get(1), (.emit(word, _)) " in \(word.name)", (_) ""))\(rulebook.by(xs.get(0)))")))
+
+// ---------------------------------------------------------------- places
+
+Facing := enum(
+  .faceUp
+  .faceDown
+  // Only the player it belongs to can see it.
+  .private
+)
+
+// Places are on the table from when they are made. What `seats` makes belongs to a player, and everything else is shared. The words
+// for a pile are in the files of the pieces that are in it.
+
+// `spread` is so that every one in it shows.
+pileOf := (noun: Text, name: Text, facing: Facing, spread: Bool) Word :: Word("pile", .place(Place(name, .pile, "\(faces(facing))\(std.if(spread) { ", spread out so that every \(noun) shows" } else { "" })", noun, std.if(name.split("hand").length() > 1) { "into" } else { "onto" }, "the top \(noun) of")))
+
+slotOf := (noun: Text, name: Text, facing: Facing) Word :: Word("slot", .place(Place(name, .slot, ", which is one \(noun)\(faces(facing))", noun, "as")))
+
+pilesOf := (noun: Text, name: Text, count: Integer, facing: Facing, spread: Bool) Word :: Word("piles", .place(Place(name, .piles(count), "\(faces(facing))\(std.if(spread) { ", spread out so that every \(noun) shows" } else { "" })", noun)))
+
+faces := (facing: Facing) Text :: match(facing
+  (.faceUp) ", face up"
+  (.faceDown) ", face down"
+  (.private) ", which only they can see"
+)
+
+number := (name: Text, start: Integer) Mut(Integer) :: emit(Word("number", .place(Place(name, .value, ", starting at \(start)"))), ()) {
+  it := mut(start)
+  add(Shown.number(name, it))
+  it
+}
+
+flag := (name: Text, start: Bool) Mut(Bool) :: emit(Word("flag", .place(Place(name, .flag, std.if(start) { ", which is so at the start" } else { ", which is not so at the start" }))), ()) {
+  it := mut(start)
+  add(Shown.flag(name, it))
+  it
+}
+
+// It is nobody until it changes.
+player := (P: Type = _, name: Text) Mut(Seat(P)) :: emit(valueWord(name), ()) {
+  it := mut(nobody(P))
+  add(Shown.player(name, at(Mut(Seat(())), address(it))))
+  it
+}
+
+valueWord := (name: Text) Word :: Word("value", .place(Place(name, .value, "")))
+
+// ---------------------------------------------------------------- numbers
+
+min := (a: Integer, b: Integer) Integer :: emit(Word("min", .value((xs, scope) phrase("the lower of \(rulebook.value(xs.get(0), scope)) and \(rulebook.value(xs.get(1), scope))"))), (a, b)) { std.if(a < b) { a } else { b } }
+
+divideUp := (a: Integer, b: Integer) Integer :: emit(Word("divideUp", .value((xs, scope) phrase("\(rulebook.value(xs.get(0), scope)) divided by \(rulebook.value(xs.get(1), scope)), rounded up"))), (a, b)) { (a + b - 1) / b }
+
+// ---------------------------------------------------------------- players
+
+// Someone at the table. `state` is what the game says that each player has.
+Seat := (P: Type) Type :: type(
+  struct(number: Integer, state: P)
+  equal: (a: Seat(P), b: Seat(P)) Bool :: emit(Word("equal", .equal), (a, b)) { a.number == b.number }
+  // The player chooses one. There has to be one.
+  pick: (T: Type = _, K: Kind = _, seat: Seat(P), from: Group(T, K), label: Text = "") T :: emit(pickWord, (seat, from)) { chooseOne(seat.number, from.items.*, std.if(label == "") { "choose a \(K.noun)" } else { label }, K) }
+  // .none if there is nothing to choose from.
+  pickOrNone: (T: Type = _, K: Kind = _, seat: Seat(P), from: Group(T, K), label: Text = "") Option(T) :: emit(pickWord, (seat, from)) { std.if(from.items.*.length() == 0) { .none } else { .some(chooseOne(seat.number, from.items.*, std.if(label == "") { "choose a \(K.noun)" } else { label }, K)) } }
+  // The player chooses several that pass a test together.
+  pickSome: (T: Type = _, K: Kind = _, seat: Seat(P), from: Group(T, K), least: Integer, most: Integer = from.count(), label: Text = "choose \(K.noun)s", test: (Group(T, K.some())) Bool = (_) .true) Group(T, K.some()) :: emit(pickSomeWord, (seat, from, least, most, test)) {
+    from := from.items.*
+    offer := Offer(label, least, std.if(most < from.length()) { most } else { from.length() }, targets(from, K))
+    std.if(offer.most < least) {
+      fail("there are too few \(K.noun)s to choose from")
+    }
+    exit((done) {
+      std.loop {
+        picked := groupOf(chosenOf(ask(seat.number, (offer)), from))
+        std.if(test(picked)) { done(picked) }
+        refuse(seat.number)
+      }
+    })
+  }
+  // The player does one of several things, or something else if none of them are possible.
+  choose: (seat: Seat(P), options: List(Choice), or: () () = nothing) () :: emit(Word("choose", .step((xs, scope) doing(parts(xs.get(1)), xs.get(2), scope))), (seat, options, or)) { chooseOption(seat.number, options, or) }
+  say: (seat: Seat(P), text: Text) () :: emit(sayWord, (seat, text)) { tell("{\(seat.number)}: \u{201c}\(text)\u{201d}") }
+  win: (seat: Seat(P)) Never :: emit(winWord, (seat)) { table.win((seat.number)) }
+)
+
+nothing := () { }
+
+pickWord := Word("pick", .value((xs, scope) phrase(rulebook.group(xs.get(1), "a", .false, scope)))
+  choosing: .some((xs, scope) "choose \(rulebook.group(xs.get(1), "a", .false, scope))")
+  becomes: .some((xs, it, scope) "choose \(rulebook.group(xs.get(1), "a", .false, scope)) as \(it.text)")
+  given: .some((xs, _, then, scope) rulebook.lead("if you can, choose \(rulebook.group(xs.get(1), "a", .false, scope)), then", then, ""))
+)
+
+pickSomeWord := Word("pickSome", .value((xs, scope) phrase(several(xs.get(1), xs.get(2), xs.get(3), xs.get(4), scope), .true))
+  choosing: .some((xs, scope) several(xs.get(1), xs.get(2), xs.get(3), xs.get(4), scope))
+)
+
+several := (from: Node(Word), least: Node(Word), most: Node(Word), test: Node(Word), scope: Scope) Chunk :: "choose \(rulebook.group(from, amount(least, most), .true, scope))\(match(logic(body(meaning(test)))
+  (.always) Chunk.text("")
+  (_) " that \(rulebook.about(test, thing("together", .true), scope))"
+))"
+
+amount := (least: Node(Word), most: Node(Word)) Text :: match((least, most)
+  (.integer(0), .integer(n)) "up to \(n)"
+  (.integer(a), .integer(b)) std.if(a == b) { a.text() } else { "\(a) to \(b)" }
+  (.integer(a), _) "at least \(a)"
+  (_, _) "some"
+)
+
+doing := (options: List(Node(Word)), or: Node(Word), scope: Scope) List(Item) :: {
+  items := options.fold(List(Item) :: (), (all, each) all + rulebook.option(each, scope))
+  these: List(Item) = (.item("do one of these:", items))
+  (std.if(items.length() == 1) { items } else { these }) + rulebook.instead("if you can do none of these", rulebook.steps(or, scope))
+}
+
+sayWord := Word("say", .step((xs, scope) rulebook.line("\(std.if(rulebook.isYou(xs.get(0))) { "say" } else { "\(rulebook.value(xs.get(0), scope)) says" }) “\(rulebook.plain(xs.get(1)))”")))
+
+winWord := Word("win", .step((xs, scope) rulebook.line(match(xs.get(0)
+  (.emit(word, _)) std.if(word.name == "best") { "\(rulebook.group(xs.get(0), "the", .false, scope)) wins the game. If players tie for that, they share the win" } else { "\(rulebook.value(xs.get(0), scope)) win the game" }
+  (.local(_)) "\(rulebook.value(xs.get(0), scope)) \(std.if(rulebook.say(xs.get(0), scope).many) { "win" } else { "wins" }) the game"
+  (_) "\(rulebook.value(xs.get(0), scope)) win the game"
+))))
+
+nobodyWins := () Never :: emit(Word("nobodyWins", .step((_, _) rulebook.line("nobody wins, and the game is over"))), ()) { table.win(()) }
+
+// Waits until there are enough players and one of them starts. `each` makes what every player has. The rulebook takes the numbers of
+// players and what they have from here, so this has to be directly in `play`, once.
+seats := (P: Type = _, least: Integer, most: Option(Integer), best: Integer, each: () P) Seats(P) :: emit(Word("seats", .seats), (least, most, best, each)) {
+  n := waitForPlayers(least, most, best)
+  shelves = range(0, n + 1).map((_) List(Shown) :: ())
+  groupOf(range(0, n).map((i) wasm.as(i) { Seat(P)(i, each()) }))
+}
+
+// One of the things a player can choose to do.
+Choice := struct(offer: Option(Offer), test: (List(Integer)) Bool, then: (List(Integer)) ())
+
+option := (label: Text, then: () (), when: Bool = .true) Choice :: emit(optionWord, (label, when, then)) { simply(label, then, when, ()) }
+
+// One that the player can also choose by clicking a pile.
+optionAt := (T: Type = _, K: Kind = _, label: Text, pile: Group(T, K), then: () (), when: Bool = .true) Choice :: emit(optionWord, (label, when, then)) { simply(label, then, when, (.thing(placeId(itemsOf(pile)), -1))) }
+
+simply := (label: Text, then: () (), when: Bool, targets: List(Target)) Choice :: Choice(std.if(when) { .some(Offer(label, targets: targets)) } else { .none }, (_) Bool.true, (_) then())
+
+optionWord := Word("option", .option((xs, scope) rulebook.labelled(rulebook.plain(xs.get(0)), match(logic(xs.get(1))
+  (.always) Chunk.text("")
+  (_) " (only if \(rulebook.test(xs.get(1), scope)))"
+), rulebook.steps(xs.get(2), scope))))
+
+// An option that starts with a choice, such as the card to play. It is only there if there is something to choose.
+using := (T: Type = _, K: Kind = _, label: Text, from: Group(T, K), then: (T) ()) Choice :: emit(usingWord, (label, from, then)) {
+  from := from.items.*
+  Choice(std.if(from.length() == 0) { .none } else { .some(Offer(label, 1, 1, targets(from, K))) }, (_) Bool.true, (choice) then(from.get(choice.get(1))))
+}
+
+usingWord := Word("using", .option((xs, scope) rulebook.labelled(rulebook.plain(xs.get(0)), "", rulebook.lead("choose \(rulebook.group(xs.get(1), "a", .false, scope)), then", rulebook.steps(xs.get(2), scope), ""))))
+
+// The same for several that pass a test together.
+usingSome := (T: Type = _, K: Kind = _, label: Text, from: Group(T, K), least: Integer, then: (Group(T, K.some())) (), most: Integer = from.count(), test: (Group(T, K.some())) Bool = (_) .true) Choice :: emit(usingSomeWord, (label, from, least, most, test, then)) {
+  from := from.items.*
+  most := std.if(most < from.length()) { most } else { from.length() }
+  Choice(std.if(possible(from, least, most, (some) test(groupOf(some)))) { .some(Offer(label, least, most, targets(from, K))) } else { .none }, (choice) test(groupOf(chosenOf(choice, from))), (choice) then(groupOf(chosenOf(choice, from))))
+}
+
+usingSomeWord := Word("usingSome", .option((xs, scope) rulebook.labelled(rulebook.plain(xs.get(0)), "", rulebook.lead("\(several(xs.get(1), xs.get(2), xs.get(3), xs.get(4), scope)), then", rulebook.steps(xs.get(5), scope), ""))))
+
+// ---------------------------------------------------------------- groups
+
+// What is in a group.
+Kind := type(
+  struct(noun: Text, isPile: Bool, chosen: Chosen)
+  // What is left when only some of it is taken. Cards out of a pile aren't a pile.
+  some: (kind: Kind) Kind :: Kind(kind.noun, .false, kind.chosen)
+  pile: (kind: Kind) Kind :: Kind(kind.noun, .true, kind.chosen)
+)
+
+// How a player chooses one on the screen.
+Chosen := enum(
+  // Anything that starts with what a `Piece` has.
+  .piece
+  // Piles and squares.
+  .pile
+  .player
+  .number
+  // Anything that starts with its name, such as a suit.
+  .named
+)
+
+pieceKind := Kind("piece", .false, .piece)
+
+seatKind := Kind("player", .false, .player)
+
+pilesKind := Kind("pile", .false, .pile)
+
+numberKind := Kind("number", .false, .number)
+
+// Several things of one type. Only a pile changes, when something is moved.
+Group := (T: Type, K: Kind) Type :: type(
+  struct(items: Mut(List(T)))
+  count: (group: Group(T, K)) Integer :: emit(countWord(K.noun), (group)) { group.items.*.length() }
+  isEmpty: (group: Group(T, K)) Bool :: emit(isEmptyWord(K.noun), (group)) { group.items.*.length() == 0 }
+  where: (group: Group(T, K), test: (T) Bool) Group(T, K.some()) :: emit(whereWord(K.noun), (group, test)) { groupOf(where(group.items.*, test)) }
+  any: (group: Group(T, K), test: (T) Bool) Bool :: emit(anyWord(K.noun), (group, test)) { any(group.items.*, test) }
+  every: (group: Group(T, K), test: (T) Bool) Bool :: emit(everyWord, (group, test)) { !any(group.items.*, (each) !test(each)) }
+  sum: (group: Group(T, K), of: (T) Integer) Integer :: emit(sumWord, (group, of)) { group.items.*.fold(0, (sum, each) sum + of(each)) }
+  // Those with the highest number, more than one if they tie.
+  withMost: (group: Group(T, K), of: (T) Integer) Group(T, K.some()) :: emit(bestWord(K.noun, highest), (group, of)) { groupOf(best(group.items.*, of)) }
+  withLeast: (group: Group(T, K), of: (T) Integer) Group(T, K.some()) :: emit(bestWord(K.noun, lowest), (group, of)) { groupOf(best(group.items.*, (each) 0 - of(each))) }
+  // The same with something that isn't a number, by an order of it.
+  highest: (A: Type = _, group: Group(T, K), of: (T) A, by: Order(A)) Group(T, K.some()) :: emit(bestWord(K.noun, highest), (group, of, by)) { groupOf(best(group.items.*, (each) by.position(of(each)))) }
+  // The one in it. There has to be exactly one.
+  only: (group: Group(T, K)) T :: emit(onlyWord, (group)) { std.if(group.items.*.length() == 1) { group.items.*.get(0) } else { fail("there isn't exactly one \(K.noun) here") } }
+  onlyOrNone: (group: Group(T, K)) Option(T) :: emit(onlyWord, (group)) { std.if(group.items.*.length() == 1) { .some(group.items.*.get(0)) } else { .none } }
+  first: (group: Group(T, K)) T :: emit(firstWord, (group)) { group.items.*.get(0) }
+  firstOrNone: (group: Group(T, K)) Option(T) :: emit(firstWord, (group)) { std.if(group.items.*.length() == 0) { .none } else { .some(group.items.*.get(0)) } }
+  random: (group: Group(T, K)) T :: emit(randomWord, (group)) { group.items.*.get(random(group.items.*.length())) }
+  each: (group: Group(T, K), do: (T) ()) () :: emit(eachWord(K.noun), (group, do)) { for(group.items.*, do) }
+  // Groups of pieces
+  top: (group: Group(T, K)) Option(T) :: emit(topWord(K.noun), (group)) { std.if(group.items.*.length() == 0) { .none } else { .some(last(group.items.*)) } }
+  // The top one of a pile that always has one.
+  topOne: (group: Group(T, K)) T :: emit(topWord(K.noun), (group)) { std.if(group.items.*.length() == 0) { fail("there is no \(K.noun) here") } else { last(group.items.*) } }
+  except: (group: Group(T, K), it: T) Group(T, K.some()) :: emit(exceptWord, (group, it)) { groupOf(where(group.items.*, (each) piece(each).id != piece(it).id)) }
+  with: (group: Group(T, K), it: T) Group(T, K.some()) :: emit(withWord, (group, it)) { groupOf(group.items.* + (it)) }
+  // That many of them from the top, or all of them if there are fewer.
+  take: (group: Group(T, K), count: Integer) Group(T, K.some()) :: emit(takeWord, (group, count)) { groupOf(lastOf(group.items.*, count)) }
+  moveTo: (group: Group(T, K), pile: Group(T, K.pile())) () :: emit(moveWord, (group, pile)) { move(pieces(group.items.*), itemsOf(pile)) }
+  // Turns them face up, until they are moved.
+  reveal: (group: Group(T, K)) () :: emit(revealWord, (group)) { show(pieces(group.items.*)) }
+  // Groups of piles: everything that is in them, and the top one of each.
+  pieces: (A: Type = _, C: Kind = _, piles: Group(Group(A, C), K)) Group(A, C.some()) :: emit(insideWord(C.noun), (piles)) { groupOf(piles.items.*.fold((), (all, pile) all + pile.items.*)) }
+  tops: (A: Type = _, C: Kind = _, piles: Group(Group(A, C), K)) Group(A, C.some()) :: emit(topsWord(C.noun), (piles)) { groupOf(piles.items.*.fold((), (all, pile) all + lastOf(pile.items.*, 1))) }
+  // Groups of players
+  // Going around the table, the player after this one.
+  after: (P: Type = _, players: Group(Seat(P), K), seat: Seat(P)) Seat(P) :: emit(neighborWord("the player to the left of"), (seat)) { neighbor(players.items.*, seat, 1) }
+  before: (P: Type = _, players: Group(Seat(P), K), seat: Seat(P)) Seat(P) :: emit(neighborWord("the player to the right of"), (seat)) { neighbor(players.items.*, seat, -1) }
+  from: (P: Type = _, players: Group(Seat(P), K), starter: Seat(P)) Seats(P) :: emit(fromWord, (players, starter)) { groupOf(where(players.items.*, (seat) seat.number >= starter.number) + where(players.items.*, (seat) seat.number < starter.number)) }
+  // A pile of each of them.
+  piles: (P: Type = _, A: Type = _, C: Kind = _, players: Group(Seat(P), K), of: (Seat(P)) Group(A, C)) Group(Group(A, C), pilesKind) :: emit(theirsWord, (players, of)) { groupOf(players.items.*.map(of)) }
+  // Keeps going around the table.
+  around: (P: Type = _, players: Group(Seat(P), K), turn: (Seat(P)) ()) Never :: emit(aroundWord, (players, turn)) { std.loop { for(players.items.*, turn) } }
+  // All of them choose without seeing what the others do. Each may only change what is theirs.
+  atOnce: (P: Type = _, players: Group(Seat(P), K), do: (Seat(P)) ()) () :: emit(atOnceWord, (players, do)) {
+    all := players.items.*
+    together(all.map((seat) seat.number), (i) do(where(all, (seat) seat.number == i).get(0)))
+  }
+  win: (P: Type = _, players: Group(Seat(P), K)) Never :: emit(winWord, (players)) { table.win(players.items.*.map((seat) seat.number)) }
+)
+
+Seats := (P: Type) Type :: Group(Seat(P), seatKind)
+
+groupOf := (T: Type = _, K: Kind = _, items: List(T)) Group(T, K) :: Group(T, K)(mut(items))
+
+numbers := (from: Integer, to: Integer) Group(Integer, numberKind) :: emit(Word("numbers", .group((xs, which, many, scope) "\(rulebook.some(which, "number", many)) from \(rulebook.value(xs.get(0), scope)) to \(rulebook.value(xs.get(1), scope))")), (from, to)) { groupOf(range(from, to + 1)) }
+
+// How they read
+
+countWord := (noun: Text) Word :: {
+  counted := (group: Node(Word), count: Node(Word), how: Text, scope: Scope) Chunk :: match(count
+    (.integer(n)) rulebook.holds(group, noun, "\(std.if(how == "less than") { "fewer than" } else { how }) \(n)", n != 1, scope)
+    (_) rulebook.is(thing("the number of \(rulebook.group(group, "", .true, scope))"), .true, "\(how) \(rulebook.value(count, scope))")
+  )
+  Word("count", .value((xs, scope) phrase("the number of \(rulebook.group(xs.get(0), "", .true, scope))"))
+    equal: .some((xs, right, scope, yes) counted(xs.get(0), right, std.if(yes) { "exactly" } else { "anything but" }, scope))
+    compared: .some((xs, than, how, scope) counted(xs.get(0), than, how, scope))
+    most: .some((xs, words, _) "\(words.count) \(noun)s in their \(rulebook.placeName(xs.get(0)))")
+  )
+}
+
+isEmptyWord := (noun: Text) Word :: Word("isEmpty", .test((xs, scope, yes) std.if(yes) { rulebook.holds(xs.get(0), noun, "no", .true, scope) } else { rulebook.holds(xs.get(0), noun, "at least 1", .false, scope) }))
+
+whereWord := (noun: Text) Word :: {
+  people := noun == "player"
+  Word("where", .group((xs, which, many, scope) "\(rulebook.group(xs.get(0), which, many, scope))\(rulebook.clause(xs.get(1), people, many, scope))")
+    holds: .some((xs, which, many, scope, more) rulebook.holds(xs.get(0), noun, which, many, scope, "\(rulebook.clause(xs.get(1), people, many, scope))\(more)"))
+    starting: .some((xs, scope) start(xs.get(0), scope))
+  )
+}
+
+// "any player's score is at least 50", "you have the 2 of clubs in your hand"
+anyWord := (noun: Text) Word :: Word("any", .test((xs, scope, yes) {
+  (group, such) := (xs.get(0), xs.get(1))
+  which := std.if(yes) { "any" } else { "no" }
+  text := rulebook.group(group, which, .false, scope)
+  match((ownerOf(group), body(such))
+    (.some(seat), .emit(word, card)) match(word.exactly
+      (.some(exactly)) "\(rulebook.has(rulebook.say(seat, scope), yes)) \(exactly(card)) in \(rulebook.say(seat, scope).their) \(rulebook.placeName(group))"
+      (.none) rulebook.holds(group, noun, std.if(yes) { "a" } else { "no" }, !yes, scope, rulebook.clause(such, .false, !yes, scope))
+    )
+    (.some(_), _) rulebook.holds(group, noun, std.if(yes) { "a" } else { "no" }, !yes, scope, rulebook.clause(such, .false, !yes, scope))
+    (_, _) rulebook.about(such, match(group, (.context(_)) thing(text), (_) phrase(text)), scope)
+  )
+}))
+
+everyWord := Word("every", .test((xs, scope, yes) {
+  all := rulebook.about(xs.get(1), phrase(rulebook.group(xs.get(0), "every", .false, scope)), scope)
+  std.if(yes) { all } else { "not \(all)" }
+}))
+
+sumWord := Word("sum", .value((xs, scope) {
+  each := phrase(rulebook.group(xs.get(0), "each", .false, scope))
+  match(xs.get(1)
+    (.use(function)) phrase("the total of \(rulebook.filled(rulebook.titled(function), (_) each)) (see \(rulebook.ref(function)))")
+    (.block(parameters, body)) phrase("the total of \(rulebook.value(body, scope.with(parameters.get(0), each)))")
+    (_) rulebook.error(xs.get(1), "I don't know how to add this up")
+  )
+}))
+
+highest := Most("highest", "most", "best")
+
+lowest := Most("lowest", "fewest", "worst")
+
+// "the player with the highest played card among those whose played card matches the led suit"
+bestWord := (noun: Text, words: Most) Word :: Word("best", .group((xs, which, many, scope) {
+  with := Chunk :: "\(rulebook.most(xs.get(1), words, scope))\(std.if(xs.length() > 2) { rulebook.by(xs.get(2)) } else { "" })"
+  all := Chunk :: "\(rulebook.group(xs.get(0), which, many, scope)) with the \(with)"
+  match(xs.get(0)
+    (.emit(word, ys)) std.if(word.name == "where") { "\(rulebook.group(ys.get(0), which, many, scope)) with the \(with) among those\(rulebook.clause(ys.get(1), noun == "player", .true, scope))" } else { all }
+    (_) all
+  )
+}))
+
+onlyWord := Word("only", .value((xs, scope) phrase(rulebook.group(xs.get(0), "the", .false, scope)))
+  given: .some((xs, local, then, scope) rulebook.lead("if there is only \(rulebook.group(xs.get(0), "one", .false, scope)), that is \(rulebook.calledIt(local)). Then", then, ""))
+)
+
+firstWord := Word("first", .value((xs, scope) phrase(rulebook.group(xs.get(0), "the first", .false, scope)))
+  given: .some((xs, local, then, scope) rulebook.lead("if there is \(rulebook.group(xs.get(0), "a", .false, scope)), the first one\(match(start(xs.get(0), scope), (.some(who)) Chunk :: ", going around from \(who.text),", (.none) "")) is \(rulebook.calledIt(local)). Then", then, ""))
+)
+
+randomWord := Word("random", .value((xs, scope) phrase(rulebook.group(xs.get(0), "a random", .false, scope)))
+  becomes: .some((xs, it, scope) "pick \(rulebook.group(xs.get(0), "a random", .false, scope)) to be \(it.text)")
+)
+
+topWord := (noun: Text) Word :: Word("top", .value((xs, scope) rulebook.topOf(xs.get(0), noun, scope))
+  repeated: .true
+  given: .some((xs, local, then, scope) {
+    there := rulebook.holds(xs.get(0), noun, "a", .false, scope)
+    std.if(local.title == "") { rulebook.lead("if \(there)", then) } else { rulebook.lead("if \(there), the top one is \(rulebook.calledIt(local)). Then", then, "") }
+  })
+)
+
+exceptWord := Word("except", .group((xs, which, many, scope) "\(rulebook.group(xs.get(0), which, many, scope)) except \(match(xs.get(1)
+  (.emit(word, _)) std.if(word.name == "top") { Chunk.text("the top one") } else { rulebook.value(xs.get(1), scope) }
+  (_) rulebook.value(xs.get(1), scope)
+))"))
+
+withWord := Word("with", .group((xs, which, many, scope) "\(rulebook.group(xs.get(0), which, many, scope)) together with \(rulebook.value(xs.get(1), scope))"))
+
+takeWord := Word("take", .group((xs, _, _, scope) match(xs.get(1)
+  (.integer(n)) "\(n) of \(rulebook.group(xs.get(0), "the", .true, scope))"
+  (_) "as many of \(rulebook.group(xs.get(0), "the", .true, scope)) as \(rulebook.value(xs.get(1), scope))"
+)))
+
+// Of one piece as well as of several.
+moveWord := Word("move", .step((xs, scope) rulebook.onCases(xs.get(0), scope, (what) {
+  to := xs.get(1)
+  slot := rulebook.holdsOf(to) == "slot"
+  onto := rulebook.onto(to, scope)
+  rulebook.line(match(rulebook.choosing(what, scope)
+    (.some(choosing)) std.if(slot) { "\(choosing) \(onto)" } else { "\(choosing) and put \(std.if(rulebook.say(what, scope).many) { "them" } else { "it" }) \(onto)" }
+    (.none) "\(std.if(slot) { "use" } else { "put" }) \(std.if(rulebook.isGroup(what)) { rulebook.group(what, "all the", .true, scope) } else { rulebook.value(what, scope) }) \(onto)"
+  ))
+})))
+
+revealWord := Word("reveal", .step((xs, scope) rulebook.line("turn \(rulebook.value(xs.get(0), scope)) face up for everyone to see")))
+
+insideWord := (noun: Text) Word :: Word("pieces", .group((xs, which, many, scope) "\(rulebook.some(which, noun, many)) in \(std.if(any(("any", "no", "a"), (word) word == which)) { rulebook.group(xs.get(0), "any", .false, scope) } else { rulebook.group(xs.get(0), "the", .true, scope) })"))
+
+topsWord := (noun: Text) Word :: Word("tops", .group((xs, which, many, scope) "\(rulebook.some(which, "top \(noun)", many)) of \(rulebook.place(xs.get(0), scope).text)"))
+
+neighborWord := (who: Text) Word :: Word("neighbor", .value((xs, scope) phrase("\(who) \(rulebook.value(xs.get(0), scope))")))
+
+fromWord := Word("from", .group((xs, which, many, scope) rulebook.group(xs.get(0), which, many, scope)), starting: .some((xs, scope) .some(rulebook.say(xs.get(1), scope))))
+
+// The player that a group starts with, if it says so.
+start := (players: Node(Word), scope: Scope) Option(Said) :: match(players
+  (.emit(word, xs)) match(word.starting, (.some(say)) say(xs, scope), (.none) .none)
+  (_) .none
+)
+
+startingWith := (players: Node(Word), scope: Scope) Chunk :: match(start(players, scope), (.some(who)) "starting with \(who.text), ", (.none) "")
+
+// "any player's hand"
+theirsWord := Word("piles", .group((xs, which, many, scope) {
+  name := rulebook.placeName(body(xs.get(1)))
+  match(xs.get(0)
+    (.context(_)) "\(std.if(many) { "all the players'" } else { "\(which) player's" }) \(rulebook.plural(name, many && !rulebook.isMany(name)))"
+    (_) "the \(rulebook.plural(name, !rulebook.isMany(name))) of \(rulebook.group(xs.get(0), "the", .true, scope))"
+  )
+}), place: (xs) placeOf(body(xs.get(1))))
+
+everyTurn := (text: Chunk, do: Node(Word), scope: Scope) List(Item) :: rulebook.lead(text, rulebook.steps(do, scope.until("")), ":")
+
+aroundWord := Word("around", .step((xs, scope) everyTurn("\(startingWith(xs.get(0), scope))keep going around the table\(rulebook.stop(scope)). In turn, \(rulebook.group(xs.get(0), "each", .false, scope)) does this", xs.get(1), scope)))
+
+atOnceWord := Word("atOnce", .step((xs, scope) everyTurn("at the same time, without seeing what the others choose, \(rulebook.group(xs.get(0), "each", .false, scope)) does this", xs.get(1), scope)))
+
+eachWord := (noun: Text) Word :: Word("each", .step((xs, scope) {
+  each := rulebook.group(xs.get(0), "each", .false, scope)
+  match(xs.get(1)
+    (.block(parameters, _)) std.if(parameters.get(0).name == "you") { everyTurn("\(startingWith(xs.get(0), scope))\(each) does this\(match(start(xs.get(0), scope), (.some(_)) " in turn", (.none) ""))", xs.get(1), scope) } else {
+      everyTurn("for \(each)\(std.if(noun == "number") { Chunk :: ", which is \(rulebook.find(scope, parameters.get(0)).text)" } else { "" })", xs.get(1), scope)
+    }
+    (_) rulebook.error(xs.get(1), "write the steps out here")
+  )
+}))
+
+// ---------------------------------------------------------------- steps
+
+// The first of several things whose condition is true: `case(a) { ... }`.
+Case := (T: Type) Type :: struct(when: Bool, then: () T)
+
+case := (T: Type = _, when: Bool, then: () T) Case(T) :: Case(T)(when, then)
+
+cases := (T: Type = _, list: List(Case(T)), else: () T) T :: emit(Word("cases", .cases), (list, else)) { list.fold(Otherwise(T)((other) other()), (before, each) Otherwise(T)((other) before.do(() std.if(each.when, each.then, other)))).do(else) }
+
+Otherwise := (T: Type) Type :: struct(do: (() T) T)
+
+repeat := (do: () ()) Never :: emit(Word("repeat", .step((xs, scope) rulebook.lead("keep doing this\(rulebook.stop(scope))", rulebook.steps(xs.get(0), scope.until("")), ":"))), (do)) { std.loop(do) }
+
+until := (done: () Bool, do: () ()) () :: emit(Word("until", .step((xs, scope) rulebook.lead("until \(rulebook.test(body(xs.get(0)), scope))\(std.if(scope.stop == "") { "" } else { " or you are told to \(scope.stop)" }), keep doing this", rulebook.steps(xs.get(1), scope.until("")), ":"))), (done, do)) { std.until(done, do) }
+
+times := (count: Integer, do: () ()) () :: emit(Word("times", .step((xs, scope) rulebook.lead(match(xs.get(0)
+  (.integer(n)) "do this \(n) times"
+  (_) "do this as many times as \(rulebook.value(xs.get(0), scope))"
+), rulebook.steps(xs.get(1), scope.until("")), ":"))), (count, do)) { for(range(0, count), (_) do()) }
+
+// ---------------------------------------------------------------- the table
+
+// What is named, such as a suit: its name is the first thing in it.
+Named := struct(name: Text)
+
+Shown := enum(
+  // `turned` has those that were turned face up.
+  pile: (name: Text, facing: Facing, look: Look, items: Items, turned: Mut(List(Integer))) Shown
+  // `numbered` is so that the page shows where each square is.
+  board: (name: Text, columns: Integer, numbered: Bool, squares: List(Items)) Shown
+  number: (name: Text, Mut(Integer)) Shown
+  flag: (name: Text, Mut(Bool)) Shown
+  named: (name: Text, Mut(Named)) Shown
+  player: (name: Text, Mut(Seat(()))) Shown
+)
+
+// What is on the table: what everyone shares, and then what each player has.
+shelves: Mut(List(List(Shown))) = mut((()))
+
+add := (it: Shown) {
+  // A player's things are made in their name, which can't change the table.
+  who := owner()
+  wasm.as(-1) { shelves = shelves.*.numbered((shelf, i) std.if(i == who.integer()) { shelf + (it) } else { shelf }) }
+}
+
+newPile := (T: Type = _, K: Kind = _, name: Text, facing: Facing, look: Look) Group(T, K) :: {
+  it := groupOf(T: T, K: K, ())
+  add(Shown.pile(name, facing, look, itemsOf(it), mut(())))
+  it
+}
+
+placeId := (place: Items) Integer :: address(place).integer()
+
+// Reading what it has stops the game.
+nobody := (P: Type) Seat(P) :: Seat(P)(-1, at(P, i32(-16)))
+
+everywhere := () List(Shown) :: shelves.*.fold((), (all, shelf) all + shelf)
+
+everyPiece := () List(Piece) :: everywhere().fold((), (all, it) match(it
+  (.pile(_, _, _, items, _)) all + items.*
+  (.board(_, _, _, squares)) squares.fold(all, (all, square) all + square.*)
+  (_) all
+))
+
+move := (moved: List(Piece), to: Items) {
+  note(moved, to)
+  // In a place that isn't this player's nothing is found, so it isn't changed either.
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, items, turned)) std.if(leave(moved, items) && turned.*.length() > 0) {
+      turned = where(turned.*, (id) !any(moved, (each) each.id == id))
+    }
+    (.board(_, _, _, squares)) for(squares, (square) { _ := leave(moved, square) })
+    (_) ()
+  ))
+  to = to.* + moved
+}
+
+leave := (moved: List(Piece), from: Items) Bool :: {
+  left := where(from.*, (here) !any(moved, (each) each.id == here.id))
+  gone := left.length() < from.*.length()
+  std.if(gone) {
+    from = left
+  }
+  gone
+}
+
+show := (shown: List(Piece)) {
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, items, turned)) {
+      here := where(items.*, (each) any(shown, (one) one.id == each.id))
+      std.if(here.length() > 0) {
+        turned = turned.* + here.map((each) each.id)
+      }
+    }
+    (_) ()
+  ))
+  tell("shown: \(shown.map((each) each.words).join(", "))")
+}
+
+// ---------------------------------------------------------------- choosing
+
+neighbor := (P: Type = _, seats: List(Seat(P)), seat: Seat(P), by: Integer) Seat(P) :: {
+  n := seats.length()
+  i := position(seats.map((each) each.number), seat.number)
+  seats.get((i + by + n) % n)
+}
+
+// A list of something else, where it is known that it starts with the same things.
+seen := (T: Type = _, A: Type, list: List(T)) List(A) :: at(List(A), address(list))
+
+targets := (T: Type = _, things: List(T), K: Kind) List(Target) :: match(K.chosen
+  (.piece) pieces(things).map(pieceTarget)
+  (.pile) seen(Group(Piece, pieceKind), things).map(pileTarget)
+  (.player) seen(Seat(()), things).map((seat) Target.words("{\(seat.number)}"))
+  (.number) seen(Integer, things).map((n) Target.words("\(n)"))
+  (.named) seen(Named, things).map((each) Target.words(each.name))
+)
+
+pieceTarget := (piece: Piece) Target :: exit((found) {
+  for(everywhere(), (it) match(it
+    (.pile(_, _, _, items, _)) {
+      i := position(items.*.map((each) each.id), piece.id)
+      std.if(i >= 0) { found(Target.thing(placeId(items), i)) }
+    }
+    (.board(_, _, _, squares)) for(range(0, squares.length()), (i) std.if(any(squares.get(i).*, (each) each.id == piece.id)) { found(Target.thing(boardId(squares), i)) })
+    (_) ()
+  ))
+  fail("this isn't on the table")
+})
+
+pileTarget := (pile: Group(Piece, pieceKind)) Target :: exit((found) {
+  for(everywhere(), (it) match(it
+    (.board(_, _, _, squares)) for(range(0, squares.length()), (i) std.if(placeId(squares.get(i)) == placeId(pile.items)) { found(Target.thing(boardId(squares), i)) })
+    (_) ()
+  ))
+  Target.thing(placeId(pile.items), -1)
+})
+
+boardId := (squares: List(Items)) Integer :: placeId(squares.get(0))
+
+chosenOf := (T: Type = _, choice: List(Integer), from: List(T)) List(T) :: range(1, choice.length()).map((i) from.get(choice.get(i)))
+
+// If there is only one thing and it isn't on the table, there is nothing to ask.
+chooseOne := (T: Type = _, player: Integer, from: List(T), label: Text, K: Kind) T :: {
+  all := targets(from, K)
+  spoken := (i: Integer) Option(Text) :: match(all.get(i), (.words(text)) Option(Text) :: .some(text), (_) .none)
+  i := std.if(all.length() == 1 && spoken(0) != .none) { 0 } else { ask(player, (Offer(label, 1, 1, all))).get(1) }
+  match(spoken(i)
+    (.some(text)) std.if(all.length() > 1) { tell("{\(player)} chooses \(text)") }
+    (_) ()
+  )
+  from.get(i)
+}
+
+chooseOption := (player: Integer, options: List(Choice), or: () ()) {
+  // For each offer, which option it is.
+  offers := mut(List(Offer) :: ())
+  which := mut(List(Integer) :: ())
+  _ := options.fold(0, (i, option) {
+    match(option.offer
+      (.some(offer)) {
+        offers += (offer)
+        which += (i)
+      }
+      (.none) ()
+    )
+    i + 1
+  })
+  std.if(offers.*.length() == 0) { or() } else {
+    choice := exit((done) {
+      std.loop {
+        choice := ask(player, offers.*)
+        option := which.*.get(choice.get(0))
+        good := mut(Bool.true)
+        _ := options.fold(0, (i, each) {
+          std.if(i == option) {
+            good = each.test(choice)
+          }
+          i + 1
+        })
+        std.if(good.*) { done(choice) }
+        refuse(player)
+      }
+    })
+    option := which.*.get(choice.get(0))
+    tell("{\(player)}: \(offers.*.get(choice.get(0)).label)")
+    _ := options.fold(0, (i, each) {
+      std.if(i == option) { each.then(choice) }
+      i + 1
+    })
+  }
+}
+
+// Is there a choice of `least` to `most` of these that passes? With more than 14 there are too many to try, and the
+// player has to find out.
+possible := (T: Type = _, from: List(T), least: Integer, most: Integer, test: (List(T)) Bool) Bool :: {
+  n := from.length()
+  std.if(n < least || most < least) { Bool.false } else { std.if(least == 0 || n > 14) { Bool.true } else {
+    found := mut(Bool.false)
+    set := mut(0)
+    last := range(0, n).fold(1, (all, _) all * 2)
+    std.until({ found.* || set.* == last }) {
+      size := range(0, n).fold((rest: set.*, size: 0), (all, _) (rest: all.rest / 2, size: all.size + all.rest % 2)).size
+      std.if(size >= least && size <= most) {
+        passes := mut(Bool.false)
+        forgetting({
+          these := range(0, n).fold((rest: set.*, these: List(T) :: ()), (all, i) (rest: all.rest / 2, these: std.if(all.rest % 2 == 1) { all.these + (from.get(i)) } else { all.these })).these
+          passes = test(these)
+        })
+        found = passes.*
+      }
+      set += 1
+    }
+    found.*
+  } }
+}
+
+// ---------------------------------------------------------------- the screen
+
+tell := (text: Text) {
+  // While several choose at once, what they do isn't for others to know.
+  std.if(owner() == i32(0)) {
+    record(text)
+  }
+}
+
+isOpen := (facing: Facing, mine: Bool) Bool :: match(facing, (.faceUp) Bool.true, (.faceDown) Bool.false, (.private) mine)
+
+// Says where pieces go that everyone can see there, or could see where they were.
+note := (moved: List(Piece), to: Items) {
+  seen := (id: Integer) Bool :: any(everywhere(), (it) match(it
+    (.pile(_, facing, _, items, turned)) (isOpen(facing, .false) || position(turned.*, id) >= 0) && (placeId(items) == placeId(to) || any(items.*, (each) each.id == id))
+    (.board(_, _, _, _)) Bool.false
+    (_) .false
+  ))
+  onBoard := any(everywhere(), (it) match(it, (.board(_, _, _, squares)) any(squares, (square) placeId(square) == placeId(to)), (_) Bool.false))
+  std.if(moved.length() > 0 && moved.length() < 7 && (onBoard || !any(moved, (each) !seen(each.id)))) {
+    words := moved.map((each) each.words).join(", ")
+    _ := shelves.*.numbered((shelf, i) {
+      for(shelf, (it) match(it
+        (.pile(name, _, _, items, _)) std.if(placeId(items) == placeId(to)) { tell("\(words) \u{2192} \(std.if(i == 0) { "the" } else { "{\(i - 1)}'s" }) \(name)") }
+        (.board(name, _, _, squares)) std.if(any(squares, (square) placeId(square) == placeId(to))) { tell("\(words) \u{2192} the \(name)") }
+        (_) ()
+      ))
+      i
+    })
+  }
+}
+
+// The module calls this to describe the screen of a player.
+screen := (viewer: I32) { shown(viewer, draw) }
+
+draw := (viewer: Integer) {
+  _ := shelves.*.numbered((shelf, i) {
+    for(shelf, (it) drawPlace(it, std.if(i == 0) { .none } else { .some(i - 1) }, viewer))
+    i
+  })
+}
+
+drawPlace := (it: Shown, who: Option(Integer), viewer: Integer) () :: match(it
+  (.pile(name, facing, look, items, turned)) {
+    area(placeId(items), who, look, name)
+    here := items.*
+    _ := here.numbered((piece, i) {
+      // What is under the top card of a pile is only for those who remember.
+      std.if((isOpen(facing, who == .some(viewer)) || position(turned.*, piece.id) >= 0) && (look != .stack || i == here.length() - 1)) { picture(piece.id, piece.picture) } else { picture(0, "card/back") }
+      i
+    })
+  }
+  (.board(name, columns, numbered, squares)) {
+    area(boardId(squares), who, Look.grid(columns), name)
+    _ := squares.numbered((square, i) {
+      std.if(square.*.length() == 0) { picture(0, std.if(numbered) { "square/\(i + 1)" } else { "square" }) } else { picture(last(square.*).id, last(square.*).picture) }
+      i
+    })
+  }
+  (.number(name, it)) value(who, name, "\(it.*)")
+  (.flag(name, it)) std.if(it.*) { value(who, name, "") }
+  (.named(name, it)) value(who, name, std.if(it.*.name == "") { "\u{2013}" } else { it.*.name })
+  (.player(name, it)) value(who, name, std.if(it.*.number < 0) { "\u{2013}" } else { "{\(it.*.number)}" })
+)
+
+// The module of a game, with its rulebook in it.
+compile := (game: Game, rulebook: Text) Text :: table.compile(game.play, screen, rulebook)

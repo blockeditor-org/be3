@@ -324,6 +324,8 @@ export class Elab {
     if (!T || isMeta(T)) this.fail(`I can't tell which type .${e.v} belongs to`, e, ['write the type in front of it'])
     if (T!.v === 'Pi') T = whnf(resultTy(T, T!.ps.map((_: any, i: number) => vVar(c.L + i))))
     const s = T!.v === 'Data' ? this.f.shape(T!.id) : null
+    // A value or a function of a type's own, such as Suit.hearts, is found in the same way.
+    if (!s?.cases.includes(e.v) && s?.statics.includes(e.v)) { const m = this.member(whnf(T!) as any, e.v, e); return args || blocks.length ? this.call(c, m, this.given(args, blocks), want, e) : m }
     if (!s?.cases.includes(e.v)) this.fail(`${this.show(c, T!)} has no .${e.v}`, e, s?.cases.length ? [`it has ${s.cases.map(x => '.' + x).join(', ')}`] : [])
     const x = this.con(c, T!.id, e.v, e.id)
     return args || blocks.length ? this.call(c, x, this.given(args, blocks), want, e) : x

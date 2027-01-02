@@ -1,0 +1,36 @@
+// What the words and the rulebook do with lists.
+
+(Bool, Integer, List, Type, exit, for, if, range) := #import("std")
+
+where := (T: Type = _, list: List(T), test: (T) Bool) List(T) :: list.fold((), (all, each) if(test(each)) { all + (each) } else { all })
+
+any := (T: Type = _, list: List(T), test: (T) Bool) Bool :: exit((found) {
+  for(list, (each) if(test(each)) { found(Bool.true) })
+  Bool.false
+})
+
+every := (T: Type = _, list: List(T), test: (T) Bool) Bool :: !any(list, (each) !test(each))
+
+flat := (T: Type = _, lists: List(List(T))) List(T) :: lists.fold((), (all, each) all + each)
+
+// Where something is in a list, or -1.
+position := (T: Type = _, list: List(T), item: T) Integer :: exit((found) {
+  for(range(0, list.length()), (i) if(#equal(list.get(i), item)) { found(i) })
+  -1
+})
+
+last := (T: Type = _, list: List(T)) T :: list.get(list.length() - 1)
+
+lastOf := (T: Type = _, list: List(T), count: Integer) List(T) :: range(if(count < list.length()) { list.length() - count } else { 0 }, list.length()).map((i) list.get(i))
+
+best := (T: Type = _, list: List(T), of: (T) Integer) List(T) :: {
+  values := list.map(of)
+  most := values.fold(-9000000000000000000, (most, n) if(n > most) { n } else { most })
+  range(0, list.length()).fold((), (all, i) if(values.get(i) == most) { all + (list.get(i)) } else { all })
+}
+
+// From low to high.
+sorted := (list: List(Integer)) List(Integer) :: list.fold((), (all, n) where(all, (each) each <= n) + (n) + where(all, (each) each > n))
+
+// Is each one more than the one before it?
+follow := (list: List(Integer)) Bool :: !any(range(1, list.length()), (i) list.get(i) != list.get(i - 1) + 1)

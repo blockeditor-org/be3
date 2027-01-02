@@ -1,7 +1,8 @@
 (Bool, Integer, Mut, context, if, struct, with) := #import("std")
-(Card, CardGame, Pile, Seat, Seats, Suit, acesHigh, deal, gather, number, numbers, pile, player, seats, shuffle, slot, standardDeck, suit, times) := #import("../cards")
+(Card, Pile, Suit, acesHigh, deal, fill, gather, pile, shuffle, slot, standardDeck, suit) := #import("../table/cards")
+(Game, Seat, Seats, number, numbers, player, seats, times) := #import("../table/game")
 
-ohHell := CardGame(
+ohHell := Game(
   title: "Oh Hell"
   goal: "Win exactly as many tricks as you bid."
   play: play
@@ -31,7 +32,7 @@ table := context(Table)
 
 play "play the game" := () {
   with(players, seats(least: 3, most: .some(5), best: 4) { Player() }) { with(table, Table()) {
-    table.*.stock.fill(standardDeck)
+    fill(table.*.stock, standardDeck)
     table.*.starter = players.*.random()
     numbers(1, 7).each((handSize) {
       playRound(handSize)
@@ -46,8 +47,8 @@ playRound "play a round" := (handSize: Integer) {
   gather(stock)
   shuffle(stock)
   deal(stock, players.*.piles((p) p.state.hand), handSize)
-  stock.card().moveTo(turnedCard)
-  table.*.trumpSuit = turnedCard.card().suit()
+  stock.topOne().moveTo(turnedCard)
+  table.*.trumpSuit = turnedCard.topOne().suit()
   players.*.from(table.*.starter.*).each((you) {
     you.state.bid = you.pick(numbers(0, handSize), "choose your bid")
     you.state.tricks = 0
@@ -66,13 +67,13 @@ playTrick "play a trick" := () {
   players.*.from(leader.*).each((you) {
     you.pick(you.state.hand.where((card) allowed(you, card)), "choose a card to play").moveTo(you.state.playedCard)
     if(you == leader.*) {
-      ledSuit = you.state.playedCard.card().suit()
+      ledSuit = you.state.playedCard.topOne().suit()
     }
   })
-  winningSuit "the winning suit" := if(players.*.any((p) p.state.playedCard.card().suit() == trumpSuit.*)) { trumpSuit.* } else { ledSuit.* }
-  leader = players.*.where((p) p.state.playedCard.card().suit() == winningSuit).highest((p) p.state.playedCard.card().rank(), by: acesHigh).only()
+  winningSuit "the winning suit" := if(players.*.any((p) p.state.playedCard.topOne().suit() == trumpSuit.*)) { trumpSuit.* } else { ledSuit.* }
+  leader = players.*.where((p) p.state.playedCard.topOne().suit() == winningSuit).highest((p) p.state.playedCard.topOne().rank(), by: acesHigh).only()
   leader.*.state.tricks += 1
-  players.*.piles((p) p.state.playedCard).cards().moveTo(leader.*.state.wonPile)
+  players.*.piles((p) p.state.playedCard).pieces().moveTo(leader.*.state.wonPile)
 }
 
 allowed "[card] is allowed" := (you: Seat(Player), card: Card) Bool :: you == table.*.leader.* || card.suit() == table.*.ledSuit.* || !you.state.hand.any((held) held.suit() == table.*.ledSuit.*)

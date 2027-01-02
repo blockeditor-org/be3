@@ -2,8 +2,8 @@
 
 projects/cvl/examples has a file for each part: `basics.cvl`, `proofs.cvl`, and `pig.cvl`, a dice game and a web
 page in one file. The game's words are in `dice.cvl` and its compilers in `dice-js.cvl` and `dice-rules.cvl`; the
-page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller. `table/` and `cards/`
-have larger languages and 15 games in them (projects/cvl/guides/cards.md).
+page's words and compiler are in `page.cvl`. `squeeze.cvl` makes a compiled text smaller. `table/` has a
+larger language for games with cards and boards, and `games/` 17 games in it (projects/cvl/guides/games.md).
 
 ## Syntax
 
@@ -36,7 +36,8 @@ Order doesn't matter at the top level of a file, and matters in a block.
 
 `type(BASE, name: function, ...)` makes a type whose functions are called as `value.name(...)`. Operators are such
 functions: `a + b` is `a.add(b)`, and `read` and `assign` are what `.*` and `=` call. A number written where a type is
-expected goes through its `number`, and text through its `text`.
+expected goes through its `number`, and text through its `text`. What the type has of its own can be written with just a
+dot there, as the cases of an enum can: `.hearts` is `Suit.hearts`.
 
 ## References
 
