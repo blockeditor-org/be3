@@ -34,7 +34,7 @@
     },
     "orchestrator": {
       "session": "session_01UbiTY4a2HYTfFh47zJ13E9",
-      "waiting": true
+      "waiting": false
     },
     "picker": {
       "session": "session_01UbiTY28XJYt16MMzkkDSRY",
@@ -107,61 +107,6 @@
       "commit": null,
       "report": "",
       "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 46,
-      "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
-      "body": "projects/be3/plans/beui_platform_services.md, steps 2 and 3. The event names the window it came to, which projects/be3/plans/android_activities.md needs; read that plan first. Move, don't copy.",
-      "plan": "beui_platform_services",
-      "branch": "b/46-beui-platform-services-steps-2d",
-      "builder": "picker",
-      "after": [
-        45
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798846295,
-      "review": {
-        "commit": "f425ee84e7b895f3106ccbb4a2b55bc4b9d46373",
-        "passed": true,
-        "notes": "Reviewed f425ee84e7 on b/46-beui-platform-services-steps-2d (read only, nothing built). It is fa1369c4a9, which passed, rebased onto main's tip: git range-diff shows the same six commits but for the lines around the demo's new test in beui-demo/src/tests.rs, where both sides' tests are kept, and lock.sha256, now written by a commit of its own. What landed on main meanwhile changes none of the code this builds on.\n\nSuggestion, not blocking:\n- opened::tell and hear sit in be-lib-window-system as one list per thread, where open_link and use_share_sheet go through each core (as said before)."
-      },
-      "commit": "f425ee84e7b895f3106ccbb4a2b55bc4b9d46373",
-      "report": "Rebased onto main again (branch …-2d; …-2c holds only the old commits, pushed by mistake) and nothing else changed: both sides had added a test to beui-demo's tests.rs at the same place, and both stay. lock.sha256 is brought into step.\n\nIt came back for a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over, which failed in CI. Not a flake: the test runs headless, yet still asked for a graphics adapter, which that machine had none of. It now draws nothing (BEUI_RENDERER=none). With the graphics drivers hidden it failed here in the same way before the change, and passes after it.\n\nAlso: the web test that a link is opened once had a check that could miss a second opening. It can't any more; run with the protection taken out, it failed as it should.\n\nRun before this rebase: beui-host-window's tests (3 pass), be-host's installed-web-host-test (passes). The rest was not run again after the rebase, but for what submit runs.\n\nThe report from before:\n\nTask 46: beui says what a program was opened with, and runs it once (steps 2 and 3, both out of the plan).\n\nWhat it does:\n- `Event::Opened` of the window contract: links, files and a pressed notification, as the program starts and while it runs, with the window it came to. A second start has no window and may bring nothing; its platform raises the main one. Every platform sends it: winit, DRM, the dummy platform, Android, and both web cores. The conformance suite has a case for it.\n- A program hears it in `Program::opened`; what it doesn't take, its document hears with `reactive::on_opened`. The demo opens the page that a link's fragment names.\n- One instance: `instance::claim` in be-lib-window-services, moved from be-host. A second start now hands over its links and files as well.\n- Gone from be-host: instance.rs, the intents in MainActivity, the hash and launch listeners in host.js, web_links.rs. What a be3 link is stays in be-host's links.rs.\n\nWhat is new for a person in be3:\n- `be-host LINK` opens an invite, share or contact link natively, in the be-host that runs if one does. Another link gets a notice that it is none.\n- A file handed to be-host is not taken in: a notice says to drag it into a folder. be3 registers for no files on any system.\n\nAlso fixed, older than this task:\n- A contact or share link that started be3 was asked of the server before the device had connected, and failed with \"This needs a connection to the server\". It now waits for the first try to connect to end (be-host-core).\n\nTests, all passing: be-lib-window-services (7), be-lib-window-dummy's conformance, winit's under X11, the web conformance page, be-host's installed and push web tests, beui-demo's web-html-test, and the new ones: a_program_is_opened_with_its_arguments_and_what_a_second_start_hands_over, opens_a_block_whose_notification_is_pressed, a_link_opened_before_the_server_is_reached_waits_for_it, opens_a_link_it_is_opened_with_from_elsewhere (host), a_program_takes_what_it_is_opened_with_or_its_document_hears_it, a_link_the_demo_is_opened_with_shows_the_page_it_names. Windows and macOS are compile-checked; so is Android, whose Java I compiled against the SDK by itself. The APK was not built.\n\nNot tested or not there:\n- Android: that an intent, a pressed notification or a content: file arrives. Only CI's emulator or a device can say.\n- The HTML core: that on_opened hears the page's address. Its page starts and its drives pass, but none opens a link.\n- The web test that a page loaded at a link opens it once was run with the check taken out too, and failed as it should.\n- No files on the web, which would need file_handlers in the manifest. No SEND intents on Android.\n- A pressed notification that the root can't open is no longer warned of in the browser's console.\n\nNotes:\n- What a document hears (`opened::tell`, `hear`) is one list per thread, not per program; it matters only to a thread that runs several programs, which none does today.\n- the_window_contract_holds_under_x11 failed once on its key cases (\"waited 10s; saw []\") while other web tests ran beside it, and passed in both runs since.",
-      "pictures": {
-        "at": 1798839976,
-        "shown": [
-          {
-            "says": "be-host LINK, or a link pressed while it runs: a share link opened from outside asks natively, as in the browser",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/49ab61b8ee21660c245529ae64cb92304bada4a2ba40602be811f026415cce5e.webp",
-              "width": 1100,
-              "height": 720
-            }
-          },
-          {
-            "says": "a file be3 is opened with is not taken in; a notice says how to add it",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/f372efffacf7a7c1c98678e7c8ce4897fe4d1b2b0408ed794900cbb5e293becf.webp",
-              "width": 1100,
-              "height": 720
-            }
-          },
-          {
-            "says": "a link that is none of be3's, on a phone",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/173e937d874cc0da5c5cf8503da154d3aa4c1ff337dadde3c90b30f78cdce9f6.webp",
-              "width": 390,
-              "height": 844
-            }
-          }
-        ]
-      },
       "returned": null
     },
     {
@@ -531,30 +476,6 @@
       "returned": null
     },
     {
-      "id": 80,
-      "title": "The database's commands: its fields",
-      "body": "Step 4 as the plan has it, with its tests. Remove the step from the plan.",
-      "plan": "app_commands",
-      "branch": "b/80-the-database-s-commands-its",
-      "builder": "one",
-      "after": [
-        78
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798846953,
-      "review": {
-        "commit": "119fa474cc8ccfb00a004099b77b028769a91464",
-        "passed": true,
-        "notes": "Reviewed 119fa474cc by reading; nothing was built. What had to be fixed is: add-column with --options, a text column, an unknown type and a relation without --links all run through the deployed `be`, and the refused ones add nothing. The four suggestions are taken up too, with tests for the view that shows no database, both named alone and passed over by --links.\nNot blocking: guides/tracker.md still has one line of about 145 characters (\"`be help` prints what every app's take, ...\"); the refusal of an empty column NAME has no test."
-      },
-      "commit": "119fa474cc8ccfb00a004099b77b028769a91464",
-      "report": "A database's `fields`, `option` and `add-column` are now commands of its app (be-command-database), on a database and on a view of one. They are gone from `be`, with their flags and code. `be DATABASE` alone, with or without --json, still prints its rows from what `be` has built in.\n\n- `--links` finds the database by full id, the end of its id, or name, a level at a time from the top, through the graph. Unlike before, it looks only among databases and views, and a view and the database it shows count as one.\n- be-sdk gained one thing: `Live::load`, which waits for what the graph was asked (`editor.blocks(query).load().await`), as `LiveContent::load` does for a block. No protocol was added.\n- New refusal: a column with an empty name. It has no test.\n- `--new` and the other flags that left are now unknown options to `be`'s own verbs.\n\nTests: be-tool-cli 75 passed on the final code. be-sdk 115, be-app-database 83 and be-sdk-manifest 19 passed on the first commit; the second changed only be-tool-cli, be-command-database and the tracker guide. be-command-database has no tests of its own: be-tool-cli's run a deployed `be` with it against a real server. The new one, a_relation_made_by_a_databases_name_links_to_it, covers what the plan asks; a_choice_option_takes_a_colour_an_icon_and_closes_rows now runs the command line with the checks it had. Both start `be` a dozen times or more: the choice one took 30 s alone, about 45 s of CPU.\n\nStep 4 is out of the plan, and its size estimates are updated.",
-      "pictures": null,
-      "returned": null
-    },
-    {
       "id": 81,
       "title": "The database's commands: its rows",
       "body": "Step 5 as the plan has it, with its tests. Remove the step from the plan.",
@@ -652,96 +573,6 @@
       "review": null,
       "commit": null,
       "report": "",
-      "pictures": null,
-      "returned": null
-    },
-    {
-      "id": 83,
-      "title": "Attaching an account again, and handing files over (step 5)",
-      "body": "Step 5 of projects/be3/plans/attaching_an_account.md, the last one: remove the plan as it lands, with what its guides and decisions don't say moved there. What step 4's builder found for it: a file that is on both sides stays where it is on each today, and one in the trash there stays there with what was changed here. Where a file was at the detach can be read from the local account's own signed log (its first record places it there, local moves add none), so a move on one side can be told from one on the other with nothing new kept. No id is ever rewritten.\n\nTwo gaps of step 4 with it:\n- A file whose content the server has lost blocks detaching for good. The page names it and offers to go on without it; nobody can have it any more on either side.\n- A block that opens but whose edits no seal takes is waited for with no word: say which, as for a block whose app is missing.",
-      "plan": null,
-      "branch": "b/83-attaching-an-account-again-and-2",
-      "builder": "accounts",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798846086,
-      "review": {
-        "commit": "d5df6ae7fc86d5ea2f8bca52fb13c5007a3b2649",
-        "passed": true,
-        "notes": "Reviewed d5df6ae7fc, on main without merges. Its first commit changes the same lines as bebfb55a13, which passed, but for the number of MoveFromAccount in schema.lock (66, as main took 65) and the lock's hash. The second commit is right: the first try gives the local account nothing, so rows of it in the refs can only be of the second, whose DetachAgain had cleared the failure before; and a view that changed meanwhile is still told, as the core stays dirty until it is read. Read only: nothing was built or run.\n\nFor the backlog, as the report says: LoadingState does not paint its label."
-      },
-      "commit": "d5df6ae7fc86d5ea2f8bca52fb13c5007a3b2649",
-      "report": "Step 5 whole, with both gaps of step 4; the plan is deleted. Rebased as one commit on main's tip, with no merges; the change is the one reviewed, but for the number of a command that main had given to another. It does not conflict with 104.\n\nWith it, a second commit for a test that raced, as it does on main: a_detach_that_cannot_keep_the_files_says_why_and_is_tried_again looked for a view between two failures, which a busy machine never shows (it failed once here). It now waits for the files the second try gives.\n\nWhat attaching again does now\n- A file moved or deleted on one side since the detach is so on both. Where both moved it, it goes where it is here. One deleted there and changed here comes back from the trash. Files moved or deleted there alone are told apart, as nothing is sent for them.\n- Files another account has: where that account is on this device too, one button per account moves them. It offers them, this one takes them, moves each to the top of its own files at once (its space counts as this one's from then), keeps in the trash what lay there, and takes the other's access away. A stop anywhere is gone on from (kept as \"taking\" in the accounts' store). The page says first that they leave that account on all its devices, and that the two become contacts, which the server's rules for handing over need.\n- A change that was carried over and sealed again under a new epoch was told as still missing, and would have been sent twice. Fixed; on main too.\n\nThe two gaps\n- A file whose content the server lost has a reason of its own, and where that is all that is left the page offers \"Go on without it\". A file whose newest version is whole is kept and only the lost older version is not. What lay in a lost folder or workspace goes to Unfiled, or stays in the trash.\n- Edits no seal takes: the one that hung for good was an edit already sealed here, whose commit can't be merged with what a newer build saved meanwhile. It waited in the outbox with no word. Detaching now names every block whose edits the app itself says are kept back. An edit this build does not know did not hang; it has a test now.\n\nTo know\n- Step 4's builder was wrong that a local account's log on the device says where a file was at first: it was not kept. It is now. Local accounts made before have none, so their files stay where they are on each side.\n- A file that was in the trash at the detach and restored from My files here stays in the trash there.\n- A local account kept after an attach, whose file was then moved back there, has it moved again.\n- Edits of the other account that were set aside on this device are not considered when it hands files over. Edits that were not sent stop it, with a sentence that says so.\n- Taking a moved file off the other account's My files list is best effort: failing, it shows there as one that can't be opened.\n- What lies inside a handed-over file goes on naming the former account in its log; keys.md says what that means with a server that is not honest.\n- A diverged file whose app is missing, or whose merge its app fails without a reason, would still be waited for. I did not build that case.\n\nTests: the whole of be-block-client, -type-host, be-host-stack, be-host-core, be-root, be-root-accounts-ui and be-host-tests passed before the rebase: 667 targets. After it I ran be-host-core, be-root and be-root-accounts-ui again: all pass with the second commit. Every crate's test harness, the web module and the Android check build. New paintings are accepted.\n\nFrom the review, each with a test: a workspace handed over went on counting as the other account's space; a file in the trash on both sides came out of it; going on without lost files left out one that was not told of. A second \"Move them\" while one is under way does nothing now, which has no test.\n\nFor the backlog: LoadingState (beui) shows its label to screen readers alone. While files move from another account every button is disabled under a bare bar; the page knows the sentence (\"Moving files from ...\"), but nothing paints it. The same goes for every page that waits this way, so I left it to one change of the component.",
-      "pictures": {
-        "at": 1798842186,
-        "shown": [
-          {
-            "says": "moved files and those back from the trash are groups of their own, near the end",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/73830d671cc0302a5f71beedafec98a20d70f729b42a85f9f8ff973051d31323.webp",
-              "width": 820,
-              "height": 1180
-            },
-            "after": {
-              "url": "https://be-previews.b-cdn.net/f5eb3cb69f76f387d73d9431e9320f9ee107c0ea64408f547ae6ec8ac7b664e1.webp",
-              "width": 820,
-              "height": 1180
-            }
-          },
-          {
-            "says": "files that another account of this device has can be moved from it with one button",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/4c53705a9bb184c908506d1e8241d93f60626d1c6ad74bb78c4ad24c9752fd21.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "while the files move from the other account",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/6bb4c18434f98d455a4cf3b9781135e314c63f480a199d7141ec85950e731d29.webp",
-              "width": 390,
-              "height": 844
-            }
-          },
-          {
-            "says": "a file the server lost is named, and detaching can go on without it",
-            "before": null,
-            "after": {
-              "url": "https://be-previews.b-cdn.net/d885e7f64de020eaad418fa8b4fcd45a69475eee96c33634d5b5d6e5404642a2.webp",
-              "width": 390,
-              "height": 844
-            }
-          }
-        ]
-      },
-      "returned": null
-    },
-    {
-      "id": 88,
-      "title": "beui measures a text of several fonts",
-      "body": "Step 2 as the plan has it, with its tests. Remove the step from the plan.",
-      "plan": "book_reader",
-      "branch": "b/88-beui-measures-a-text-of-4",
-      "builder": "home",
-      "after": [
-        85
-      ],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798846419,
-      "review": {
-        "commit": "10463dc885d18fa089b097d6e4b702d52886b1c3",
-        "passed": true,
-        "notes": "Reviewed 10463dc885 by reading only. Against main, its added and removed lines are the same as those of f0499ce864, which passed. tests.rs keeps main's text_link beside text_lines. Main's links in a text, which landed meanwhile, do not change how lines are broken or how high they are, so a Text with them still has the lines measured. Main added no callers of the old lay_out_text, and the branch merges cleanly. No suggestions."
-      },
-      "commit": "10463dc885d18fa089b097d6e4b702d52886b1c3",
-      "report": "`lay_out_text`, free and on `Painter`, takes runs (`TextRun`: a string and its font) on both cores, and every caller moved over. The first run is a `Text`'s own string, which may be empty, and the others are its `Span`s. Each line says its bytes, without the newline it ends at, its height and its baseline. `TextBlock::line_height` and `baseline` and beui-core's `Painter::layout_text` are gone.\n\nTests: a styled `Text` against what was measured, over random runs and widths, also from each line's start (6000 rounds once by hand, 60 in the suite); the HTML core's lines in a unit test; `text_lines.drive` on both cores.\n\nRun: beui-host, beui-demo, beui-tests (native and Chromium), beui-core, beui-core-html and the whole of be-host-tests on the rebased branch; the other callers' suites before the rebase. After the whole runs only beui-tests changed.\n\nFor you to know:\n- The painting `on_a_phone_the_strip_is_in_the_theme_the_person_chose` is stale on main: the test fails there without this branch too (488 shapes, was 490; main's new notices). I did not accept it here.\n- A tab in a wrapped text: beui breaks the line by where tabs stand from the paragraph's start, but draws them from the line's start, so a line with a tab can break early or late, and a part that begins at a later line may break differently. It was so before. The plan now says that the reader shows spaces for a tab. A fix belongs in `RichLayout`.\n- A character that no font has is drawn as the missing box of the font beside it, so its width can change with what stands before it on its line.\n\nRebased onto main as b/88-beui-measures-a-text-of-3: the conflict was the data grid's measuring of a heading, which main gives a style now, and the HTML painting of a text in a drawing, made again in main's look. Run there: the styled, core, HTML core, demo and beui-tests suites and that painting's test; the other callers are compiled. Against task 46 only buck/rust/lock.sha256 conflicts, which buckify settles.\n\nRebased again as b/88-beui-measures-a-text-of-4: only the list of beui-tests' modules conflicted, beside main's new text_link. Run there: beui-tests, beui-host, the styled and HTML core suites and the HTML painting's test; the other callers are compiled. It merges cleanly with task 104.",
       "pictures": null,
       "returned": null
     },
@@ -1057,47 +888,9 @@
       "report": "",
       "pictures": null,
       "returned": null
-    },
-    {
-      "id": 117,
-      "title": "The browser tests' paintings don't go stale with every change of beui's look",
-      "body": "71 paintings of be-server-portal-ui:test, beui:html-test and beui-view:html-test each hold beui's whole style sheet, so nearly any change of a component makes all of them out of date. These suites are thorough, which ordinary verify doesn't run, so nothing says so until a deploy or a run by hand (tasks 84 and 103 each remade them). Cure the cause, by what is smallest: a painting holds the rules that its own page uses, or none, with the sheet held once by one test; whatever it is, a change of a rule that a page doesn't use leaves its painting as it was. Look at how long each of the three suites takes too: one that is quick needn't be thorough.",
-      "plan": null,
-      "branch": "b/117-the-browser-tests-paintings-don",
-      "builder": "glass",
-      "after": [],
-      "hold": null,
-      "no_review": false,
-      "stage": "submitted",
-      "since": 1798846883,
-      "review": {
-        "commit": "b626b36071f4a5690c6bd9b63e2f050d09c83c6e",
-        "passed": true,
-        "notes": "Reviewed b626b36071. Both points are fixed.\n1. used.rs: both passes now go by what an at-rule holds (`Rule::holds_rules`): one around rules is filtered as `@media` is, one of declarations is kept whole. A statement without a body, or text after the last rule, panics. The test covers `@supports` (used and unused) and `@property`.\n2. testing_a_gui.md, Browser pages, says what a painting leaves out of its styles, and core.md no longer repeats it.\nNo painting changed in this commit, and from reading the code none should: the sheets have only @media, @keyframes and @font-face, which are treated as before. I ran no tests.\nDoes not block: `mentioned` would keep two unused faces of one font family, each for the other's sake. There is one face per family now."
-      },
-      "commit": "b626b36071f4a5690c6bd9b63e2f050d09c83c6e",
-      "report": "A browser painting now keeps, of its page's style sheets, only the rules, fonts, animations and theme colours that the page uses (beui-paint-snapshot, browser/used.rs), each rule on a line of its own. It still holds all it needs to be drawn. A rule stays when each tag, class, id and attribute its selector names is on some element of the page.\n\nChecked: all 71 paintings are remade, and the pinned rasterizer draws each exactly as before, pixel for pixel. Changing the .beui-beak[hidden] rule failed only tests of paintings that hold it, 4 of the 71.\n\nTests, all passing: beui-paint-snapshot (a new one for this), be-tool-paint-compare, beui-paint-raster, beui:html-test, beui-view:html-test, be-server-portal-ui:test.\n\nTime: a run of the three suites takes 1.2, 0.1 and 1.6 CPU seconds. They stay thorough all the same, because an edit beneath them compiles beui once more for linux_x86_64_html: 213 seconds of actions after an edit to beui-types, on this machine with 4 at once. projects/monorepo/decisions/verify_compiles_one_configuration_per_target.md rejects that cost in every verify. So a change to a rule or colour that a page does use still shows only in a thorough run.\n\nLeft undone: nothing.",
-      "pictures": null,
-      "returned": null
     }
   ],
-  "batch": {
-    "number": 76,
-    "pull": 1126,
-    "branch": "factory/batch/76",
-    "base": "a8e626e8ba3aff5d4a35baa16d9d940890400571",
-    "built": "56d4649c5e0d71409f1fbb862afcc89edbdc7588",
-    "tasks": [
-      46,
-      80,
-      83,
-      88,
-      117
-    ],
-    "approved": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
-    "since": 1798847083,
-    "looked": 1798850083
-  },
+  "batch": null,
   "search": null,
   "landed": [
     {
@@ -1824,6 +1617,121 @@
           }
         ]
       }
+    },
+    {
+      "id": 46,
+      "title": "beui platform services, steps 2 and 3: what a program was opened with, and one instance",
+      "batch": 76,
+      "commit": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
+      "at": 1798850121,
+      "pictures": {
+        "at": 1798839976,
+        "shown": [
+          {
+            "says": "be-host LINK, or a link pressed while it runs: a share link opened from outside asks natively, as in the browser",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/49ab61b8ee21660c245529ae64cb92304bada4a2ba40602be811f026415cce5e.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a file be3 is opened with is not taken in; a notice says how to add it",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f372efffacf7a7c1c98678e7c8ce4897fe4d1b2b0408ed794900cbb5e293becf.webp",
+              "width": 1100,
+              "height": 720
+            }
+          },
+          {
+            "says": "a link that is none of be3's, on a phone",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/173e937d874cc0da5c5cf8503da154d3aa4c1ff337dadde3c90b30f78cdce9f6.webp",
+              "width": 390,
+              "height": 844
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 80,
+      "title": "The database's commands: its fields",
+      "batch": 76,
+      "commit": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
+      "at": 1798850121,
+      "pictures": null
+    },
+    {
+      "id": 83,
+      "title": "Attaching an account again, and handing files over (step 5)",
+      "batch": 76,
+      "commit": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
+      "at": 1798850121,
+      "pictures": {
+        "at": 1798842186,
+        "shown": [
+          {
+            "says": "moved files and those back from the trash are groups of their own, near the end",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/73830d671cc0302a5f71beedafec98a20d70f729b42a85f9f8ff973051d31323.webp",
+              "width": 820,
+              "height": 1180
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f5eb3cb69f76f387d73d9431e9320f9ee107c0ea64408f547ae6ec8ac7b664e1.webp",
+              "width": 820,
+              "height": 1180
+            }
+          },
+          {
+            "says": "files that another account of this device has can be moved from it with one button",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/4c53705a9bb184c908506d1e8241d93f60626d1c6ad74bb78c4ad24c9752fd21.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "while the files move from the other account",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/6bb4c18434f98d455a4cf3b9781135e314c63f480a199d7141ec85950e731d29.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "a file the server lost is named, and detaching can go on without it",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/d885e7f64de020eaad418fa8b4fcd45a69475eee96c33634d5b5d6e5404642a2.webp",
+              "width": 390,
+              "height": 844
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 88,
+      "title": "beui measures a text of several fonts",
+      "batch": 76,
+      "commit": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
+      "at": 1798850121,
+      "pictures": null
+    },
+    {
+      "id": 117,
+      "title": "The browser tests' paintings don't go stale with every change of beui's look",
+      "batch": 76,
+      "commit": "1266a1bc3b88ad3eae658d6ce93ea86da1a420fe",
+      "at": 1798850121,
+      "pictures": null
     }
   ]
 }
