@@ -70,19 +70,23 @@
       "commit": null,
       "report": "",
       "pictures": {
-        "at": 1798850260,
+        "at": 1798861691,
         "shown": [
           {
-            "says": "To the end pressed, 1/100 s ago: the old place (Section 2, 3) fades out as the new one (Section 23, 24) fades in; the bar is there already",
-            "before": null,
+            "says": "Before (Page Down every 60 ms): Section 11 flashes back in and blank bands. After (Further, To the end, To the start, 40 ms apart, two frames each, then at rest): the old picture is always the last place, whole",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/a84fcf6ceea04b79d727a8c946dd8276836b6d863e40b9ec7d637d449bbd9774.webp",
+              "width": 2310,
+              "height": 490
+            },
             "after": {
-              "url": "https://be-previews.b-cdn.net/f88ce20663e53d4a6464e9f28e48b59aa80b6f9fc99cb6149a74a3fd4e0225c3.webp",
-              "width": 390,
-              "height": 844
+              "url": "https://be-previews.b-cdn.net/10583bdcd3fc1640e578c8f957b83a81e26f452476c411c92557a7329545eeaf.webp",
+              "width": 1520,
+              "height": 524
             }
           },
           {
-            "says": "Further pressed, a moment ago: on a short way the sections move the whole way and nothing fades",
+            "says": "A short way, one frame in",
             "before": null,
             "after": {
               "url": "https://be-previews.b-cdn.net/860d46a80e55e5a90d665bed9f5220ef06ceb75f90e7cb4235e700649eec03f2.webp",
@@ -91,16 +95,12 @@
             }
           },
           {
-            "says": "the new sample in beui-demo, A scroll that goes somewhere",
-            "before": {
-              "url": "https://be-previews.b-cdn.net/3d97d994da214c736295e55078dbf09294065f7b7922c18485207bbc02c53434.webp",
-              "width": 1100,
-              "height": 800
-            },
+            "says": "A long way, one frame in: both pictures, cross fading",
+            "before": null,
             "after": {
-              "url": "https://be-previews.b-cdn.net/bf57afa8dbf24affd2e9a375edc978a1761a6b41d9499a9e48f7040618b3aad3.webp",
-              "width": 1100,
-              "height": 800
+              "url": "https://be-previews.b-cdn.net/237905b09c61c5c698f6636e2f645b0fedaf701602387b994ee151c8a203fc44.webp",
+              "width": 390,
+              "height": 844
             }
           }
         ]
