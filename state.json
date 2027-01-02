@@ -65,7 +65,42 @@
       "review": null,
       "commit": null,
       "report": "",
-      "pictures": null,
+      "pictures": {
+        "at": 1798850224,
+        "shown": [
+          {
+            "says": "To the end, a long way, on a phone: the old place fades out as the new one comes in, both moving a little; a finger then carries it on",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/f88ce20663e53d4a6464e9f28e48b59aa80b6f9fc99cb6149a74a3fd4e0225c3.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "Further, a short way: the whole way, without fading, like a scroll",
+            "before": null,
+            "after": {
+              "url": "https://be-previews.b-cdn.net/860d46a80e55e5a90d665bed9f5220ef06ceb75f90e7cb4235e700649eec03f2.webp",
+              "width": 390,
+              "height": 844
+            }
+          },
+          {
+            "says": "the new sample in beui-demo, A scroll that goes somewhere",
+            "before": {
+              "url": "https://be-previews.b-cdn.net/3d97d994da214c736295e55078dbf09294065f7b7922c18485207bbc02c53434.webp",
+              "width": 1100,
+              "height": 800
+            },
+            "after": {
+              "url": "https://be-previews.b-cdn.net/bf57afa8dbf24affd2e9a375edc978a1761a6b41d9499a9e48f7040618b3aad3.webp",
+              "width": 1100,
+              "height": 800
+            }
+          }
+        ]
+      },
       "returned": null
     },
     {
