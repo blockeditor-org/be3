@@ -16,7 +16,7 @@ use beui_types::{
     ActionGroup, ClipItem, FileFilter, FilePick, FileSave, HostPlacement, PreferenceLayer,
     PreferenceSource, Preferences, SavedFile, Sides, WindowPlacement,
 };
-use beui_types::{FontId, TextLayout, WindowSpec};
+use beui_types::{FontId, TextLayout, TextRun, WindowSpec};
 
 /// How many pixels wide and high a window's icon is drawn: the size a phone lists apps at.
 const ICON_SIDE: u32 = 96;
@@ -582,10 +582,8 @@ impl<'a> Windows<'a> {
     }
 
     fn draw_icon(&self, glyph: beui_lucide::Glyph) -> Option<Icon> {
-        let font = FontId::icons(ICON_SIDE as f32);
-        let galley = self
-            .context
-            .layout_at(glyph.as_str(), font, TextLayout::DEFAULT, 1.0);
+        let run = TextRun::new(glyph.as_str(), FontId::icons(ICON_SIDE as f32));
+        let galley = self.context.layout_runs(&[run], TextLayout::DEFAULT, 1.0);
         let glyph = galley.glyphs().first()?;
         let (image, at) = (glyph.image()?, glyph.offset()?);
         let mut coverage = vec![0; (ICON_SIDE * ICON_SIDE) as usize];
