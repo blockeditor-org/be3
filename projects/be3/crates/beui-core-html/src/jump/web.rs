@@ -313,6 +313,10 @@ impl Running {
         let size = (self.scroll.client_width(), self.scroll.client_height());
         let view = view(&self.scroll, self.horizontal);
         let old = moved.old - (at - self.to);
+        let apart = moved.new - old;
+        if !self.jump.fades() && apart.abs() > view + BEYOND {
+            return None;
+        }
         let written = format!("{size:?} {at} {old} {moved:?}");
         // A page whose clock stands still is to come to rest: nothing is written twice.
         if shown.written == written {
@@ -323,7 +327,6 @@ impl Running {
         size_over(&shown.over, size);
         // What the new picture shows too, the old one doesn't: drawn twice it would be bolder. What
         // lies between them, the one before shows at its end.
-        let apart = moved.new - old;
         let (hidden, between) = match self.jump.fades() {
             true => (0.0, 0.0),
             false => ((view - apart.abs()).max(0.0), (apart.abs() - view).max(0.0)),

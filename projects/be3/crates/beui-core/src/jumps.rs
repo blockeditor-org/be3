@@ -28,6 +28,8 @@ struct Running {
     at: Vec2,
     /// The offset it went to, as the content is now.
     to: f32,
+    /// How far apart the two pictures may be with nothing blank between them.
+    reach: f32,
     shows: Option<JumpFrame>,
 }
 
@@ -54,15 +56,14 @@ impl Jumps {
     /// there takes the picture along.
     pub(crate) fn of(&self, scroll: NodeId, offset: f32) -> Option<Shows<'_>> {
         let running = self.running.get(&scroll)?;
-        let frame = running.shows?;
-        Some(Shows {
+        let shown = running.shows?;
+        let old = shown.old - (offset - running.to);
+        let fades = running.jump.fades();
+        (fades || (shown.new - old).abs() <= running.reach).then_some(Shows {
             picture: &running.picture,
             at: running.at,
-            frame: JumpFrame {
-                old: frame.old - (offset - running.to),
-                ..frame
-            },
-            fades: running.jump.fades(),
+            frame: JumpFrame { old, ..shown },
+            fades,
         })
     }
 
@@ -133,6 +134,7 @@ impl Document {
                 picture,
                 at: at + node.drawn.get(),
                 to,
+                reach: position.viewport + beyond,
                 shows: None,
             },
         );
